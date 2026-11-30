@@ -163,3 +163,58 @@ func TestInternalExemptChainOrder(t *testing.T) {
 		})
 	}
 }
+
+// TestEntryDisabledNestedInternalPath404 D-P22③ 收口（v0.6.11 安全修复）：
+// 入口关闭（或开启但入口路径为空）时，带前导段的内部端点路径一律标准
+// 404 且不得到达引擎——否则依赖方烘焙的旧入口前缀会落入 SPA 兜底得到
+// 200，nginx auth_request 视为放行。不带前缀的内部端点与普通路径的直通
+// 语义不变，非段边界的近似形态不误伤。
+func TestEntryDisabledNestedInternalPath404(t *testing.T) {
+	srcs := []struct {
+		name string
+		src  EntryPathSource
+	}{
+		{"入口关闭", stubEntrySource{enabled: false}},
+		{"入口开启但路径为空", stubEntrySource{enabled: true, path: ""}},
+	}
+	cases := []struct {
+		name, path, wantPath string
+		want                 int
+	}{
+		{"旧入口前缀 gate → 404", "/old-entry/dbtool/gate/verify", "", 404},
+		{"旧入口前缀 signon → 404", "/old-entry/dbtool/signon/verify", "", 404},
+		{"旧入口前缀 gate 子路径 → 404", "/old-entry/dbtool/gate/sub", "", 404},
+		{"多层前导段 → 404", "/a/b/dbtool/gate/verify", "", 404},
+		{"双斜杠变体 → 404", "//dbtool/gate/verify", "", 404},
+		{"非段边界形态不误伤", "/old-entry/dbtool/gateX/verify", "/old-entry/dbtool/gateX/verify", 200},
+		{"前缀近似不误伤", "/old-entry/adbtool/gate/verify", "/old-entry/adbtool/gate/verify", 200},
+		{"未携前缀内部端点仍直通", "/dbtool/gate/verify", "/dbtool/gate/verify", 200},
+		{"普通路径直通不变", "/sites", "/sites", 200},
+		{"含 dbtool 的非内部段不受影响", "/x/dbtool/tool/list", "/x/dbtool/tool/list", 200},
+	}
+	for _, s := range srcs {
+		var seen string
+		h := EntryPathHandler(s.src, exemptNext(&seen))
+		for _, tc := range cases {
+			t.Run(s.name+"/"+tc.name, func(t *testing.T) {
+				seen = ""
+				rec := doReqPath(h, tc.path, "127.0.0.1:8687")
+				if rec.Code != tc.want {
+					t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+				}
+				if tc.want == 404 {
+					if seen != "" {
+						t.Fatalf("收口路径不得到达引擎: seen=%q", seen)
+					}
+					if rec.Body.String() != "404 page not found\n" {
+						t.Fatalf("404 须为标准 net/http plain（无业务码包裹）, got %q", rec.Body.String())
+					}
+					return
+				}
+				if seen != tc.wantPath {
+					t.Fatalf("直通路径不得改写: seen=%q, want %q", seen, tc.wantPath)
+				}
+			})
+		}
+	}
+}
