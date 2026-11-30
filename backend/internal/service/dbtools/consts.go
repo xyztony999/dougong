@@ -80,6 +80,17 @@ const (
 	LandingCertFileName = "landing-cert.pem"
 	// LandingKeyFileName 面板私钥落盘文件名（toolDir 下，0600，D-24）。
 	LandingKeyFileName = "landing-key.pem"
+	// ToolWebDirDefault 网页可见的工具程序目录根（v1.6 D-26）：phpMyAdmin
+	// 程序树须被 nginx worker 与 PHP-FPM worker（非 root 身份）读取，不能
+	// 留在 0700 的面板数据目录——install.sh 每次运行（含升级）都把数据目录
+	// 强制 0700，www-data 穿不进去即 403（v0.6.9 实机复发）。与 ACME webroot
+	// （/var/www/dougong-acme）同族：公开可读（目录 0755/文件 0644，程序
+	// 文件无秘密）；秘密文件（internal-secret/mongo-express-auth.conf/凭据
+	// 密钥/落地证书）仍留 {dataDir}/tools 0600。config.inc.php/signon.php
+	// 随程序树（PHP-FPM worker 须读；内含 blowfish 密钥与内部秘密头——
+	// 后者在 nginx 注入配置里本就是 0644 可读，D-11 三重防护不依赖其保密）。
+	// 测试经 Options.WebDir 注入隔离。
+	ToolWebDirDefault = "/var/www/dougong-tools"
 	// ToolLandingConfName 自动落地块文件名（v1.3，D-19；目录=nginxx
 	// PriorityDirs() 首个实存可写目录；块标记=文件名+listen 18090 判定，
 	// 幂等复用）。

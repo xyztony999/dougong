@@ -138,6 +138,14 @@ func (f *fakeDeploy) MkdirAll(path string, _ fs.FileMode) error {
 	return nil
 }
 
+// Chmod 精确权限位落定（v1.6 D-26）：替身目录不入 files 表，直接记入 modes
+// 供断言（如 TempDir 粘滞位 0o1777）。
+func (f *fakeDeploy) Chmod(path string, mode fs.FileMode) error {
+	f.log("chmod " + path)
+	f.modes[path] = mode
+	return nil
+}
+
 func (f *fakeDeploy) Remove(path string) error {
 	f.log("remove " + path)
 	delete(f.files, path)

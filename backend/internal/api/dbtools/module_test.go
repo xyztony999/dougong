@@ -128,6 +128,8 @@ func (f *apiFakes) ReadFile(path string) ([]byte, error) {
 
 func (f *apiFakes) MkdirAll(_ string, _ fs.FileMode) error { return nil }
 
+func (f *apiFakes) Chmod(_ string, _ fs.FileMode) error { return nil }
+
 func (f *apiFakes) Remove(path string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

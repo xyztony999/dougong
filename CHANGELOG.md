@@ -2,6 +2,32 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.6.10 - 2026-11-30
+
+修复：面板升级后 phpMyAdmin 再次报 403 的问题——程序目录迁出面板数据目录，不再依赖手工放宽权限。
+
+### 变更内容
+
+**修复：升级或重装后 phpMyAdmin 报 403（目录权限冲突）**
+- phpMyAdmin 的程序文件此前放在面板数据目录里，而数据目录按设计只有 root 能进（安装脚本每次运行都会把它收紧为 0700），网页服务器进程（nginx / PHP-FPM 以普通用户身份运行）读不到这些文件，于是返回 403；此前只能手工放宽数据目录权限，但每次升级都会被重置
+- 现在 phpMyAdmin 的程序目录改放到 `/var/www/dougong-tools/phpmyadmin`，网页服务器可以直接读取；密码、密钥等敏感文件仍留在数据目录里不动，数据目录继续保持 0700
+- 安装时显式设置程序目录的权限（目录 755、文件 644），不再受运行环境 umask 影响
+- 顺带修复「The $cfg['TempDir'] is not accessible」警告：phpMyAdmin 的临时目录此前对 PHP 进程不可写
+- 对旧版本装好的 phpMyAdmin：「升级」会提示先卸载再重装（程序目录位置变了）；「卸载」会正确清理旧位置的文件
+
+### 安装与升级
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.6.10
+```
+
+### 升级注意
+
+- 无数据库迁移；mongo-express 不受影响
+- **已装 phpMyAdmin 的服务器：升级后请卸载再重新安装一次 phpMyAdmin**（数据库数据不受影响），程序目录才会落到新位置
+- 之前如果为了 phpMyAdmin 手工放宽过面板数据目录权限，重装后不再需要——安装脚本会自动把数据目录收紧回 0700，且 phpMyAdmin 不会再受影响
+
 ## v0.6.9 - 2026-11-29
 
 修复：面板启用 HTTPS 时工具访问全链路的三处问题——phpMyAdmin 配置文件生成语法错误（500 之前的「配置读取失败」）、gating 回环调用 500、mongo-express 只监听 IPv6 回环 502（上一版 2087 修复的收尾）。

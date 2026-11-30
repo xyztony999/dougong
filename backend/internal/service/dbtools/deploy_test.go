@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -114,7 +115,7 @@ func TestInstallPHPMyAdminChain(t *testing.T) {
 		t.Fatal("blowfish secret missing")
 	}
 	// config.inc.php：signon 桥接 + SignonURL 指向 reopen + 零遥测（R-09）。
-	cfg := string(f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")])
+	cfg := string(f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")])
 	for _, want := range []string{
 		"'auth_type'] = 'signon'", "SignonScript", "/dbtool/access/reopen?instanceId=",
 		"dg_tool_instance", "$cfg['VersionCheck'] = false", "$cfg['SendErrorReports'] = 'never'",
@@ -126,11 +127,11 @@ func TestInstallPHPMyAdminChain(t *testing.T) {
 	if !phpSingleQuoteBalance(cfg) {
 		t.Fatalf("config.inc.php 单引号字符串未配平（v0.6.9 结构引号回归锁）:\n%s", cfg)
 	}
-	if f.deploy.modes[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")] != 0o644 {
+	if f.deploy.modes[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")] != 0o644 {
 		t.Fatal("config.inc.php should be 0644 (PHP-FPM worker readable, A-DBT5)")
 	}
 	// signon.php：loopback verify URL + 内部秘密头。
-	signon := string(f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "signon.php")])
+	signon := string(f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "signon.php")])
 	if !strings.Contains(signon, "http://127.0.0.1:8687/dbtool/signon/verify") ||
 		!strings.Contains(signon, InternalSecretHeader) ||
 		// v0.6.9：SignonScript 契约——PMA include 后调用 get_login_credentials
@@ -145,10 +146,26 @@ func TestInstallPHPMyAdminChain(t *testing.T) {
 		t.Fatalf("signon.php 单引号字符串未配平:\n%s", signon)
 	}
 	// setup/ 移除（加固）。
-	if _, ok := f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "setup", "index.php")]; ok {
+	if _, ok := f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "setup", "index.php")]; ok {
 		t.Fatal("setup/ should be removed")
 	}
-	// 秘密文件 0600。
+	// v1.6 D-26：程序目录在网页可见根（数据目录之外——0700 数据目录下 nginx/
+	// PHP-FPM worker 读不到，install.sh 每次运行又强制 0700）；TempDir 粘滞位
+	// 1777 经 Chmod 落定（MkdirAll 的 mode 会被 root umask 022 削成 0755）。
+	if strings.HasPrefix(filepath.Clean(svc.phpMyAdminDir()), filepath.Clean(svc.toolDir)+string(os.PathSeparator)) {
+		t.Fatalf("phpMyAdmin 程序目录不得落在数据目录内: %s", svc.phpMyAdminDir())
+	}
+	if got := f.deploy.modes[filepath.Join(svc.phpMyAdminDir(), "tmp")]; got != phpTempDirMode {
+		t.Fatalf("TempDir 权限 = %v, want 粘滞位 1777", got)
+	}
+	// 网页可见根 0755 精确落定（MkdirAll 受 umask 削减；worker 须穿行）。
+	if got := f.deploy.modes[svc.webDir]; got != 0o755 {
+		t.Fatalf("网页可见根权限 = %v, want 0755", got)
+	}
+	if a, _ := store.Tool().GetByType(ctx, storedbt.ToolPHPMyAdmin); a == nil || filepath.Clean(a.DeployPath) != filepath.Clean(svc.phpMyAdminDir()) {
+		t.Fatalf("档案 deploy_path 应为网页可见落位（卸载/升级按档案寻址）")
+	}
+	// 秘密文件仍留数据目录 0600（不随程序树迁出）。
 	secretPath := filepath.Join(svc.toolDir, InternalSecretName)
 	if f.deploy.modes[secretPath] != 0o600 || len(f.deploy.files[secretPath]) != 64 {
 		t.Fatalf("internal-secret mode/len = %v/%d", f.deploy.modes[secretPath], len(f.deploy.files[secretPath]))
@@ -164,6 +181,24 @@ func TestInstallPHPMyAdminChain(t *testing.T) {
 		if !strings.Contains(conf, want) {
 			t.Fatalf("nginx conf missing %q", want)
 		}
+	}
+	// v1.6 D-26：alias/SCRIPT_FILENAME 指向网页可见程序目录；fastcgi 参数
+	// 模板仍经数据目录（nginx master 配置加载期读取，非 worker）。
+	for _, want := range []string{
+		"alias " + svc.phpMyAdminDir() + "/;",
+		"fastcgi_param SCRIPT_FILENAME " + svc.phpMyAdminDir() + "/$1;",
+		"include " + svc.toolDir + "/" + PHPMyAdminFastCGIConfName + ";",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Fatalf("nginx conf missing %q:\n%s", want, conf)
+		}
+	}
+	// 反向断言：注入不得再指向数据目录内的程序目录。按正斜杠归一比对且带
+	// 结尾斜杠——模板以 "/" 拼接（Windows 下 filepath.Join 为反斜杠会假阴性），
+	// 且不带结尾斜杠会误命中合法的 {TOOL_DIR}/phpmyadmin-fastcgi.conf。
+	forbidden := strings.TrimSuffix(filepath.ToSlash(svc.toolDir), "/") + "/phpmyadmin/"
+	if strings.Contains(filepath.ToSlash(conf), forbidden) {
+		t.Fatalf("nginx 注入不得再指向数据目录内的程序目录 %q:\n%s", forbidden, conf)
 	}
 	// 任务创建/终态审计走 store 同事务（TestTerminalAuditSameTx 断言）。
 }
@@ -340,8 +375,11 @@ func TestUninstallDataPreservation(t *testing.T) {
 				if strings.HasPrefix(c, "remove ") || strings.HasPrefix(c, "removeall ") {
 					path := strings.TrimPrefix(strings.TrimPrefix(c, "removeall "), "remove ")
 					inToolDir := strings.HasPrefix(path, svc.toolDir)
+					// v1.6 D-26：phpMyAdmin 程序目录迁至网页可见根（数据目录之外）
+					// ——仅允许精确命中该目录本身，网页根下其余路径一律不在白名单。
+					isWebDir := filepath.Clean(path) == filepath.Clean(svc.phpMyAdminDir())
 					isUnit := path == MongoExpressUnitPath
-					if !inToolDir && !isUnit {
+					if !inToolDir && !isWebDir && !isUnit {
 						t.Fatalf("uninstall touched non-whitelisted path: %q (I-C03)", c)
 					}
 					for _, forbidden := range []string{"/var/lib/mysql", "/var/lib/mongodb", "/var/lib/docker", "db_instance"} {
@@ -394,7 +432,7 @@ func TestUpgradeValidationAndChain(t *testing.T) {
 	if err := store.Tool().UpdateVersion(ctx, storedbt.ToolPHPMyAdmin, "5.2.1"); err != nil {
 		t.Fatal(err)
 	}
-	oldCfg := f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")]
+	oldCfg := f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")]
 	up, err := svc.Upgrade(ctx, testActor(), storedbt.ToolPHPMyAdmin)
 	if err != nil {
 		t.Fatal(err)
@@ -408,9 +446,79 @@ func TestUpgradeValidationAndChain(t *testing.T) {
 	if a.InstalledVersion != PHPMyAdminVersion {
 		t.Fatalf("version not updated: %s", a.InstalledVersion)
 	}
-	newCfg := f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")]
+	newCfg := f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")]
 	if string(newCfg) != string(oldCfg) {
 		t.Fatal("config.inc.php must be preserved on upgrade (D-14)")
+	}
+	if got := f.deploy.modes[filepath.Join(svc.phpMyAdminDir(), "tmp")]; got != phpTempDirMode {
+		t.Fatalf("升级后 TempDir 权限 = %v, want 粘滞位 0o1777", got)
+	}
+}
+
+// TestUpgradeLegacyDeployPathRejected v1.6 D-26：旧落位档案（{TOOL_DIR}/
+// phpmyadmin，0700 数据目录内）升级→任务 failed，reason 如实引导卸载重装
+// （迁移=重解压+重烘焙配置+重注入 location，与重装同构，不在升级链做半迁移）。
+func TestUpgradeLegacyDeployPathRejected(t *testing.T) {
+	f := defaultFakes()
+	svc, store := newTestService(t, f)
+	ctx := context.Background()
+	legacy := filepath.Join(svc.toolDir, "phpmyadmin")
+	if _, err := store.Tool().Create(ctx, storedbt.Tool{
+		ToolType: storedbt.ToolPHPMyAdmin, InstalledVersion: "5.2.1", DeployPath: legacy,
+		SiteRef:    `{"file":"/etc/nginx/conf.d/panel.conf","index":0,"serverName":"panel.example.test","scheme":"http"}`,
+		CredCipher: "c",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	up, err := svc.Upgrade(ctx, testActor(), storedbt.ToolPHPMyAdmin)
+	if err != nil {
+		t.Fatalf("upgrade create: %v", err)
+	}
+	svc.runTask(up.TaskID)
+	task, _ := store.Task().GetByID(ctx, up.TaskID)
+	if task.Status != storedbt.TaskFailed || task.Error == nil ||
+		!strings.Contains(*task.Error, "请先卸载后重新安装") {
+		t.Fatalf("legacy deploy path upgrade task = %+v", task)
+	}
+	// 档案不动（未升级、未删除），卸载仍可寻址旧落位。
+	a, _ := store.Tool().GetByType(ctx, storedbt.ToolPHPMyAdmin)
+	if a == nil || a.InstalledVersion != "5.2.1" || a.DeployPath != legacy {
+		t.Fatalf("failed upgrade must leave archive untouched: %+v", a)
+	}
+}
+
+// TestPHPMyAdminUninstallDir 卸载目录白名单（v1.6 D-26）：RemoveAll 由档案
+// deploy_path 驱动——仅当前落位与旧落位（含空值回退）可删，其余 fail-closed。
+func TestPHPMyAdminUninstallDir(t *testing.T) {
+	f := defaultFakes()
+	svc, _ := newTestService(t, f)
+	legacy := filepath.Join(svc.toolDir, "phpmyadmin")
+	cur := svc.phpMyAdminDir()
+	cases := []struct {
+		name, deployPath, want string
+		wantErr                bool
+	}{
+		{"当前落位", cur, cur, false},
+		{"旧落位（数据目录内）", legacy, legacy, false},
+		{"空值回退旧落位", "", legacy, false},
+		{"网页根下越界路径", filepath.Join(filepath.Dir(cur), "phpmyadmin-evil"), "", true},
+		{"当前落位的子路径", filepath.Join(cur, "tmp"), "", true},
+		{"数据目录本身", svc.dataDir, "", true},
+		{"根目录", "/", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := svc.phpMyAdminUninstallDir(tc.deployPath)
+			if tc.wantErr {
+				if err == nil || got != "" {
+					t.Fatalf("应拒绝删除: got %q err=%v", got, err)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("got %q err=%v, want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 

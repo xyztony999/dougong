@@ -34,7 +34,8 @@ type Service struct {
 	signon    *SignonService
 
 	dataDir     string
-	toolDir     string // {dataDir}/tools（TOOL_DIR，D-13）
+	toolDir     string // {dataDir}/tools（TOOL_DIR，D-13）——秘密文件与非网页文件
+	webDir      string // 网页可见工具程序目录根（TOOL_WEB_DIR，D-26；缺省 /var/www/dougong-tools）
 	mirror      string // tools.mirror（下载镜像前缀，默认空=官方源）
 	npmRegistry string // tools.npm_registry（默认空=官方 registry）
 	clock       func() time.Time
@@ -63,6 +64,10 @@ type Options struct {
 	Mirror      string
 	NpmRegistry string
 	Clock       func() time.Time
+	// WebDir 网页可见工具程序目录根（v1.6 D-26；空=ToolWebDirDefault
+	// /var/www/dougong-tools）。phpMyAdmin 程序树落 {WebDir}/phpmyadmin——
+	// 须被 nginx/PHP-FPM worker 读取，不能留在 0700 的数据目录；测试注入隔离。
+	WebDir string
 	// DisableDispatch 测试专用：创建任务不自动派发 worker goroutine（测试
 	// 同步调用 runTask 确定性断言，避免双执行竞态）；生产恒 false。
 	DisableDispatch bool
@@ -79,12 +84,16 @@ func New(store *storedbt.Store, vault *ToolVault, deps Deps, opts Options) *Serv
 	if dataDir == "" {
 		dataDir = "."
 	}
+	webDir := opts.WebDir
+	if webDir == "" {
+		webDir = ToolWebDirDefault
+	}
 	s := &Service{
 		store: store, vault: vault,
 		deploy: deps.Deploy, creds: deps.Creds, pipeline: deps.Pipeline,
 		env: deps.Env, sysd: deps.Sysd, phpfpm: deps.PhpFpm, nginx: deps.Nginx,
 		panel: deps.Panel, panelCert: deps.PanelCert, session: deps.Session, audit: deps.Audit,
-		dataDir: dataDir, toolDir: filepath.Join(dataDir, "tools"),
+		dataDir: dataDir, toolDir: filepath.Join(dataDir, "tools"), webDir: webDir,
 		mirror: opts.Mirror, npmRegistry: opts.NpmRegistry, clock: clock,
 		disableDispatch: opts.DisableDispatch,
 	}
@@ -94,6 +103,25 @@ func New(store *storedbt.Store, vault *ToolVault, deps Deps, opts Options) *Serv
 
 // ToolDir 工具管理目录根（{dataDir}/tools）。
 func (s *Service) ToolDir() string { return s.toolDir }
+
+// phpMyAdminDir phpMyAdmin 程序目录（{WebDir}/phpmyadmin，v1.6 D-26）：网页
+// 服务器直接读取的程序树，位于数据目录之外；秘密文件仍经 toolDir 管理。
+func (s *Service) phpMyAdminDir() string { return filepath.Join(s.webDir, "phpmyadmin") }
+
+// phpMyAdminUninstallDir 卸载目录白名单判定（v1.6 D-26）：RemoveAll 由档案
+// deploy_path 驱动，仅接受当前落位与旧版本落位（{TOOL_DIR}/phpmyadmin——
+// v0.6.9 及之前装在 0700 数据目录内）两种形态；空值按旧落位处理（档案自
+// v1.0 起恒写入，空值不该出现，取更保守的已知路径）；其余一律拒绝删除。
+func (s *Service) phpMyAdminUninstallDir(deployPath string) (string, error) {
+	legacy := filepath.Join(s.toolDir, "phpmyadmin")
+	switch {
+	case deployPath == "", filepath.Clean(deployPath) == filepath.Clean(legacy):
+		return legacy, nil
+	case filepath.Clean(deployPath) == filepath.Clean(s.phpMyAdminDir()):
+		return s.phpMyAdminDir(), nil
+	}
+	return "", fmt.Errorf("dbtools: unexpected phpmyadmin deploy path %q", deployPath)
+}
 
 // ---- ToolList（D-02 实时探测投影，I-11 无缓存）----
 

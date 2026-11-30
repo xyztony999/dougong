@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -313,7 +315,13 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 	}
 	ring.append("[sha256] verified " + PHPMyAdminSha256)
 
-	dest := filepath.Join(s.toolDir, "phpmyadmin")
+	if err := s.ensureWebDir(); err != nil {
+		return nil, err
+	}
+	// 程序目录落网页可见根（v1.6 D-26：{TOOL_WEB_DIR}/phpmyadmin，数据目录之外
+	// ——0700 数据目录下 nginx/PHP-FPM worker 读不到，install.sh 每次运行又
+	// 强制 0700，手工放宽必被升级重置）。
+	dest := s.phpMyAdminDir()
 	if err := s.deploy.RemoveAll(dest); err != nil { // 清洁落位（白名单工具目录）
 		return nil, err
 	}
@@ -321,7 +329,7 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 		return nil, err
 	}
 	_ = s.deploy.RemoveAll(filepath.Join(dest, "setup")) // 加固：移除 setup 目录
-	if err := s.deploy.MkdirAll(filepath.Join(dest, "tmp"), 0o777); err != nil {
+	if err := s.ensurePHPTempDir(dest); err != nil {
 		return nil, err
 	}
 	ring.append("[extract] " + dest)
@@ -515,6 +523,18 @@ func (s *Service) cleanupMongoUnit(ctx context.Context, ring *outputRing) {
 // upgradePHPMyAdmin 下载新 tarball（sha256）→ staging 解压 → 保留
 // config.inc.php/signon.php → 替换程序目录（signon 密钥 vault 不变）。
 func (s *Service) upgradePHPMyAdmin(ctx context.Context, ring *outputRing) (string, error) {
+	a, err := s.store.Tool().GetByType(ctx, storedbt.ToolPHPMyAdmin)
+	if err != nil || a == nil {
+		return "", errors.New("dbtools: phpmyadmin archive missing for upgrade")
+	}
+	// v1.6 D-26：旧版本装在 {dataDir}/tools/phpmyadmin（0700 数据目录内）。
+	// 迁移=重新解压到新落位+重新烘焙配置（旧 config/signon 模板本身已坏）
+	// +重注入 location——与重装同构，不在升级链做半迁移，如实引导卸载重装
+	// （任务失败 reason 可见，D-22）。
+	if a.DeployPath != "" && filepath.Clean(a.DeployPath) != filepath.Clean(s.phpMyAdminDir()) {
+		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
+			"reason": fmt.Sprintf("phpMyAdmin 程序目录已迁移到 %s，请先卸载后重新安装（数据库数据不受影响）", s.phpMyAdminDir())})
+	}
 	localPath, err := s.deploy.DownloadTarball(ctx, PHPMyAdminTarballURL, s.mirror, DownloadTimeout)
 	if err != nil {
 		return "", err
@@ -527,7 +547,10 @@ func (s *Service) upgradePHPMyAdmin(ctx context.Context, ring *outputRing) (stri
 	if !ok {
 		return "", errors.New("sha256_mismatch")
 	}
-	dest := filepath.Join(s.toolDir, "phpmyadmin")
+	dest := s.phpMyAdminDir()
+	if err := s.ensureWebDir(); err != nil {
+		return "", err
+	}
 	staging := dest + ".new"
 	if err := s.deploy.RemoveAll(staging); err != nil {
 		return "", err
@@ -557,11 +580,39 @@ func (s *Service) upgradePHPMyAdmin(ctx context.Context, ring *outputRing) (stri
 	if err := s.deploy.WriteFile(filepath.Join(dest, "signon.php"), oldSignon, 0o644); err != nil {
 		return "", err
 	}
-	if err := s.deploy.MkdirAll(filepath.Join(dest, "tmp"), 0o777); err != nil {
+	if err := s.ensurePHPTempDir(dest); err != nil {
 		return "", err
 	}
 	ring.append("[upgrade] 程序目录已替换，config.inc.php/signon.php 保留")
 	return PHPMyAdminVersion, nil
+}
+
+// ensureWebDir 网页可见根就绪（v1.6 D-26）：{TOOL_WEB_DIR} 0755 精确落定——
+// MkdirAll 的 mode 受进程 umask 削减，而 nginx/PHP-FPM worker 须穿行该目录
+// 才能读到程序树。
+func (s *Service) ensureWebDir() error {
+	if err := s.deploy.MkdirAll(s.webDir, 0o755); err != nil {
+		return err
+	}
+	return s.deploy.Chmod(s.webDir, 0o755)
+}
+
+// phpTempDirMode phpMyAdmin TempDir 权限：粘滞位+0777。注意 fs.FileMode 不是
+// Unix 位布局——粘滞位是 os.ModeSticky 标志位而非 0o1000（写 0o1777 只会得到
+// 无粘滞位的 0777：bit 9 在 syscallMode 里被忽略）。
+const phpTempDirMode fs.FileMode = os.ModeSticky | 0o777
+
+// ensurePHPTempDir phpMyAdmin TempDir（$cfg['TempDir']：模板缓存与大导出/
+// 导入的临时文件）：粘滞位 1777——PHP-FPM worker 须可写，粘滞位防他人删改
+// worker 创建的临时文件。os.MkdirAll 把 mode 交给 mkdir(2)，root umask 022
+// 会把 1777 削成 0755（v0.6.9 实机「TempDir is not accessible」根因），
+// 故建后经 Chmod 落定精确权限位。
+func (s *Service) ensurePHPTempDir(dest string) error {
+	tmp := filepath.Join(dest, "tmp")
+	if err := s.deploy.MkdirAll(tmp, phpTempDirMode); err != nil {
+		return err
+	}
+	return s.deploy.Chmod(tmp, phpTempDirMode)
 }
 
 // upgradeMongoExpress npm 重装新版本 → 单元重写（凭据形态不变：basic auth
@@ -645,7 +696,13 @@ func (s *Service) uninstallPHPMyAdmin(ctx context.Context, ring *outputRing) err
 	if err := s.cleanupAutoLanding(ctx, storedbt.ToolPHPMyAdmin, ref, ring); err != nil {
 		return err
 	}
-	if err := s.deploy.RemoveAll(filepath.Join(s.toolDir, "phpmyadmin")); err != nil {
+	// 卸载目录按档案 deploy_path 白名单判定（v1.6 D-26：兼容旧落位
+	// {TOOL_DIR}/phpmyadmin 与当前 {TOOL_WEB_DIR}/phpmyadmin；其余拒绝删除）。
+	dir, err := s.phpMyAdminUninstallDir(a.DeployPath)
+	if err != nil {
+		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{"reason": err.Error()})
+	}
+	if err := s.deploy.RemoveAll(dir); err != nil {
 		return err
 	}
 	if err := s.deploy.Remove(filepath.Join(s.toolDir, PHPMyAdminFastCGIConfName)); err != nil {

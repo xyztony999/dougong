@@ -28,6 +28,10 @@ type DeployGateway interface {
 	WriteFile(path string, content []byte, mode fs.FileMode) error
 	ReadFile(path string) ([]byte, error)
 	MkdirAll(path string, mode fs.FileMode) error
+	// Chmod 精确设置权限位（v1.6 D-26：不受进程 umask 削减——MkdirAll 把
+	// mode 交给 mkdir(2)，root umask 022 会把 0o1777 削成 0755；需要粘滞位
+	// 的 phpMyAdmin TempDir 建目录后须经此落定）。
+	Chmod(path string, mode fs.FileMode) error
 	Remove(path string) error
 	RemoveAll(path string) error
 	Rename(old, new string) error

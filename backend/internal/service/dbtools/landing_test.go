@@ -127,7 +127,7 @@ func TestAutoLandingInstallUnbound(t *testing.T) {
 	}
 	// SignonURL：未绑安装期无请求语境→动态 HTTP_HOST 去端口+面板端口
 	//（A-DBT11：reopen 为面板后端 API，非工具落地端口 18090）。
-	cfg := string(f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")])
+	cfg := string(f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")])
 	if !strings.Contains(cfg, "preg_replace('/:\\d+$/', '', $_SERVER['HTTP_HOST'])") ||
 		!strings.Contains(cfg, ":8687") || !strings.Contains(cfg, "/dbtool/access/reopen?instanceId=") {
 		t.Fatalf("SignonURL 动态面板端口表达式缺失:\n%s", cfg)
@@ -184,7 +184,7 @@ func TestAutoLandingInstallBound(t *testing.T) {
 		t.Fatalf("自动块语法问题: %v", issues)
 	}
 	// SignonURL 静态烘焙：面板直连基址含监听端口（A-DBT11）。
-	cfg := string(f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")])
+	cfg := string(f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")])
 	if !strings.Contains(cfg, "http://tools.example.test:8687") {
 		t.Fatalf("SignonURL 静态面板基址缺失:\n%s", cfg)
 	}
@@ -651,7 +651,7 @@ func TestAutoLandingTLSInstall(t *testing.T) {
 	if !strings.Contains(task.OutputTail, "请放行 TCP 18090、2087 端口（防火墙/云安全组）") {
 		t.Fatalf("outputTail 缺 2087 放行提示: %s", task.OutputTail)
 	}
-	cfg := string(f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "config.inc.php")])
+	cfg := string(f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "config.inc.php")])
 	if !strings.Contains(cfg, "https://tools.example.test:8687") {
 		t.Fatalf("SignonURL 面板基址缺失:\n%s", cfg)
 	}
@@ -664,7 +664,7 @@ func TestAutoLandingTLSInstall(t *testing.T) {
 		!strings.Contains(conf, "proxy_ssl_verify off;") {
 		t.Fatalf("TLS 面板 gate 回环应走 https+verify off:\n%s", conf)
 	}
-	signon := string(f.deploy.files[filepath.Join(svc.toolDir, "phpmyadmin", "signon.php")])
+	signon := string(f.deploy.files[filepath.Join(svc.phpMyAdminDir(), "signon.php")])
 	if !strings.Contains(signon, "curl_init('https://127.0.0.1:8687/dbtool/signon/verify')") ||
 		!strings.Contains(signon, "CURLOPT_SSL_VERIFYPEER => false") ||
 		// v0.6.9：SignonScript 契约（PMA 单参调用，$dgPass 须带默认值）。
