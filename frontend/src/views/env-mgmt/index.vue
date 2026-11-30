@@ -70,7 +70,7 @@ async function onInstall(item: EnvItem): Promise<void> {
 function handleEnvError(e: unknown): void {
   if (!(e instanceof ApiError)) return
   if (e.is('ENV_001')) {
-    message.error('包管理器通道不可用（apt/dnf·yum 均未检出）——变更功能不可用')
+    message.error('包管理器不可用（未检出 apt/dnf/yum）——无法安装/卸载')
     return
   }
   if (e.is('ENV_003')) {
@@ -91,10 +91,10 @@ function handleEnvError(e: unknown): void {
 
 const channelTag = computed(() => {
   if (!store.channel.available) {
-    return { text: '包管理通道不可用（变更功能已禁用）', type: 'warning' as const }
+    return { text: '包管理器不可用（安装/卸载已禁用）', type: 'warning' as const }
   }
   const label = store.channel.family != null ? dictItem(PACKAGE_MANAGER_FAMILY, store.channel.family).label : ''
-  return { text: `包管理通道：${label}`, type: 'success' as const }
+  return { text: `包管理器：${label}`, type: 'success' as const }
 })
 
 /** 卡片实况渲染辅助（v1.1 三态 ⚠️A9：installed=null 仅条目级真错误显橙——通道级

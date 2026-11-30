@@ -336,7 +336,7 @@ onUnmounted(() => {
 
     <!-- SVC_008：页面级错误横幅 + 重试，表格区域不渲染（I-01 不显示过期数据） -->
     <n-card v-if="store.listUnavailable" size="small">
-      <n-alert type="error" title="systemd 服务通道不可用，无法获取服务列表">
+      <n-alert type="error" title="systemd 不可用，无法获取服务列表">
         <n-button size="small" @click="store.loadList()">重试</n-button>
       </n-alert>
     </n-card>
@@ -380,7 +380,7 @@ onUnmounted(() => {
       <n-descriptions v-if="failResult !== null" :column="1" label-placement="left" bordered size="small">
         <n-descriptions-item label="服务">{{ failResult.name }}</n-descriptions-item>
         <n-descriptions-item label="失败原因">{{ failResult.reason }}</n-descriptions-item>
-        <n-descriptions-item label="实际终态">
+        <n-descriptions-item label="实际状态">
           <n-tag v-if="failStateDict !== null" :type="failStateDict.tag" size="small" :bordered="false">
             {{ failStateDict.label }}
           </n-tag>

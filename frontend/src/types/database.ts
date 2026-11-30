@@ -300,12 +300,12 @@ export const DBM_ERROR_TEXT: Readonly<Record<string, string>> = {
   DBM_013: '导入执行失败（不自动回滚）',
   DBM_014: '导入文件超过 512MiB 上限',
   DBM_015: 'key 不存在（可能已过期）',
-  DBM_016: '实例有导出/导入任务在途，请稍后重试',
-  DBM_017: 'key 匹配模式非法（不支持全量语义）',
+  DBM_016: '实例有导出/导入任务正在进行，请稍后重试',
+  DBM_017: 'key 匹配模式非法（仅支持可见字符，不含空格）',
   DBM_018: '接口与实例引擎不符',
   DBM_019: '实例密码已修改成功，但面板保存的账号密码同步失败——请立即重新配置账号密码',
   DBM_020: '该连接目标已存在其他实例档案',
-  DBM_021: '引擎客户端通道不可用（宿主机未安装 mysql/redis-cli）',
+  DBM_021: '数据库命令行工具不可用（宿主机未安装 mysql/redis-cli）',
   DBM_022: '目标表不存在',
   DBM_023: '该表无单列主键，不支持行级编辑/删除',
   DBM_024: '行已不存在或已被修改',
@@ -357,7 +357,7 @@ export function dbmAuthRejectedTips(engine: string): string[] {
     return [
       '确认账户已创建：MySQL 对不存在的账户同样返回 Access denied——可在服务器执行 sudo mysql -e "SELECT user,host,plugin FROM mysql.user;" 核查',
       '确认账户 host 覆盖连接来源：TCP 连 localhost 时账户 host 须为 localhost / 127.0.0.1 / %（面板「用户管理」建用户默认 host=localhost）',
-      '确认密码与创建时一致：@ 等特殊字符面板原样传递；遗忘可在服务器经 ALTER USER 重置，或经面板「用户管理」删除重建（需实例已有有效凭据）'
+      '确认密码与创建时一致：@ 等特殊字符面板原样传递；遗忘可在服务器经 ALTER USER 重置，或经面板「用户管理」删除重建（需实例已配置有效的账号密码）'
     ]
   }
   if (engine === 'redis') {
@@ -367,7 +367,7 @@ export function dbmAuthRejectedTips(engine: string): string[] {
   }
   if (engine === 'mongodb') {
     return [
-      '确认账户存在于 admin 库（面板固定 authSource=admin 验证）且密码正确；可经「用户治理」核查或重建'
+      '确认账户存在于 admin 库（面板固定 authSource=admin 验证）且密码正确；可经「用户管理」核查或重建'
     ]
   }
   return ['确认账户已创建且密码正确；认证被拒的具体原因见上方服务器原文']
@@ -743,13 +743,13 @@ export function validateCollectionName(name: string): string | null {
 export const CONN_STATE_TOOLTIP =
   '绿色=可达（面板能连上该实例）；橙色=不可达。仅反映连通性，不代表账号密码正确。'
 export const CREDENTIALS_TOOLTIP =
-  '是否已在面板配置该实例登录凭据（加密存储、不回显）。未配置时治理与观测不可用。'
+  '是否已在面板保存该实例的登录账号密码（加密存储、保存后不再显示）。未配置时无法管理和查看状态。'
 
 /** F1 TCP 优先图例文案（PageSpec 4.1 清单说明行；D-21 探测策略呈现面） */
 export const TCP_FIRST_LEGEND =
-  '面板优先经 TCP 纳管；仅当实例关闭 TCP（skip-networking）时经本机 Socket 兜底发现。'
+  '面板优先经 TCP 连接；仅当实例关闭 TCP（skip-networking）时经本机 Socket 发现。'
 export const REDUNDANT_SOCKET_TOOLTIP =
-  '该实例已可经 TCP 纳管；此 Socket 档案因已配置账号密码而保留。建议改配 TCP 行凭据后手动移除本行。'
+  '该实例已可经 TCP 连接；此 Socket 档案因已保存账号密码而保留。建议在 TCP 行配置账号密码后手动移除本行。'
 
 /** I-10 行写禁用态 tooltip（singlePk=false 同源判定，DBM_023 服务端兜底） */
 export const NO_SINGLE_PK_TOOLTIP =

@@ -16,7 +16,7 @@ export type MonitorErrorCode = 'MON_001' | 'MON_002' | 'MON_003' | 'MON_004'
 export const MON_ERROR_TEXT: Readonly<Record<string, string>> = {
   MON_001: '查询参数非法：时间窗口不在支持范围内',
   MON_002: '查询参数非法：指标维度不在支持范围内',
-  MON_003: '查询参数非法：统计口径仅 CPU 维度可用'
+  MON_003: '查询参数非法：统计方式仅 CPU 维度可用'
 }
 
 /** ---- GET /monitoring/metrics/snapshot（api 4.1.4） ---- */

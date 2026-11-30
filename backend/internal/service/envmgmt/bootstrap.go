@@ -38,7 +38,7 @@ func (s *Service) runBootstrap(ctx context.Context, task storeenv.Task, ring *ou
 	}
 	if s.bootstrap == nil {
 		s.recordBootstrapAudit(ctx, task, storeenv.BootstrapFailed)
-		return bootstrapResult(storeenv.BootstrapFailed, "引导通道未装配（database-mgmt OHS 不可用）", ring, task)
+		return bootstrapResult(storeenv.BootstrapFailed, "数据库管理模块不可用，无法自动初始化", ring, task)
 	}
 	// 服务就绪：幂等 start 目录 DB 单元（⚠️A15；start 对已运行无副作用，enable
 	// 不强制沿 ⚠️A5）。启动失败不阻断——db-mgmt 引导有界重试等待就绪，最终如实。

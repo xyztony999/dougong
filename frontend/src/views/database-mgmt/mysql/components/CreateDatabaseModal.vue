@@ -69,7 +69,7 @@ const rules = computed<FormRules>(() => ({
     { required: true, message: '请输入库名', trigger: ['blur'] },
     {
       validator: (_rule, value: string) => DB_NAME_RE.test(value),
-      message: '库名须为标识符（字母/数字/_/$，非纯数字，≤64 字符，R-14）',
+      message: '库名须为标识符（字母/数字/_/$，非纯数字，≤64 字符）',
       trigger: ['blur']
     }
   ],

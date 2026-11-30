@@ -593,7 +593,7 @@ func (s *Service) ListVersions(ctx context.Context, envType string) (*VersionLis
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return nil, errcodeChannelUnavailable("包管理器通道不可用（apt/dnf·yum 均未检出）")
+		return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
 	}
 	cands := entry.PkgByFamily[ch.Family]
 	if len(cands) == 0 {

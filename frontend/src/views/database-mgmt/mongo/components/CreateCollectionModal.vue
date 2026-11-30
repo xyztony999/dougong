@@ -44,7 +44,7 @@ const rules: FormRules = {
     { required: true, message: '请输入集合名', trigger: ['blur'] },
     {
       validator: (_rule, value: string) => validateCollectionName(value) === null,
-      message: '集合名须非空、不以 $ 开头、不含空白或空字符（R-14）',
+      message: '集合名须非空、不以 $ 开头、不含空白或空字符',
       trigger: ['blur']
     }
   ]
@@ -89,7 +89,7 @@ async function onSubmit(): Promise<void> {
     :mask-closable="false"
   >
     <n-alert type="info" class="hint">
-      MongoDB 库随首集合写入产生——新建集合即完成建库（隐式建库语义）。
+      MongoDB 的库在写入首个集合时自动创建——新建集合即完成建库。
     </n-alert>
     <n-alert v-if="inlineError !== null" type="error" class="hint" :title="inlineError" />
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">

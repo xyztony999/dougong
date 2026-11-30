@@ -56,7 +56,7 @@ function onUpdateShow(v: boolean): void {
       </div>
       <!-- locatable=false：DK_015 语义降级提示 + 容器级兜底引导（PageSpec 5.2） -->
       <n-alert v-if="locatableFailed" type="warning" class="locate-alert">
-        工作目录或配置文件缺失，无法获取项目日志（可经容器页逐个操作兜底）
+        工作目录或配置文件缺失，无法获取项目日志（可到容器页逐个查看）
       </n-alert>
       <n-card size="small" title="日志" class="drawer-card">
         <log-follow-card :disabled="locatableFailed" />

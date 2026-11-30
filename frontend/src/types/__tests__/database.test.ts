@@ -31,12 +31,12 @@ import {
 import type { TableRow } from '../database'
 
 describe('dbmErrorText（DBM_021 增量）', () => {
-  it('DBM_021 通道不可用：基础文案 + reason 附加', () => {
+  it('DBM_021 命令行工具不可用：基础文案 + reason 附加', () => {
     expect(dbmErrorText('DBM_021', null)).toBe(
-      '引擎客户端通道不可用（宿主机未安装 mysql/redis-cli）'
+      '数据库命令行工具不可用（宿主机未安装 mysql/redis-cli）'
     )
     expect(dbmErrorText('DBM_021', { reason: 'dbmysql: "mysql" not found in PATH' })).toBe(
-      '引擎客户端通道不可用（宿主机未安装 mysql/redis-cli）：dbmysql: "mysql" not found in PATH'
+      '数据库命令行工具不可用（宿主机未安装 mysql/redis-cli）：dbmysql: "mysql" not found in PATH'
     )
   })
 

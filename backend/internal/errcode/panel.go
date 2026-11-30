@@ -21,14 +21,14 @@ var (
 	ErrBindDomainRequired = New("PANEL_007", "尚未绑定域名，请先在面板设置中绑定域名")
 	// ErrPanelNginxUnavailable PANEL_008 nginx 未检出或 80 挑战通道不可用（D-P15；
 	// 变体名避开 site-mgmt SITE_012 同名哨兵）。
-	ErrPanelNginxUnavailable = New("PANEL_008", "nginx 未检出或 80 挑战通道不可用")
+	ErrPanelNginxUnavailable = New("PANEL_008", "nginx 未检出或 80 端口未监听")
 	// ErrPanelAcmeFailed PANEL_009 ACME 签发/续期失败（挑战不通/CA 拒绝/超时，D-P13；
 	// 变体名避开 site-mgmt CERT_004 同名哨兵）。
 	ErrPanelAcmeFailed = New("PANEL_009", "ACME 签发或续期失败")
 	// ErrAcmeStateInvalid PANEL_010 证书非 acme 来源或当前状态不允许该操作（D-P13）。
 	ErrAcmeStateInvalid = New("PANEL_010", "证书当前状态不允许该操作")
 	// ErrAcmeCertExists PANEL_011 已有 valid/expiring_soon 的 acme 证书再次申请（防 CA 配额浪费）。
-	ErrAcmeCertExists = New("PANEL_011", "已有有效的 ACME 证书，续期请走续期通道")
+	ErrAcmeCertExists = New("PANEL_011", "已有有效的 ACME 证书，请使用续期功能")
 	// ErrInitPasswordMissing PANEL_012 CLI reset-password 未设置 DOUGONG_INIT_PASSWORD
 	// 环境变量（v2.1，ADR-030/D-P17：新密码仅经环境变量注入、不经 argv，同 init
 	// 口径；CLI 退出码 2）。

@@ -350,7 +350,7 @@ const userColumns = computed<DataTableColumns<MongoUserItem>>(() => {
                 { default: () => '删除' }
               ),
             default: () =>
-              `删除用户 ${row.username}？其全部库级角色将一并回收（引擎语义）。`
+              `删除用户 ${row.username}？其全部库级角色将一并回收。`
           }
         )
       ]

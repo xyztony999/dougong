@@ -521,7 +521,7 @@ const containerScrollX = computed(() => (authStore.isAdmin ? 1050 : 750))
 /** Compose 操作列：locatable 驱动（false 全禁用 + Tooltip 兜底口径）+ 项目级在途互斥 */
 function renderComposeActions(row: DockerComposeItem): VNode {
   const inFlight = store.isInFlight(`compose:${row.project}`)
-  const locateTip = '工作目录或配置文件缺失，无法执行项目级操作；可在容器页逐个操作兜底'
+  const locateTip = '工作目录或配置文件缺失，无法执行项目级操作；可在容器页逐个操作'
   const verbDefs: ReadonlyArray<{ verb: ComposeVerb; confirm: string; danger?: boolean }> = [
     { verb: 'up', confirm: '确认执行 up？将按配置文件创建/启动项目全部服务。' },
     { verb: 'restart', confirm: `确认重启项目 ${row.project} 全部服务？` },

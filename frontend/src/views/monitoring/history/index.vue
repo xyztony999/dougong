@@ -77,7 +77,7 @@ onMounted(() => {
         <span class="ctrl-label">指标维度</span>
         <n-select v-model:value="dimensionModel" :options="dimensionOptions" class="ctrl" />
         <template v-if="isCpu">
-          <span class="ctrl-label">统计口径</span>
+          <span class="ctrl-label">统计方式</span>
           <n-select v-model:value="scopeModel" :options="scopeOptions" class="ctrl ctrl-scope" />
         </template>
         <n-button type="primary" :loading="store.trendLoading" @click="store.loadTrend()">

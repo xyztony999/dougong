@@ -358,7 +358,7 @@ func (s *Service) Install(ctx context.Context, actor *authsvc.Identity, envType,
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return nil, errcodeChannelUnavailable("包管理器通道不可用（apt/dnf·yum 均未检出）")
+		return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
 	}
 	action := storeenv.ActionInstall
 	if _, inst, ok := s.probeInstalled(ctx, entry, ch.Family); ok && inst {
@@ -390,7 +390,7 @@ func (s *Service) Uninstall(ctx context.Context, actor *authsvc.Identity, envTyp
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return nil, errcodeChannelUnavailable("包管理器通道不可用（apt/dnf·yum 均未检出）")
+		return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
 	}
 	if _, _, found, ok := s.installedPkg(ctx, entry, ch.Family); !ok || !found {
 		return nil, errcodeNotInstalled()

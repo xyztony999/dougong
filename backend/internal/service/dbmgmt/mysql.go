@@ -168,7 +168,7 @@ func (s *Service) CreateDatabase(ctx context.Context, actor *authsvc.Identity, r
 	}
 	if !containsString(charsets, charset) {
 		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "charset", Message: "charset 不在实例实况候选内"})
+			Field: "charset", Message: "charset 不在实例支持的字符集列表内"})
 	}
 	exists, err := s.mysql.DatabaseExists(ctx, t, c, req.Name)
 	if err != nil {

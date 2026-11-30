@@ -285,7 +285,7 @@ func (s *Service) nodeServiceOp(ctx context.Context, app storeapp.App, op string
 // 不出现「已注销但注册不上」的中间态。
 func (s *Service) nodeReregister(ctx context.Context, app storeapp.App, sp StartSpec) error {
 	if s.node == nil || s.pm2 == nil || s.dataDir == "" {
-		return errUnitOp("Node 运行时通道未装配")
+		return errUnitOp("Node 运行时不可用")
 	}
 	launcher, err := pmx.EnsureLauncher(filepath.Join(s.dataDir, "app"))
 	if err != nil {

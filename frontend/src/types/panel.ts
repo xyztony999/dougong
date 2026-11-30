@@ -38,7 +38,7 @@ export const PANEL_ERROR_TEXT: Readonly<Record<string, string>> = {
   PANEL_005: '版本源不可达，可稍后手动重试',
   PANEL_006: '所选语言暂不支持',
   PANEL_007: '请先绑定域名再申请证书',
-  PANEL_008: 'nginx 不可用或 80 端口未监听（HTTP-01 挑战通道不可用）'
+  PANEL_008: 'nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）'
 }
 
 /** ---- GET /panel/config/detail（api 4.1.4） ---- */

@@ -313,7 +313,7 @@ const createShow = ref(false)
 
 /** nginx 可用性空态文案：SITE_012 data.reason 如实呈现（不虚构列表） */
 const nginxUnavailableReason = computed(() =>
-  !store.nginxAvailable ? 'nginx 未检出或 nginx -t 通道不可用（SITE_012）。' : ''
+  !store.nginxAvailable ? 'nginx 未检出或无法执行 nginx -t。' : ''
 )
 
 onMounted(() => {
@@ -366,7 +366,7 @@ onMounted(() => {
           <div v-for="(dup, i) in store.duplicates" :key="i" class="dup-row">
             {{ dup.serverNames.join(', ') }}（{{ dup.listen.join(', ') }}）：
             <span class="cell-mono">{{ dup.files.join('、') }}</span>
-            —— 面板已按消重优先级（sites-enabled &gt; conf.d &gt; vhost.d）登记写回落点，重复定义未被修改。
+            —— 面板修改时只写入优先级最高的文件（sites-enabled &gt; conf.d &gt; vhost.d），重复定义未被修改。
           </div>
         </n-alert>
       </n-card>

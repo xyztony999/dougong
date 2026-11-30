@@ -94,7 +94,7 @@ const rules = computed<FormRules>(() => ({
     ? [
         {
           validator: (_rule, value: string) => value.startsWith('/'),
-          message: 'socket 路径须为绝对路径（以 / 开头，I-08）',
+          message: 'socket 路径须为绝对路径（以 / 开头）',
           trigger: ['blur', 'input']
         }
       ]
@@ -107,7 +107,7 @@ const rules = computed<FormRules>(() => ({
     : [
         {
           validator: (_rule, value: number | null) => value !== null && value >= 1 && value <= 65535,
-          message: '端口范围 1~65535（I-08）',
+          message: '端口范围 1~65535',
           trigger: ['blur', 'change']
         }
       ],
@@ -152,11 +152,11 @@ async function onSubmit(): Promise<void> {
       }
       if (e.is('DBM_021')) {
         inlineError.value =
-          '引擎客户端通道不可用：宿主机未安装 mysql/redis-cli 客户端（实例本身可能正常；安装对应客户端后重试）'
+          '数据库命令行工具不可用：宿主机未安装 mysql/redis-cli 客户端（实例本身可能正常；安装对应客户端后重试）'
         return
       }
       if (e.is('DBM_020')) {
-        inlineError.value = '该连接目标已存在其他实例档案（DBM_020）'
+        inlineError.value = '该连接目标已存在其他实例档案'
         return
       }
       // 其余错误已由拦截器提示（网络/AUTH 族）

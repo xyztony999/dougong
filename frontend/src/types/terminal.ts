@@ -186,4 +186,4 @@ export function terminalErrorText(code: string, data: unknown): string {
 }
 
 /** TERM_007 候选清单失败文案（对话框 NAlert + 重试；不显示虚构数据，api 3.4） */
-export const TERM_007_TEXT = '系统用户实况读取失败，无法提供候选清单（不显示虚构数据）'
+export const TERM_007_TEXT = '系统用户列表读取失败，无法提供候选清单'

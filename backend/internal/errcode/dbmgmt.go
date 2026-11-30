@@ -13,11 +13,11 @@ var (
 	// data.reason；启停实例归 service-mgmt）。
 	ErrDBMInstanceUnreachable = New("DBM_003", "实例连接不可达")
 	// ErrDBMCredentialsNotSet DBM_004 实例未配置凭据（data.hint=credentials）。
-	ErrDBMCredentialsNotSet = New("DBM_004", "实例未配置凭据")
+	ErrDBMCredentialsNotSet = New("DBM_004", "实例未配置账号密码")
 	// ErrDBMCredentialsInvalid DBM_005 凭据验证失败=认证被拒（data.reason；不落库，D-03）。
-	ErrDBMCredentialsInvalid = New("DBM_005", "凭据验证失败：认证被拒")
+	ErrDBMCredentialsInvalid = New("DBM_005", "账号密码验证失败：认证被拒")
 	// ErrDBMConnTestFailed DBM_006 凭据验证失败=网络/socket 层（data.reason；不落库）。
-	ErrDBMConnTestFailed = New("DBM_006", "凭据验证失败：连接失败")
+	ErrDBMConnTestFailed = New("DBM_006", "账号密码验证失败：连接失败")
 	// ErrDBMDatabaseNotFound DBM_007 目标库不存在（实况校验）。
 	ErrDBMDatabaseNotFound = New("DBM_007", "目标数据库不存在")
 	// ErrDBMDatabaseExists DBM_008 同名库已存在（实况）。
@@ -37,20 +37,20 @@ var (
 	// ErrDBMKeyNotFound DBM_015 TTL 查询的 key 不存在（实况；过期即消失）。
 	ErrDBMKeyNotFound = New("DBM_015", "key 不存在")
 	// ErrDBMInstanceBusy DBM_016 实例有导出/导入在途（D-12 内存任务表）。
-	ErrDBMInstanceBusy = New("DBM_016", "实例有导出/导入任务在途，请稍后重试")
+	ErrDBMInstanceBusy = New("DBM_016", "实例有导出/导入任务正在进行，请稍后重试")
 	// ErrDBMInvalidPattern DBM_017 key 匹配模式非法（R-14；禁 KEYS 全量语义）。
 	ErrDBMInvalidPattern = New("DBM_017", "key 匹配模式非法")
 	// ErrDBMEngineMismatch DBM_018 接口与实例引擎不符（I-05 前置链）。
 	ErrDBMEngineMismatch = New("DBM_018", "接口与实例引擎不符")
 	// ErrDBMCredSyncFailed DBM_019 引擎侧改密成功、面板密文同步失败（D-05；
 	// data.recoverHint=credentials；不回滚引擎侧）。
-	ErrDBMCredSyncFailed = New("DBM_019", "密码已修改，但面板凭据同步失败")
+	ErrDBMCredSyncFailed = New("DBM_019", "密码已修改，但面板保存的账号密码同步失败")
 	// ErrDBMIdentityConflict DBM_020 连接目标纠正后 identity_key 冲突（I-01/D-03）。
 	ErrDBMIdentityConflict = New("DBM_020", "连接目标与既有实例档案冲突")
 	// ErrDBMChannelUnavailable DBM_021 引擎客户端通道不可用（mysql/redis-cli
 	// 二进制未检出；data.reason。区别于 DBM_006 网络不可达——实例可能正常，
 	// 是宿主机缺客户端，v0.1.4 凭据 INTERNAL bug 修复轮补齐）。
-	ErrDBMChannelUnavailable = New("DBM_021", "引擎客户端通道不可用（宿主机未安装 mysql/redis-cli）")
+	ErrDBMChannelUnavailable = New("DBM_021", "数据库命令行工具不可用（宿主机未安装 mysql/redis-cli）")
 	// ErrDBMTableNotFound DBM_022 目标表不存在（实况校验；table/structure、
 	// table/drop、row/* 前置，api v2.3 §3.4）。
 	ErrDBMTableNotFound = New("DBM_022", "目标表不存在")
@@ -78,5 +78,5 @@ var (
 	// 编号沿革（A-DB13）：v0.1.4 修复轮原占 DBM_022；api v2.3 §3.4 定稿
 	// DBM_022=TABLE_NOT_FOUND，本码续接空号改 DBM_029（语义不变，前端映射
 	// 须同步——见 backend/tasks.md 增量轮裁定表）。
-	ErrDBMEngineUnauthorized = New("DBM_029", "引擎操作被拒（凭据账户权限不足）")
+	ErrDBMEngineUnauthorized = New("DBM_029", "引擎操作被拒（当前账号权限不足）")
 )

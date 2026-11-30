@@ -56,7 +56,7 @@ const rules: FormRules = {
   username: [
     {
       validator: (_rule, value: string) => /^[A-Za-z0-9_]{1,64}$/.test(value),
-      message: '用户名须为 1~64 字符的字母/数字/下划线（R-14）',
+      message: '用户名须为 1~64 字符的字母/数字/下划线',
       trigger: ['blur', 'input']
     }
   ],
@@ -127,13 +127,13 @@ async function onSubmit(): Promise<void> {
         />
       </n-form-item>
       <n-form-item label="目标库" path="db">
-        <n-select v-model:value="form.db" :options="dbOptions" filterable tag placeholder="首角色生效的库（可输入候选外库名——预授权）" />
+        <n-select v-model:value="form.db" :options="dbOptions" filterable tag placeholder="首个角色生效的库（可输入列表外的库名）" />
       </n-form-item>
       <n-form-item label="角色" path="role">
         <n-select v-model:value="form.role" :options="roleOptions" />
       </n-form-item>
       <n-alert type="info" :show-icon="false" style="margin-bottom: 10px">
-        创建即首库首角色（D-19）：用户建于 admin 库，首个角色为「目标库 + 所选角色」；后续可在用户行「角色管理」增减。
+        用户创建在 admin 库，首个角色为「目标库 + 所选角色」；后续可在用户行「角色管理」增减。
       </n-alert>
       <n-alert v-if="inlineError !== null" type="error" :show-icon="false">
         {{ inlineError }}

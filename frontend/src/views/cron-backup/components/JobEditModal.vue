@@ -50,7 +50,7 @@ watch(show, (v) => {
 
 const rules: FormRules = {
   expr: { required: true, message: '请输入表达式', trigger: 'blur' },
-  command: { required: true, message: '请输入命令（R-14 非空）', trigger: 'blur' }
+  command: { required: true, message: '请输入命令', trigger: 'blur' }
 }
 
 /** 预览为提交前置（PageSpec 5.1：未通过校验禁止保存按钮） */

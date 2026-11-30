@@ -340,7 +340,7 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 	var nodeBin, npmBin string
 	if runtime == storeapp.RuntimeNode {
 		if s.node == nil || s.pm2 == nil {
-			return nil, errNodeEnv(nil, "Node 运行时通道未装配，无法托管 Node 项目")
+			return nil, errNodeEnv(nil, "Node 运行时不可用，无法托管 Node 项目")
 		}
 		nb, mb, err := s.node.ResolveBins(ctx)
 		if err != nil {
@@ -578,7 +578,7 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 	// Node 运行时经 PM2（ADR-033 D-17：enable/disable 会同时启动/停止并保存进程列表）。
 	if appRuntime(app) == storeapp.RuntimeNode {
 		if s.pm2 == nil {
-			return nil, errUnitOp("PM2 通道未装配，无法操作 Node 项目")
+			return nil, errUnitOp("PM2 不可用，无法操作 Node 项目")
 		}
 		if err := s.nodeServiceOp(ctx, app, op); err != nil {
 			return nil, err
@@ -692,7 +692,7 @@ func (s *Service) LogTail(ctx context.Context, appID int64, lines int) (*LogData
 	// Node 运行时取 PM2 日志文件尾部（ADR-033）。
 	if appRuntime(app) == storeapp.RuntimeNode {
 		if s.pm2 == nil {
-			return nil, errUnitOp("日志查询失败：PM2 通道未装配")
+			return nil, errUnitOp("日志查询失败：PM2 不可用")
 		}
 		content, err := s.nodeLogTail(ctx, app, lines)
 		if err != nil {
@@ -723,7 +723,7 @@ func (s *Service) SiteLink(ctx context.Context, actor *authsvc.Identity, req Sit
 		return nil, errcode.ErrAppNotFound
 	}
 	if s.siteLink == nil {
-		return nil, errSiteLink("建站通道未装配（site-mgmt 未接入）")
+		return nil, errSiteLink("网站管理模块不可用，无法建站")
 	}
 	if _, err := s.siteLink.CreateReverseProxySite(ctx, actor, app.Name, app.ListenPort, strings.TrimSpace(req.Domain)); err != nil {
 		return nil, errSiteLink(err.Error()) // site-mgmt 错误语义透传（D-12）

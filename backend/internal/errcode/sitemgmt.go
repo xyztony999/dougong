@@ -19,15 +19,15 @@ var (
 	// ErrSiteInvalidDomain SITE_007 server_name 形态非法（空/含空格/通配符越界，R-14）。
 	ErrSiteInvalidDomain = New("SITE_007", "域名形态非法")
 	// ErrSiteInvalidUpstream SITE_008 反代上游地址非法（非 http(s)://host[:port] 形态，R-14）。
-	ErrSiteInvalidUpstream = New("SITE_008", "反代上游地址非法（须为 http(s)://host[:port]）")
+	ErrSiteInvalidUpstream = New("SITE_008", "反向代理上游地址非法（须为 http(s)://host[:port]）")
 	// ErrPoolNotFound SITE_009 指定 php-fpm pool 不存在（实况校验，D-14）。
 	ErrPoolNotFound = New("SITE_009", "指定的 php-fpm pool 不存在")
 	// ErrSourceStale SITE_010 源码编辑基线过期（D-06）；data.currentMtime，重新加载后编辑。
-	ErrSourceStale = New("SITE_010", "源码基线已过期（文件已被外部修改，请重新加载）")
+	ErrSourceStale = New("SITE_010", "文件已被外部修改，请重新加载后再编辑")
 	// ErrLogNotFound SITE_011 日志文件不存在/不可读（⚠️A15 回退链穷尽，D-07）。
 	ErrLogNotFound = New("SITE_011", "日志文件不存在或不可读")
 	// ErrNginxUnavailable SITE_012 nginx 未检出或 `nginx -t` 通道不可用（D-15 空态）；data.reason。
-	ErrNginxUnavailable = New("SITE_012", "nginx 未检出或通道不可用")
+	ErrNginxUnavailable = New("SITE_012", "nginx 未检出或无法执行 nginx -t")
 	// ErrSiteBackupFailed SITE_013 写前快照失败：本次写入整体不执行（FR-01，配置未动）；data.reason。
 	ErrSiteBackupFailed = New("SITE_013", "写前备份失败，本次写入未执行")
 	// ErrSiteInvalidSource SITE_014 源码内容非法：超 1MiB 上限或非 UTF-8（R-14）。

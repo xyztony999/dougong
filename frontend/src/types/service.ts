@@ -71,7 +71,7 @@ export const SVC_ERROR_TEXT: Readonly<Record<string, string>> = {
   SVC_003: '该服务已不存在（可能已被卸载）',
   SVC_004: '参数非法',
   SVC_005: '参数非法',
-  SVC_006: '操作仍在执行，请稍后刷新列表确认终态',
+  SVC_006: '操作仍在执行，请稍后刷新列表确认结果',
   SVC_007: '操作失败',
-  SVC_008: 'systemd 服务通道不可用，无法获取服务列表'
+  SVC_008: 'systemd 不可用，无法获取服务列表'
 }

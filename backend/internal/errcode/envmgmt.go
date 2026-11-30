@@ -5,7 +5,7 @@ package errcode
 var (
 	// ErrEnvChannelUnavailable ENV_001 包管理器通道不可用（非 Linux / apt 与
 	// dnf·yum 皆未检出，D-03）；data.reason；变更接口前置拒绝，列表不报错。
-	ErrEnvChannelUnavailable = New("ENV_001", "包管理器通道不可用")
+	ErrEnvChannelUnavailable = New("ENV_001", "包管理器不可用")
 	// ErrEnvInvalidType ENV_002 envType 不在 env_type 六值目录内（R-14）。
 	ErrEnvInvalidType = New("ENV_002", "环境类型非法")
 	// ErrEnvTaskInFlight ENV_003 同环境在途任务互斥（D-04/I-01）；data.taskId。

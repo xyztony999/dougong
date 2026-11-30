@@ -72,7 +72,7 @@ func (s *Service) runTask(taskID int64) {
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		e := "包管理器通道不可用"
+		e := "包管理器不可用"
 		finish(storeenv.TaskFailed, &e, ring.String(), nil, nil)
 		return
 	}

@@ -80,7 +80,7 @@ function onFilterStatus(v: string | null): void {
         :show-icon="true"
         style="margin-bottom: 10px"
       >
-        有任务进行中，手动刷新查看进度（详情区 5s 自动刷新至终态）。
+        有任务进行中，手动刷新查看进度（详情区每 5 秒自动刷新，直到任务结束）。
       </n-alert>
 
       <n-data-table
