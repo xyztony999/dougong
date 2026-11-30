@@ -243,6 +243,7 @@ async function onLogout(): Promise<void> {
         :collapsed-width="64"
         :width="220"
         show-trigger
+        :native-scrollbar="false"
         v-model:collapsed="siderCollapsed"
       >
         <div class="brand" :class="{ 'brand-collapsed': siderCollapsed }">
@@ -293,7 +294,7 @@ async function onLogout(): Promise<void> {
             <n-button size="small" :loading="logoutLoading" @click="onLogout">登出</n-button>
           </div>
         </n-layout-header>
-        <n-layout-content class="content">
+        <n-layout-content class="content" :native-scrollbar="false">
           <router-view />
         </n-layout-content>
       </n-layout>
@@ -311,6 +312,7 @@ async function onLogout(): Promise<void> {
   gap: 8px;
   font-weight: 600;
   font-size: 16px;
+  letter-spacing: 0.02em;
   padding: 14px 24px;
 }
 .brand-collapsed {
@@ -347,7 +349,9 @@ async function onLogout(): Promise<void> {
   min-width: 0;
 }
 .header-title {
-  font-weight: 500;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.01em;
 }
 .header-nav-loading {
   display: inline-flex;

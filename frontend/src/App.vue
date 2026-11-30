@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { NGlobalStyle, darkTheme, dateZhCN, zhCN } from 'naive-ui'
-import type { GlobalTheme, GlobalThemeOverrides } from 'naive-ui'
+import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
+import { darkThemeOverrides, lightThemeOverrides } from '@/theme'
 
 // 暗色为一等公民（frontend-03 §1）：跟随系统 prefers-color-scheme，运行期系统切换即时生效
 // （首启 UI 缺陷修复轮：原一次性读取 .matches 不响应系统切换）
@@ -17,17 +18,9 @@ darkQuery?.addEventListener('change', (event) => {
 
 const theme = computed<GlobalTheme | null>(() => (prefersDark.value ? darkTheme : null))
 
-// 暗色对比度微调（首启 UI 缺陷修复轮）：placeholder/输入框图标默认 overlay 白 0.38 偏暗
-const themeOverrides = computed<GlobalThemeOverrides>(() =>
-  prefersDark.value
-    ? {
-        common: {
-          placeholderColor: 'rgba(255, 255, 255, 0.55)',
-          iconColor: 'rgba(255, 255, 255, 0.6)'
-        }
-      }
-    : {}
-)
+// 品牌主题（theme.ts）：Material 借鉴的色调/形状/状态层/运动令牌，亮暗各一套；
+// 暗色对比度微调（placeholder/icon）已并入 darkThemeOverrides
+const themeOverrides = computed(() => (prefersDark.value ? darkThemeOverrides : lightThemeOverrides))
 </script>
 
 <template>
@@ -48,3 +41,58 @@ const themeOverrides = computed<GlobalThemeOverrides>(() =>
     </n-message-provider>
   </n-config-provider>
 </template>
+
+<style>
+/* 全局质量底线：尊重系统减弱动效偏好（MD 运动令牌只服务正常偏好） */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 滚动条美化（Material 式细圆拇指、无轨道无箭头）：统一覆盖视图内 16 处原生
+   overflow 容器（监控核列表/日志/diff 等）与 xterm viewport；n-scrollbar 走
+   theme.ts 的 scrollbar* 令牌，两边同规格。配色随系统明暗（应用主题即跟随系统）。
+   Firefox 走 scrollbar-width/color，Chromium/Safari 走 ::-webkit-scrollbar。 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(31, 38, 46, 0.22) transparent;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(31, 38, 46, 0.22);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(31, 38, 46, 0.35);
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  * {
+    scrollbar-color: rgba(230, 234, 240, 0.22) transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(230, 234, 240, 0.22);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(230, 234, 240, 0.35);
+  }
+}
+</style>
