@@ -43,9 +43,12 @@ func gateLocationInsert(indent string, pa PanelAccess, secret string) string {
 
 // phpMyAdminLocationInsert 工具 location（FastCGI pass 至 PHP-FPM pool +
 // SCRIPT_FILENAME 显式映射 + auth_request；A-DBT9：外层 alias 直服静态资源，
-// 嵌套 regex php location capture 显式 SCRIPT_FILENAME）。
-func phpMyAdminLocationInsert(indent, toolDir, poolSocket string) string {
-	dir := toolDir + "/phpmyadmin"
+// 嵌套 regex php location capture 显式 SCRIPT_FILENAME）。docRoot=网页可见的
+// phpMyAdmin 程序目录（v1.6 D-26：{TOOL_WEB_DIR}/phpmyadmin，数据目录之外，
+// nginx/PHP-FPM worker 可读）；toolDir=fastcgi 参数模板文件所在（nginx master
+// 配置加载期读取，留在数据目录）。
+func phpMyAdminLocationInsert(indent, docRoot, toolDir, poolSocket string) string {
+	dir := docRoot
 	pass := poolSocket
 	if strings.HasPrefix(pass, "/") {
 		pass = "unix:" + pass

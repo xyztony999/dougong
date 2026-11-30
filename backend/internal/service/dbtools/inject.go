@@ -190,7 +190,7 @@ func (s *Service) injectToolLocations(ctx context.Context, toolType string, ref 
 	}
 	switch toolType {
 	case storedbt.ToolPHPMyAdmin:
-		insert += phpMyAdminLocationInsert(indent, s.toolDir, poolSocket)
+		insert += phpMyAdminLocationInsert(indent, s.phpMyAdminDir(), s.toolDir, poolSocket)
 	case storedbt.ToolMongoExpress:
 		insert += mongoExpressLocationInsert(indent, s.toolDir)
 	default:

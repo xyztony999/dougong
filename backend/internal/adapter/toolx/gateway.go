@@ -37,6 +37,7 @@ type Deps struct {
 	Fetch      func(ctx context.Context, url string) (io.ReadCloser, error)
 	WriteFile  func(path string, data []byte, mode fs.FileMode) error
 	MkdirAll   func(path string, mode fs.FileMode) error
+	Chmod      func(path string, mode fs.FileMode) error
 	Remove     func(path string) error
 	RemoveAll  func(path string) error
 	Rename     func(old, new string) error
@@ -51,6 +52,7 @@ type Gateway struct {
 	fetch      func(ctx context.Context, url string) (io.ReadCloser, error)
 	writeFile  func(string, []byte, fs.FileMode) error
 	mkdirAll   func(string, fs.FileMode) error
+	chmod      func(string, fs.FileMode) error
 	remove     func(string) error
 	removeAll  func(string) error
 	rename     func(old, new string) error
@@ -69,6 +71,7 @@ func NewGatewayWithDeps(d Deps) *Gateway {
 		fetch:      httpFetch,
 		writeFile:  os.WriteFile,
 		mkdirAll:   os.MkdirAll,
+		chmod:      os.Chmod,
 		remove:     os.Remove,
 		removeAll:  os.RemoveAll,
 		rename:     os.Rename,
@@ -89,6 +92,9 @@ func NewGatewayWithDeps(d Deps) *Gateway {
 	}
 	if d.MkdirAll != nil {
 		g.mkdirAll = d.MkdirAll
+	}
+	if d.Chmod != nil {
+		g.chmod = d.Chmod
 	}
 	if d.Remove != nil {
 		g.remove = d.Remove
@@ -194,10 +200,32 @@ func (g *Gateway) ExtractTar(localPath, destDir string) error {
 		return fmt.Errorf("toolx: extract gzip reopen: %w", err)
 	}
 	defer func() { _ = gz2.Close() }() //nolint:errcheck // teardown 弃错（Gate 2 I5）
-	if err := g.mkdirAll(destDir, 0o755); err != nil {
+	// 权限精确落定（v1.6 D-26）：os.MkdirAll/OpenFile 的 mode 受进程 umask 削减
+	// （面板若以更严 umask 运行，解压出的程序树对网页服务器 worker 不可读）
+	// ——程序树须恒为目录 0755/文件 0644，建后经 Chmod 落定。os.MkdirAll 会以
+	// 削减后的权限隐式创建缺失的中间目录，故自目标目录逐级向上到 root 全部
+	// 落定（去重）；root 之上的 {TOOL_WEB_DIR} 由调用方 ensureWebDir 落定。
+	root := filepath.Clean(destDir)
+	dirDone := map[string]bool{}
+	mkdir := func(dir string) error {
+		if err := g.mkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+			if !dirDone[d] {
+				dirDone[d] = true
+				if err := g.chmod(d, 0o755); err != nil {
+					return err
+				}
+			}
+			if d == root || d == filepath.Dir(d) {
+				return nil
+			}
+		}
+	}
+	if err := mkdir(destDir); err != nil {
 		return fmt.Errorf("toolx: extract mkdir %s: %w", destDir, err)
 	}
-	root := filepath.Clean(destDir)
 	tr := tar.NewReader(gz2)
 	for {
 		hdr, err := tr.Next()
@@ -221,15 +249,18 @@ func (g *Gateway) ExtractTar(localPath, destDir string) error {
 		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := g.mkdirAll(target, 0o755); err != nil {
+			if err := mkdir(target); err != nil {
 				return fmt.Errorf("toolx: extract mkdir %s: %w", target, err)
 			}
 		case tar.TypeReg:
-			if err := g.mkdirAll(filepath.Dir(target), 0o755); err != nil {
+			if err := mkdir(filepath.Dir(target)); err != nil {
 				return fmt.Errorf("toolx: extract mkdir parent %s: %w", target, err)
 			}
 			if err := writeTarFile(target, tr); err != nil {
 				return err
+			}
+			if err := g.chmod(target, 0o644); err != nil {
+				return fmt.Errorf("toolx: extract chmod %s: %w", target, err)
 			}
 		default:
 			// 链接/设备/非常规条目拒绝（钉死官方 tarball 不应包含；保守失败）。
@@ -429,6 +460,16 @@ func (g *Gateway) ReadFile(path string) ([]byte, error) {
 func (g *Gateway) MkdirAll(path string, mode fs.FileMode) error {
 	if err := g.mkdirAll(path, mode); err != nil {
 		return fmt.Errorf("toolx: mkdir %s: %w", path, err)
+	}
+	return nil
+}
+
+// Chmod 精确设置权限位（不受进程 umask 削减）：os.MkdirAll 把 mode 交给
+// mkdir(2)，root 的 umask 022 会把 0o1777 削成 0755——phpMyAdmin TempDir
+// 因此对 PHP-FPM worker 不可写（v1.6 D-26 实机「TempDir is not accessible」）。
+func (g *Gateway) Chmod(path string, mode fs.FileMode) error {
+	if err := g.chmod(path, mode); err != nil {
+		return fmt.Errorf("toolx: chmod %s: %w", path, err)
 	}
 	return nil
 }
