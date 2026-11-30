@@ -53,15 +53,15 @@ func dnsCredPayloadFor(provider string, p DnsCredentialPayload) error {
 	switch provider {
 	case storesitemgmt.ProviderCloudflare:
 		if p.APIToken == "" {
-			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "cloudflare 凭据须含 apiToken"})
+			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "cloudflare 须填写 apiToken"})
 		}
 	case storesitemgmt.ProviderAliyun:
 		if p.AccessKeyID == "" || p.AccessKeySecret == "" {
-			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "aliyun 凭据须含 accessKeyId 与 accessKeySecret"})
+			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "aliyun 须填写 accessKeyId 与 accessKeySecret"})
 		}
 	case storesitemgmt.ProviderDNSPod:
 		if p.SecretID == "" || p.SecretKey == "" {
-			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "dnspod 凭据须含 secretId 与 secretKey"})
+			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "dnspod 须填写 secretId 与 secretKey"})
 		}
 	default:
 		return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "provider 取值非法（cloudflare|aliyun|dnspod）"})

@@ -23,17 +23,17 @@ var (
 	ErrDBTInstanceNotReady = New("DBT_006", "目标实例未就绪")
 	// ErrDBTTokenInvalid DBT_007 signon 令牌签名篡改/实例绑定不符/会话绑定
 	// 不符（D-09 校验①④）。
-	ErrDBTTokenInvalid = New("DBT_007", "令牌无效")
+	ErrDBTTokenInvalid = New("DBT_007", "登录凭证校验失败")
 	// ErrDBTTokenExpired DBT_008 signon 令牌过期（D-09 校验②，exp 超 60s）。
-	ErrDBTTokenExpired = New("DBT_008", "令牌已过期")
+	ErrDBTTokenExpired = New("DBT_008", "登录凭证已过期")
 	// ErrDBTRotateNotSupported DBT_009 轮换仅 mongo_express 支持（phpmyadmin
 	// signon 密钥无轮换入口，D-08）。
-	ErrDBTRotateNotSupported = New("DBT_009", "该工具不支持凭据轮换")
+	ErrDBTRotateNotSupported = New("DBT_009", "只有 mongo-express 支持重置密码")
 	// ErrDBTTokenReplayed DBT_010 signon 令牌已消费（D-09 校验③，一次性防重放）。
-	ErrDBTTokenReplayed = New("DBT_010", "令牌已被使用")
+	ErrDBTTokenReplayed = New("DBT_010", "登录凭证已使用，请重新打开")
 	// ErrDBTAlreadyCurrentVersion DBT_011 升级时目录版本=已装版本（D-14，
 	// 不虚构升级）。
-	ErrDBTAlreadyCurrentVersion = New("DBT_011", "已是目录钉死版本，无需升级")
+	ErrDBTAlreadyCurrentVersion = New("DBT_011", "已是最新版本，无需升级")
 	// ErrDBTDeployOpFailed DBT_012 部署/轮换操作失败（落点冲突/注入失败/
 	// 服务创建失败/文件回滚等）；data.reason。
 	ErrDBTDeployOpFailed = New("DBT_012", "部署操作失败")

@@ -302,7 +302,7 @@ export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = {
   SITE_009: '指定的 php-fpm pool 不存在',
   SITE_010: '配置已被外部修改，请重新加载后编辑',
   SITE_011: '日志文件不存在或不可读',
-  SITE_012: '未检出 nginx 或 nginx -t 通道不可用',
+  SITE_012: '未检出 nginx 或无法执行 nginx -t',
   SITE_013: '写前快照失败，本次写入未执行（配置未动）',
   SITE_014: '内容非法：超过 1MiB 上限或非 UTF-8'
 }

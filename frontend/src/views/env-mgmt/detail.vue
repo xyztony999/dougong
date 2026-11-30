@@ -134,7 +134,7 @@ watch(tab, (t) => {
 function handleEnvError(e: unknown): void {
   if (!(e instanceof ApiError)) return
   if (e.is('ENV_001')) {
-    message.error('包管理器通道不可用')
+    message.error('包管理器不可用')
     return
   }
   if (e.is('ENV_003')) {

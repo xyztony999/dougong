@@ -28,7 +28,7 @@ const show = computed<boolean>({
   <n-modal v-model:show="show" preset="card" title="保存失败：nginx -t 校验未通过" style="width: 620px">
     <div v-if="data !== null" class="body">
       <n-alert type="warning" :show-icon="true">
-        配置已自动回滚到修改前（R-06 改不坏承诺）。请依据以下错误修正内容后重新提交——回滚不是幂等重放。
+        配置已自动恢复到修改前。请根据以下错误修正内容后重新提交。
       </n-alert>
       <div class="section-title">nginx 校验错误行</div>
       <ul class="error-list">

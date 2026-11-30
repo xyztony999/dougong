@@ -166,12 +166,12 @@ const targetValid = computed(() => buildTargetConfig() !== null)
 const rules: FormRules = {
   name: [
     { required: true, message: '请输入任务名称', trigger: 'blur' },
-    { validator: (_r: unknown, v: string) => v.trim().length <= 64, message: '名称不超过 64 字符（R-14）', trigger: 'blur' }
+    { validator: (_r: unknown, v: string) => v.trim().length <= 64, message: '名称不超过 64 字符', trigger: 'blur' }
   ],
   retentionCount: {
     required: true,
     type: 'number',
-    message: '保留份数 1-100（I-05 水位）',
+    message: '保留份数 1-100',
     trigger: 'blur'
   }
 }
@@ -300,7 +300,7 @@ function handleError(e: unknown): void {
     >
       <!-- 编辑态整体替换提示（已声明偏差：list 不回传源/目标结构化定义） -->
       <n-alert v-if="editing !== null" type="info" class="replace-alert">
-        整体替换语义：列表接口不回传备份源与目标配置的结构化定义，保存时将以本次填写内容整体替换原任务——请重新选择备份源与目标。当前定义概要：目标
+        编辑时无法带回原有的备份源与目标配置，保存将以本次填写内容为准——请重新选择备份源与目标。原任务概要：目标
         {{ editing.targetBrief }}，调度 {{ editing.scheduleCron }}；源：
         <n-tag
           v-for="(s, i) in editingSummaryTags"
@@ -439,7 +439,7 @@ function handleError(e: unknown): void {
         />
       </n-form>
       <div v-if="form.targetType === 'rsync'" class="hint footer-hint">
-        远程目标经 ssh 免密连接，面板不存储任何凭据。
+        远程目标经 ssh 免密连接，面板不保存任何账号密码。
       </div>
 
       <template #footer>

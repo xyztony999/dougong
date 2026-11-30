@@ -80,7 +80,7 @@ func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*
 		return nil, ReadyInfo{}, fmt.Errorf("dbmgmt: tool ready get instance: %w", err)
 	}
 	if inst == nil {
-		return nil, ReadyInfo{Ready: false, Reason: "实例未纳管（请到数据库管理探测纳管）"}, nil
+		return nil, ReadyInfo{Ready: false, Reason: "实例未添加（请到数据库管理探测添加）"}, nil
 	}
 	info := ReadyInfo{Engine: inst.Engine}
 	switch {
@@ -96,7 +96,7 @@ func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*
 		return inst, info, nil
 	}
 	if !inst.CredentialsSet() {
-		info.Reason = "凭据未配置（请到数据库管理配置实例凭据）"
+		info.Reason = "账号密码未配置（请到数据库管理配置实例账号密码）"
 		return inst, info, nil
 	}
 	info.Ready = true

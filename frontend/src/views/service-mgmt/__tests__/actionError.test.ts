@@ -58,7 +58,7 @@ describe('routeActionError · 八分支分流', () => {
   it('SVC_006（90s 超时上限）→ warn + 终态确认文案', () => {
     expect(routeActionError(new ApiError('SVC_006', 'timeout', { name: 'a.service', note: 'x' }))).toEqual({
       kind: 'warn',
-      text: '操作仍在执行，请稍后刷新列表确认终态'
+      text: '操作仍在执行，请稍后刷新列表确认结果'
     })
   })
 

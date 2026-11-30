@@ -444,7 +444,7 @@ func (s *Service) AppSite(ctx context.Context, actor *authsvc.Identity, req AppS
 		return nil, err
 	}
 	if s.siteLink == nil {
-		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{"reason": "建站通道未装配（site-mgmt 未接入）"})
+		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{"reason": "网站管理模块不可用，无法建站"})
 	}
 	pc, err := s.findApp(req.Name)
 	if err != nil {

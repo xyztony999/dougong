@@ -15,9 +15,9 @@ var (
 	// ErrSvcAutostartNotToggleable SVC_005 自启状态不可切换（enabledState 非两态主轴，⚠️A14/D-05）。
 	ErrSvcAutostartNotToggleable = New("SVC_005", "自启状态不可切换（非 enabled/disabled 两态）")
 	// ErrSvcOperationTimeout SVC_006 等待终态超 90s 上限（D-01）；Job 仍在执行，终态经列表刷新确认。
-	ErrSvcOperationTimeout = New("SVC_006", "操作超时（任务仍在执行，终态经列表刷新确认）")
+	ErrSvcOperationTimeout = New("SVC_006", "操作超时（任务仍在执行，请稍后刷新列表确认结果）")
 	// ErrSvcOperationFailed SVC_007 systemd 侧 Job 执行失败；data 携带失败原因与实际终态。
 	ErrSvcOperationFailed = New("SVC_007", "操作执行失败")
 	// ErrSvcSystemdUnavailable SVC_008 dbus 通道/systemd 不可达（I-01：不返回过期数据）。
-	ErrSvcSystemdUnavailable = New("SVC_008", "systemd 通道不可用")
+	ErrSvcSystemdUnavailable = New("SVC_008", "systemd 不可用")
 )

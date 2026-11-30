@@ -187,7 +187,7 @@ func (s *Service) MongoReplaceDocument(ctx context.Context, actor *authsvc.Ident
 	}
 	if req.ID == nil {
 		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "id", Message: "id 必填（mdoc/list 响应 _id 原值透传）"})
+			Field: "id", Message: "id 必填（取列表返回的 _id 原值）"})
 	}
 	doc, err := parseDocumentJSON(req.Document)
 	if err != nil {
@@ -197,7 +197,7 @@ func (s *Service) MongoReplaceDocument(ctx context.Context, actor *authsvc.Ident
 		same, cerr := sameJSONValue(docID, req.ID)
 		if cerr != nil || !same {
 			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "document._id", Message: "_id 不可变更（须与 id 一致，D-23）"})
+				Field: "document._id", Message: "_id 不可变更（须与 id 一致）"})
 		}
 	} else {
 		doc["_id"] = req.ID // 缺省由服务端以 id 补入
@@ -231,7 +231,7 @@ func (s *Service) MongoDeleteDocument(ctx context.Context, actor *authsvc.Identi
 	}
 	if req.ID == nil {
 		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "id", Message: "id 必填（mdoc/list 响应 _id 原值透传）"})
+			Field: "id", Message: "id 必填（取列表返回的 _id 原值）"})
 	}
 	deleted, err := s.mongo.DeleteDocument(ctx, t, c, req.Database, req.Collection, req.ID)
 	if err != nil {

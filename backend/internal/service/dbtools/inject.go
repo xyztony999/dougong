@@ -112,7 +112,7 @@ func (s *Service) selectLanding(ctx context.Context, pa PanelAccess) (siteRef, e
 				strings.Join(m.block.ServerNames, ",")))
 		}
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "面板域落点存在多个候选 server 块，请在站点管理中明确后重试: " + strings.Join(descs, "; ")})
+			"reason": "面板域名匹配到多个 server 块，请在站点管理中明确后重试: " + strings.Join(descs, "; ")})
 	}
 }
 

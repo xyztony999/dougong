@@ -114,7 +114,7 @@ func (s *Service) BootstrapAfterInstall(ctx context.Context, engine, actorName s
 	}
 	if existing != nil && existing.CredentialsSet() {
 		id := existing.ID
-		return BootstrapOutcome{Status: BootstrapStatusSkipped, Note: "实例已配置凭据，保守跳过（不覆盖）", InstanceID: &id}, nil
+		return BootstrapOutcome{Status: BootstrapStatusSkipped, Note: "实例已配置账号密码，跳过（不覆盖）", InstanceID: &id}, nil
 	}
 
 	// ② 引导通道建账户/设密码（随机强密码；有界重试等待引擎就绪）。
@@ -142,7 +142,7 @@ func (s *Service) BootstrapAfterInstall(ctx context.Context, engine, actorName s
 	// ③ 治理通道 TCP Ping 验证新凭据（装完即可管；失败不写未验证凭据，D-03）。
 	creds := dbconn.Creds{Username: username, Password: password}
 	if err := s.bootstrapPing(ctx, engine, target, creds); err != nil {
-		return bootstrapFailed("管理账户已创建，但面板治理通道验证失败: " + reasonOf(err) +
+		return bootstrapFailed("管理账户已创建，但面板连接验证失败: " + reasonOf(err) +
 			"（MySQL 请确认 skip-name-resolve 未开启使 localhost 匹配 TCP 来源）"), nil
 	}
 	version := s.bootstrapVersion(ctx, engine, target, creds)
@@ -150,15 +150,15 @@ func (s *Service) BootstrapAfterInstall(ctx context.Context, engine, actorName s
 	// ④ 加密 + 同事务 UPSERT 档案与凭据 + 审计（脱敏）。
 	cipher, err := s.vault.Encrypt(password)
 	if err != nil {
-		return bootstrapFailed("凭据加密失败: " + err.Error()), nil
+		return bootstrapFailed("账号密码加密失败: " + err.Error()), nil
 	}
 	id, err := s.registerBootstrapped(ctx, target, key, username, cipher, version, actorName)
 	if err != nil {
-		return bootstrapFailed("注册实例凭据失败: " + err.Error()), nil
+		return bootstrapFailed("保存实例账号密码失败: " + err.Error()), nil
 	}
 	return BootstrapOutcome{
 		Status:     BootstrapStatusSucceeded,
-		Note:       "已创建管理账户并注册到数据库管理，可直接治理",
+		Note:       "已创建管理账户并注册到数据库管理，可直接管理",
 		InstanceID: &id,
 	}, nil
 }
@@ -194,7 +194,7 @@ func (s *Service) bootstrapEngine(ctx context.Context, engine string, target dbc
 		}
 		lastErr = err
 		if !isConnError(engine, err) || time.Now().After(deadline) {
-			return false, "引导通道建连/配置失败: " + reasonOf(err), lastErr
+			return false, "自动初始化连接/配置失败: " + reasonOf(err), lastErr
 		}
 		select {
 		case <-ctx.Done():

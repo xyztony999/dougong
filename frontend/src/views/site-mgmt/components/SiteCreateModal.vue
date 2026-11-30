@@ -254,7 +254,7 @@ async function onSubmit(): Promise<void> {
         />
       </n-form-item>
       <n-alert v-if="poolsEmptyBlocked" type="warning" :show-icon="true" class="pool-empty">
-        未检出 php-fpm pool（SITE_009 口径：仅对接已有 pool，不做 pool 管理）。请先在本机配置 pool 后重试。
+        未检出 php-fpm pool。面板只使用已有 pool，不创建 pool。请先在本机配置 pool 后重试。
       </n-alert>
       <template v-if="form.type === 'reverse_proxy'">
         <n-form-item label="上游地址" path="upstream">
@@ -263,9 +263,9 @@ async function onSubmit(): Promise<void> {
         <n-collapse class="advanced">
           <n-collapse-item title="高级选项" name="advanced">
             <n-form-item label="Host 头（可空）" path="hostHeader">
-              <n-input v-model:value="form.hostHeader" placeholder="默认透传原 Host" @keydown.enter.prevent />
+              <n-input v-model:value="form.hostHeader" placeholder="默认沿用原 Host" @keydown.enter.prevent />
             </n-form-item>
-            <n-form-item label="WebSocket 透传" path="websocket">
+            <n-form-item label="WebSocket 转发" path="websocket">
               <n-switch v-model:value="form.websocket" />
             </n-form-item>
           </n-collapse-item>

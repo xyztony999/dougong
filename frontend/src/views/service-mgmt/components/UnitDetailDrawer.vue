@@ -66,7 +66,7 @@ const loadStateText = computed(() => detail.value?.loadState ?? '—')
       <n-alert
         v-if="store.detailError === 'unavailable'"
         type="error"
-        title="systemd 服务通道不可用，无法获取服务属性"
+        title="systemd 不可用，无法获取服务属性"
       />
       <!-- SVC_003：unit 已不存在 -->
       <n-empty v-else-if="store.detailError === 'notfound'" description="该服务已不存在" class="state-block" />

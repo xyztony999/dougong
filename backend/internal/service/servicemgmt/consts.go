@@ -12,7 +12,7 @@ const ActionWaitLimit = 90 * time.Second
 
 // TimeoutNote SVC_006 提示文案（api §4.1.4：note=「任务仍在执行，请稍后刷新
 // 列表确认终态」）。
-const TimeoutNote = "任务仍在执行，请稍后刷新列表确认终态"
+const TimeoutNote = "任务仍在执行，请稍后刷新列表确认结果"
 
 // unitNamePattern 名称形态正则（D-09/SVC_001 校验依据；后缀集=unit_type
 // 官方全集，api §3.4 业务常量表）。

@@ -142,7 +142,7 @@ const dangerHintText = computed(
   () =>
     (dangerInfo.value?.hint ?? '') !== ''
       ? dangerInfo.value?.hint ?? ''
-      : '此操作可能导致面板失去访问！确认执行前请确保保有服务器本地/SSH 救援通道。'
+      : '此操作可能导致无法访问面板！请确保能通过服务器本地控制台或 SSH 登录后再执行。'
 )
 const dangerActionDict = computed<DictItem | null>(() =>
   dangerInfo.value === null ? null : dictItem(FIREWALL_RULE_ACTION, dangerInfo.value.action)
@@ -349,7 +349,7 @@ const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
           : null // false → 空白（预警线索标注，权威判定在服务端 FW_005）
     },
     {
-      title: '后端原始语义',
+      title: '后端原始规则',
       key: 'rawSpec',
       width: 260,
       render: (row) => h('span', { class: 'mono' }, row.rawSpec) // 原值透传不翻译，等宽呈现

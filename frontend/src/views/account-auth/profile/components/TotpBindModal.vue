@@ -82,7 +82,7 @@ async function onSubmit(): Promise<void> {
           <div class="qr-meta">
             <p class="hint">使用认证器 App 扫码，或手动输入密钥：</p>
             <n-code :code="setupData.secret" word-wrap />
-            <p class="warn">密钥仅此一次展示（I-09），关闭弹窗后不可再查看。</p>
+            <p class="warn">密钥仅此一次展示，关闭弹窗后不可再查看。</p>
           </div>
         </div>
         <n-form ref="formRef" :model="{ code }" :rules="rules" label-placement="top">

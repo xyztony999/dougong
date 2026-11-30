@@ -18,5 +18,5 @@ var (
 	// ErrAuditUnavailable TERM_006 建立审计写入失败→从严拒建（D-06）。
 	ErrAuditUnavailable = New("TERM_006", "审计服务不可用，已拒绝建立终端会话")
 	// ErrSystemUserDirUnavailable TERM_007 系统用户实况读取失败（不返回虚构数据）。
-	ErrSystemUserDirUnavailable = New("TERM_007", "系统用户实况读取失败")
+	ErrSystemUserDirUnavailable = New("TERM_007", "系统用户列表读取失败")
 )

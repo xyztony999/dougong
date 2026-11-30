@@ -57,7 +57,7 @@ func (s *Service) Open(ctx context.Context, actor *authsvc.Identity, toolType st
 	base, dynamic := s.toolBaseHost(ref, pa, requestHost, tlsPort)
 	if dynamic {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "无法确定工具访问域名（落点无具体 server_name 且未绑定域名）"})
+			"reason": "无法确定工具访问域名（站点配置无具体 server_name 且未绑定域名）"})
 	}
 	data := &OpenData{ToolType: toolType}
 	detail := map[string]any{"toolType": toolType}

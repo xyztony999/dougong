@@ -216,7 +216,7 @@ onMounted(() => {
           <ConnStateTag :conn-state="instance.connState" />
           <span class="muted">版本 {{ instance.version ?? '—' }}</span>
           <span class="muted">
-            凭据
+            账号密码
             <CredentialsTag :credentials-set="instance.credentialsSet" />
           </span>
         </template>

@@ -440,9 +440,9 @@ watch([show, () => props.siteId], ([open]) => {
                 <span class="mono">{{ detail.proxy.upstream }}</span>
               </n-descriptions-item>
               <n-descriptions-item label="Host 头">
-                {{ detail.proxy.hostHeader !== '' ? detail.proxy.hostHeader : '—（透传原 Host）' }}
+                {{ detail.proxy.hostHeader !== '' ? detail.proxy.hostHeader : '—（沿用原 Host）' }}
               </n-descriptions-item>
-              <n-descriptions-item label="WebSocket 透传">
+              <n-descriptions-item label="WebSocket 转发">
                 {{ detail.proxy.websocket ? '开启' : '关闭' }}
               </n-descriptions-item>
             </n-descriptions>
@@ -458,9 +458,9 @@ watch([show, () => props.siteId], ([open]) => {
                 <n-input v-model:value="proxyForm.upstream" placeholder="http://127.0.0.1:8080" />
               </n-form-item>
               <n-form-item label="Host 头（可空）" path="hostHeader">
-                <n-input v-model:value="proxyForm.hostHeader" placeholder="默认透传原 Host" />
+                <n-input v-model:value="proxyForm.hostHeader" placeholder="默认沿用原 Host" />
               </n-form-item>
-              <n-form-item label="WebSocket 透传" path="websocket">
+              <n-form-item label="WebSocket 转发" path="websocket">
                 <n-switch v-model:value="proxyForm.websocket" size="small" />
               </n-form-item>
               <div class="form-actions">
@@ -525,7 +525,7 @@ watch([show, () => props.siteId], ([open]) => {
               <n-button v-if="authStore.isAdmin" size="tiny" @click="goSource">源码编辑</n-button>
             </template>
             <template v-if="detail.rawBlocks.length > 0">
-              <div class="raw-hint">以下指令块在结构化写回时按原文本原样保留（R-07 保全承诺）。</div>
+              <div class="raw-hint">以下指令块在保存时按原文本原样保留。</div>
               <div v-for="block in detail.rawBlocks" :key="block.line" class="raw-block">
                 <span class="raw-line-no">L{{ block.line }}</span>
                 <pre class="raw-text">{{ block.text }}</pre>

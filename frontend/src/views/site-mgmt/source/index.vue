@@ -296,8 +296,8 @@ onUnmounted(() => {
           <span class="title">{{ siteLabel }}</span>
           <span class="meta" :title="sourceFile">{{ sourceFile }}</span>
           <span class="meta">{{ formatBytes(sourceSize) }}</span>
-          <n-tag v-if="stale" type="warning" size="small" :bordered="false">基线过期</n-tag>
-          <n-tag v-else type="success" size="small" :bordered="false">基线一致</n-tag>
+          <n-tag v-if="stale" type="warning" size="small" :bordered="false">已被外部修改</n-tag>
+          <n-tag v-else type="success" size="small" :bordered="false">未被修改</n-tag>
           <n-tag v-if="dirty" type="error" size="small" :bordered="false">未保存</n-tag>
         </div>
         <div class="actions">
@@ -319,7 +319,7 @@ onUnmounted(() => {
     <n-modal
       :show="conflict !== null"
       preset="card"
-      title="配置已被外部修改（基线冲突）"
+      title="配置已被外部修改"
       style="width: 520px"
       :mask-closable="false"
       @update:show="(v: boolean) => { if (!v) conflict = null }"

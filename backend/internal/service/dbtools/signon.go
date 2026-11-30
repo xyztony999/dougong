@@ -193,7 +193,7 @@ func (s *SignonService) Verify(ctx context.Context, token, forwardedSession, ins
 	creds, err := s.creds.InstanceCredentialsForTool(ctx, p.InstanceID)
 	if err != nil {
 		return fail(p.Jti, errcode.ErrDBTTokenInvalid.WithData(map[string]any{
-			"reason": "实例凭据不可用（请到数据库管理配置）"}))
+			"reason": "实例账号密码不可用（请到数据库管理配置）"}))
 	}
 	return SignonVerifyData{User: creds.Username, Password: creds.Password, Host: creds.Host, Port: creds.Port}, nil
 }

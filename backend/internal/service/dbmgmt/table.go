@@ -146,7 +146,7 @@ func (s *Service) UpdateRow(ctx context.Context, actor *authsvc.Identity, req Ro
 		if v != nil {
 			if _, ok := v.(string); !ok {
 				return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-					Field: "values", Message: "列值须为文本或 null（MySQL 隐式类型转换，D-22）"})
+					Field: "values", Message: "列值须为文本或 null（MySQL 会自动转换类型）"})
 			}
 		}
 		changed = append(changed, name)
