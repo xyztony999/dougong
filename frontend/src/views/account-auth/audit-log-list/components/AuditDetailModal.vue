@@ -36,6 +36,12 @@ const resultLabel = computed(() =>
 const sourceLabel = computed(() =>
   props.item === null ? '' : dictItem(AUDIT_SOURCE, props.item.source).label
 )
+/** 动作展示：字典内码=「释义（码）」；表外码原样显示动作码、不虚构释义（PageSpec 4.3） */
+const actionText = computed(() => {
+  if (props.item === null) return ''
+  const label = AUDIT_ACTION_TEXT[props.item.action]
+  return label === undefined ? props.item.action : `${label}（${props.item.action}）`
+})
 </script>
 
 <template>
@@ -50,9 +56,7 @@ const sourceLabel = computed(() =>
       <n-descriptions-item label="时间">{{ formatDateTime(item.createdAt) }}</n-descriptions-item>
       <n-descriptions-item label="操作者">{{ item.actorName }}</n-descriptions-item>
       <n-descriptions-item label="类别">{{ categoryLabel }}</n-descriptions-item>
-      <n-descriptions-item label="动作">
-        {{ AUDIT_ACTION_TEXT[item.action] ?? item.action }}（{{ item.action }}）
-      </n-descriptions-item>
+      <n-descriptions-item label="动作">{{ actionText }}</n-descriptions-item>
       <n-descriptions-item label="对象">
         {{ item.objectId !== null ? `${item.objectType}:${item.objectId}` : item.objectType }}
       </n-descriptions-item>

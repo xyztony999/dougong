@@ -15,7 +15,8 @@ import type {
   ContainerStatus,
   DockerAppState,
   DockerDaemonState,
-  DockerLogEndReason
+  DockerLogEndReason,
+  TerminalEndReason
 } from './enums'
 
 /** GET /docker/daemon/status 响应 data（D-01 即时探测：available 时 version 伴随、无 detail） */
@@ -301,6 +302,57 @@ export interface DockerComposeLocateFailedInfo {
   missing: string
 }
 
+/** ---- 容器内终端（v1.3，api 4.4；预检 GET /docker/container/terminal-check） ---- */
+
+/** GET /docker/container/terminal-check 响应 data（api 4.4.4：运行态复核 → 并发预检 → shell 探测；
+ *  通过时 state 恒为 running；concurrent 为该操作者存续终端数〔主机 + 容器〕与上限） */
+export interface DockerTerminalCheckData {
+  containerId: string
+  name: string
+  state: string
+  shell: string
+  runUser: string
+  concurrent: { limit: number; current: number }
+  generatedAt: string
+}
+
+/** 容器内终端 WS 通道地址（PageSpec 4.5 复用约定：同源地址经 connectTerminalSocket 注入，
+ *  应用基址与 ws/wss 判定归 api 层，不硬编码后端地址） */
+export const DOCKER_CONTAINER_TERMINAL_WS_PATH = '/docker/container/terminal-connect'
+
+/**
+ * target_gone 断开文案细分（PageSpec 5.9，2026-11-30 四次收尾 / api D-22）：停止、重启、删除
+ * 在服务端是同一个 reason，closed 帧不带细分字段——按重拉后的容器清单实况判定：
+ * 不在清单=已删除 / state 非 running=已停止 / 仍在 running=已重启；清单拉取失败或无法判定
+ * （items 传 null）保留通用文案。纯函数，便于单测。
+ */
+export function targetGoneCloseText(
+  items: DockerContainerItem[] | null,
+  containerId: string
+): string {
+  if (items === null) return '容器已停止、重启或已删除，终端已断开'
+  const hit = items.find((c) => c.containerId === containerId)
+  if (hit === undefined) return '容器已删除，终端已断开'
+  if (hit.state !== 'running') return '容器已停止，终端已断开'
+  return '容器已重启，终端已断开'
+}
+
+/**
+ * 容器终端窗口断开文案（PageSpec 5.9 断开原因文案表；容器窗口专用——与终端页字典
+ * TERMINAL_END_REASON 文案有措辞差异，以本模块 PageSpec 为准）。target_gone 不在表内：
+ * 其文案按重拉后的清单实况细分（targetGoneCloseText）。颜色沿用终端域字典 tag。
+ */
+export const DOCKER_TERMINAL_CLOSE_TEXT: Readonly<
+  Record<Exclude<TerminalEndReason, 'target_gone'>, string>
+> = {
+  self_close: '命令行已退出，会话结束',
+  idle_timeout: '会话因 30 分钟无操作已自动断开',
+  hard_limit: '会话已达最长 8 小时上限被断开，如需继续请重新打开',
+  panel_session_invalid: '面板登录会话已失效，终端已断开——请重新登录',
+  network_error: '连接中断（网络异常或浏览器休眠）',
+  protocol_error: '连接因协议异常被断开'
+}
+
 /** ---- WS 帧协议（D-03：服务端帧两类，end 后服务端关闭；客户端无上行帧） ---- */
 
 /** 服务端帧：log 行 / end 终止（reason ∈ 常量表五值，api 3.4 业务常量非枚举池条目） */
@@ -405,7 +457,7 @@ export function daemonDetailText(detail: string | null): string {
  * 013/016/017=失败族（+data.reason）；014=项目不存在；015=定位失败（data 携 label 路径）；
  * 018=同项目并发互斥；019~022=创建字段格式（容器名/端口映射/环境变量/挂载）；
  * 023~025=创建执行失败族（+data.reason）；026=compose.yml 校验失败（reason 带行号）；
- * 027=Compose 项目已存在（目录占用）。
+ * 027=Compose 项目已存在（目录占用）；033/034=容器内终端预检族（v1.3）。
  */
 export const DK_ERROR_TEXT: Readonly<Record<string, string>> = {
   DK_001: '参数非法',
@@ -439,5 +491,7 @@ export const DK_ERROR_TEXT: Readonly<Record<string, string>> = {
   DK_029: '应用名格式非法（小写字母、数字、连字符，以字母或数字开头，不超过 64 个字符）',
   DK_030: '应用操作失败',
   DK_031: '主机端口已被占用，请换一个端口',
-  DK_032: 'Compose 项目删除失败'
+  DK_032: 'Compose 项目删除失败',
+  DK_033: '容器内没有可用的命令行程序，无法打开终端',
+  DK_034: '无法在容器内启动终端'
 }

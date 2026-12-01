@@ -825,3 +825,21 @@ export function rescanToastText(result: RescanResult): string {
   const merged = result.merged ?? 0
   return merged > 0 ? `${base}，清理 ${merged} 个冗余 Socket 档案` : base
 }
+
+/** ---- v1.6 工具联动提示（v0.7 迭代，D0 报告 B7 / api-database-mgmt.md v2.5 D-29；PageSpec 5.1/5.5） ---- */
+
+/**
+ * 登录信息保存成功后的工具联动提示（纯函数供测试）：引擎存在对应集成工具
+ * （mysql/mariadb→phpMyAdmin、mongodb→mongo-express）→ 追加告知句；redis 无对应
+ * 工具 → null 不追加。提示仅为告知——后台通知由服务端在保存接口返回前同步完成
+ * （api v2.6 D-30），前端不调用任何额外接口、不等待工具侧处理结果。
+ */
+export const DBTOOL_LINKAGE_HINT_CREDS =
+  '已部署的数据库工具下次打开时将自动使用新的登录信息'
+export const DBTOOL_LINKAGE_HINT_PASSWORD =
+  '已部署的数据库工具下次打开时将自动使用新密码'
+
+export function toolLinkageHintFor(engine: DbEngine, kind: 'creds' | 'password'): string | null {
+  if (engine === 'redis') return null
+  return kind === 'creds' ? DBTOOL_LINKAGE_HINT_CREDS : DBTOOL_LINKAGE_HINT_PASSWORD
+}

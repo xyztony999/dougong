@@ -1,7 +1,8 @@
 /**
- * panel-core api 层 —— 10 Action 与 api-panel-core.md v2.0 接口一一对应（S7，无虚构接口）。
+ * panel-core api 层 —— 11 Action 与 api-panel-core.md v3.3 接口一一对应（S7，无虚构接口）。
  * 命名遵循 Action 定义（PageSpec 第 2 节；v1.1 增量 +certStatus/certRequest/certRetryRenewal，
- * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口）。
+ * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口；
+ * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23）。
  */
 import type {
   CertUploadData,
@@ -12,6 +13,8 @@ import type {
   PanelCertStatusData,
   PanelConfigDetail,
   PanelConfigUpdateReq,
+  PanelSessionUpdateData,
+  PanelSessionUpdateReq,
   PanelVersionData,
   UpdateCheckResultData
 } from '@/types/panel'
@@ -31,6 +34,19 @@ export function configUpdate(req: PanelConfigUpdateReq): Promise<PanelConfigDeta
 export function entryPathRegenerate(): Promise<EntryPathRegeneratedData> {
   return request<EntryPathRegeneratedData>('/panel/config/regenerate-entry-path', {
     method: 'POST'
+  })
+}
+
+/**
+ * 会话时长设置（v3.0 新增，D-P23：admin+CSRF；写配置文件 session.* 两键、原子写、重启生效）。
+ * 两项秒数整体替换；范围 60s..30d 且空闲 ≤ 绝对（服务端 AUTH_012 权威；PANEL_013 环境变量
+ * 锁定态 / PANEL_014 文件写入失败由 Card 页面级分流）。响应 session.pending=null 表示与
+ * 配置文件当前值相同（幂等，零写入）。
+ */
+export function sessionUpdate(req: PanelSessionUpdateReq): Promise<PanelSessionUpdateData> {
+  return request<PanelSessionUpdateData>('/panel/config/update-session', {
+    method: 'POST',
+    body: req
   })
 }
 

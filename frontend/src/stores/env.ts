@@ -1,14 +1,16 @@
 /**
- * envStore —— 环境管理状态（PageSpec env-mgmt v1.0 第 1 节）：
+ * envStore —— 环境管理状态（PageSpec env-mgmt 第 1 节）：
  * 环境全景投影缓存（loadList 成败流/generatedAt/通道状态；D-01 无列表轮询——手动
- * 刷新+写后刷新）与任务 Drawer 态（清单筛选 + 当前任务详情 running 5s 轮询终态即停，
+ * 刷新+写后刷新）与新版本结论表 upgradeMap（v0.7 C5：envList 成功后异步
+ * envUpgradeCheck，不阻塞卡片渲染；失败静默保留旧标记；D-24 结论 null≠false）
+ * 与任务 Drawer 态（清单筛选 + 当前任务详情 running 5s 轮询终态即停，
  * 终态跃迁触发环境全景与任务清单重拉——v0.1.4 反馈第 1 项 refresh 语义；
  * cron-backup 详情 Drawer 先例；onUnmounted 配对清理由页面承载）。
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { envList, envTaskDetail, envTaskList } from '@/api/env'
-import type { EnvListData, EnvTaskDetail, EnvTaskItem } from '@/types/env'
+import { envList, envTaskDetail, envTaskList, envUpgradeCheck } from '@/api/env'
+import type { EnvListData, EnvTaskDetail, EnvTaskItem, EnvUpgradeCheckItem } from '@/types/env'
 import type { EnvTaskStatus, EnvType } from '@/types/enums'
 
 export const useEnvStore = defineStore('env', () => {
@@ -30,11 +32,36 @@ export const useEnvStore = defineStore('env', () => {
       items.value = data.items
       channel.value = data.channel
       generatedAt.value = data.generatedAt
+      // 「有新版本可升」标记：列表返回后异步补充（rpm 系检测可达数秒，标记后到属
+      // 正常——PageSpec 4.1.1；不阻塞卡片渲染；失败静默）。全景重拉时同步重拉——
+      // 服务端缓存在环境任务终态时已失效，重拉即得新结论。
+      void loadUpgradeCheck()
     } catch {
       listError.value = true // 如实降级：页面 NAlert+重试（loadError 规范）
     } finally {
       listLoading.value = false
       listInFlight = false
+    }
+  }
+
+  /** 新版本结论表（按 envType 对位；upgradeAvailable===true 才渲染卡片标记） */
+  const upgradeMap = ref<Partial<Record<EnvType, EnvUpgradeCheckItem>>>({})
+  let upgradeInFlight = false
+
+  /** envUpgradeCheck 一次性拉取（查看类；失败静默——不显示错误、保留旧标记，
+   *  PageSpec 4.1.1「查看类不打扰列表」；在途防重入） */
+  async function loadUpgradeCheck(): Promise<void> {
+    if (upgradeInFlight) return
+    upgradeInFlight = true
+    try {
+      const data = await envUpgradeCheck()
+      const next: Partial<Record<EnvType, EnvUpgradeCheckItem>> = {}
+      for (const row of data.items) next[row.envType] = row
+      upgradeMap.value = next
+    } catch {
+      // 静默：结论拿不到不冒充「已是最新」，旧标记保留到下次成功
+    } finally {
+      upgradeInFlight = false
     }
   }
 
@@ -146,6 +173,8 @@ export const useEnvStore = defineStore('env', () => {
     listLoading,
     listError,
     loadList,
+    upgradeMap,
+    loadUpgradeCheck,
     tasks,
     tasksTotal,
     tasksLoading,

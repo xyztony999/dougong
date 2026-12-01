@@ -2,18 +2,21 @@
 /**
  * Web 终端页（/terminal，code 型——xterm.js 深度集成，PageSpec 第 4 节）。
  * 三区布局：标签栏（NTabs card closable + 尾部「+」，多标签上限=并发阈值）/
- * 终端主体（每标签一 AppTerminal 实例，display-directive=show 保活、仅激活可见）/
- * 状态条（ready 帧 limits 权威值 + 连接状态 Tag）。
+ * 终端主体（每标签一 AppTerminal 实例，display-directive=show 保活、仅激活可见；
+ * v1.2 空闲预告条在 SessionPane 内呈现于终端主体上方）/ 状态条（ready 帧 limits 权威值 + 连接状态 Tag）。
+ * v1.2 空闲临期预告（第 6 节）：页面持单一 1s tick（存在预告标签才起，卸载清理）——
+ * 激活标签逐秒倒计时经 props 传入 SessionPane；非激活标签标题追加橙色后缀「{m} 分钟后断开」（逐分钟刷新）。
  * admin 专属路由（roles:['admin'] 守卫，readonly 零可达整域禁用——ADR-018，负空间见 readonly PageSpec）。
  * 无轮询（WS 通道即数据流）；页面卸载 disposeAll 全部 WS 尽力 close（PageSpec 第 2 节）。
  */
-import { computed, onUnmounted, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { useAuthStore } from '@/stores/auth'
 import { useTerminalStore } from '@/stores/terminal'
 import type { TerminalIdentitySource } from '@/types/enums'
-import { terminalErrorText } from '@/types/terminal'
+import type { TerminalTab } from '@/stores/terminal'
+import { idleRemainingSeconds, idleTabSuffix, terminalErrorText } from '@/types/terminal'
 import ConnectModal from './components/ConnectModal.vue'
 import SessionPane from './components/SessionPane.vue'
 
@@ -22,12 +25,51 @@ const authStore = useAuthStore()
 const message = useMessage()
 const router = useRouter()
 
-/** 标签标题：连接中态「连接中…」，定稿后=ready 帧 runUser（PageSpec 4.1） */
-function tabLabel(tabId: string): string {
-  const tab = store.tabs.find((t) => t.id === tabId)
-  if (tab === undefined) return ''
+/** 标签基础标题：连接中态「连接中…」；注入标题（容器内终端「容器终端 · {name}」，PageSpec 4.5 ②）
+ *  优先，主机终端=ready 帧 runUser（PageSpec 4.1） */
+function tabBaseLabel(tab: TerminalTab): string {
   if (tab.status === 'connecting') return '连接中…'
-  return tab.runUser ?? '会话'
+  return tab.title ?? tab.runUser ?? '会话'
+}
+
+/** ---- 空闲临期预告 tick（v1.2；单一 interval，存在预告标签才运行） ---- */
+
+const idleNow = ref(Date.now())
+let idleTimer: ReturnType<typeof setInterval> | null = null
+
+const anyIdleWarning = computed(() => store.tabs.some((t) => t.idleWarning !== null))
+
+watch(
+  anyIdleWarning,
+  (active) => {
+    if (active && idleTimer === null) {
+      idleTimer = setInterval(() => {
+        idleNow.value = Date.now()
+      }, 1000)
+    } else if (!active && idleTimer !== null) {
+      clearInterval(idleTimer)
+      idleTimer = null
+    }
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  if (idleTimer !== null) clearInterval(idleTimer)
+})
+
+/** 标签空闲剩余秒数（本地逐秒倒计时；无预告/已断开 = null） */
+function idleRemainingOf(tabId: string): number | null {
+  const tab = store.tabs.find((t) => t.id === tabId)
+  if (tab?.idleWarning === undefined || tab.idleWarning === null) return null
+  return idleRemainingSeconds(tab.idleWarning.startedAt, tab.idleWarning.remainingSeconds, idleNow.value)
+}
+
+/** 非激活标签标题橙色后缀「{m} 分钟后断开」（激活标签在终端上方见预告条，第 6 节） */
+function idleSuffixOf(tab: TerminalTab): string | null {
+  if (tab.id === store.activeTabId) return null
+  const remaining = idleRemainingOf(tab.id)
+  return remaining === null ? null : idleTabSuffix(remaining)
 }
 
 /** limits 时长展示（1800→30min / 28800→8h；ready 帧权威值，R-14） */
@@ -43,7 +85,7 @@ const statusText = computed(() => {
   const tab = activeTab.value
   if (tab === null) return ''
   if (tab.status === 'connecting') return '正在建立会话…'
-  const parts = [tab.runUser ?? '会话']
+  const parts = [tab.title ?? tab.runUser ?? '会话']
   if (tab.sessionId !== null) parts.push(`会话 ${tab.sessionId.slice(0, 8)}`)
   if (tab.limits !== null) {
     parts.push(`空闲上限 ${formatLimit(tab.limits.idleTimeoutSeconds)}`)
@@ -113,11 +155,6 @@ watch(
     message.error(text)
   }
 )
-
-// 页面卸载/路由离开：全部活跃 WS 尽力 close（PageSpec 第 2 节；孤儿由服务端兜底回收）
-onUnmounted(() => {
-  store.disposeAll()
-})
 </script>
 
 <template>
@@ -135,11 +172,14 @@ onUnmounted(() => {
         v-for="tab in store.tabs"
         :key="tab.id"
         :name="tab.id"
-        :tab="tabLabel(tab.id)"
         display-directive="show"
         closable
       >
-        <SessionPane :tab-id="tab.id" />
+        <template #tab>
+          <span>{{ tabBaseLabel(tab) }}</span>
+          <span v-if="idleSuffixOf(tab) !== null" class="idle-suffix">{{ idleSuffixOf(tab) }}</span>
+        </template>
+        <SessionPane :tab-id="tab.id" :idle-remaining="idleRemainingOf(tab.id)" />
       </n-tab-pane>
       <template #suffix>
         <n-tooltip trigger="hover" :disabled="!plusDisabled">
@@ -201,6 +241,12 @@ onUnmounted(() => {
 .terminal-tabs :deep(.n-tab-pane) {
   height: 100%;
   box-sizing: border-box;
+}
+/* 非激活标签空闲预告后缀（v1.2 第 6 节：橙色，逐分钟刷新） */
+.idle-suffix {
+  margin-left: 6px;
+  color: #f0a020;
+  font-size: 12px;
 }
 .new-tab-btn {
   margin: 0 4px;

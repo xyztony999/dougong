@@ -1,15 +1,20 @@
 <script setup lang="ts">
 /**
- * 权限 Dialog（PageSpec 4.4.4，entryChmod）。
+ * 权限 Dialog（PageSpec 4.4.4，entryChmod；v1.2 增「应用到目录内全部内容」递归选项，api D-17）。
  * 3×3 NCheckbox（所有者/组/其他 × 读/写/执行；预勾选自 mode 八进制解析）；
  * 八进制合成值随勾选联动只读展示（合成 ∈ 0~0777，FILE_015 兜底）；
- * 不提供递归选项（D-06 仅作用目标自身）；成功 → 行 mode 直更（响应刷新值，不整表重拉）。
+ * 「应用到目录内全部内容」仅目录行渲染、每次打开重置默认不勾选；勾选后「保存」不提交，
+ * 先弹 NModal 强确认（影响范围 + 无法一键撤销），仅「确认执行」发起 1 个 entryChmod recursive:true，
+ * 「取消」回权限弹窗；未勾选行为与 v1.1 一致（仅作用目标自身）。
+ * 全成功 message.success；部分失败（failedCount>0，code 仍 0）warning 汇总 + @partial 上抛页面级
+ * NAlert 明细；递归全成功附「已应用到目录内全部内容：N 项」；行 mode 直更（不整表重拉，刷新纪律）。
  */
 import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { entryChmod } from '@/api/file'
 import { ApiError } from '@/api/http'
-import type { FileEntry } from '@/types/file'
+import type { ChmodFailureItem, EntryChmodData, FileEntry } from '@/types/file'
+import { CHMOD_RECURSIVE_LIMIT_TEXT, chmodResultSummary, scopeReason } from '@/types/file'
 import { fileActionError } from '../errors'
 
 const show = defineModel<boolean>('show', { default: false })
@@ -21,6 +26,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 成功（页面以响应 mode 直更该行） */
   done: [path: string, mode: string]
+  /** 部分失败汇总（页面级 NAlert 呈现明细，至多 20 条） */
+  partial: [appliedCount: number, skippedCount: number, failedCount: number, failures: ChmodFailureItem[]]
 }>()
 
 const message = useMessage()
@@ -34,6 +41,18 @@ const matrix = ref<Matrix>([
   [false, false, false],
   [false, false, false]
 ])
+
+/** 「应用到目录内全部内容」（v1.2 recursive；仅目录渲染、每次打开重置为不勾选——默认关） */
+const recursive = ref(false)
+
+/** 勾选后的说明文字（PageSpec 4.4.4 字段行） */
+const recursiveHint = computed(() => {
+  if (!recursive.value || props.entry === null) return ''
+  return `将把权限 ${octalText.value} 同时应用到该目录内的全部文件和子目录（目录内的符号链接不改动）`
+})
+
+/** 递归强确认弹窗（勾选后「保存」先弹；仅「确认执行」发起请求） */
+const confirmShow = ref(false)
 
 const ROW_LABELS = ['所有者', '组', '其他'] as const
 const COL_LABELS = ['读', '写', '执行'] as const
@@ -57,19 +76,47 @@ const octalText = computed<string>(() => {
 watch(show, (v) => {
   if (v && props.entry !== null) {
     matrix.value = parseMode(props.entry.mode)
+    recursive.value = false // 每次打开重置（默认关，PageSpec 4.4.4）
+    confirmShow.value = false
   }
 })
 
-async function onSubmit(): Promise<void> {
+/** 「保存」：未勾选递归直接提交；勾选了先弹强确认（确认框自身不带执行） */
+function onSubmit(): void {
+  if (props.entry === null) return
+  if (recursive.value) {
+    confirmShow.value = true
+    return
+  }
+  void submit(false)
+}
+
+/** 强确认「确认执行」：关闭两弹窗并提交 recursive:true */
+function onConfirmRecursive(): void {
+  confirmShow.value = false
+  void submit(true)
+}
+
+async function submit(recursiveFlag: boolean): Promise<void> {
   if (props.entry === null) return
   saving.value = true
   try {
-    const data = await entryChmod(props.entry.path, octalText.value)
-    message.success('权限已修改')
+    const data: EntryChmodData = await entryChmod(props.entry.path, octalText.value, recursiveFlag)
+    message.success(chmodResultSummary(data))
+    if (data.failedCount > 0) {
+      // 部分失败（200+code=0，api D-17 ⑤）：warning 已在汇总文案，明细经页面级 NAlert 呈现
+      emit('partial', data.appliedCount, data.skippedCount, data.failedCount, data.failures ?? [])
+    }
     show.value = false
     emit('done', data.path, data.mode)
   } catch (e) {
     if (e instanceof ApiError) {
+      if (e.is('FILE_011')) {
+        // 递归清点超上限（零修改）：data.reason 优先，兜底固定文案（PageSpec 4.4.4/第 1 节）
+        const reason = scopeReason(e.data)
+        message.error(reason !== null ? reason : CHMOD_RECURSIVE_LIMIT_TEXT)
+        return
+      }
       const info = fileActionError(e)
       if (info !== null) {
         if (info.level === 'warning') message.warning(info.text)
@@ -87,7 +134,7 @@ async function onSubmit(): Promise<void> {
     :show="show"
     preset="card"
     title="权限"
-    style="width: 420px"
+    style="width: 460px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
@@ -99,8 +146,11 @@ async function onSubmit(): Promise<void> {
       <span class="row-label">{{ ROW_LABELS[ri] }}</span>
       <n-checkbox v-for="ci in 3" :key="ci" v-model:checked="row[ci - 1]" />
     </div>
-    <div class="octal">
-      八进制值：<code>{{ octalText }}</code>（仅作用目标自身，不递归）
+    <div class="octal">八进制值：<code>{{ octalText }}</code></div>
+    <!-- v1.2 递归选项：仅目录渲染（文件行不出现；每次打开重置默认不勾选） -->
+    <div v-if="entry !== null && entry.entryType === 'directory'" class="recursive">
+      <n-checkbox v-model:checked="recursive">应用到目录内全部内容</n-checkbox>
+      <div v-if="recursiveHint !== ''" class="recursive-hint">{{ recursiveHint }}</div>
     </div>
     <template #footer>
       <div class="footer">
@@ -108,6 +158,24 @@ async function onSubmit(): Promise<void> {
         <n-button type="primary" :loading="saving" @click="onSubmit">保存</n-button>
       </div>
     </template>
+  </n-modal>
+
+  <!-- 递归强确认（PageSpec 4.4.4：影响范围 + 无法一键撤销；仅「确认执行」发起请求） -->
+  <n-modal
+    :show="confirmShow"
+    preset="dialog"
+    type="warning"
+    title="应用到目录内全部内容"
+    positive-text="确认执行"
+    negative-text="取消"
+    :loading="saving"
+    @positive-click="onConfirmRecursive"
+    @negative-click="confirmShow = false"
+    @update:show="(v: boolean) => (confirmShow = v)"
+  >
+    <div class="confirm-body">
+      将把权限 {{ octalText }} 应用到 {{ entry?.path }} 及其内部的全部文件和子目录。此操作会影响目录下的所有内容，且无法一键撤销。确认继续？
+    </div>
   </n-modal>
 </template>
 
@@ -130,6 +198,20 @@ async function onSubmit(): Promise<void> {
 .octal {
   margin-top: 12px;
   font-size: 13px;
+}
+.recursive {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+}
+.recursive-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.confirm-body {
+  font-size: 13px;
+  line-height: 1.6;
 }
 .footer {
   display: flex;

@@ -682,3 +682,640 @@ W1/W2 维持报告原判（WARN 非本轮 FAIL 修复项）：views/monitoring �
 - [x] F02 · 测试：types/__tests__/dbtool.test.ts +4 用例（HTTPS Tag/HTTPS 地址两工具/HTTPS 提示/HTTPS 安装成功文案）+夹具 landingTlsPort:null；stores/__tests__/dbtool.test.ts 夹具补字段（null 透传沿 v1.3 判空纪律）
 - [x] 自验：npm run typecheck=0；vitest 37 文件 544 用例全过
 - [x] 偏差登记：卡片地址行/放行提示为呈现口径——打开 URL 以后端 dbtoolOpen 权威下发为准（D-23 口径不变，前端不拼接不修改〔含 signon 令牌片段〕直接 window.open noopener）；v0.6.7 visit-urls 自适应话术与本轮 https:2087 形态并存（landingTlsPort≠null→HTTPS 话术分支）
+
+## v0.7 增量（cron-backup + database-mgmt，2026-11-30，api-cron-backup.md v2.1 / api-database-mgmt.md v2.7 / api-db-tools.md v1.9）
+
+> 设计输入：PageSpec cron-backup admin/readonly v1.1（02-detailed/interaction/{admin,readonly}/cron-backup/）
+> + PageSpec database-mgmt admin v1.7 / readonly v1.7（高级入口 credentialStale 短提示；v1.6 三写点工具联动提示）
+> + api-cron-backup.md v2.1（D-15 detail 回填唯一来源 / D-16 启停 / D-17·D-18 MongoDB 备份与可备份门槛）
+> + api-db-tools.md v1.9（tool/list credentialStale，D-28⑦）
+> + Gate 1 报告 05-reports/gate1-v07-cron-backup-database-mgmt-2026-11-30.md（WARN 均为文档侧指针订正，无前端落码项；W-05 空列表行为本页沿用既有空态零改动）
+> 后端同轮并行（契约先行）：api 层/类型/视图按文档落码，vitest 覆盖纯函数与 store 逻辑，不为本轮联调改后端。
+
+- [x] F01 · types/cron.ts：BackupJobListItem +enabled:boolean、BackupSourceRef +engine:string|null（list sourceSummary 与 run detail sources 共用）；+BackupJobDetailData/BackupJobDetailSourceItem（detail sourceItems database 项带 engine，database 仅指定库时下发）；+BackupJobEnableReq/DisableReq/Result（data={jobId,enabled}）
+- [x] F02 · utils/cronback.ts：normalizeSourceRef +engine 归一（缺失/null→null，后端并行期如实降级）；normalizeBackupJobListData +enabled 归一（显式 false 才算停用——后端未发字段时沿 v0.6 全启用行为，不虚构停用）；+normalizeBackupJobDetail（sourceItems engine 归一）；+engineDisplayLabel（db_engine 字典映射）/+sourceRefText（MongoDB 整实例 ref「·*」→「·全部库」）/+detailSourceRefText（detail sourceItems → 呈现引用，无实例名以「实例 #id」如实）
+- [x] F03 · api/cron.ts：+backupJobDetail（GET /cron/backup-job/detail?jobId=，归一后返回）/backupJobEnable/backupJobDisable（POST /cron/backup-job/{enable,disable}）；头注释 15→18 Action（S7 18/18）
+- [x] F04 · stores/cron.ts：+backupJobDetail/backupDetailLoading/backupDetailError 通道（loadBackupDetail；CB_004→error 通道由 Drawer 组件提示+关抽屉+重拉清单）；clearBackupDetail；open/closeBackupForm 与 resetBackupView 配对清 detail 态；inFlight 注释 9→11 写 Action（+backup-enable:{id}/backup-disable:{id}）
+- [x] F05 · views/cron-backup/backup/index.vue：+「状态」列（admin 受控 NSwitch+文案 Tag：开→直接 backupJobEnable、关→NPopconfirm 确认后才 backupJobDisable，请求期间开关 loading+行内其余按钮禁用，失败开关回原值；readonly 仅 NTag——负空间 12 项之一）；调度列停用态「已停用，不调度」；备份源 Tag 引擎显示名前缀（engine null→「实例已移除」灰 Tag）；readonly 任务表操作列改渲染「详情」（v1.1 起不再整列消失）；立即备份对停用任务可用（既有恒显即满足）
+- [x] F06 · BackupJobDrawer.vue：编辑态按 backupJobDetail 回填（触发→抽屉 loading→detail→逐字段还原：sourceItems 按 path/instanceId 归并为动态行、targetConfig 按 targetType 还原〔rsync port 服务端已归一 22〕、联动清单拉取后「已不存在」值以灰色禁用项保留可见）；删除原「整体替换提示」NAlert；+启用状态只读行（不可在抽屉内修改，停用态说明文案）；MongoDB 备份源（实例下拉仅列 engine∈mysql/mariadb/mongodb、socket 方式 MongoDB 选项禁用+tooltip、库清单 mongodb 走 mongoDatabaseList / mysql 族走 databaseList、未选库=整实例）；CB_001 sourceItems 字段 message 以 message.error 呈现服务端原文（不再加字段名前缀）
+- [x] F07 · +components/BackupJobDetailDrawer.vue（readonly 备份任务详情只读抽屉，v1.1：触发→抽屉→backupJobDetail→NDescriptions 只读呈现，无任何操作按钮；CB_004→warning+关闭+重拉）；RunDetailDrawer.vue：源明细带引擎显示名（engine null→「实例已移除」）+MongoDB 整实例 ref「·全部库」+产物清单含 mongo-*.archive.gz 时表尾还原提示
+- [x] F08 · types/dbtool.ts：DbToolItem +entryPathStale/credentialStale/landingLoaded: boolean|null（api-db-tools v1.7/v1.9 additive 可空，未装=null；phpmyadmin credentialStale 恒 null）+DBTOOL_CREDENTIAL_STALE_HINT 常量（PageSpec 6.8 步骤 7 中性口径）；AdvancedManageEntry.vue：credentialStale===true 时 doOpen 前先出 message.info 短提示（不阻断不弹窗，同步耗时由按钮 loading 覆盖；entryPathStale 不在本模块呈现）；InstanceCredentialsModal.vue/mysql/index.vue：保存成功按引擎追加「已部署的数据库工具下次打开时将自动使用新的登录信息/新密码」（redis 不追加、DBM_019 分支不追加——v1.6，纯函数 toolLinkageHintFor 入 types/database.ts 供测试）
+- [x] F09 · 测试：utils/__tests__/cron.test.ts +归一与呈现助手（engine 缺失→null/「·*」→全部库/enabled 归一/detail ref 文本）；stores/__tests__/cron.test.ts +loadBackupDetail 成败流与 CB_004 通道/关闭清态；types/__tests__/dbtool.test.ts +credentialStale 提示文案锚点+三字段 null 透传；types/database.test.ts +toolLinkageHintFor 引擎分叉
+- [x] F10 · 门禁自验：npm run typecheck / npm run test / npm run build + frontend-rules §6 F-01~F-07 扫描；入口可达性核对（触发→弹窗→Action→端点）逐项记录于报告
+- [x] F10 · 门禁自验实跑（2026-12-01，frontend/ 下）：
+  `npm run typecheck`（vue-tsc --noEmit）exit 0；
+  `npm run test`（vitest run）37 文件 562 用例全过（544 既有+18 新增）；
+  `npm run build`（vue-tsc && vite build）exit 0（30.96s；backup chunk 30.84 kB；500kB 警告为既有 monaco/echarts/history 块非本轮产物）；
+  frontend-rules §6 扫描：F-01（无 Options API）/F-02（无裸 any）/F-03（请求只走 api 层）/F-04（无混入组件库）/F-05（无原生弹窗）grep 全 0 命中；F-07 文案人工逐条+grep（字符串字面量无感叹号/emoji/内部术语——「纳管/凭据/治理/幂等/落点/终态/令牌/透传」均 0 命中；新增文案「已启用/已停用/已停用，不调度/工具保存的登录信息与实例当前不一致，正在自动同步，请稍候/已部署的数据库工具下次打开时将自动使用新的登录信息/新密码/MongoDB 归档为 mongodump 格式…」逐条说人话）
+- [x] 入口可达性核对（触发→弹窗→Action→端点；详见本轮报告）：
+  ①状态列开关开=点击 NSwitch（受控 :value）→ backupJobEnable → POST /cron/backup-job/enable（1 写）；
+  ②状态列开关关=点击 NSwitch → 仅记录目标行（受控 NPopconfirm show）→「确认」→ backupJobDisable → POST /cron/backup-job/disable（1 写；取消/点外不发请求；确认按钮不自带其他执行）；
+  ③编辑=操作列「编辑」→ Drawer（表单 loading）→ backupJobDetail → GET /cron/backup-job/detail（读）→ 保存 → backupJobUpdate → POST /cron/backup-job/update（1 写，不含 enabled）；
+  ④立即备份=操作列 → backupJobRun → POST /cron/backup-job/run（既有，1 写；停用任务恒可用）；
+  ⑤readonly「详情」=操作列 → 只读抽屉 → backupJobDetail → GET（读；抽屉无任何写按钮）；
+  ⑥credentialStale 提示=点击「高级管理」→ dbtoolList（GET 懒加载）→ true 时 message.info（无请求）→ dbtoolOpen → POST /dbtool/access/open（1 写；无独立「同步」按钮）；
+  同一组件（任务表/状态列）按行 id keyed；一次点击均只触发一个写请求
+- [x] 偏差登记（编号接续 frontend/tasks.md 既有 A-xx）：A-F3 readonly 详情抽屉源引用以「实例 #id·库/全部库」如实呈现（PageSpec 写「实例名·库名」——实例显示名跨域不可得，不虚构，D-12 同判）；A-F4 enabled/engine 并行期归一口径：服务端字段缺失时 enabled 视为 true（迁移 021 DEFAULT 1 同语义）、engine 归 null（如实降级），仅显式值生效；A-F5 编辑回填 database 项对已被移除实例不回拉库清单（detail 值保留为选中值+「已不存在」禁用项，操作者移除或替换，服务端 CB_001 兜底）；A-F6 停用确认采用受控 NPopconfirm（PageSpec 未规定受控细节——开关点击关闭只记录目标行，确认层取消/点外不发请求）
+- [x] 未完成项与交接：①backend/web/dist 未同步（brief 门禁未列；后端子代理并行 mid-edit，归集成轮 `make web` 统一步骤）；②本机后端 detail/enable/disable 新接口未就绪（契约先行——api 层/类型/视图按 api-cron-backup.md v2.1 落码，vitest mock 覆盖，联调归 Gate 2）；③db-tools 工具页的 entryPathStale/landingLoaded 呈现归 R4（本轮仅在 types/dbtool.ts 登记三字段+注释），credentialStale 高级入口提示已在本轮落码；④cron.mongodump_bin/cron.journalctl_bin 配置键为后端侧，前端零承载
+
+## v0.7 增量（file-manager + terminal，2026-11-30，api-file-manager.md v1.2 / api-terminal.md v1.5）
+
+> 设计输入：PageSpec file-manager admin v1.3 / readonly v1.3（02-detailed/interaction/{admin,readonly}/file-manager/）
+> + PageSpec terminal admin v1.4 / readonly v1.2（4.4 粘贴确认、4.5 容器内终端窗口复用约定）
+> + api-file-manager.md v1.2（chmod +recursive additive、trash/list +source/+sourceRef；TrashIntake 进程内契约无前端承载）
+> + api-terminal.md v1.5（idle_warning 帧、ready 帧 limits +idleWarnSeconds/pasteConfirm、target 可选、container_exec/target_gone 增补值）
+> + Gate 1 报告 05-reports/gate1-v07-file-manager-terminal-2026-11-30.md（W-07 粘贴确认回车不绑定「继续粘贴」照做；I-01 来源为模块常量非池枚举照做）
+> 后端同轮并行（契约先行）：按文档契约编码，vitest 覆盖帧解析/阈值判定/分片，不为本轮联调改后端。
+
+- [x] F01 · types/file.ts：TrashItem +source: string/+sourceRef: string|null（api v1.2 additive，null≠undefined 显式判空）；+TRASH_ENTRY_SOURCES 局部常量（file_manager→文件管理、site_mgmt→站点管理，未登记编码原样显示）+trashSourceText；EntryChmodData 扩 recursive/appliedCount/skippedCount/failedCount/failures（additive 缺省归一）；+chmodResultSummary/chmodFailureLines（部分失败汇总与递归成功文案，页面级 NAlert 数据源）；+CHMOD_RECURSIVE_LIMIT_TEXT（FILE_011 超限文案，data.reason 优先）
+- [x] F02 · api/file.ts：entryChmod +recursive 可选布尔（仅 true 时携带——旧后端并行期零影响）
+- [x] F03 · views/file-manager/components/ChmodModal.vue：「应用到目录内全部内容」NCheckbox（仅 directory 渲染、每次打开重置默认关、勾选后说明文字）；勾选后「保存」不提交先弹强确认 NModal（标题「应用到目录内全部内容」，仅「确认执行」发起 1 个 entryChmod recursive:true，「取消」回权限弹窗）；部分失败 message.warning + @partial 上抛页面级 NAlert（failures 至多 20 条）；FILE_011 data.reason 优先超限文案、FILE_013 沿既有文件系统错误分流
+- [x] F04 · views/file-manager/index.vue：chmod 部分失败页面级 NAlert（warning 可关闭，行 mode 仍直更不整表重拉——刷新纪律 v1.2 行）
+- [x] F05 · views/file-manager/trash/index.vue：「来源」列（删除人与删除时间之间，170px；file_manager 灰字「文件管理」/site_mgmt「站点管理 · {sourceRef}」/未登记编码原样；两角色可见——readonly 不减列）；scrollX 1020/900→1190/1070
+- [x] F06 · types/enums.ts：TerminalEndReason +target_gone（warning，「容器已停止、重启或已删除，终端已断开」v1.4 口径）；TerminalIdentitySource +container_exec（对话框两 radio 硬编码不受影响，容器内终端 ready 帧回显专用）；isTerminal* 两个收窄同步
+- [x] F07 · types/terminal.ts：TerminalLimits +idleWarnSeconds?/+pasteConfirm?（缺省容忍、出现即校验）；TerminalReadyData +target?（kind/id/name/shell 缺省容忍）；+idle_warning 服务端帧（remainingSeconds/thresholdSeconds/idleTimeoutSeconds 三 number）；parseServerFrame 白名单 +idle_warning 分支；+FRAME_DATA_LIMIT=16KB+splitUtf8Input（UTF-8 字节分片不在字符中间截断）；+pasteMetrics（CRLF 归一换行符数+1/Unicode 码点）+needsPasteConfirm（任一严格大于、0=该维度不设限、muted 短路、阈值缺省不确认不自设）+pasteConfirmText/+formatIdleRemaining/+idleRemainingSeconds
+- [x] F08 · api/terminal.ts：+terminalSocketUrl/connectTerminalSocket（WS 地址与 query 参数化——4.5 容器内终端注入入口，同源地址带应用基址与 ws/wss 判定）；connectTerminalSession 改为薄壳委托（主机终端地址与 query 不变，base.test 锚点保持）
+- [x] F09 · stores/terminal.ts：TerminalTab +idleWarning{remainingSeconds,startedAt}|null/+pasteConfirmMuted/+target/+title；createSession +endpoint 可选参数（wsPath/query/title——容器终端复用入口，缺省主机流程零变化）；idle_warning 帧→写 idleWarning（connected 才写）；sendInput 分片下发（splitUtf8Input 逐帧 input）且发出即清 idleWarning；sendResize 发出即清；markClosed 清 idleWarning；+setPasteMuted；新标签 pasteConfirmMuted 复位 false
+- [x] F10 · components/AppTerminal.vue：+paste(text) expose（term.paste 原样送入保 bracketed paste 语义——确认后下发通道）
+- [x] F11 · views/terminal/components/SessionPane.vue：+粘贴 capture 拦截（term-area paste preventDefault+stopPropagation→统计→超阈值且未静默弹确认、否则 term.paste 直发）；+粘贴确认 NModal（行数/字符数+「多行文本会被逐行执行」提示+灰字「只有点击『继续粘贴』才会粘贴；按 Esc 或关闭此窗口都不会粘贴。」+「本次会话不再提示」NCheckbox；「取消」/「继续粘贴」——后者非 primary、仅 @click 无 default/回车语义）；+空闲预告条（终端主体上方 NAlert warning，逐秒倒计时「因 30 分钟无操作，这个终端将在 … 后断开」→归零「即将断开…」+「继续使用」primary small 发 resize 帧+焦点回终端）；closed→弹窗关闭内容丢弃
+- [x] F12 · views/terminal/index.vue：单实例 1s tick（存在 idleWarning 标签才起，onUnmounted 清理）；非激活标签标题橙色后缀「{m} 分钟后断开」（NTabPane #tab 插槽渲染）；标签标题 title??runUser；idleRemaining 传入 SessionPane
+- [x] F13 · 缺陷：vite.config.ts 开发代理缺 /app 前缀（app-mgmt 接口走不通）——补齐与其余前缀同写法；先红后绿（devProxy.test.ts）
+- [x] F14 · 测试：utils/__tests__/terminal.test.ts +帧解析（idle_warning/ready 新字段/target 容忍与拒畸）+枚举增补值+分片（边界/多字节/重组一致）+粘贴阈值判定矩阵+倒计时格式；types/__tests__/file.test.ts 新（来源列文案映射/未登记编码/chmod 汇总文案/超限文案）；stores/__tests__/terminal.test.ts 新（mock WS 通道：idle_warning 写入与续期清除/分片帧序列/静默开关生命周期/target 回显/endpoint 参数化传址）；api/__tests__/base.test.ts +connectTerminalSocket 自定义地址两态；src/__tests__/devProxy.test.ts 新（api 层用到的首段前缀 ⊆ vite proxy keys，先红后绿载体）
+- [x] F15 · 门禁自验：npm run typecheck / npm run test / npm run build + frontend-rules §6 F-01~F-07 扫描；入口可达性核对（触发→弹窗→Action→端点）逐项记录于报告
+- [x] F15 · 门禁自验实跑（2026-12-01，frontend/ 下）：`npm run typecheck` exit 0；`npm run test` 40 文件 610 用例全过（既有 584+新增 26：utils/terminal 帧解析+分片+阈值+倒计时、types/file 来源列+chmod 汇总、stores/terminal 15 用例、api/base +2 地址锚点、devProxy 2 用例）；`npm run build`（vue-tsc --noEmit && vite build）exit 0（30.80s；terminal chunk 311.64 kB；500kB 警告为既有 monaco/echarts/history 块非本轮产物）；F-01~F-05 grep 全 0 命中；F-07 文案逐条人工读+grep（新增文案「应用到目录内全部内容/将把权限 … 同时应用到…（目录内的符号链接不改动）/此操作会影响目录下的所有内容，且无法一键撤销。确认继续？/已生效 N 项，跳过 M 项（符号链接），失败 K 项/已应用到目录内全部内容：N 项/目录内条目超过 50000 项，无法一次性应用，请分目录操作/文件管理/站点管理 · 域名/因 30 分钟无操作，这个终端将在 … 后断开/继续使用/即将断开…/确认粘贴/即将向终端粘贴 N 行、M 个字符的内容。多行文本会被逐行执行/只有点击「继续粘贴」才会粘贴；按 Esc 或关闭此窗口都不会粘贴。/本次会话不再提示/继续粘贴/容器已停止、重启或已删除，终端已断开」逐条说人话，无感叹号/emoji/内部术语；字符串里的 `!` 命中均为代码 `!==` 非文案）
+- [x] 入口可达性核对（触发→弹窗→Action→端点；详见本轮报告）：
+  ①递归 chmod=行操作「权限」→ 权限弹窗（勾选框仅目录行渲染、每次打开重置默认关）→ 勾选后「保存」不提交只弹强确认 →「确认执行」→ entryChmod recursive:true → POST /files/entry/chmod（1 写）；未勾选「保存」→ 1 个 {path, mode}；确认框「取消」回权限弹窗不发请求；
+  ②部分失败汇总=请求返回 code=0 且 failedCount>0 → @partial → 页面级 NAlert（warning 可关闭，只呈现不请求）；
+  ③回收站「来源」列=只读渲染，无按钮；
+  ④「继续使用」=点击 → sendResize（1 帧 resize，非写请求）→ 预告条随 store 清空隐藏；任意键/调整窗口（input/resize 帧）同样续期；
+  ⑤粘贴确认=xterm 粘贴事件 capture 拦截 → 超阈值且未静默 → 弹窗（打开不写终端）→ 仅鼠标点击「继续粘贴」→ term.paste → onData → store 分片 input 帧下发；取消/Esc/关闭=丢弃零下发；「本次会话不再提示」仅当前标签（setPasteMuted）；
+  同一组件多实例按 tabId/路径 keyed；一次点击均只触发一个写请求
+- [x] 偏差登记（编号接续既有 A-xx）：A-F7 TerminalLimits/ready 帧新增 limits 字段（idleWarnSeconds/pasteConfirm/target）解析**缺省容忍**（PageSpec 仅对 target 明示「缺省容忍」；后端并行期旧 ready 帧不断开会话），出现即校验、畸形判违规；阈值缺省时粘贴确认不触发、空闲预告以 idle_warning 帧为准——前端不自设阈值（R-14）；A-F8 pasteMetrics 字符数按原始文本码点（D-11 仅对行数注记 CRLF 归一），行数按归一后换行符数+1；A-F9 粘贴确认「继续粘贴」用 default 样式 n-button（非 primary，Gate 1 W-07 建议）+ 仅 @click，无 default/回车语义；Esc（close-on-esc 默认开）与右上角关闭、点「取消」均走 cancelPaste 丢弃，零下发；A-F10 devProxy.test.ts 以「api 层使用的前缀 ⊆ vite proxy keys」结构断言承载先红后绿（红：`expected [ 'app' ] to deeply equal []`）——比逐条硬编码前缀清单可自愈后续新增模块；A-F11 无偿修整：ChmodModal 八进制行去掉「（仅作用目标自身，不递归）」旧口径文案（v1.1 已引入递归，文案失真）
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，R1 同口径）；②本机后端 idle_warning 帧/recursive 参数/trash source 列未就绪（契约先行——按 api-file-manager.md v1.2 / api-terminal.md v1.5 落码，vitest mock 覆盖帧解析/阈值/分片，联调归 Gate 2）；③容器内终端入口（预检 + WS + 窗口外壳）归 R8 docker-mgmt——本轮已参数化：connectTerminalSocket(wsPath, query)（api 层，带应用基址）与 createSession(endpoint {wsPath, query, title})（store 层）、tab.title 标题注入、target 回显、SessionPane 预告条与粘贴确认随会话逻辑层通用；④「不再提示」按标签页（会话）作用域为 D0 §8.1 裁定，关闭标签即失效；⑤terminal 会话逻辑层若 R8 需要脱离终端页标签使用（独立窗口不建标签），届时可把 createSession 的 tabs 数组操作抽成会话注册表——本轮未做（本页仍以标签承载，避免过度设计）
+
+## v0.7 增量（site-mgmt，2026-11-30，api-site-mgmt.md v3.1）
+
+> 设计输入：PageSpec admin site-mgmt v1.5 / readonly v1.4（02-detailed/interaction/{admin,readonly}/site-mgmt/）
+> + api-site-mgmt.md v3.1（D-22 include 检测 / D-24 来源 / D-25 删除 / D-26 移出管理 / D-27 安全响应头；SITE_015~020；2026-11-30 用户裁决：根目录移入回收站 TrashIntake）
+> + Gate 1 报告 05-reports/gate1-v07-site-mgmt-2026-11-30.md（W-02 统一判据 / W-05 coverage.reason 直呈 / W-06 SITE_005 unmanaged / W-08 回收站还原文案带前提 / I-06 SITE_004 后确认禁用与 root_trash_skipped 走通用分支，均照做）
+> 后端同轮并行（契约先行）：本机 remove-preview/delete/unmanage/manage/security-headers 未注册，按文档契约落码，vitest 覆盖纯函数与 store，不为联调改后端。
+
+- [x] F01 · types/site.ts：SiteListItem +origin/legacy/siteType/loaded；SiteListData +coverage/unmanagedItems；SiteDetail +securityHeaders；SiteCreateResult +sourceDir；+SiteCoverage/UnmanagedSiteItem/RemovePreviewData/DeleteRequest·Result·Warning/UnmanageResult/ManageResult/SecurityHeadersResult；+isSiteDuplicateData（SITE_005 data 收窄）+SITE_ERROR_TEXT 015~020+五态提示/兜底文案/warnings 文案/解锁判定/加载标记等纯函数
+- [x] F02 · enums.ts：SITE_ORIGIN / INCLUDE_COVERAGE_STATUS 两字典入册（池同值）
+- [x] F03 · api/site.ts：+siteRemovePreview/siteDelete/siteUnmanage/siteManage/siteSecurityHeaders 五 Action（头注释 23→28 S7）
+- [x] F04 · stores/site.ts：loadList 缓存 coverage/unmanagedItems（随每次拉取覆盖）
+- [x] F05 · components/SiteRemoveModal.vue：删除强确认（两段警示+NSwitch 根目录移入回收站默认关+输入主域名解锁；rootTrashable=false 禁用开关显示原因；fileShared 不可删引导拆分；SITE_004 弹窗保持+确认禁用清输入；SITE_016/018 刷新预检；成功 warnings 常驻提示+前往文件管理/回收站）与移出管理（NModal 说明+普通确认；unmanageBlocked 列证书引导去证书页；SITE_019 运行时同）双形态，入口打开时 siteRemovePreview
+- [x] F06 · components/UnmanagedSitesModal.vue：已移出的站点弹窗（数据=store.unmanagedItems 不额外请求；admin 行内「重新管理」NPopconfirm→siteManage→刷新列表与本弹窗；readonly 无操作列）
+- [x] F07 · index.vue：来源列（origin tag+legacy 标注+siteType tooltip）、主域名后加载标记、五态加载提示条（优先级只渲染首条+otherLoadedDirs info 可关闭）、状态区（检测状态 tag+tooltip 摘要+「已移出的站点 (N)」）、operList「更多 ▾」n-dropdown 按来源折叠终点动作、新建站点 ok-无可写目录禁用+tooltip、挂两个弹窗与联动
+- [x] F08 · SiteCreateModal.vue：SITE_005 data.unmanaged=true→「这个站点之前被移出管理」+「查看已移出的站点」（不自动重新纳入、弹窗保持）；false→维持「同域名+端口站点已存在」；SITE_020→提示并关闭弹窗刷新列表；成功 fallback=true 追加「配置已写入 {sourceDir}」
+- [x] F09 · SiteDetailDrawer.vue：标题来源 tag、+「安全响应头」Card（7 Card：状态 tag+固定说明+admin NSwitch+NPopconfirm→siteSecurityHeaders；SITE_015 内联回弹；removed/kept 文案分叉）、底部终点动作区（按来源一项，仅打开弹窗不自带执行）
+- [x] F10 · certificates/index.vue：imported 且 referencedSites 为空的删除确认文案改「只移除面板记录」（影子行可删 A2/D-23）
+- [x] F11 · 测试：types/__tests__/site.test.ts 新（五态优先级/兜底文案/warnings 文案/解锁归一/加载标记/安全头文案/SITE_005 收窄/新错误码锚点）；stores/__tests__/site.test.ts 新（coverage/unmanagedItems 缓存与筛选透传）；views/site-mgmt/__tests__/remove-entry.test.ts 新（触发→弹窗→提交→api→端点五环连通断言，前端侧；后端路由跨层断言待后端落齐后补——并行期契约先行）
+- [x] F12 · 门禁自验：npm run typecheck / npm run test / npm run build + frontend-rules §6 F-01~F-07 扫描；入口可达性核对表
+- [x] F12 · 门禁自验实跑（2026-12-01，frontend/ 下）：`npm run typecheck` exit 0；
+  `npm run test` 43 文件 652 用例全过（既有 611 + 新增 41：types/site 22 / stores/site 4 /
+  views/site-mgmt remove-entry 15）；`npm run build` exit 0（28.45s；SitesHub chunk 65.21 kB；
+  500kB 警告为既有 monaco/echarts/history 块非本轮产物）；
+  frontend-rules §6 扫描：F-01（无 Options API）/F-02（无裸 any）/F-03（请求只走 api 层）/
+  F-04（无混入组件库）/F-05（无原生弹窗）grep 全 0 命中；F-07 文案逐条人工读+grep
+  （新文件字符串字面量无感叹号/emoji/内部术语；`!` 命中均为代码 `!==`/`!x` 非文案）
+- [x] 入口可达性核对（触发→弹窗→Action→端点；详见本轮报告）：
+  ①删除站点=operList「更多 ▾ › 删除站点」（NDropdown，按 origin 只渲染一项）或 Drawer 底部
+  「删除站点」→ SiteRemoveModal（打开即 siteRemovePreview 只读预检）→ 输入主域名解锁（去首尾
+  空白、不区分大小写）→「确认删除」→ siteDelete {siteId, trashRoot} → POST /sites/site/delete
+  （1 写；在途 submitting 禁用+早退防双击）；
+  ②移出管理=同上入口（origin=existing 只渲染「移出管理」）→ 弹窗 → 预检 →「确认移出」→
+  siteUnmanage → POST /sites/site/unmanage（1 写；unmanageBlocked/submitting 禁用）；
+  ③重新管理=状态区/空态卡「已移出的站点 (N)」（N>0 才渲染）→ UnmanagedSitesModal（数据=
+  store.unmanagedItems 不额外发请求）→ 行内「重新管理」仅弹 NPopconfirm →「确认」→ siteManage
+  {id} → POST /sites/site/manage（1 写）→ 刷新 siteList（弹窗行随响应式消失）；
+  ④安全响应头=Drawer「安全响应头」Card NSwitch（受控 :value）→ NPopconfirm →「确认」→
+  siteSecurityHeaders {siteId, enabled} → POST /sites/site/security-headers（1 写；SITE_015
+  开关回弹+内联提示）；readonly 全程负空间（无开关无终点动作区无操作列）；
+  ⑤建站联动=SITE_005 unmanaged=true →「查看已移出的站点」→ 打开③弹窗（不自动重新纳入）；
+  SITE_020 → 关闭建站弹窗 + store.loadList()（各 0 写）；
+  同一组件多实例均按数据键（rowKey/row.id/单例弹窗）；一次点击均只触发一个写请求；
+  预检（remove-preview）为 GET 只读、弹窗打开时一次
+- [x] 偏差登记（编号接续 frontend/tasks.md 既有 A-xx）：A-F12 删除成功「前往文件管理（回收站）」
+  按钮用 dialog.success/warning 承载（naive-ui message 不支持按钮；toast+常驻 warnings 提示
+  与 PageSpec 语义一致，按钮为引导出口）；A-F13 解锁比对按 PageSpec「不区分大小写」实现
+  （app-mgmt 先例为严格相等——本弹窗为独立组件不回改先例）；A-F14 覆盖提示五态与
+  otherLoadedDirs 卡片置于空态卡与 v-else 列表区之外——nginxAvailable=false 时照常渲染
+  （PageSpec 4.1 空态条款：coverage 提示与已移出入口照常可见）；A-F15 RollbackDiffModal 增
+  可选 title prop（删除形态标题「删除未完成：nginx -t 校验未通过」，PageSpec SITE_003 分支；
+  缺省行为不变）；A-F16 删除成功「备份路径」用 8s 可关闭 info 呈现（PageSpec「提示备份在 …」
+  无指定形态）；A-F17 warning 常驻提示对 root_trash_failed 之外 kind 不再叠 dialog（按钮仅
+  root_trash_failed/rootTrashed 两个分支需要出口）；A-F18 建站 SITE_005 unmanaged 弹窗按钮
+  「留在本页修改」（PageSpec「弹窗保持打开供修改域名或取消」的按钮化，无自动关闭）
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，R1/R2 同口径）；
+  ②本机后端 remove-preview/delete/unmanage/manage/security-headers 未注册（契约先行——按
+  api-site-mgmt.md v3.1 落码，vitest mock/源码断言覆盖，联调归 Gate 2）；③跨层断言
+  （前端 API 地址 ↔ 后端 sitemgmt 路由注册，restructure-entry.test.ts 的 backendRoutes 模式）
+  待后端落齐后补入 remove-entry.test.ts——并行期后端 routes.go 会改动，现在断言必红；
+  ④Drawer「server 块清单 Card + 块级切换」（v1.1 D-17 设计）自 v0.6 起未落码，本轮安全响应头
+  开关按「打开 Drawer 时的 siteId（=聚合组首块）」作用，块级切换仍归后续批次（范围外，
+  报告已列）；⑤「已移出的站点」弹窗移动端/窄宽度未特殊适配（与其他弹窗同策略）
+
+## v0.7 增量（panel-core + db-tools，2026-11-30，api-panel-core.md v3.3 / api-db-tools.md v1.9）
+
+> 设计输入：PageSpec panel-core admin v1.7 / readonly v1.7（02-detailed/interaction/{admin,readonly}/panel-core/）
+> + PageSpec db-tools admin v1.5 / readonly v1.5（4.1 同步状态区块：entryPathStale / landingLoaded / credentialStale）
+> + api-panel-core.md v3.3（D-P23 会话时长设置 / D-P24 访问频次 / D-P25 来源地址；+POST /panel/config/update-session；detail +session.pending/lockedByEnv 与 rateLimit 组；PANEL_013/014；RATE_LIMITED）
+> + api-db-tools.md v1.9（tool/list +landingLoaded；entryPathStale 语义随 D-27 收窄）
+> + Gate 1 报告 05-reports/gate1-v07-panel-core-db-tools-2026-11-30.md（W-05 术语「连接信息/登录信息」、W-07 credentialStale 三情形、W-08 Card 7 调小/调大影响说明、I-09 版本笔误——均照做）
+> 后端同轮并行（契约先行）：update-session / rateLimit 组 / landingLoaded 本机后端未就绪，按文档契约落码，vitest 覆盖纯函数与保存链路，不为联调改后端。
+
+- [x] F01 · types/panel.ts：PanelSessionTransit → PanelSessionConfig（+effectMode/pending/lockedByEnv，api 4.1.4 v3.0）；+PanelSessionPending/PanelRateLimitConfig（rateLimit 六字段含 trustedProxiesFromEnv，v3.2）；PanelConfigDetail +rateLimit 组；+PanelSessionUpdateReq/PanelSessionUpdateData；+会话纯函数（formatSessionTimeout 人类可读/pickSessionUnit 整除最大单位+不能整分取整标注/checkSessionDraft 预检〔正整数、1 分钟..30 天、空闲 ≤ 绝对〕/sessionSeconds 换算/sessionSaveToast 幂等分叉/sessionSaveErrorText PANEL_013·014 分流）+trustedProxyTags（本机回环地址（默认）合并标注/空列表未登记）+rateLimitedHint/scope（RATE_LIMITED 拦截器文案，scope=auth 不重复提示）
+- [x] F02 · api/panel.ts：+sessionUpdate（POST /panel/config/update-session，admin+CSRF）；头注释 10→11 Action（S7 11/11）
+- [x] F03 · api/http.ts：拦截器 +RATE_LIMITED 分支（全局提示「请求过于频繁，请 N 秒后再试」，HTTP 429 不入 404 分支，不自动重试；scope=auth 留给登录页页面级倒计时——panel-core PageSpec 第 7 节 v1.5）
+- [x] F04 · settings/components/SessionCard.vue：只读透传 → 可编辑（B6）——当前生效值（易读单位）+待重启生效值 NAlert 并呈；NInputNumber+单位 NSelect（分钟/小时/天），初值=当前生效值整除最大单位、不能整分时标注「保存后将按分钟取整」；前端预检不过禁用「保存」；lockedByEnv=true 输入禁用+说明+隐藏保存；保存=NPopconfirm（确认前零请求）→ sessionUpdate → 成功 toast（pending=null「会话时长未变化」）+ re-fetch configDetail；PANEL_013/014 → Card 内 NAlert error；角标「需重启」
+- [x] F05 · settings/components/RateLimitCard.vue（Card 9 新增，只读）：全局/认证入口上限、可信代理（本机回环默认合并标注、空列表未登记、trustedProxiesFromEnv「由启动环境变量指定」tag）、本次识别的来源地址+反代/CDN 核对提示；无任何写入口（两角色一致）；角标「需重启」；修改方式说明（ratelimit 节/trusted_proxies 顶层/DOUGONG_TRUSTED_PROXIES）
+- [x] F06 · settings/index.vue：+「会话时长已修改，重启服务后生效」页面级横幅（session.pending 派生，与监听横幅独立）；「网络与访问」组末尾挂 RateLimitCard（Card 8→9）；Card 2 依赖方自动同步一句（ENTRY_PATH_DONE_TEXT 三条追加）
+- [x] F07 · db-tools：types/dbtool.ts +三个同步状态纯函数与文案（entryPathStale→「访问配置待同步」、landingLoaded=false→「工具配置未被 nginx 加载」（只提示不搬移）、credentialStale→「连接信息待同步」（W-05/W-07 三情形 tooltip）；null/false 不渲染；无「同步/迁移」按钮）；views/db-tools/index.vue 卡片渲染三标记并排（两角色同等只读呈现）
+- [x] F08 · 测试：types/__tests__/panel.test.ts +会话换算/预检/toast 分流/错误分流/可信代理标注/RATE_LIMITED 文案；stores/__tests__/panel.test.ts fixture 对齐 v3.0 session 形状 + rateLimit 组 + pending 透传；types/__tests__/dbtool.test.ts +syncStateTags 矩阵（三标记 true/false/null、phpmyadmin credentialStale 恒 null）；views/panel-core/settings/__tests__/sessionActions.test.ts 新（保存链路触发→确认→sessionUpdate→端点五环）
+- [x] F09 · 门禁自验：npm run typecheck / npm run test / npm run build + frontend-rules §6 F-01~F-07 扫描；入口可达性核对（触发→弹窗→Action→端点）
+- [x] F09 · 门禁自验实跑（2026-12-01，frontend/ 下）：`npm run typecheck`（vue-tsc --noEmit）exit 0；
+  `npm run test`（vitest run）45 文件 699 用例全过（既有 652 + 新增 47：types/panel 23〔换算/预检/toast 分流/错误分流/可信代理/RATE_LIMITED〕、types/dbtool +6〔syncStateTags 三标记矩阵与文案锚点〕、stores/panel +2〔session.pending / rateLimit 组透传〕、views/panel-core sessionActions 13〔保存链路五环源码断言〕、views/db-tools syncState 3〔同步标记渲染与只提示不搬移〕）；
+  `npm run build`（vue-tsc && vite build）exit 0（28.70s；500kB 警告为既有 monaco/echarts/history 块非本轮产物）；
+  frontend-rules §6 扫描：F-01~F-05 grep 全 0 命中；F-07 文案逐条人工读+grep（新增文案无感叹号/emoji/内部术语；`!` 命中均为代码 `!==`/`!x` 非文案；新增用户可见字符串无「凭据」——「连接信息/登录信息」口径，types/dbtool 测试有 not.toContain('凭据') 锚点）
+- [x] 入口可达性核对（触发→弹窗→Action→端点；详见本轮报告）：
+  ①会话时长保存=修改任一输入「保存」由禁用变可用 → NPopconfirm（确认前零请求）→「确认」→
+  sessionUpdate {absoluteTimeout, idleTimeout} → POST /panel/config/update-session（1 写）→
+  成功 re-fetch configDetail（GET，读）；「取消」关闭弹窗保留输入零请求；同一点击仅 1 写；
+  ②访问频次 Card 9=只读展示无任何写入口（两角色一致，prd OUT-9）；
+  ③Card 2 三个动作（既有）成功提示追加依赖方自动同步一句（无新请求，A3）；
+  ④db-tools 同步状态三标记=卡片渲染层只读投影（syncStateTags ← tool/list），无「同步/迁移」
+  按钮（打开工具时后端自动同步，无对应 Action）；readonly 同等可见（标记区在操作区之外）
+- [x] 偏差登记（编号接续 frontend/tasks.md 既有 A-xx）：A-F19 detail.session/rateLimit 组与
+  tool/list 三字段并行期归一：后端未就绪时 detail 旧形态缺 rateLimit 组/lockedByEnv——类型为
+  必填（契约 v3.3 权威），不做运行时缺省兜底（契约先行口径，联调随 Gate 2）；A-F20 会话时长
+  「保存」初始禁用按「用户改动过才可用」（dirty 标记）实现 PageSpec「修改任一输入后由禁用变
+  可用」，初值经取整与运行值不一致时不视为已修改（取整标注另有提示）；A-F21 RATE_LIMITED
+  拦截器 scope=auth 不提示（登录页页面级倒计时归 account-auth 批次，PageSpec「拦截器不重复
+  提示」），global scope 缺失 retryAfterSeconds 时回退包络 message；A-F22 可信代理展示把
+  127.0.0.1/::1 合并标注「本机回环地址（默认）」（PageSpec v1.7 口径），手工登记项逐项原样
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，R1~R3 同口径）；
+  ②本机后端 update-session / detail.session.pending·lockedByEnv / detail.rateLimit /
+  tool/list landingLoaded 未就绪（契约先行——按 api-panel-core.md v3.3 / api-db-tools.md v1.9
+  落码，vitest mock/源码断言覆盖，联调归 Gate 2）；③RATE_LIMITED scope=auth 的登录页页面级
+  倒计时归 account-auth 批次（PageSpec account-auth 5.2），本轮拦截器已留分流；
+  ④存量术语现状：任务消息列的「轮换凭据/凭据已轮换/配置凭据」在本仓已于 c9312a3 改为
+  「重置密码/密码已重置/配置账号密码」，用户可见字符串已无「凭据」；仍存量的有 db-tools
+  打开弹窗「登录凭证 60 秒内有效」（signon 令牌语义，I-02 口径非登录信息）与 site-mgmt
+  DNS「凭证」（另一产品概念）——是否统一归后续文案裁定，本轮未动
+
+## v0.7 增量（account-auth，2026-11-30，api-account-auth.md v2.4）
+
+> 设计输入：PageSpec admin account-auth v1.9 / readonly v1.7（02-detailed/interaction/{admin,readonly}/account-auth/）
+> + api-account-auth.md v2.4（D-11 userCheck / D-12 userAgent·totpConfirmedAt / D-13 RATE_LIMITED 认证侧 / §3.4 审计动作码中文释义 170 码全量 / recovery-codes/count 路径订正）
+> + Gate 1 报告 05-reports/gate1-v07-account-auth-2026-11-30.md（W-01 建议②筛选 filterable+tag、W-07 字段名 id/current 已对齐、I-07 提交期间跳过失焦查重，均照做）
+> 后端同轮并行（契约先行）：user/check / userAgent / totpConfirmedAt / count 路径本机后端未就绪，按文档契约落码，vitest 覆盖纯函数与源码断言，不为联调改后端。
+
+- [x] F01 · types/enums.ts：AUDIT_ACTION_TEXT 重构为 api v2.4 §3.4「审计动作码中文释义」170 码全量（按模块分组、释义逐字对齐字典；既有 83 码释义以字典为准订正；AUDIT_ACTION_CODES 随之 170）
+- [x] F02 · types/auth.ts：UserListItem +totpConfirmedAt、SessionListItem +userAgent（string|null，判空 != null）；+UserCheckData；+USERNAME_PATTERN 与失焦查重纯函数（usernameCheckTrigger / usernameCheckConclusion 竞态丢弃）；+extractRetryAfterSeconds（登录页倒计时）；AuthErrorCode 补 AUTH_015~018（api 3.4 v2.0 补表）
+- [x] F03 · api/auth.ts：+userCheck（GET /auth/user/check，无 CSRF）；recoveryCount() 路径改 /auth/recovery-codes/count（旧两段式路径不留）；头注释 18→29 Action（S7）
+- [x] F04 · UserCreateModal.vue：用户名失焦即时查重（B5①）——非空且格式通过且值变化才查、checking 转圈后缀、available 绿对勾、taken 内联「用户名已被使用」+禁用确定、请求失败不显示结论不阻断、竞态丢弃、点「确定」触发的失焦不查（mousedown 置提交意图）、AUTH_011 兜底内联（去错误码字样）；AUTH_011 文案订正「用户名已存在（AUTH_011）」→「用户名已存在」（错误码不出用户面字符串）
+- [x] F05 · session-list/index.vue：来源列 NTooltip 悬浮 userAgent 原文（B5②；null/空不渲染悬浮）
+- [x] F06 · profile/index.vue：TOTP Card 绑定时间展示（B5③）——totpConfirmedAt 经 userList 匹配自身 id 取得，本地时区展示，null 不显示；绑定/解绑成功后重新拉取
+- [x] F07 · audit-log-list：动作列 tooltip 仅字典内码渲染（表外码原样、不出 tooltip）；筛选「动作」NSelect filterable+tag（170 码作建议项 label=释义/value=码，自定义 filter 兼容按码匹配，表外码可自由输入）；AuditDetailModal 表外码不再重复显示「码（码）」
+- [x] F08 · login/index.vue：RATE_LIMITED scope=auth 页面级倒计时（E1，PageSpec 5.2）——NAlert warning「尝试次数过多，请在 N 秒后重试」每秒递减、到 0 自动恢复；等待期密码登录/passkey 登录/恢复码登录/动态码验证/passkey 二因素验证全部禁用、回车不提交；与 AUTH_004「账户已锁定，剩余 mm:ss」文案可区分；scope=global 仍走拦截器不重复处理
+- [x] F09 · 测试：types/__tests__/enums.test.ts 新（字典 170 码计数/锚点释义/既有码全在/模块分组无重码）；types/__tests__/auth.test.ts 新（查重触发与竞态结论纯函数/retryAfterSeconds 收窄）；views/account-auth/__tests__/b5-entry.test.ts 新（B5 五处入口源码断言：查重链路、UA 悬浮、绑定时间、筛选 tag、限流倒计时禁用矩阵、count 路径旧路径不留）
+- [x] F10 · 门禁自验：npm run typecheck / npm run test / npm run build + frontend-rules §6 F-01~F-07 扫描；入口可达性核对
+- [x] F10 · 门禁自验实跑（2026-12-01，frontend/ 下）：`npm run typecheck`（vue-tsc --noEmit）exit 0；
+  `npm run test`（vitest run）48 文件 741 用例全过（既有 45 文件 699 + 新增 3 文件 42：
+  types/enums 6〔字典 170 计数/模块前缀/account-auth 20 码/锚点释义/既有码全在/文案卫生〕、
+  types/auth 9〔查重触发边界/竞态结论/retryAfterSeconds/USERNAME_PATTERN〕、
+  views/account-auth b5-entry 27〔六组入口源码断言〕）；`npm run build` exit 0（32.18s；
+  500kB 警告为既有 monaco/echarts/history 块非本轮产物）；
+  frontend-rules §6 扫描：F-01（无 Options API）/F-02（无裸 any）/F-03（请求只走 api 层）/
+  F-04（无混入组件库）/F-05（无原生弹窗）grep 全 0 命中；F-07 文案逐条人工读+grep
+  （新增文案「尝试次数过多，请在 N 秒后重试」「用户名已被使用」「用户名已存在」「绑定时间：」
+  等无感叹号/emoji/内部术语/错误码字样；顺手订正既有「用户名已存在（AUTH_011）」错误码外泄）
+- [x] 入口可达性核对（触发→弹窗/处理→Action→端点；本轮无新增按钮/菜单/路由/弹窗，均为既有入口的增量行为）：
+  ①查重=admin 工具栏「新增用户」（v-if isAdmin）→ 弹窗用户名输入框 blur → onUsernameBlur
+  （提交意图/空值/格式预检/同值 四重短路）→ userCheck → GET /auth/user/check（GET 无 CSRF、
+  只读探测不落审计；readonly 无入口，后端 AUTH_008 双保险）；
+  ②新增用户提交=弹窗「确定」（mousedown 置提交意图→本次失焦不发查重）→ 表单校验 →
+  userCreate → POST /auth/user/create（1 写；taken 时按钮 disabled 禁点无动作；
+  AUTH_011 兜底内联保留输入供改名重试）；
+  ③会话 UA 悬浮=行「来源」单元格 hover → NTooltip（纯展示零请求；userAgent null 不渲染悬浮）；
+  ④TOTP 绑定时间=profile 页加载 userList（GET）只读投影，绑定/解绑沿既有弹窗确认（不变）；
+  ⑤审计动作筛选=「动作」NSelect（filterable+tag）选建议项或自由输入表外码 → 查询 →
+  auditList → GET /auth/audit-log/list；导出沿既有 admin-only；
+  ⑥登录页限流=认证接口 429+RATE_LIMITED(scope=auth) → handleRateLimited → NAlert 倒计时 +
+  六个提交入口禁用 + 回车短路（零新增请求；到 0 自动恢复、不自动重试）；
+  ⑦恢复码剩余数量=RecoveryCard 打开 → recoveryCount() → GET /auth/recovery-codes/count
+  （旧两段式路径不留；调用方 RecoveryCard 零改动）。
+  确认类按钮不自带执行：删除/重置密码仍 NPopconfirm/NModal 确认后才发请求（未改动）；
+  一次点击均只触发一个写请求
+- [x] 偏差登记（编号接续 frontend/tasks.md 既有 A-xx）：
+  A-F23 审计字典合并以 api v2.4 §3.4 字典表为唯一权威——既有 83 码整表替换为 170 码
+  （逐码核对既有码全部在字典内，无丢失；测试断言既有 83 码全在）；A-F24「点确定触发的失焦
+  不查重」用 @mousedown 置提交意图标记实现（mousedown 先于 blur，确定性时序；onSubmit finally
+  复位，不涉 DOM 探测）；A-F25 查重 taken 与提交 AUTH_011 共用 usernameFeedback +
+  validation-status 行内通道；AUTH_011 后不禁用「确定」（禁用仅查重 taken），保留输入改名重试；
+  A-F26 查重请求失败不记录 lastChecked——再次失焦可重试（失败态「不显示结论、输入不阻断」
+  口径不变）；A-F27 RATE_LIMITED scope=auth 而 retryAfterSeconds 缺失（契约外形态）→ 静态
+  提示「尝试次数过多，请稍后再试」+ 不禁用提交（避免无期限锁定），正常形态按秒倒计时全禁用；
+  A-F28 passkey 二因素按钮补 :disabled="locked"（既有缺口：PageSpec 5.2 AUTH_004「禁用提交
+  至期满」覆盖全部提交入口）；A-F29 审计详情弹窗表外码只显示一次动作码（原「码（码）」重复）、
+  字典内码=「释义（码）」；A-F30 动作筛选项 label 按字典仅释义（PageSpec「label 取释义、
+  value 取码」），自定义 filter 按释义与码双匹配（输入往往是码本身）
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，R1~R4 同口径）；
+  ②本机后端 /auth/user/check、session/list userAgent、user/list totpConfirmedAt、
+  /auth/recovery-codes/count 未就绪（后端并行中，契约先行——按 api-account-auth.md v2.4 落码，
+  vitest 纯函数+源码断言覆盖，联调归 Gate 2）；③查重为 GET 只读探测不落审计，后端侧
+  （D-11）已按文档对齐无需前端配合；④RATE_LIMITED scope=global 仍由拦截器全局提示（R4
+  既有分流，未改动）；⑤「动作」筛选 tag 输入的表外码直接作为 action 参数原样提交（服务端
+  eq 匹配，行为=「筛无结果」而非报错，与表外码原样显示口径一致）
+
+## v0.7 增量（monitoring + service-mgmt，2026-11-30，api-monitoring.md v1.2 / api-service-mgmt.md v1.2）
+
+> 设计输入：PageSpec monitoring admin v1.1 / readonly v1.1（Card B-1 网卡明细）+ PageSpec
+> service-mgmt admin v1.2 / readonly v1.2（属性 Drawer 两页签 + canViewLogs 条件负空间）
+> + api-monitoring.md v1.2（D-09 分网卡速率与所列网卡口径；snapshot net +interfaces[]，I-09 合计=各行之和）
+> + api-service-mgmt.md v1.2（D-10/D-11/D-12 服务日志；GET /services/unit/logs；SVC_009；list/detail +canViewLogs；APP_UNIT_PREFIX 服务端自持——前端不内置前缀）
+> + Gate 1 报告 05-reports/gate1-v07-monitoring-service-mgmt-2026-11-30.md（I-05 实现约定五条、I-06 tooltip「默认只列物理网卡」、W-04 只读不渲染操作列——均照做）
+> 后端同轮并行（契约先行）：unit/logs、canViewLogs、net.interfaces[] 本机后端未就绪，按文档契约落码，
+> vitest 覆盖轮询启停/游标传递/空值降级，不为联调改后端。
+
+- [x] F01 · types/monitoring.ts：snapshot net 组 +interfaces:[{name, upBps, downBps}]（NetInterfaceItem，
+      up/down 可空——新加入/计数回绕首轮无基线；null=整轮失败、[]=没有可列示的网卡）；+nicListView
+      纯函数（items/empty/failed 三态视图，v1.1 Card B-1 降级呈现的判定源）
+- [x] F02 · SnapshotCard.vue：网络区块合计之下新增「网卡明细」紧凑表（NDataTable size=small，
+      列：网卡/上行/下行；rowKey=name 原位刷新；空值「—」；空清单只显示合计；整轮失败合计与明细均「—」；
+      超过 8 行限高滚动 max-height=264；无操作列/无排序/无分页）+ 口径 tooltip「默认只列物理网卡；
+      回环、容器与网桥等虚拟接口不计入」（I-06 Gate 1 订正文案）
+- [x] F03 · types/service.ts：ServiceUnitItem/ServiceUnitDetail +canViewLogs（服务端权威，前端不自行推断）；
+      +服务日志类型 ServiceLogEntry/ServiceUnitLogsData/LogTailLines（200/500/1000）；+日志纯函数
+      nextAfterCursor（nextCursor=null 续取省略 afterCursor，实现约定 ③）/resetLogRows/appendLogRows
+      （gap 分隔行 + 档位裁剪 + 空 cursor 兜底 key，实现约定 ⑤ key=cursor）
+- [x] F04 · api/service.ts：+unitLogs（GET /services/unit/logs，query name/lines/afterCursor，GET 无 CSRF）；
+      头注释 7→8 Action（S7 8/8）
+- [x] F05 · stores/service.ts：+日志页签态（logLines/logRows/logNextCursor/logFollowing/logLoading/
+      logError/logErrorReason/logLoadedFor）+ 轮询生命周期（LOG_FOLLOW_INTERVAL=2000；开关=立即续取一次
+      后 2s 定时；在途不重入；请求序号丢弃迟到响应；document.hidden 暂停、恢复立即续取；停止条件=
+      关开关/切回属性页签/关闭抽屉/切换服务/页面卸载，onUnmounted resetView 配对清理）；错误分流
+      routeLogError（落在 stores/service.ts——actionError.ts 是 views 层、store 不反向 import views，
+      分支决策与 SVC_009 data.reason 收窄同一实现；SVC_009→页签内提示+服务端原因并停止跟随；
+      SVC_003→服务已不存在；AUTH_008→清空已加载+权限提示；网络错误→保留内容+连接中断）
+- [x] F06 · UnitDetailDrawer.vue：480px→760px；「属性/日志」两页签（首次进入才请求，同一服务再次进入
+      沿用已加载内容）；日志页签=控件条（档位/实时跟随开关/重新加载/1000 行档位「单次返回的内容较大」
+      提示）+ 等宽只读日志区（行 key=cursor、时间本地时区悬浮完整时间、纯文本渲染、自动滚动+回到底部、
+      truncated 分隔行「中间部分日志未显示」、空态、跟随中蓝点标记）；canViewLogs=false → 不渲染页签条
+      （单区块属性形态）+ 灰字说明「应用的运行日志仅管理员可查看」；文案不出现 journalctl/游标/单元（ER-04）；
+      属性区块抽为 UnitPropsBlock.vue 供两形态共用
+- [x] F07 · 测试：types/__tests__/service.test.ts 新 11（游标决策/档位常量/reset·appendLogRows 档位裁剪与
+      gap/空 cursor key）；types/__tests__/monitoring.test.ts 新 5（nicListView 三态+旧形态防御）；
+      stores/__tests__/service.test.ts 扩 +16（日志页签生命周期：首次进入才请求、沿用已加载、跟随启停与
+      2s 节拍、游标传递与 null 省略、在途不重入、迟到响应丢弃、hidden 暂停恢复、档位切换保持跟随、
+      resetView 清理、四类错误停止跟随、SVC_009 服务端原因透传、routeLogError 收窄矩阵）；
+      views/service-mgmt/__tests__/logEntry.test.ts 新 29（入口源码断言：unitLogs 五环、canViewLogs、
+      条件负空间、控件条、行 key、错误提示、只读无操作列既有现状保持、文案卫生）；
+      views/monitoring/__tests__/nicDetail.test.ts 新 8（明细表渲染与 tooltip 文案源码断言）
+- [x] F08 · 门禁自验实跑（2026-12-01，frontend/ 下）：`npm run typecheck`（vue-tsc --noEmit）exit 0；
+      `npm run test`（vitest run）52 文件 811 用例全过（既有 48 文件 741 + 本轮新增/扩展 70：types/service
+      11、types/monitoring 5、stores/service +16、views/service-mgmt logEntry 29、views/monitoring
+      nicDetail 8、既有 service.test fixture 补 canViewLogs 1）；`npm run build`（vue-tsc && vite build）
+      exit 0（29.81s；500kB 警告为既有 monaco/echarts/history 块非本轮产物）；
+      frontend-rules §6 扫描：F-01（无 Options API）/F-02（无裸 any）/F-03（请求只走 api 层）/
+      F-04（无混入组件库）/F-05（无原生弹窗）grep 全 0 命中；F-07 新增文案逐条人工读+grep
+      （「默认只列物理网卡；回环、容器与网桥等虚拟接口不计入」「单次返回的内容较大」「中间部分日志未显示」
+      「无法读取该服务的日志」「应用的运行日志仅管理员可查看」「权限不足：应用的运行日志仅管理员可查看」等
+      无感叹号/emoji/内部术语（journalctl/游标/单元）/错误码字样，logEntry.test.ts 有模板段断言锚点）
+- [x] 入口可达性核对（触发→弹窗→Action→端点；本轮全部为查看类 GET，无确认类按钮、无写请求）：
+  ①网卡明细=监控概览页既有 3s 快照轮询同一响应渲染（无新增 Action/请求）；
+  ②日志页签=列表「名称」列链接（两角色）或操作列「属性」按钮（仅 admin）→ 属性 Drawer（760px）→
+  切「日志」页签（仅 canViewLogs=true 渲染）→ store.onLogTabOpened → unitLogs → GET /services/unit/logs
+  （首次 lines=200 不带 afterCursor；同一服务再次进入沿用已加载内容，不重复请求）；
+  ③实时跟随=页签内 NSwitch（:value 受控）→ store.setLogFollowing(true) → 立即续取一次
+  （afterCursor=nextCursor，null 时省略）→ setInterval 2s 续取（在途不重入）；
+  关=清定时器+解绑监听；切换服务/关闭抽屉/切回属性页签/页面卸载（onUnmounted→resetView）均配对停止；
+  document.hidden 暂停、恢复立即续取一次；
+  ④档位切换=NSelect → store.setLogLines → 重新加载 GET（读取位置重置，跟随保持）；
+  1000 行档位旁显示「单次返回的内容较大」；
+  ⑤重新加载=NButton（loading 防抖）→ store.reloadLogs → GET（查看类恢复入口）；
+  确认类按钮不自带执行：本轮无新增确认框；既有动作列 NPopconfirm 确认后才发写请求（未改动）；
+  一次点击至多触发一个请求（跟随节拍在途跳过不叠加）
+- [x] 偏差登记（编号接续 frontend/tasks.md 既有 A-xx）：
+  A-F31 canViewLogs=false 的 Drawer 形态：PageSpec 6.2「只剩属性时整条页签条不显示」按 v-if 两分支实现
+  （NTabs 仅 canViewLogs=true 渲染；否则直渲染属性区块+灰字说明）——为免属性字段定义重复，抽局部组件
+  UnitPropsBlock.vue 共用（PageSpec「6.0 既有内容不变」的字段与呈现逐字保持）；
+  A-F32 停止条件「切回属性页签/关闭抽屉/切换服务」除清定时器外同时把跟随开关回弹到关（PageSpec 6.1
+  开关行「网络中断或读取失败时自动回弹到关」同口径推广：定时器已停即不得显示「跟随中」——UI 不谎报
+  轮询状态；「同一服务再次进入沿用已加载内容」不受影响，仅跟随需重开）；document.hidden 为唯一
+  「保留开启状态」的暂停（恢复可见自动续取，PageSpec 6.1 跟随纪律明示）；
+  A-F33 routeLogError 落在 stores/service.ts 而非 views/actionError.ts（store 不 import views 的分层惯例，
+  grep 全仓 stores 无 views 反向引用先例）；A-F34 AUTH_008「关闭」按钮接线为关闭抽屉（PageSpec 6.1
+  「NAlert warning +「关闭」按钮」未指定行为——角色已降只读，关抽屉回列表是最短出口；权限提示文案
+  与 readonly PageSpec 条件负空间说明同句式）；
+  A-F35 档位上限裁剪按「总行数（含分隔行）≤ 档位」实现（PageSpec「已加载行数 ≤ 当前档位」对分隔行
+  未定义——按计入裁剪从严，最坏少显示 1 行日志，分隔行到达行首后随裁剪自然丢弃）；
+  A-F36 网络中断按 NSwitch 行「网络中断或读取失败时自动回弹到关」处理为停止跟随（PageSpec 6.1
+  跟随纪律「跟随暂停」的字面可读作暂停续取、开关保持开——取更保守的回弹到关，与开关行文案一致；
+  「连接中断」NAlert + 已加载内容保留 +「重试」不变）；A-F37 1000 行档位提示以静态灰字
+  「单次返回的内容较大」呈现（任务书要求「提示单次响应较大」；PageSpec 仅把 4 MiB 作为渲染约束）
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，R1~R5 同口径）；
+  ②本机后端 GET /services/unit/logs、list/detail canViewLogs、snapshot net.interfaces[] 未就绪
+  （后端同轮并行，契约先行——按 api-service-mgmt.md v1.2 / api-monitoring.md v1.2 落码，vitest
+  行为级+源码断言覆盖，联调归 Gate 2；类型必填不做事后兜底，A-F19 同口径）；③SVC_009 的
+  data.reason 五类固定文案由后端下发，前端仅透传展示（缺失或非字符串时回退包络 message，
+  store 测试有收窄矩阵锚点）；
+  ④只读角色请求 dougong-app-* 单元日志的 AUTH_008 全局 toast 文案仍为拦截器统一文案
+  「权限不足：只读角色禁止变更操作」（Gate 1 I-03/I-04：正常 UI 不可达，页签内另有专属 Alert，不重复提示）；
+  ⑤「回到底部」按钮对所有非底部滚动状态显示（不止跟随中——手动翻阅长日志同样受益；
+  PageSpec 仅在跟随语境定义该按钮，未禁止常显）
+
+## v0.7 增量（env-mgmt + app-mgmt，2026-11-30，api-env-mgmt.md v1.8 / api-app-mgmt.md v1.6）
+
+> 设计输入：PageSpec env-mgmt admin v1.7 / readonly v1.7（C5 新版本提示 + v0.6.0 设置页补登 +
+> 用户裁决 a~d 落码项）+ PageSpec app-mgmt admin v1.4 / readonly v1.4（C6 应用健康检查 +
+> 日志路径 /app/log/tail 订正）+ api-env-mgmt.md v1.8（D-22~D-26：relation、apply 回报、
+> tooLarge/sizeBytes、Redis 提示、读取上限 1 MiB）+ api-app-mgmt.md v1.6（POST /app/app/health、
+> HealthView、APP_017、GET /app/log/tail）+ D0 报告（C5/C6/Q13）+ Gate 1 报告
+> 05-reports/gate1-v07-env-mgmt-app-mgmt-2026-11-30.md（W-04/W-05/W-10/W-11 影响实现条目照做）
+> 后端同轮并行（契约先行）：upgrade-check relation、apply 回报、tooLarge、health 端点本机后端
+> 未就绪时按文档契约落码，vitest 覆盖逻辑，不为联调改后端。
+
+- [x] F01 · types/env.ts：EnvApplyResult（outcome/action/reason/unit）；EnvSaveConfigFileData /
+      EnvSaveSettingsData 带 apply；EnvConfigFileView +sizeBytes/tooLarge；EnvVersionItem
+      +relation（newer/same/older/null）；EnvVersionListData +latest/upgradeAvailable/note；
+      +EnvUpgradeCheckItem/EnvUpgradeCheckData；+ENV_CONFIG_FILE_MAX_BYTES=1048576；
+      envMeta.ts +switchRelationNote（W-10：切换确认写明新旧关系，older 对数据库类加数据格式
+      风险提示）/isDatabaseEnv/applyFailedTitle（按 action 区分）/appliedToastText/skippedToastText
+- [x] F02 · api/env.ts：+envUpgradeCheck（GET /env/env/upgrade-check，无参）；envSaveConfigFile /
+      envSaveSettings 返回类型带 apply；头注释 10→16 Action（S7 16/16）
+- [x] F03 · stores/env.ts：+upgradeMap（envList 成功后异步 envUpgradeCheck，不阻塞卡片渲染；
+      失败静默保留旧标记；refreshAfterWrite/终态跃迁重拉连带更新；在途防重入）
+- [x] F04 · views/env-mgmt/index.vue：卡片版本 Tag 后「有新版本可升」NTag orange
+      （仅 upgradeAvailable===true 渲染；title 含目标版本与「面板不会自动升级」）
+- [x] F05 · views/env-mgmt/detail.vue ①四类操作二次确认补齐（停止/重启/升级到最新/切换版本——
+      触发按钮只开弹层，确认才发写请求；启动无确认）；切换确认文案据 relation（W-10）
+- [x] F06 · detail.vue ②保存生效结果（D-25）：applied 按 reload/restart 区分 toast；skipped toast
+      说明原因（不因保存启动服务）；failed 不弹成功、页签顶部常驻警示条（按 action 区分标题）+
+      「重启服务」（NPopconfirm 二次确认，复用 envServiceOp restart）+「稍后处理」；生命周期=
+      稍后处理/下次保存/切换环境/离开页面清除
+- [x] F07 · detail.vue ③Docker daemon.json 保存前强确认（W-11：自动重启 Docker、运行中容器会中断
+      除非 live-restore；触发只开弹层，确认才保存）；④文件过大（tooLarge 不请求内容、编辑与保存
+      禁用、警示条；提交内容 >1MiB 不发请求）；⑤常用配置 readonly 的 NInput/NSwitch 一律 disabled；
+      ⑥「保存配置」只提交改动过的项（脏检查基线=服务端回读值，无改动禁用）；⑦版本页签
+      新版本提示横幅（latest/upgradeAvailable）
+- [x] F08 · types/app.ts：+AppHealthView（HealthView 8 字段）；AppItem +health；+AppHealthSaveRequest /
+      AppHealthSaveData；APP_ERROR_TEXT +APP_017；enums.ts +AppHealthStatus/APP_HEALTH_STATUS
+      （healthy=健康 success / unhealthy=异常 error / unknown=未知 default，S8 池同值）
+- [x] F09 · api/app.ts：appLogGet 路径 /app/log → /app/log/tail（v1.6 订正，旧路径不留）；
+      +appHealthSave（POST /app/app/health）；头注释 16→17 Action
+- [x] F10 · views/app-mgmt/healthMeta.ts：validateHealthUrl（http/https + 主机限
+      127.0.0.1/localhost/[::1]，W-11 对应 D-21 前端预校验）/validateHealthInterval（10~3600）/
+      validateHealthExpectedStatus（100~599）/healthTooltip（已配置含最近检查·耗时·原因·间隔；
+      未配置按角色区分文案；已配置未检查提示）
+- [x] F11 · views/app-mgmt/AppProjectsPane.vue：①列表「健康」列（自启列之后，dict colorTag + tooltip；
+      两角色可见）；②运维抽屉「健康检查」页签（admin）：当前状态区 + 配置表单 +「保存并检查」
+      （前端预校验→appHealthSave→响应 health 直更→列表写后刷新一次）+「关闭健康检查」
+      （NPopconfirm 二次确认→url:null）；readonly 负空间=页签不渲染、「健康」列同数据
+- [x] F12 · 测试：types/__tests__/env.test.ts 扩（relation/apply 文案/上限常量）；types/__tests__/app.test.ts
+      新（APP_HEALTH_STATUS S8、APP_017、HealthView 契约源码断言）；stores/__tests__/env.test.ts 扩
+      （upgradeMap 拉取/静默失败/写后重拉/防重入）；views/env-mgmt/__tests__/envV07.test.ts 新
+      （入口链路源码断言：四类操作确认、relation 文案、apply 警示条与重启服务、daemon.json 强确认、
+      只读 disabled、tooLarge、脏检查、新版本标记文案卫生）；views/app-mgmt/__tests__/healthTab.test.ts 新
+      （日志路径订正、health 端点、健康列、页签 admin-only、关闭二次确认、预校验行为级）
+- [x] F13 · 门禁自验实跑（frontend/ 下）：npm run typecheck / npm run test / npm run build +
+      frontend-rules §6 扫描（F-01~F-07），结果回填本节
+- [x] 入口可达性核对（触发→弹窗→Action→端点）回填本节
+- [x] 偏差登记（编号接续 A-F37）回填本节
+- [x] 未完成项与交接回填本节
+
+- [x] 门禁自验结果（2026-12-01，frontend/ 下实跑）：`npm run typecheck`（vue-tsc --noEmit）exit 0；
+      `npm run test`（vitest run）55 文件 874 用例全过（既有 52 文件 811 + 本轮新增/扩展 63：
+      types/env +9、types/app 新 6、stores/env +4、views/env-mgmt envV07 新 25、views/app-mgmt
+      healthTab 新 20；stores/app.test fixture 补 health 1 行）；`npm run build`（vue-tsc && vite
+      build）exit 0（28.12s；500kB 警告为既有 monaco/echarts/history 块非本轮产物）；
+      frontend-rules §6 扫描：F-01（无 Options API）/F-02（无裸 any）/F-03（请求只走 api 层）/
+      F-04（无混入组件库）/F-05（无原生弹窗）grep 全 0 命中；F-07 新增文案逐条人工读 + grep
+      （无感叹号/emoji/「探活」/错误码字样进用户面；envV07.test.ts ⑧ 与 healthTab.test.ts ⑦ 有
+      文案卫生断言锚点）
+- [x] 入口可达性核对（触发 → 弹窗 → Action → 端点；env-mgmt 11 条 + app-mgmt 5 条）：
+  env-mgmt：
+  ①列表「安装」（未装卡片，admin）→ NPopconfirm「将安装 {displayName}，大约几分钟。」→
+    确认（positive-click）→ envInstall → POST /env/env/install（无 version）；
+  ②列表「设置」/ 已装卡片点击 → 路由 /env/{envType} → envProfile → GET /env/env/profile；
+  ③卡片「有新版本可升」标记 = envList 成功后异步 envUpgradeCheck → GET /env/env/upgrade-check
+    （查看类无弹窗无写请求；仅 upgradeAvailable===true 渲染）；
+  ④头部「启动」→ 直接 envServiceOp('start') → POST /env/service/start（无破坏性不确认）；
+  ⑤头部「停止」→ NPopconfirm「确认停止该服务？运行中的服务将被中断。」→ 确认 → envServiceOp('stop')
+    → POST /env/service/stop（v0.6.0 直接执行 → 本轮补二次确认）；
+  ⑥头部「重启」→ NPopconfirm「确认重启该服务？服务将短暂中断。」→ 确认 → envServiceOp('restart')
+    → POST /env/service/restart（同上补齐）；
+  ⑦头部「自启」NSwitch → envServiceOp('enable'/'disable') → POST /env/service/{enable,disable}
+    （开关即操作，无确认弹层——既有口径）；
+  ⑧头部「卸载」→ NModal 强确认（输入显示名解锁）→「确认卸载」→ envUninstall →
+    POST /env/env/uninstall（既有）；
+  ⑨版本页签「升级到最新」→ NPopconfirm「将把 {displayName} 升级到仓库最新版，大约几分钟。」→
+    确认 → envInstall() → POST /env/env/install（v0.6.0 直接执行 → 本轮补齐）；
+  ⑩版本行「切换」→ NPopconfirm「将切换到 {version}，大约几分钟。」+ relation 新旧关系文案
+    （older 对 mysql/redis/mongodb 加「降级可能导致数据格式不兼容，请先备份」）→ 确认 →
+    envInstall(row.version) → POST /env/env/install（带 version）；
+  ⑪「保存配置」→ 脏检查无改动禁用不发请求；有改动 → envSaveSettings(仅改动键) →
+    POST /env/env/save-settings → 响应 apply.outcome 分流（failed → 常驻警示条「重启服务」=
+    NPopconfirm 确认 → envServiceOp('restart') → POST /env/service/restart；「稍后处理」仅本地清除）；
+  ⑫「保存文件」→ 内容 >1MiB 本地拦截不发请求；Docker daemon.json → 强确认 NModal
+    「保存后会自动重启 Docker，正在运行的容器会中断（除非已启用 live-restore）。」→「确认保存」→
+    envSaveConfigFile → POST /env/env/save-config-file（其余环境直接保存，非破坏性）；
+  确认类触发按钮全部只开弹层、执行在弹层确认动作上；一次点击至多一个写请求。
+  app-mgmt：
+  ①列表「健康」列 = appList 下发 health（查看类；tooltip 只读，无操作入口）；
+  ②运维抽屉「健康检查」页签（admin）→「保存并检查」→ 前端预校验不过不发请求 →
+    appHealthSave → POST /app/app/health（唯一写请求）→ 响应 health 直更 + refresh() 一次（GET）；
+  ③「关闭健康检查」→ NPopconfirm「关闭后将不再检查这个应用的健康状态，列表中显示「未知」。」→
+    确认 → appHealthSave({url:null}) → POST /app/app/health；触发按钮只开气泡；
+  ④「日志」→ 运维抽屉日志页签 → appLogGet → GET /app/log/tail（路径订正，读请求）；
+  ⑤readonly：「健康」列同等可见；「健康检查」页签与操作列不渲染（ADR-018 负空间）。
+- [x] 偏差登记（编号接续 frontend/tasks.md 既有 A-F37）：
+  A-F38 生效警示条共用单一 applyAlert 状态、「常用配置」与「配置文件」两个页签顶部各渲染一份
+  （PageSpec 4.2.9「当前页签顶部渲染常驻警示条」+「组件级状态，切换页签不丢失、再次进入仍可见」
+  ——单状态双渲染点为该两条的最小落法）；
+  A-F39 「下一次保存返回任意结果」实现为「下一次保存返回 code=0 才清除/重写警示条」：
+  ENV_007/ENV_008 等失败响应（文件未写入）不改变警示条——警示条描述的是此前已保存内容的
+  生效状态，保存失败不产生新的生效事实；
+  A-F40 切换环境（/env/:a → /env/:b，组件复用）补 watch(envType)：清警示条/版本缓存/文件选中、
+  页签回默认后由 loadProfile 重算（PageSpec 警示条生命周期含「切换到其他环境」，参数复用场景
+  文档未写挂载语义，按「组件复用=同一实例」补齐生命周期接线）；
+  A-F41 保存后 configFiles 重拉不再强制重置文件选中（原实现在每次 profile 刷新后跳回第一个
+  文件——保存后的「不重拉文件内容、以用户正文为准」语义要求连选中状态一并保持；仅当选中项
+  不在清单时才取默认）；
+  A-F42 列表「健康」列对 r.health == null（后端并行期未下发 health 字段）渲染「—」，
+  类型仍为必填（契约先行，不做类型可选兜底）——渲染层防崩而非契约降级；
+  A-F43 健康地址前端预校验接受 [::1] 主机（URL 解析 hostname 形态为「[::1]」或「::1」都放行），
+  与 D-21「IPv6 环回写作 [::1]」一致；更深的路径/字符/长度校验不做前端复制（服务端 APP_017
+  权威校验，前端仅拦截「明显非本机」——PageSpec 4.3.1 预校验范围）；
+  A-F44 skipped toast 以「已保存。{服务端 reason}」单条 message.info 呈现（PageSpec「toast info
+  已保存 + 灰字说明」——Naive UI message 无双段形态，合并为一条；reason 为空回退「已保存」）。
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，R1~R6 同口径）；
+  ②本机后端 GET /env/env/upgrade-check 的 relation、save-* 响应 apply、profile 的
+  sizeBytes/tooLarge、POST /app/app/health、GET /app/log/tail 由后端同轮并行——前端按
+  api-env-mgmt.md v1.8 / api-app-mgmt.md v1.6 契约先行落码，vitest 行为级+源码断言覆盖
+  （874 用例全绿），联调归 Gate 2；apply.outcome/action/relation 为编译期取值，前端按字面量
+  联合类型收窄、不做未知值兜底；③列表「健康」列 r.health 缺失时渲染「—」（A-F42），后端就绪后
+  该分支自然不触发；④「有新版本可升」标记依赖 envList→upgrade-check 异步链路，rpm 系检测可达
+  数秒（标记后到属正常），失败静默——Gate 2 冒烟时可用「刷新」验证任务终态后的标记更新；
+  ⑤Redis 内存上限提示文案取服务端 settings[].hint 原文（api v1.7 修正为「如 256mb；填 0 表示
+  不限制」），前端不内置——后端 envSettingDefs 更新后界面即随动，本轮前端零改动。
+
+## v0.7 增量（docker-mgmt + firewall，2026-11-30，api-docker-mgmt.md v1.3 / api-firewall.md v1.1）
+
+> 设计输入：PageSpec docker-mgmt admin v1.3 / readonly v1.3（5.9 容器终端窗口 + 4.2「终端」入口）
+> + PageSpec firewall admin v1.1 / readonly v1.1（4.5 服务规则 / 4.6 IP 黑白名单 / 4.7 区域 +
+> 5.5/5.6/5.7 三个弹窗 + 5.3 FW_005 三维度）+ PageSpec terminal admin 4.5（容器终端窗口复用约定，
+> R2 已参数化 connectTerminalSocket / createSession endpoint / tab.title·target）+
+> api-terminal.md v1.5 §4.1.4 + D0 报告（C7/C9/D-P24/D-P25）+ Gate 1 报告
+> 05-reports/gate1-v07-docker-mgmt-firewall-2026-11-30.md（W-02/W-03 影响实现条目照做）。
+> 后端同轮并行（契约先行）：terminal-check / terminal-connect、firewall 9 新接口本机后端未就绪时
+> 按文档契约落码，vitest 覆盖逻辑，不为联调改后端。
+
+- [x] D01 · types/docker.ts：+DockerTerminalCheckData（预检 7 字段）；+DOCKER_CONTAINER_TERMINAL_WS_PATH；
+      +targetGoneCloseText（按重拉清单实况细分：不在清单=已删除 / 非 running=已停止 / running=已重启 /
+      拉取失败=通用，PageSpec 5.9 四次收尾）；DK_ERROR_TEXT +DK_033/034
+- [x] D02 · api/docker.ts：+containerTerminalCheck（GET /docker/container/terminal-check）；头注释 24→26 Action
+- [x] D03 · stores/terminal.ts：createSession 返回新标签 id（容器窗口需持有标签句柄；主机流程零变化）
+- [x] D04 · views/terminal/components/SessionPane.vue：+variant 形态 prop（page 默认=终端页现状不变；
+      window=容器终端窗口宿主——断开反馈 NAlert 与操作行由窗口侧按 5.9 编排，面板内只保留
+      xterm 宿主/预告条/粘贴确认，会话逻辑零分叉）
+- [x] D05 · views/docker/components/ContainerTerminalModal.vue 新组件：预检（失败分流 DK_003/004/033/034/
+      TERM_001/006/DK_002，toast 后关窗）→ createSession(container_exec, endpoint 注入
+      /docker/container/terminal-connect) → 状态条（shell/runUser/会话前 8 位/限额/并发提示）→
+      closed 断开反馈（target_gone 自动重拉清单 + 细分文案 + 仅「关闭」；其余原因「重新连接」
+      =重新预检+新会话；panel_session_invalid「重新登录」）+ 握手失败窗口保留 NAlert + 重拉清单
+- [x] D06 · views/docker/index.vue：容器操作列「终端」按钮居首（admin ∧ state==='running' 渲染，
+      非确认类只开窗口）；同页只开一个终端窗口（开新关旧）；操作列宽 300→340；页面卸载关窗断 WS
+- [x] F01 · types/firewall.ts：+FirewallCapability；BackendStatusData +capabilities；+服务规则/名单/区域
+      三投影与 8 个请求响应类型；FirewallDangerInfo 扩三维度（hit/address/zone/service/interface/clientIp）+
+      isDangerInfo/dangerHintText（clientIp 为空时「无法确定你当前的访问地址…」替代文案，W-03）；
+      FW_ERROR_TEXT +FW_011~015
+- [x] F02 · api/firewall.ts：+serviceRuleList/Create/Delete、addressRuleList/Create/Delete、
+      zoneList/zoneSetDefault/zoneBindInterface（8 个，读 GET + 写 POST）；头注释 5→14 Action
+- [x] F03 · stores/firewall.ts：+serviceRule/addressRule/zone 三清单（items/total/generatedAt/loading/
+      loaded/stale）+ availableServices + addressListTypeFilter + defaultZone + zoneInterfaces +
+      三弹窗态 + markXxxStale + ensureTabLoaded 扩展；capabilities 能力面进状态；FW_009/010 兜底覆盖新清单
+- [x] F04 · views/firewall/index.vue：页签 2→5（按 capabilities 渲染：ufw 三页签/firewalld 五页签）；
+      页头与 Tab1 工具条「规则所在区域」（firewalld）；三份新清单页签（懒加载/过期重拉）
+- [x] F05 · views/firewall/components/AddServiceRuleModal.vue 新（5.5：服务下拉=availableServices 必选/
+      来源可空 CIDR/处理方式固定三值）；AddAddressRuleModal.vue 新（5.6：名单类型 radio 默认白名单/
+      地址必填/处理方式联动——白名单固定放行、黑名单选拒绝或丢弃）；BindInterfaceModal.vue 新
+      （5.7：网卡只读/目标区域下拉必选，默认当前区域）
+- [x] F06 · views/firewall/index.vue 写动作与 FW_005：服务规则/名单增删（Popconfirm 确认，命中面板端口/
+      包含你当前访问地址加强文案）、区域表「设为默认区域」（Popconfirm，allowsPanelPort false/null 加强）、
+      网卡「调整所属区域」（Modal）；pendingDanger 扩八类；危险确认 Modal 三维度（hit 分流文案与
+      命中详情，clientIp 空时不显示该行）；区域切换成功重拉 zoneList + 四清单标记过期；既有感叹号文案净化
+- [x] F07 · 测试：types/__tests__/docker.test.ts 新（预检契约/targetGone 细分文案/DK_033/034）；
+      types/__tests__/firewall.test.ts 扩（capabilities/三投影/danger 三维度文案/FW_011~015）；
+      stores/__tests__/firewall.test.ts 扩（三清单加载/筛选/stale 链/弹窗态）；
+      views/docker/__tests__/containerTerminal.test.ts 新（入口链路源码断言 + 预检失败分流 + 断开细分）；
+      views/firewall/__tests__/fwV07.test.ts 新（页签能力面/六入口四环/三弹窗表单约束/确认类按钮不自带执行）
+- [x] F08 · 门禁自验实跑（frontend/ 下）：npm run typecheck / npm run test / npm run build +
+      frontend-rules §6 扫描（F-01~F-07），结果回填本节
+- [x] 入口可达性核对（触发→弹窗→Action→端点）回填本节
+- [x] 偏差登记（编号接续 A-F44）回填本节
+- [x] 未完成项与交接回填本节
+
+- [x] 门禁自验结果（2026-12-01，frontend/ 下实跑）：`npm run typecheck`（vue-tsc --noEmit）exit 0；
+      `npm run test`（vitest run）60 文件 951 用例全过（既有 55 文件 874 + 本轮新增/扩展 77：
+      types/docker 新 8、types/firewall 新 12、stores/firewall 新 14、views/firewall fwV07 新 30、
+      views/docker containerTerminal 新 13；既有 utils/docker.test.ts DK_ERROR_TEXT 计数 32→34
+      〔api v1.3 增 DK_033/034，既有断言随契约更新〕）；`npm run build`（vue-tsc && vite build）
+      exit 0（33.4s；500kB 警告为既有 monaco/echarts/history 块非本轮产物）；frontend-rules §6 扫描：
+      F-01（无 Options API）/F-03（views 无裸 fetch）/F-04（无混入组件库）/F-05（无原生弹窗）
+      grep 全 0 命中；F-02 无 `any`；F-07 新增文案逐条人工读 + grep（全角感叹号/emoji/内部编号
+      进用户面 0 命中；既有「…失去访问！」感叹号文案本轮随 FW_005 三维度改造一并净化为「。」）。
+      确认类触发按钮结构性约束由既有 confirm-trigger 全仓扫描覆盖（随全量测试绿）。
+- [x] 入口可达性核对（触发 → 弹窗/确认 → Action → 端点；docker-mgmt 1 条 + firewall 6 条）：
+  docker-mgmt（容器内终端，PageSpec 5.9）：
+  ①容器 Tab 操作列「终端」（admin ∧ state==='running' 渲染、居首；不依据 supportedActions，api D-21；
+    非确认类按钮，点击只开窗口）→ ContainerTerminalModal（NModal 960px、终端区 520px、
+    mask/Esc/标题 X 均不可关——唯一关闭路径=底部「关闭」）→ 打开即 containerTerminalCheck →
+    GET /docker/container/terminal-check?containerId= → 通过后 terminalStore.createSession
+    （endpoint 注入 wsPath=/docker/container/terminal-connect + query={containerId} +
+    title=「容器终端 · {name}」）→ WS /docker/container/terminal-connect；
+  ·同页只开一个窗口：父页 terminalTarget 单状态 + 组件 containerId 单 watcher（打开/换目标都是
+    一次 containerId 变化；换目标旧会话 removeTab 先行——「打开新的即关闭旧的」）；
+  ·预检失败七码分流（DK_003/004 warning+重拉清单+关窗；DK_033 warning+关窗；DK_034/TERM_006
+    error+关窗；TERM_001 warning+关窗；DK_002 跳引导态+关窗）→ toast 呈现原因（偏差 A-F46）；
+  ·握手失败窗口保留 NAlert +「重新连接」（429 超限同落本分流）；AUTH_001/002 跳登录；
+  ·closed 帧：target_gone → 无筛选 containerList 重拉 + targetGoneCloseText 细分
+    （不在清单=已删除 / 非 running=已停止 / running=已重启 / 拉取失败通用）+ 页面清单刷新，
+    仅「关闭」；其余原因「重新连接」=重新预检+新会话；panel_session_invalid「重新登录」；
+  ·关闭/卸载配对：底部「关闭」→ removeTab（WS close → 服务端主动关闭清理）→ 关窗；
+    组件卸载（含页面离开）兜底 removeTab + 清预告定时器，无残留会话；
+  ·空闲预告条 / 粘贴确认 / 断开反馈随 SessionPane（window 形态）与 terminalStore 同源生效。
+  firewall（v1.1）：
+  ②服务规则页签（仅 capabilities 含 service_rule 渲染）工具栏「添加服务规则」（admin，在途禁用）→
+    openAddServiceDialog → store.addServiceDialogVisible → AddServiceRuleModal（服务下拉必选=
+    availableServices、未选禁用添加 / 来源可空 CIDR 预校验 / 处理方式固定三值默认放行）→
+    submit → onServiceCreateSubmit → serviceRuleCreate → POST /firewall/service-rule/create；
+  ③服务规则表操作列「删除」→ NPopconfirm「确认删除服务规则 {service}？」（isPanelPort true/null
+    加强文案）→ onPositiveClick → execServiceDelete → POST /firewall/service-rule/delete；
+  ④IP 黑白名单页签（capabilities 含 address_rule 渲染）工具栏「添加名单条目」（admin）→
+    openAddAddressDialog → AddAddressRuleModal（名单类型 radio 默认白名单；白名单固定放行只读、
+    黑名单选拒绝默认或丢弃并随类型重置；地址必填单 IP 或网段预校验）→ submit {address, action}
+    （listType 为 UI 派生不入请求）→ addressRuleCreate → POST /firewall/address-rule/create；
+  ⑤名单表操作列「删除」→ NPopconfirm「确认删除名单条目 {address}？」（isClientSource ∧ allow
+    加强文案）→ execAddressDelete → POST /firewall/address-rule/delete；
+  ⑥区域页签（仅 capabilities 含 zone 渲染）表 A「设为默认区域」（isDefault 行不显示）→ NPopconfirm
+    「将默认区域切换为 {zone}？…」（allowsPanelPort false/null 加强文案）→ requestZoneSetDefault →
+    execZoneSetDefault → zoneSetDefault → POST /firewall/zone/set-default（changed=true 重拉
+    zoneList+四清单标记过期；changed=false info 不重拉）；
+  ⑦网卡归属表「调整所属区域」→ openBindInterface → BindInterfaceModal（网卡只读；目标区域默认=
+    当前所属区域、未指定为默认区域；未选禁用调整）→ onZoneBindSubmit → zoneBindInterface →
+    POST /firewall/zone/bind-interface（FW_014/015 Modal 内错误保持打开+重拉区域清单）；
+  ·页签按 capabilities 渲染（D-19）、三份新清单懒加载/过期重拉；FW_005 危险确认 Modal 三维度
+    （hit 分流文案与命中详情，clientIp 空时不显示该行并换替代文案）——pendingDanger 八类，
+    「确认执行」（error 态）才带 confirmDanger 重提交；区域级互斥 zoneBusy 禁两表按钮；
+  ·审计动作码释义（任务④）：firewall 新 6 码（service/address_rule_created·deleted、
+    zone_default_changed、zone_interface_changed）与容器终端 2 码（container_terminal_opened/
+    closed）均已在 enums.ts AUDIT_ACTION_TEXT（R5 字典）有中文释义，fwV07 测试锁定。
+- [x] 偏差登记（编号接续 A-F44）：
+  A-F45 容器终端窗口按 PageSpec terminal 4.5 复用 views/terminal/components/SessionPane.vue
+  （跨模块 import views 内部文件与 frontend-rules §2 🟡 条目冲突，设计明示复用清单优先）——
+  为此给 SessionPane 增加 variant 形态 prop（默认 page=终端页现状零变化；window=断开反馈由
+  窗口按 docker-mgmt 5.9 编排，面板内保留 xterm 宿主/预告条/粘贴确认，会话逻辑零分叉）；
+  A-F46 预检失败用 message toast 呈现原因后关窗（PageSpec 5.9「窗口内 NAlert 呈现后关闭窗口」
+  ——七类预检失败全部标注「关闭窗口」，窗口关闭后 NAlert 无处呈现，toast 为仓库既有分流通道、
+  满足「失败原因直接可见」；握手失败保留窗口走 NAlert + 重新连接）；
+  A-F47 容器终端会话落在 terminalStore 共享 tabs[]（并发合并计数的服务端口径在前端的状态落法；
+  页面卸载自动关闭使容器会话不跨页存活，终端页不会出现容器标签）；createSession 返回值
+  void→string（A-F48，新标签 id，容器窗口持有句柄；原调用方忽略返回值零变化）；
+  A-F49 isDangerInfo 收紧为带 hit 的三维度 shape（v1.0 旧 shape 不再收窄）；data 收窄失败时
+  dangerHintText(null) 按端口维度固定文案兜底，不呈现空警示；
+  A-F50 名单删除 FW_003 文案按 PageSpec 4.6 用「该条目已不存在…」（端口规则仍用 FW_ERROR_TEXT
+  的「该规则已不存在…」——同码两口径按各自 PageSpec）；
+  A-F51 既有感叹号文案净化：端口规则删除加强文案「…失去访问！」→「。」、FW_005 既有兜底文案
+  替换为 5.3 v1.1 三维度文案（Gate 1 记录「4.3 既有感叹号文案批5 已登记归代码阶段」）；
+  A-F52 区域写请求 FW_005 回提值落法：ApiError.data 不含请求参数，页面以 lastZoneTarget/
+  lastBindInterface 暂存发起时参数（端口规则 req/ruleKey 回提的同款模式）；
+  A-F53 名单过期落法：markAllRuleListsStale 将 addressRuleLoaded 复位（名单带筛选状态，复位后
+  切回按当前筛选重拉；避免 stale+filter 双重语义）；target_gone 细分判定用无筛选 containerList()
+  （A-F54，状态筛选会使「不在清单=已删除」误判；页面清单另经 store.loadContainers() 刷新）；
+  A-F55 预检/握手竞态守卫：ContainerTerminalModal 以 startSeq 序号作废过期流程（同页换目标/
+  快速开关窗时旧预检结果不建会话），会话建立后窗口已关的兜底 removeTab 立即回收。
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 make web，R1~R7 同口径）；②本机后端
+  GET /docker/container/terminal-check、WS /docker/container/terminal-connect 与 firewall 9 个
+  新接口由后端同轮并行——前端按 api-docker-mgmt.md v1.3 / api-firewall.md v1.1 契约先行落码，
+  vitest 行为级+源码断言覆盖（951 用例全绿），联调归 Gate 2；③容器终端的 ready 帧 limits 五字段
+  （含 idleWarnSeconds/pasteConfirm）与 target 由服务端对托管会话下发（api-terminal v1.3 I-09），
+  前端对缺省容忍（帧解析白名单 R2 已就绪）——后端未下发 pasteConfirm 时确认弹窗不触发、
+  无 idleWarnSeconds 时不显示预告条，均为设计内降级；④firewalld 环境的页签/富规则/区域联动、
+  ufw 环境的三页签，Gate 2 冒烟时按 capabilities 实况核对；⑤「规则所在区域」页头灰字取自
+  最近一次清单响应 backend.zone / zoneList.defaultZone，首次进入（清单未拉）不呈现属预期；
+  ⑥容器暂停期间窗口保持打开、终端暂无响应（api D-22 正式口径），界面无「已暂停」提示为
+  登记的已知局限（PageSpec 5.9），不补轮询。
+## v0.7 收尾（2026-12-01，R3/R4/R8 报告预留的跨层断言补齐；收尾子代理）
+
+- 背景：R3（remove-entry.test.ts 头注释预留位）、R4、R8 报告均注明「后端路由落齐后补跨层断言」。后端已落齐，本小节补入；写法沿用仓库既有先例 restructure-entry.test.ts（`backendRoutes()` 读后端模块目录全部非测试 .go 源码，取 `Prefix()` + 各 `.GET/.POST(` 路径成集合；`expectApiRoute()` 从前端 api 函数体提取请求地址断言属于该集合——不依赖路由排列顺序与空白格式，失败信息带函数名与端点）。
+- 落点与断言量（新增 20 用例，971 全绿）：
+  - site-mgmt：`views/site-mgmt/__tests__/remove-entry.test.ts` 新 describe「⑥ 后端路由注册」——siteRemovePreview/siteDelete/siteUnmanage/siteManage/siteSecurityHeaders 五函数 ↔ backend sitemgmt 路由（it.each 5）；头注释预留位说明同步更新。
+  - panel-core：`views/panel-core/settings/__tests__/sessionActions.test.ts` describe ① 新增 1 用例——/panel/config/update-session 已注册 + sessionUpdate 请求地址对齐（本文件在 settings/__tests__ 比标准深度多一层，BACKEND_API 取 6 级上级）。
+  - db-tools：`views/db-tools/__tests__/syncState.test.ts` 新 describe「后端契约」3 用例——dto.go 含 json:"entryPathStale"/"credentialStale"/"landingLoaded" 三标签（tag 字符串字面量断言，不依赖字段顺序）、前端 DbToolItem 三字段同名 `boolean | null`、dbtoolList ↔ /dbtool/tool/list 已注册（dbtools 路由在 module.go，逐文件扫描先例天然覆盖）。
+  - docker-mgmt：`views/docker/__tests__/containerTerminal.test.ts` 新 describe 2 用例——/docker/container/terminal-check 已注册 + containerTerminalCheck 请求地址对齐；/docker/container/terminal-connect 已注册 + types/docker.ts `DOCKER_CONTAINER_TERMINAL_WS_PATH` 常量与之对齐。
+  - firewall：`views/firewall/__tests__/fwV07.test.ts` 新 describe「后端路由注册」it.each 9——service-rule/list·create·delete、address-rule/list·create·delete、zone/list·set-default·bind-interface ↔ backend firewall 路由。
+- 首次运行结果：typecheck 过；`npm run test` 首跑 1 失败——sessionActions.test.ts 的 ENOENT（BACKEND_API 相对深度按 views/<m>/__tests__ 写成 5 级，本文件在 settings/__tests__ 实际需 6 级）＝测试写错，非缺路由；修正深度后 60 文件 971 用例全绿（既有 951 + 新增 20）。未改任何后端路由、未删断言。
+- 验证：`npm run typecheck` 0 错误；`npm run test` 60 files / 971 tests passed；`npm run build` exit 0（30.19s，chunk >500kB 警告为既有）。
+- 给 Gate 2：跨层断言读的是后端源码文件（跨仓相对路径），前端 CI 与后端 checkout 必须同仓同层（monorepo 内成立）；后端未来若把路由搬出 `internal/api/<module>/`（如 dbtools 本就在 module.go），逐文件扫描写法不受影响，搬出目录才需同步路径。

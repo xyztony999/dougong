@@ -1,22 +1,37 @@
 /**
- * terminalStore —— PageSpec 第 1 节：tabs[]（sessionId/runUser/limits/status）+ userOptions +
- * connecting 标志。会话数据为 WS 帧流（D-01）：无轮询、无 HTTP 列表；output 帧经 writer 注册表
- * 直写对应标签的 xterm 实例。
+ * terminalStore —— PageSpec 第 1 节：tabs[]（sessionId/runUser/limits/status/idleWarning/pasteConfirmMuted/
+ * target）+ userOptions + connecting 标志。会话数据为 WS 帧流（D-01）：无轮询、无 HTTP 列表；
+ * output 帧经 writer 注册表直写对应标签的 xterm 实例。
  * WS 连接对象与 writer 注册表为非响应式运行时资源（模块级 Map），不入 Pinia state。
  * 刷新纪律（PageSpec 第 2 节）：userOptions 开框即拉不缓存（D-02）；closed 帧到达即转 closed、
  * 不自动重连（api 4.1.2 辨析③）；页面卸载 disposeAll 尽力 close（D-03，前端不承担一致性责任）。
+ * v1.2（D-10/D-11）：idle_warning 帧写标签 idleWarning（预告条数据源），任一 input/resize 帧发出即
+ * 清空（续期撤销，服务端同帧刷新活跃时间并清零预告标记，api I-08）；sendInput 超 16KB 按 UTF-8
+ * 字节分片为多帧连续发送（D-11④，修复 v1.0 超限粘贴被 protocol_error 断开）。
+ * v1.3（PageSpec 4.5 容器内终端窗口复用约定）：createSession 支持注入 WS 地址（wsPath/query）与
+ * 标题信息（title）——容器内终端（/docker/container/terminal-connect，docker-mgmt R8 消费）与主机
+ * 终端共用同一套帧解析/状态机/预告/粘贴确认逻辑，不复制实现；缺省参数即主机终端流程（零变化）。
  */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/http'
-import { connectTerminalSession, userOptions } from '@/api/terminal'
+import {
+  TERMINAL_HOST_WS_PATH,
+  connectTerminalSession,
+  connectTerminalSocket,
+  hostTerminalQuery,
+  userOptions
+} from '@/api/terminal'
 import type { TerminalSocket } from '@/api/terminal'
 import type { TerminalIdentitySource } from '@/types/enums'
 import type {
   TerminalClosedData,
   TerminalLimits,
+  TerminalReadyTarget,
+  TerminalServerFrame,
   TerminalUserOptionsData
 } from '@/types/terminal'
+import { splitUtf8Input } from '@/types/terminal'
 import { parseHandshakeFailure } from '@/types/terminal'
 import { base64ToBytes, bytesToBase64 } from '@/utils/terminal'
 
@@ -26,6 +41,14 @@ const PRESET_MAX_CONCURRENT = 5
 const encoder = new TextEncoder()
 
 export type TerminalTabStatus = 'connecting' | 'connected' | 'closed'
+
+/** 空闲临期预告（PageSpec 第 1/6 节：收到 idle_warning 帧记录，剩余时间本地逐秒倒计时） */
+export interface TerminalIdleWarningState {
+  /** 帧内剩余秒数（初值） */
+  remainingSeconds: number
+  /** 收到时刻（本地倒计时锚点） */
+  startedAt: number
+}
 
 export interface TerminalTab {
   /** 标签本地标识（与 sessionId 区分：closed 后 sessionId 仅为展示） */
@@ -40,6 +63,28 @@ export interface TerminalTab {
   closeInfo: TerminalClosedData | null
   /** 本地建立时刻（ready 前断开/无 closed 帧时 durationSeconds 本地推算用） */
   createdAt: number
+  /** 空闲临期预告（v1.2；非空时预告条渲染，input/resize 发出即清空——续期） */
+  idleWarning: TerminalIdleWarningState | null
+  /** 粘贴确认「本次会话不再提示」（v1.2；仅当前标签生效，新标签复位 false，PageSpec 4.4） */
+  pasteConfirmMuted: boolean
+  /** 托管会话承载对象（v1.3；仅容器内终端 ready 帧携带，容器终端窗口标题依据） */
+  target: TerminalReadyTarget | null
+  /** 注入标题（v1.3 复用约定：容器终端=预检响应容器名「容器终端 · {name}」；缺省=ready 帧 runUser） */
+  title: string | null
+}
+
+/**
+ * 会话端点注入（PageSpec 4.5 ①②）：缺省（undefined）= 主机终端流程；
+ * 容器内终端传 wsPath='/docker/container/terminal-connect' + query={containerId} 与标题。
+ * 两个端点归 docker-mgmt——入口（v0.7 R8）经 ContainerTerminalModal 消费本结构。
+ */
+export interface TerminalSessionEndpoint {
+  /** 同源 WS 地址（api 层拼应用基址与 ws/wss，禁止硬编码后端地址） */
+  wsPath: string
+  /** 握手 query（主机终端由 hostTerminalQuery 组装） */
+  query?: Record<string, string | undefined>
+  /** 标题信息（缺省=ready 帧 runUser） */
+  title?: string
 }
 
 /** 握手失败事实（PageSpec 第 5 节流程表；页面 watch 后按码分流提示——store 无 Message 上下文） */
@@ -114,6 +159,9 @@ export const useTerminalStore = defineStore('terminal', () => {
     if (tab === undefined || tab.status === 'closed') return
     tab.status = 'closed'
     tab.closeInfo = info
+    // 断开同时清空预告与待确认粘贴态（PageSpec 第 2 节纪律：预告条随 closed 清除、
+    // 粘贴确认弹窗自动关闭且待粘贴内容不缓存到新会话——弹窗本体由 SessionPane watch 关闭）
+    tab.idleWarning = null
   }
 
   /** WS 关闭分流：ready 前=握手拒绝；ready 后且无 closed 帧=网络层异常（network_error 语义收口） */
@@ -135,9 +183,16 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   /**
    * 新建会话（PageSpec 第 5 节连接流程）：关对话框 → 新建「连接中…」标签 → 发起 WS；
-   * ready 帧到达定稿标题/状态条（api 4.1.4 权威值）。
+   * ready 帧到达定稿标题/状态条（api 4.1.4 权威值）。返回新标签 id——容器终端窗口
+   * （R8 消费）需持有标签句柄以挂载会话面板与监听断开；主机终端流程忽略返回值、零变化。
+   * endpoint 缺省=主机终端（/terminal/session/connect + identitySource/username）；
+   * 容器内终端经 endpoint 注入 wsPath/query/title（PageSpec 4.5 复用约定）。
    */
-  function createSession(identitySource: TerminalIdentitySource, username: string): void {
+  function createSession(
+    identitySource: TerminalIdentitySource,
+    username: string,
+    endpoint?: TerminalSessionEndpoint
+  ): string {
     seq += 1
     const id = `term-${seq}-${Date.now().toString(36)}`
     const createdAt = Date.now()
@@ -150,39 +205,60 @@ export const useTerminalStore = defineStore('terminal', () => {
       runUser: null,
       limits: null,
       closeInfo: null,
-      createdAt
+      createdAt,
+      idleWarning: null,
+      pasteConfirmMuted: false,
+      target: null,
+      title: endpoint?.title ?? null
     })
     activeTabId.value = id
     dialogVisible.value = false
-    const socket = connectTerminalSession(
-      { identitySource, username: username === '' ? undefined : username },
-      {
-        onFrame(frame) {
-          const tab = findTab(id)
-          if (tab === undefined) return
-          if (frame.type === 'ready') {
-            tab.status = 'connected'
-            tab.sessionId = frame.data.sessionId
-            tab.runUser = frame.data.identity.runUser
-            tab.limits = frame.data.limits
-            concurrentLimit.value = frame.data.limits.maxConcurrent
-          } else if (frame.type === 'output') {
-            writers.get(id)?.(base64ToBytes(frame.data), frame.truncated === true)
-          } else {
-            markClosed(id, frame.data)
-          }
-        },
-        onInvalidFrame() {
-          // I-06 前端镜像：协议违规 → 本地按 protocol_error 断开（服务端同理会回收）
-          markClosed(id, localClosed('protocol_error', createdAt))
-          sockets.get(id)?.close()
-        },
-        onClose(info) {
-          handleSocketClose(id, info.readyReceived, info.reason, createdAt)
+    const onFrame = (frame: TerminalServerFrame): void => {
+      const tab = findTab(id)
+      if (tab === undefined) return
+      if (frame.type === 'ready') {
+        tab.status = 'connected'
+        tab.sessionId = frame.data.sessionId
+        tab.runUser = frame.data.identity.runUser
+        tab.limits = frame.data.limits
+        tab.target = frame.data.target ?? null
+        concurrentLimit.value = frame.data.limits.maxConcurrent
+      } else if (frame.type === 'output') {
+        writers.get(id)?.(base64ToBytes(frame.data), frame.truncated === true)
+      } else if (frame.type === 'idle_warning') {
+        // v1.2 D-10：预告条数据源（不写 xterm、不抢焦点、不自动发帧）；connected 才呈现
+        if (tab.status === 'connected') {
+          tab.idleWarning = { remainingSeconds: frame.data.remainingSeconds, startedAt: Date.now() }
         }
+      } else {
+        markClosed(id, frame.data)
       }
-    )
+    }
+    const events = {
+      onFrame,
+      onInvalidFrame(): void {
+        // I-06 前端镜像：协议违规 → 本地按 protocol_error 断开（服务端同理会回收）
+        markClosed(id, localClosed('protocol_error', createdAt))
+        sockets.get(id)?.close()
+      },
+      onClose(info: { readyReceived: boolean; code?: number; reason: string }): void {
+        handleSocketClose(id, info.readyReceived, info.reason, createdAt)
+      }
+    }
+    // PageSpec 4.5：会话逻辑层支持注入 WS 地址——容器内终端传 endpoint，主机终端走缺省入口
+    const socket =
+      endpoint === undefined
+        ? connectTerminalSession(
+            { identitySource, username: username === '' ? undefined : username },
+            events
+          )
+        : connectTerminalSocket(
+            endpoint.wsPath ?? TERMINAL_HOST_WS_PATH,
+            endpoint.query ?? hostTerminalQuery({ identitySource, username: username === '' ? undefined : username }),
+            events
+          )
     sockets.set(id, socket)
+    return id
   }
 
   /** 关闭标签：连接中/已连接=断开会话（WS close → 服务端 self_close 清理）；closed=纯前端移除 */
@@ -206,18 +282,42 @@ export const useTerminalStore = defineStore('terminal', () => {
     writers.delete(id)
   }
 
-  /** 键入（流式无需回车确认）：xterm onData → input 帧（data=Base64，I-06 ≤16KB 天然细粒度） */
+  /** input/resize 帧发出即续期：清空预告条与倒计时（PageSpec 第 2 节「续期」行，api I-08） */
+  function clearIdleWarning(id: string): void {
+    const tab = findTab(id)
+    if (tab !== undefined && tab.idleWarning !== null) tab.idleWarning = null
+  }
+
+  /**
+   * 键入（流式无需回车确认）：xterm onData → input 帧（data=Base64）。
+   * v1.2 D-11④：单次产出超 16KB 按 UTF-8 字节分片为多帧连续发送（每片 ≤16KB、不在字符中间
+   * 截断、保持顺序）——任何单帧不超协议上限。空产出不发帧、不续期。
+   */
   function sendInput(id: string, data: string): void {
     const tab = findTab(id)
     if (tab === undefined || tab.status !== 'connected') return
-    sockets.get(id)?.send({ type: 'input', data: bytesToBase64(encoder.encode(data)) })
+    const socket = sockets.get(id)
+    if (socket === undefined) return
+    const chunks = splitUtf8Input(data)
+    if (chunks.length === 0) return
+    for (const chunk of chunks) {
+      socket.send({ type: 'input', data: bytesToBase64(encoder.encode(chunk)) })
+    }
+    clearIdleWarning(id)
   }
 
-  /** 尺寸同步：xterm onResize → resize 帧（cols/rows；两帧均更新服务端 lastActiveAt） */
+  /** 尺寸同步：xterm onResize → resize 帧（cols/rows；发出即续期并撤销空闲预告） */
   function sendResize(id: string, cols: number, rows: number): void {
     const tab = findTab(id)
     if (tab === undefined || tab.status !== 'connected') return
     sockets.get(id)?.send({ type: 'resize', cols, rows })
+    clearIdleWarning(id)
+  }
+
+  /** 粘贴确认「本次会话不再提示」（仅当前标签生效；关闭标签即失效，新标签复位，PageSpec 4.4） */
+  function setPasteMuted(id: string, muted: boolean): void {
+    const tab = findTab(id)
+    if (tab !== undefined) tab.pasteConfirmMuted = muted
   }
 
   /** 页面卸载/路由离开：全部活跃 WS 尽力 close（孤儿由服务端心跳/空闲兜底回收，api D-03/I-02） */
@@ -250,6 +350,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     detachTerminal,
     sendInput,
     sendResize,
+    setPasteMuted,
     disposeAll
   }
 })

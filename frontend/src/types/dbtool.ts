@@ -1,8 +1,11 @@
 /**
- * db-tools API 类型 —— 与 api-db-tools.md v1.3 4.1.4/4.2.4 对齐（唯一事实源）。
+ * db-tools API 类型 —— 与 api-db-tools.md v1.9 4.1.4/4.2.4 对齐（唯一事实源）。
  * v1.3 增量（自动 nginx 落地轮，PageSpec admin/readonly v1.2）：tool/list +landingPort/
  * autoCreated（additive 可空，D-19/I-14）+访问形态呈现助手+安装成功放行提示+失败引导
  * （D-22 reason 可见/D-23 Open URL 端口口径——url 后端权威下发前端不拼接）。
+ * v1.9 增量（用户裁决落实轮，PageSpec admin/readonly v1.5）：tool/list +landingLoaded
+ * （D-19⑨，加载结论 ok 才下结论）——工具页同步状态区块三标记（entryPathStale/
+ * credentialStale/landingLoaded）呈现归本域 syncStateTags。
  * - 工具条目为实时探测投影（D-02/I-11）：部署状态=档案存在性+已装版本（面板自持），
  *   运行态三态 true/false/null（探测失败不虚构）；依赖就绪度消费 env-mgmt 实况；
  * - tool_deploy_task 四态任务台账（D-04）：running/pending 态详情 5s 轮询终态即停，
@@ -53,6 +56,19 @@ export interface DbToolItem {
    * 证书可用=2087（工具 URL 走 https://域名:2087，Cloudflare 代理可转发）；
    * 未装/既有块/面板非 HTTPS 或证书未配=null（不虚构） */
   landingTlsPort: number | null
+  /** 访问配置待同步（v1.7 additive 可空，api D-27⑨）：true=入口路径重烘焙待同步
+   * （打开时自动同步）；未装=null。呈现归 db-tools 工具页（PageSpec db-tools 4.1）；
+   * database-mgmt 高级入口不呈现（PageSpec database-mgmt 6.8 步骤 7 明示） */
+  entryPathStale: boolean | null
+  /** 登录信息待同步（v1.7 additive 可空，api D-28⑦）：mongo_express=档案同步时间
+   * 与实例当前不一致（含密码已改/旧档案待补登记/实例未配置登录信息三种情形）；
+   * phpmyadmin 恒 null（signon 实时取值无同步语义）；未装=null。
+   * database-mgmt 高级入口消费：true → 打开前先出短暂提示（6.8 步骤 7） */
+  credentialStale: boolean | null
+  /** 落地块目录是否已被 nginx 加载（v1.9 additive 可空，api D-19⑨）：自动落地块且
+   * 加载结论 ok=是否在已加载集合；未装/既有面板域块/结论 partial·unknown=null（不下结论）。
+   * 呈现归 db-tools 工具页 */
+  landingLoaded: boolean | null
 }
 
 /** GET /dbtool/tool/list 响应 data */
@@ -261,6 +277,15 @@ export function instanceIdentityText(item: {
 export const DBTOOL_ACCESS_TOOLTIP =
   '仅管理员可用，需先登录面板；工具只在本机运行，密码加密保存、不会显示'
 
+/**
+ * 高级入口「登录信息待同步」短暂提示（database-mgmt PageSpec 6.8 步骤 7，Gate 1 I-02
+ * 订正后的中性口径）：credentialStale=true 的情形不止「密码已改」，还含旧档案待补登记
+ * 与实例未配置登录信息——不指明原因。消费处：AdvancedManageEntry 在发起打开前先出
+ * message.info（不阻断、不弹窗；同步耗时由打开按钮 loading 态覆盖）。
+ */
+export const DBTOOL_CREDENTIAL_STALE_HINT =
+  '工具保存的登录信息与实例当前不一致，正在自动同步，请稍候'
+
 /** ---- v1.2 自动 nginx 落地呈现助手（PageSpec admin/readonly 4.1/4.3，api D-19/D-22/D-23） ---- */
 
 /** 工具落地端口（api D-13 编译期常量 TOOL_LANDING_PORT=18090 同值；前端仅用于静态引导文案，
@@ -332,4 +357,60 @@ export function installReadyAlertText(
   const port = tls ?? tool.landingPort
   const scheme = tls !== null ? 'https' : 'http'
   return `工具已安装好：请在防火墙/云安全组开放端口 ${port}，然后访问 ${scheme}://${hostname}:${port}${DBTOOL_PATH_PREFIX[task.toolType]}（绑定域名后用 ${scheme}://域名:${port}/...）`
+}
+
+/** ---- 同步状态标记（v1.5，PageSpec admin/readonly 4.1 同步状态区块；api D-27/D-28/D-19⑨） ---- */
+
+/**
+ * 工具卡片「待同步」状态标记（三者同时为真时并排显示；null 或 false 不渲染；
+ * 不提供单独的「同步」或「迁移」按钮——同步在打开工具时由后端完成，无对应 Action）：
+ * - entryPathStale=true → 「访问配置待同步」（打开时自动跟随，api D-27 收窄语义）；
+ * - landingLoaded=false → 「工具配置未被 nginx 加载」（只提示不搬移，给处理方法；
+ *   null=未装/既有面板域块/加载结论 partial·unknown 不下结论）；
+ * - credentialStale=true → 「连接信息待同步」（仅 mongo_express，phpmyadmin 恒 null；
+ *   三情形 tooltip 见 PageSpec 4.1，Gate 1 W-05/W-07）。
+ */
+export interface DbToolSyncStateTag {
+  key: 'entryPathStale' | 'landingLoaded' | 'credentialStale'
+  label: string
+  tooltip: string
+}
+
+export const DBTOOL_ENTRY_PATH_STALE_LABEL = '访问配置待同步'
+export const DBTOOL_ENTRY_PATH_STALE_TOOLTIP =
+  '访问配置需要同步（旧版本安装的工具需把内部访问地址迁到新路径，或面板安全入口路径已变更），打开工具时自动同步'
+
+export const DBTOOL_LANDING_NOT_LOADED_LABEL = '工具配置未被 nginx 加载'
+export const DBTOOL_LANDING_NOT_LOADED_TOOLTIP =
+  '工具访问配置文件所在目录没有被 nginx 加载，工具当前不可达；请检查 nginx 主配置的 include 设置，或手工把文件移动到已加载的目录（面板不会自动移动；站点管理页可见同一检测结果）'
+
+export const DBTOOL_CREDENTIAL_STALE_LABEL = '连接信息待同步'
+export const DBTOOL_CREDENTIAL_STALE_TOOLTIP =
+  '数据库的登录信息与工具记录的不一致：可能是实例密码已修改，或面板升级后尚未同步过（首次打开会自动补齐），或实例还没有配置登录信息（需先到数据库管理完成配置）；前两种情形打开工具时自动同步'
+
+/** 卡片同步状态标记（只读投影，两角色同等呈现；顺序=PageSpec 区块字段序） */
+export function syncStateTags(item: DbToolItem): DbToolSyncStateTag[] {
+  const tags: DbToolSyncStateTag[] = []
+  if (item.entryPathStale === true) {
+    tags.push({
+      key: 'entryPathStale',
+      label: DBTOOL_ENTRY_PATH_STALE_LABEL,
+      tooltip: DBTOOL_ENTRY_PATH_STALE_TOOLTIP
+    })
+  }
+  if (item.landingLoaded === false) {
+    tags.push({
+      key: 'landingLoaded',
+      label: DBTOOL_LANDING_NOT_LOADED_LABEL,
+      tooltip: DBTOOL_LANDING_NOT_LOADED_TOOLTIP
+    })
+  }
+  if (item.credentialStale === true) {
+    tags.push({
+      key: 'credentialStale',
+      label: DBTOOL_CREDENTIAL_STALE_LABEL,
+      tooltip: DBTOOL_CREDENTIAL_STALE_TOOLTIP
+    })
+  }
+  return tags
 }

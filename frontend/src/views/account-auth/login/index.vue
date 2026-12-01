@@ -7,7 +7,8 @@ import { FingerPrintOutline } from '@vicons/ionicons5'
 import { login, passkeyVerify, recoveryLogin, totpVerify, webauthnLoginBegin, webauthnLoginFinish } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
-import { extractLoginTicket, extractRemainingSeconds } from '@/types/auth'
+import { extractLoginTicket, extractRemainingSeconds, extractRetryAfterSeconds } from '@/types/auth'
+import { rateLimitedScope } from '@/types/panel'
 import { withBase } from '@/utils/base'
 import { formatCountdown } from '@/utils/format'
 import { passkeySupported, prepareGetOptions, serializeAssertion } from '@/utils/webauthn'
@@ -95,8 +96,65 @@ function stopLockCountdown(): void {
   }
 }
 
+/**
+ * 访问频次超限等待（v0.7 E1，PageSpec 5.2）：认证接口返回 RATE_LIMITED 且 scope=auth 时由
+ * 本页做页面级倒计时（拦截器对该 scope 不提示，scope=global 仍走拦截器）。等待期全部登录
+ * 提交入口禁用、回车不提交，到 0 自动恢复、不自动重试（由用户再次操作）；超限请求未到达
+ * 登录业务，不计入账户锁定、不消耗恢复码——文案与 AUTH_004「账户已锁定，剩余 mm:ss」可区分。
+ */
+const retrySeconds = ref<number | null>(null)
+/** retryAfterSeconds 缺失（契约外形态）时的静态提示；不锁定提交，再次提交由服务端继续拦 */
+const retryHintFallback = ref(false)
+let retryTimer: ReturnType<typeof setInterval> | null = null
+
+const rateLimited = computed(() => retrySeconds.value !== null)
+const rateLimitAlert = computed(() => {
+  if (retrySeconds.value !== null) return `尝试次数过多，请在 ${retrySeconds.value} 秒后重试`
+  if (retryHintFallback.value) return '尝试次数过多，请稍后再试'
+  return null
+})
+
+function stopRetryCountdown(): void {
+  if (retryTimer !== null) {
+    clearInterval(retryTimer)
+    retryTimer = null
+  }
+  retrySeconds.value = null
+}
+
+function startRetryCountdown(seconds: number): void {
+  stopRetryCountdown()
+  retryHintFallback.value = false
+  if (seconds <= 0) {
+    retryHintFallback.value = true
+    return
+  }
+  retrySeconds.value = seconds
+  retryTimer = setInterval(() => {
+    if (retrySeconds.value === null) {
+      stopRetryCountdown()
+      return
+    }
+    retrySeconds.value -= 1
+    if (retrySeconds.value <= 0) stopRetryCountdown()
+  }, 1000)
+}
+
+/** RATE_LIMITED 分流：scope=auth 启动页面倒计时并吞掉（返回 true）；scope=global 交拦截器提示 */
+function handleRateLimited(e: ApiError): boolean {
+  if (!e.is('RATE_LIMITED') || rateLimitedScope(e.data) !== 'auth') return false
+  const seconds = extractRetryAfterSeconds(e.data)
+  if (seconds !== null) startRetryCountdown(seconds)
+  else {
+    stopRetryCountdown()
+    retryHintFallback.value = true
+  }
+  return true
+}
+
 onUnmounted(() => {
   stopLockCountdown()
+  stopRetryCountdown()
 })
 
 function switchMode(next: string): void {
@@ -105,8 +163,9 @@ function switchMode(next: string): void {
   formRef.value?.restoreValidation()
 }
 
-/** 回车提交：按当前所处步骤/方式分派 */
+/** 回车提交：按当前所处步骤/方式分派（访问频次等待期内回车不提交——v0.7 E1） */
 function onKeyEnter(): void {
+  if (rateLimited.value) return
   if (passkeyTicket.value !== null) {
     void onPasskeyVerify()
     return
@@ -134,7 +193,7 @@ function resetSecondStage(): void {
 }
 
 async function onSubmit(): Promise<void> {
-  if (locked.value || submitting.value) return
+  if (locked.value || rateLimited.value || submitting.value) return
   await formRef.value?.validate()
   submitting.value = true
   try {
@@ -151,6 +210,7 @@ async function onSubmit(): Promise<void> {
     }
   } catch (e) {
     if (e instanceof ApiError) {
+      if (handleRateLimited(e)) return
       if (e.is('AUTH_007')) {
         const ticket = extractLoginTicket(e.data)
         const needPasskey = (e.data as { requiresPasskey?: boolean } | null)?.requiresPasskey === true
@@ -201,7 +261,7 @@ async function getAssertion(user: string): Promise<{ token: string; credential: 
 
 /** 无密码登录：用户名 + passkey。用户名是三种方式共用的第一格，没填就先提示并聚焦。 */
 async function onPasskeyLogin(): Promise<void> {
-  if (submitting.value) return
+  if (locked.value || rateLimited.value || submitting.value) return
   if (username.value === '') {
     message.info('请先输入用户名')
     usernameInput.value?.focus()
@@ -215,6 +275,7 @@ async function onPasskeyLogin(): Promise<void> {
     message.success(`欢迎，${data.user.username}`)
     void router.replace('/')
   } catch (e) {
+    if (e instanceof ApiError && handleRateLimited(e)) return
     if (e instanceof ApiError && e.is('AUTH_015')) message.error('passkey 验证失败，请重试或用密码登录')
     else if (e instanceof ApiError && e.is('AUTH_017')) message.error('该账户还没有注册 passkey，可改用密码登录')
   } finally {
@@ -224,7 +285,7 @@ async function onPasskeyLogin(): Promise<void> {
 
 /** 密码后 passkey 二因素验证。 */
 async function onPasskeyVerify(): Promise<void> {
-  if (submitting.value || passkeyTicket.value === null) return
+  if (locked.value || rateLimited.value || submitting.value || passkeyTicket.value === null) return
   submitting.value = true
   try {
     const { token, credential } = await getAssertion(username.value)
@@ -233,6 +294,7 @@ async function onPasskeyVerify(): Promise<void> {
     message.success(`欢迎，${data.user.username}`)
     void router.replace('/')
   } catch (e) {
+    if (e instanceof ApiError && handleRateLimited(e)) return
     if (e instanceof ApiError && e.is('AUTH_015')) message.error('passkey 验证失败，请重试')
   } finally {
     submitting.value = false
@@ -241,7 +303,7 @@ async function onPasskeyVerify(): Promise<void> {
 
 /** 恢复码登录。 */
 async function onRecoveryLogin(): Promise<void> {
-  if (submitting.value) return
+  if (locked.value || rateLimited.value || submitting.value) return
   if (username.value === '') {
     message.info('请先输入用户名')
     usernameInput.value?.focus()
@@ -258,6 +320,7 @@ async function onRecoveryLogin(): Promise<void> {
     message.success(`欢迎，${data.user.username}`)
     void router.replace('/')
   } catch (e) {
+    if (e instanceof ApiError && handleRateLimited(e)) return
     if (e instanceof ApiError && e.is('AUTH_016')) message.error('恢复码无效或已使用')
   } finally {
     submitting.value = false
@@ -269,6 +332,8 @@ async function onRecoveryLogin(): Promise<void> {
   <div class="page">
     <img class="login-logo" :src="logoSrc" alt="斗拱 Dougong" />
     <n-card class="card" title="登录斗拱面板">
+      <!-- 访问频次超限（RATE_LIMITED scope=auth）：页面级倒计时，与账户锁定文案可区分（PageSpec 5.2） -->
+      <n-alert v-if="rateLimitAlert !== null" type="warning" class="rate-alert">{{ rateLimitAlert }}</n-alert>
       <n-form
         ref="formRef"
         :model="{ username, password, code, recoveryCode }"
@@ -300,7 +365,7 @@ async function onRecoveryLogin(): Promise<void> {
             block
             attr-type="submit"
             :loading="submitting"
-            :disabled="locked"
+            :disabled="locked || rateLimited"
             @click="onSubmit"
           >
             {{ submitText }}
@@ -314,6 +379,7 @@ async function onRecoveryLogin(): Promise<void> {
             type="primary"
             block
             :loading="submitting"
+            :disabled="locked || rateLimited"
             @click="onPasskeyVerify"
           >
             <n-icon :component="FingerPrintOutline" class="btn-icon" />
@@ -349,7 +415,7 @@ async function onRecoveryLogin(): Promise<void> {
                 block
                 attr-type="submit"
                 :loading="submitting"
-                :disabled="locked"
+                :disabled="locked || rateLimited"
                 @click="onSubmit"
               >
                 {{ submitText }}
@@ -360,7 +426,7 @@ async function onRecoveryLogin(): Promise<void> {
                 type="primary"
                 block
                 :loading="submitting"
-                :disabled="locked"
+                :disabled="locked || rateLimited"
                 class="pane-first"
                 @click="onPasskeyLogin"
               >
@@ -384,7 +450,7 @@ async function onRecoveryLogin(): Promise<void> {
               block
               attr-type="submit"
               :loading="submitting"
-              :disabled="locked"
+              :disabled="locked || rateLimited"
               @click="onSubmit"
             >
               {{ submitText }}
@@ -403,7 +469,7 @@ async function onRecoveryLogin(): Promise<void> {
             type="primary"
             block
             :loading="submitting"
-            :disabled="locked"
+            :disabled="locked || rateLimited"
             @click="onRecoveryLogin"
           >
             登录
@@ -433,6 +499,9 @@ async function onRecoveryLogin(): Promise<void> {
 }
 .card {
   width: 380px;
+}
+.rate-alert {
+  margin-bottom: 12px;
 }
 .hint {
   margin: 12px 0 0;

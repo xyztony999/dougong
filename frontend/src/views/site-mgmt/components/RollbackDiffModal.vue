@@ -3,6 +3,7 @@
  * SITE_003 回滚 diff 弹窗（PageSpec 4.1——全部配置写接口共用，D-04 语义）：
  * 「保存失败，nginx -t 校验未通过，配置已自动回滚到修改前」+ errors[] 错误行列表 +
  * diff 差异等宽对比块 + 按钮「知道了」（修正内容后重发；回滚非幂等重放，api 4.2.4）。
+ * 删除站点等场景可用 title 覆盖标题（PageSpec：删除形态标题「删除未完成…」）。
  */
 import { computed } from 'vue'
 import type { SiteRollbackData } from '@/types/site'
@@ -10,6 +11,8 @@ import type { SiteRollbackData } from '@/types/site'
 const props = defineProps<{
   /** SITE_003 data（null=关闭） */
   data: SiteRollbackData | null
+  /** 弹窗标题（缺省=「保存失败：nginx -t 校验未通过」） */
+  title?: string
 }>()
 
 const emit = defineEmits<{
@@ -25,7 +28,12 @@ const show = computed<boolean>({
 </script>
 
 <template>
-  <n-modal v-model:show="show" preset="card" title="保存失败：nginx -t 校验未通过" style="width: 620px">
+  <n-modal
+    v-model:show="show"
+    preset="card"
+    :title="title ?? '保存失败：nginx -t 校验未通过'"
+    style="width: 620px"
+  >
     <div v-if="data !== null" class="body">
       <n-alert type="warning" :show-icon="true">
         配置已自动恢复到修改前。请根据以下错误修正内容后重新提交。

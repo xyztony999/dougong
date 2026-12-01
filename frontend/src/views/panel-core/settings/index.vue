@@ -6,16 +6,20 @@ import EntryPathCard from './components/EntryPathCard.vue'
 import HttpsCard from './components/HttpsCard.vue'
 import LangCard from './components/LangCard.vue'
 import ListenCard from './components/ListenCard.vue'
+import RateLimitCard from './components/RateLimitCard.vue'
 import SessionCard from './components/SessionCard.vue'
 import UpdateCheckCard from './components/UpdateCheckCard.vue'
 
 const panelStore = usePanelStore()
 
 /**
- * 页面级横幅（PageSpec 5.1）：
+ * 页面级横幅（PageSpec 5.1；v1.5 +会话时长横幅）：
  * - pendingRestart=true → 待重启警示（不可手动消除，重启后随 false 自动消失，D-P02）
+ * - session.pending !== null → 会话时长待重启警示（与监听横幅各自独立判定、可同时出现；
+ *   重启后随 pending=null 自动消失，D-P23 派生标识不落库）
  * - HTTP 明文 + https.mode=off → 建议启用 HTTPS（FR-07 建议但不强制；模式非 off 不展示）
  */
+const showSessionPending = computed(() => panelStore.configDetail?.session.pending != null)
 const showHttpHint = computed(
   () => window.location.protocol === 'http:' && panelStore.configDetail?.https.mode === 'off'
 )
@@ -42,6 +46,14 @@ onMounted(() => {
     >
       监听配置已修改，重启服务后生效（systemctl restart dougong）
     </n-alert>
+    <n-alert
+      v-if="showSessionPending"
+      type="warning"
+      title="会话时长已修改，重启服务后生效"
+      :closable="false"
+    >
+      会话时长已修改，重启服务后生效（systemctl restart dougong）
+    </n-alert>
     <n-alert v-if="showHttpHint" type="info" title="建议启用 HTTPS" :closable="false">
       当前使用 HTTP 明文连接，建议启用 HTTPS（设置页下方可配置）
     </n-alert>
@@ -60,8 +72,8 @@ onMounted(() => {
       </template>
     </n-result>
 
-    <!-- 8 Card 各自独立提交（PageSpec 5.1 v1.2：四分组重排——Card 语义编号不变，
-         呈现顺序按分组；v0.1.2 反馈第 7 项「卡片顺序跳跃」收敛） -->
+    <!-- 9 Card 各自独立提交（PageSpec 5.1 v1.2 四分组重排 + v1.5 +Card 9——Card 语义编号不变，
+         呈现顺序按分组；Card 9 访问频次为只读展示无保存，Card 7 会话时长经独立接口提交） -->
     <template v-else-if="panelStore.configDetail !== null">
       <div class="group-title">常规</div>
       <lang-card :detail="panelStore.configDetail" />
@@ -69,6 +81,7 @@ onMounted(() => {
       <listen-card :detail="panelStore.configDetail" />
       <entry-path-card :detail="panelStore.configDetail" />
       <bind-domain-card :detail="panelStore.configDetail" />
+      <rate-limit-card :detail="panelStore.configDetail" />
       <div class="group-title">安全与证书</div>
       <https-card :detail="panelStore.configDetail" />
       <session-card :detail="panelStore.configDetail" />

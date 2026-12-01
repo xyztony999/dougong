@@ -1,8 +1,8 @@
 /**
  * cronStore —— PageSpec 第 1 节显式声明的状态面：
  * jobItems/systemEntries（cron 页 Tab1 含预置位分区）/ logTailText（Tab2）/
- * backupJobItems/runItems/runTotal/listParams（backup 页双 Tab）/
- * inFlight（行级与表单级在途互斥，前缀键覆盖 9 个写 Action）/
+ * backupJobItems/backupJobDetail/backupJobDetailLoading/runItems/runTotal/listParams（backup 页双 Tab）/
+ * inFlight（行级与表单级在途互斥，前缀键覆盖 11 个写 Action）/
  * triggerModal（手动触发结果呈现态）/ runDrawer（执行详情 Drawer 态）/
  * backupFormDrawer（备份任务表单态）。
  *
@@ -11,7 +11,10 @@
  * - jobCreate/Update/Delete 成功 → 重拉 jobList（crontab 实况已变）；
  *   jobTrigger 完成 → 不重拉 jobList（代执行不改 crontab），结果经 triggerResult 呈现；
  * - backupJobCreate/Update/Delete 成功 → 重拉 backupJobList（含派生列刷新）；
+ *   backupJobEnable/Disable 成功 → 重拉 backupJobList（启用状态/下次执行随之刷新，v0.7）；
  *   backupJobRun 成功 → runId 反馈 + 历史 Tab 重拉 + 新记录行高亮 10s（页面编排）；
+ * - 编辑抽屉打开 → 先拉 backupJobDetail（抽屉骨架/表单 loading，防止用清单概要回填，v0.7 D-15）；
+ *   CB_004 → backupDetailError 通道（Drawer 组件提示+关抽屉）+ 重拉 backupJobList；
  * - 执行详情 Drawer：running 态 5s 轮询 backupRunDetail（定时器由 RunDetailDrawer
  *   组件持有并 onUnmounted 配对清理，store 提供数据通道）；转终态即停并刷新一次
  *   backupRunList；CB_007（轮转后记录消失）→ 关 Drawer + 重拉列表；
@@ -22,6 +25,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/http'
 import {
+  backupJobDetail as fetchBackupJobDetail,
   backupJobList,
   backupRunDetail,
   backupRunList,
@@ -29,6 +33,7 @@ import {
   logTail
 } from '@/api/cron'
 import type {
+  BackupJobDetailData,
   BackupJobListItem,
   BackupRunDetailData,
   BackupRunListItem,
@@ -88,6 +93,15 @@ export const useCronStore = defineStore('cron', () => {
   const backupFormVisible = ref(false)
   const editingBackupJob = ref<BackupJobListItem | null>(null)
 
+  /**
+   * 备份任务详情通道（v0.7 D-15，编辑回填与 readonly 只读抽屉共用——两抽屉角色互斥不同时打开）：
+   * 打开编辑抽屉/详情抽屉时先拉 detail（表单 loading 防止用清单概要回填）；
+   * CB_004（任务已被删除）→ backupDetailError 文案通道（Drawer 组件提示+关抽屉）+ 重拉清单。
+   */
+  const backupJobDetail = ref<BackupJobDetailData | null>(null)
+  const backupDetailLoading = ref(false)
+  const backupDetailError = ref<string | null>(null)
+
   /** ---- backup 页 Tab 2 备份历史（remote 分页 + 筛选） ---- */
   const runItems = ref<BackupRunListItem[]>([])
   const runTotal = ref(0)
@@ -115,9 +129,10 @@ export const useCronStore = defineStore('cron', () => {
   const highlightRunId = ref<number | null>(null)
   let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
-  /** ---- 在途互斥（PageSpec 4.1.3/4.2.3；前缀键覆盖 9 写 Action：
+  /** ---- 在途互斥（PageSpec 4.1.3/4.2.2/4.2.3；前缀键覆盖 11 写 Action：
    * job-form / job-del:{jobKey} / job-trigger:{jobKey} / backup-form /
-   * backup-del:{id} / backup-run:{id} / backup-download:{runId}:{file}；validate 为机制型在组件 checking 态承载） ---- */
+   * backup-del:{id} / backup-run:{id} / backup-enable:{id} / backup-disable:{id} /
+   * backup-download:{runId}:{file}；validate 为机制型在组件 checking 态承载） ---- */
   const inFlightKeys = ref<ReadonlySet<string>>(new Set<string>())
   const hasInFlight = computed(() => inFlightKeys.value.size > 0)
 
@@ -278,6 +293,43 @@ export const useCronStore = defineStore('cron', () => {
     detailError.value = null
   }
 
+  /** ---- 备份任务详情通道（v0.7 D-15：编辑抽屉回填 / readonly 只读抽屉共用） ---- */
+
+  /**
+   * 拉取任务详情；返回 true=data 已就绪。每次拉取先清旧内容（防上一次任务数据串显）。
+   * CB_004（任务已被删除）→ backupDetailError 文案 + 重拉 backupJobList；抽屉关闭由
+   * 消费组件经 backupDetailError watch 承担（store 无 Message 上下文，runDetail 先例）。
+   */
+  async function loadBackupJobDetail(jobId: number): Promise<boolean> {
+    if (backupDetailLoading.value) return false
+    backupJobDetail.value = null
+    backupDetailLoading.value = true
+    try {
+      const data = await fetchBackupJobDetail(jobId)
+      backupJobDetail.value = data
+      return true
+    } catch (e) {
+      if (e instanceof ApiError && e.is('CB_004')) {
+        backupDetailError.value = CB_ERROR_TEXT['CB_004']
+        void loadBackupJobs()
+      }
+      // 其余错误拦截器统一提示
+      return false
+    } finally {
+      backupDetailLoading.value = false
+    }
+  }
+
+  function clearBackupDetailError(): void {
+    backupDetailError.value = null
+  }
+
+  /** 抽屉关闭/切换目标清详情内容（编辑抽屉与只读抽屉共用） */
+  function clearBackupDetail(): void {
+    backupJobDetail.value = null
+    backupDetailError.value = null
+  }
+
   /** ---- 立即备份高亮（10s 后自动清除） ---- */
 
   function markHighlight(runId: number): void {
@@ -303,12 +355,14 @@ export const useCronStore = defineStore('cron', () => {
 
   function openBackupForm(job: BackupJobListItem | null): void {
     editingBackupJob.value = job
+    clearBackupDetail()
     backupFormVisible.value = true
   }
 
   function closeBackupForm(): void {
     backupFormVisible.value = false
     editingBackupJob.value = null
+    clearBackupDetail()
   }
 
   function showTriggerResult(expr: string, result: CronJobTriggerResult): void {
@@ -329,11 +383,12 @@ export const useCronStore = defineStore('cron', () => {
     inFlightKeys.value = new Set<string>()
   }
 
-  /** backup 页卸载：清 Drawer/表单态/inFlight/高亮定时器（轮询定时器由 Drawer 组件自清） */
+  /** backup 页卸载：清 Drawer/表单态/inFlight/详情态/高亮定时器（轮询定时器由 Drawer 组件自清） */
   function resetBackupView(): void {
     closeRunDrawer()
     backupFormVisible.value = false
     editingBackupJob.value = null
+    clearBackupDetail()
     inFlightKeys.value = new Set<string>()
     if (highlightTimer !== null) {
       clearTimeout(highlightTimer)
@@ -356,6 +411,9 @@ export const useCronStore = defineStore('cron', () => {
     editingJob,
     backupFormVisible,
     editingBackupJob,
+    backupJobDetail,
+    backupDetailLoading,
+    backupDetailError,
     backupJobItems,
     backupJobLoading,
     backupJobLoaded,
@@ -374,6 +432,9 @@ export const useCronStore = defineStore('cron', () => {
     loadLogTail,
     setLogLines,
     loadBackupJobs,
+    loadBackupJobDetail,
+    clearBackupDetailError,
+    clearBackupDetail,
     loadRuns,
     setRunFilter,
     setRunPage,

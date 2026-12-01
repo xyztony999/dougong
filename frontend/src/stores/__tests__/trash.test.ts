@@ -35,7 +35,9 @@ const ITEM: TrashItem = {
   entryType: 'file',
   size: 128,
   operatorName: 'admin',
-  deletedAt: '2026-11-14T00:00:00Z'
+  deletedAt: '2026-11-14T00:00:00Z',
+  source: 'file_manager',
+  sourceRef: null
 }
 
 beforeEach(() => {

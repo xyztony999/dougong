@@ -5,13 +5,15 @@
  * - 包络：{"code","message","data"}；code !== 0 → ApiError 抛出，拦截器按 PageSpec 第 1 节分流
  *   AUTH_001/002 → 清会话跳 /login（002 附过期提示）；AUTH_003 → 提示刷新；
  *   AUTH_008/009/010/014 → 业务提示；AUTH_004/005/006/007/011/012/013 由页面专属处理
+ *   RATE_LIMITED → 全局提示（访问频次超限，panel-core v3.0 D-P24；scope=auth 留给登录页，
+ *   拦截器不重复提示）
  *   （silentAuth 请求不触发全局跳转/提示，调用方自行处理——sessionCurrent 首屏探测等）
  * - 地址：入参照旧写面板路径（'/auth/me'），发出前经 withBase() 加上应用基址——开着安全入口时
  *   请求要带入口路径前缀（api D-P03，utils/base）
  */
 import type { Envelope } from '@/types/api'
 import { AUTH_ERROR_TEXT, fieldErrorsToText } from '@/types/auth'
-import { PANEL_ERROR_TEXT } from '@/types/panel'
+import { PANEL_ERROR_TEXT, rateLimitedHint, rateLimitedScope } from '@/types/panel'
 import { withBase } from '@/utils/base'
 import { normalizeCode } from '@/utils/errcode'
 import { notifyError } from '@/utils/notify'
@@ -84,6 +86,15 @@ function handleGlobalError(err: ApiError, silentAuth: boolean): void {
       notifyError(err.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录')
       authFailureHandler?.()
     }
+    return
+  }
+  // 跨模块公共码 RATE_LIMITED（panel-core v3.0 D-P24：访问频次超限，任何接口均可能返回；
+  // HTTP 429 的包络仍在此按 code 解析——不入 404 分支）。不自动重试，等待时间内由用户
+  // 再次操作；scope=auth（认证入口超限）由登录页作页面级倒计时处理（PageSpec account-auth
+  // 5.2），拦截器不重复提示。
+  if (err.code === 'RATE_LIMITED') {
+    if (rateLimitedScope(err.data) === 'auth') return
+    notifyError(rateLimitedHint(err.data) ?? err.message)
     return
   }
   if (INTERCEPTOR_TOAST_CODES.has(err.code)) {

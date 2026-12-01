@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { FIREWALL_RULE_ACTION, FIREWALL_RULE_PROTOCOL } from '@/types/enums'
 import type { FirewallRuleAction, FirewallRuleProtocol } from '@/types/enums'
+import { isValidCidr } from '../cidr'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -86,35 +87,6 @@ function portError(value: string): string | null {
   if (segs.some((n) => n < 1 || n > 65535)) return '端口须在 1-65535 范围内'
   if (segs.length === 2 && segs[1] !== undefined && segs[1] < segs[0]) return '端口段须 N≤M'
   return null
-}
-
-function isValidIpv4(addr: string): boolean {
-  const parts = addr.split('.')
-  if (parts.length !== 4) return false
-  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)
-}
-
-/** IPv6 结构性校验（'::' 至多一次；十六进制组 1-4 位；内嵌 IPv4 形态与完整压缩校验由服务端 FW_002 终审） */
-function isValidIpv6(addr: string): boolean {
-  const chunks = addr.split('::')
-  if (chunks.length > 2) return false
-  const head = chunks[0] === '' ? [] : chunks[0].split(':')
-  const tail = chunks.length === 2 ? (chunks[1] === '' ? [] : chunks[1].split(':')) : []
-  const groups = [...head, ...tail]
-  if (groups.length > 8) return false
-  if (groups.length === 0 && chunks.length !== 2) return false
-  return groups.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g))
-}
-
-function isValidCidr(value: string): boolean {
-  const first = value.indexOf('/')
-  const last = value.lastIndexOf('/')
-  if (first <= 0 || first !== last) return false
-  const addr = value.slice(0, first)
-  const prefix = value.slice(first + 1)
-  if (!/^\d{1,3}$/.test(prefix)) return false
-  const len = Number(prefix)
-  return addr.includes(':') ? isValidIpv6(addr) && len <= 128 : isValidIpv4(addr) && len <= 32
 }
 
 const rules: FormRules = {

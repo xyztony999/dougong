@@ -4,7 +4,7 @@
  * 结构：页头 daemon 接管状态 Card（4.0，恒为第一区块，含刷新）→ state=unavailable 整页
  * 引导态 NEmpty（不渲染五 Tab 与任何清单内容，不呈现空容器列表——未装≠无容器，I-01/FL S-45-02）
  * | 五 Tab（4.1 容器 / 4.3 Compose / 4.4 镜像 / 4.5 卷 / 4.6 网络，懒加载）+ 容器详情 Drawer
- * + Compose 日志 Drawer + 拉取镜像 Dialog。
+ * + Compose 日志 Drawer + 拉取镜像 Dialog + 容器终端窗口（5.9 v1.3，同页最多一个）。
  * readonly 子集（ADR-018 负空间 13 项）：容器/Compose/镜像/卷/网络操作列整列不渲染、
  * 无「拉取镜像」按钮；筛选/刷新/页头/引导态/观测 Drawer（stats+日志+WS 跟随）全保留（全可看）。
  * 刷新纪律（D-01 按需拉取）：status 先行 / Tab 懒加载 / 容器动作→重拉容器+compose 过期 /
@@ -57,6 +57,7 @@ import type {
 import { formatBytes, formatDateTime } from '@/utils/format'
 import ComposeLogsDrawer from './components/ComposeLogsDrawer.vue'
 import ContainerDetailDrawer from './components/ContainerDetailDrawer.vue'
+import ContainerTerminalModal from './components/ContainerTerminalModal.vue'
 import PullImageModal from './components/PullImageModal.vue'
 import AppsTab from './components/AppsTab.vue'
 import { useDockerAppsStore } from '@/stores/docker-apps'
@@ -137,6 +138,23 @@ const composeGeneratedAtText = computed(() => formatDateTime(store.composeGenera
 const imageGeneratedAtText = computed(() => formatDateTime(store.imageGeneratedAt))
 const volumeGeneratedAtText = computed(() => formatDateTime(store.volumeGeneratedAt))
 const networkGeneratedAtText = computed(() => formatDateTime(store.networkGeneratedAt))
+
+/** ---- 容器终端窗口（5.9，v1.3：同页最多一个——开新的即关闭旧的；页面卸载自动关闭） ---- */
+
+/** 窗口目标（非空=窗口打开；换目标时组件内 watch(containerId) 关旧会话、重新预检+新会话） */
+const terminalTarget = ref<{ containerId: string; name: string } | null>(null)
+
+const terminalShow = computed({
+  get: () => terminalTarget.value !== null,
+  set: (v: boolean) => {
+    if (!v) terminalTarget.value = null
+  }
+})
+
+/** 「终端」按钮：只负责打开窗口，不绑定任何执行动作（非确认类；预检/连接在窗口内进行） */
+function openContainerTerminal(row: DockerContainerItem): void {
+  terminalTarget.value = { containerId: row.containerId, name: row.name }
+}
 
 /** ---- 容器六动作（4.2 supportedActions 权威渲染 + 在途互斥 + DK_003/004/017 分流） ---- */
 
@@ -425,10 +443,22 @@ function withTooltip(node: VNode, text: string): VNode {
   return h(NTooltip, null, { trigger: () => node, default: () => text })
 }
 
-/** 容器操作列：supportedActions 服务端权威面驱动（4.2——六按钮照此渲染，前端不自行推断） */
+/** 容器操作列：supportedActions 服务端权威面驱动（4.2——六按钮照此渲染，前端不自行推断）。
+ *  v1.3：「终端」居首（仅 admin ∧ state==='running' 渲染——不依据 supportedActions，
+ *  角色相关能力不入该字段，api D-21；paused/stopped/过渡态容器不渲染）。 */
 function renderContainerActions(row: DockerContainerItem): VNode {
   const inFlight = store.isInFlight(`container:${row.containerId}`)
   const buttons: VNode[] = []
+  // 终端入口（5.9）：查看/交互类入口，无二次确认；点击只打开终端窗口
+  if (row.state === 'running') {
+    buttons.push(
+      h(
+        NButton,
+        { size: 'small', onClick: () => openContainerTerminal(row) },
+        { default: () => '终端' }
+      )
+    )
+  }
   const actionDefs: ReadonlyArray<{ action: ContainerAction; confirm: string | null; danger?: boolean }> = [
     { action: 'start', confirm: null },
     { action: 'stop', confirm: `确认停止容器 ${row.name}？` },
@@ -507,7 +537,7 @@ const containerColumns = computed<DataTableColumns<DockerContainerItem>>(() => {
     base.push({
       title: '操作',
       key: 'actions',
-      width: 300,
+      width: 340, // v1.3：300→340（运行中容器最多五按钮：终端/停止/重启/暂停/删除）
       fixed: 'right',
       render: renderContainerActions
     })
@@ -516,7 +546,7 @@ const containerColumns = computed<DataTableColumns<DockerContainerItem>>(() => {
 })
 
 /** readonly 视角无 fixed:right 操作列（负空间：fixed:right 列消失） */
-const containerScrollX = computed(() => (authStore.isAdmin ? 1050 : 750))
+const containerScrollX = computed(() => (authStore.isAdmin ? 1090 : 750))
 
 /** Compose 操作列：locatable 驱动（false 全禁用 + Tooltip 兜底口径）+ 项目级在途互斥 */
 function renderComposeActions(row: DockerComposeItem): VNode {
@@ -844,6 +874,8 @@ onUnmounted(() => {
     clearTimeout(composeProjectTimer)
     composeProjectTimer = null
   }
+  // 容器终端窗口随页面离开自动关闭（WS 清理在组件 onUnmounted 配对收口）
+  terminalTarget.value = null
   store.resetView()
   appsStore.resetView()
 })
@@ -1231,6 +1263,14 @@ async function doComposeCreate(): Promise<void> {
       :submitting="store.pullInFlight"
       :server-error="pullServerError"
       @submit="onPullSubmit"
+    />
+
+    <!-- 容器终端窗口（5.9，v1.3；同页最多一个，开新的即关闭旧的；readonly 无「终端」按钮即无窗口） -->
+    <container-terminal-modal
+      v-if="authStore.isAdmin"
+      v-model:show="terminalShow"
+      :container-id="terminalTarget?.containerId ?? ''"
+      :name="terminalTarget?.name ?? ''"
     />
 
     <!-- v1.1 创建类 Dialog ×4（admin 专属，readonly 不渲染沿 ADR-018 负空间；字段错误/执行失败保留弹窗修正重试） -->

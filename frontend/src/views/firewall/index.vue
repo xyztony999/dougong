@@ -2,21 +2,34 @@
 /**
  * 防火墙页（PageSpec 第 4 节，路由 /firewall；hybrid·Tab 布局）。
  * 结构：页头后端状态 Card（4.0，恒为第一区块，含刷新）→ backend=none 整页引导态（NEmpty，
- * 不渲染双 Tab 与任何规则/对照内容）| FW_010 页面级 NAlert（不显示过期数据）| 双 Tab
- * （4.1~4.4 端口规则 / 监听端口对照，懒加载）+ 添加规则 Dialog（第 5 节，admin 专属）。
- * readonly 子集（ADR-018 负空间）：工具栏无「添加规则」按钮、操作列整列不渲染；
- * 筛选/刷新/页头/引导态/对照高亮全部保留（全可看）。
- * 刷新纪律（D-01 按需拉取）：status 先行 / Tab 懒加载 / 写后重拉规则+对照标记过期 / 无轮询无定时器。
+ * 不渲染页签与任何规则/对照内容）| FW_010 页面级 NAlert（不显示过期数据）| 页签（v1.1 起最多
+ * 五页签，按后端能力面 capabilities 渲染 D-19：端口规则 /〔服务规则〕/ IP 黑白名单 /〔区域〕/
+ * 监听端口对照——ufw 三页签、firewalld 五页签）+ 添加规则 / 添加服务规则 / 添加名单条目 Dialog
+ * + 调整网卡所属区域 Modal（第 5 节，admin 专属）。
+ * readonly 子集（ADR-018 负空间）：工具栏无添加按钮、各表操作列整列不渲染；筛选/刷新/页头/
+ * 引导态/标注（命中面板端口、包含你当前的访问地址、未放行/无法判定）全部保留（全可看）。
+ * 刷新纪律（D-01 按需拉取）：status 先行 / 页签懒加载 / 写后重拉本清单+关联对照标记过期 /
+ * 区域切换成功后端口规则、服务规则、名单、端口对照四份清单标记过期（D-12）/ 无轮询无定时器。
  */
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
-import { NButton, NPopconfirm, NTag } from 'naive-ui'
+import { NButton, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import type { VNode } from 'vue'
 import { ApiError } from '@/api/http'
-import { ruleCreate, ruleDelete } from '@/api/firewall'
+import {
+  addressRuleCreate,
+  addressRuleDelete,
+  ruleCreate,
+  ruleDelete,
+  serviceRuleCreate,
+  serviceRuleDelete,
+  zoneBindInterface,
+  zoneSetDefault
+} from '@/api/firewall'
 import { useAuthStore } from '@/stores/auth'
 import { useFirewallStore } from '@/stores/firewall'
+import type { FirewallTab } from '@/stores/firewall'
 import {
   FIREWALL_BACKEND,
   FIREWALL_RULE_ACTION,
@@ -27,27 +40,55 @@ import {
 } from '@/types/enums'
 import type { DictItem, FirewallRuleAction, FirewallRuleProtocol } from '@/types/enums'
 import type {
+  FirewallAddressRuleCreateReq,
+  FirewallAddressRuleItem,
   FirewallDangerInfo,
   FirewallPortItem,
   FirewallRuleCreateReq,
-  FirewallRuleItem
+  FirewallRuleItem,
+  FirewallServiceRuleCreateReq,
+  FirewallServiceRuleItem,
+  FirewallZoneItem
 } from '@/types/firewall'
-import { FW_ERROR_TEXT } from '@/types/firewall'
+import {
+  FW_ERROR_TEXT,
+  dangerClientIpText,
+  dangerHintText,
+  isDangerInfo
+} from '@/types/firewall'
 import { formatDateTime } from '@/utils/format'
 import AddRuleModal from './components/AddRuleModal.vue'
+import AddServiceRuleModal from './components/AddServiceRuleModal.vue'
+import AddAddressRuleModal from './components/AddAddressRuleModal.vue'
+import BindInterfaceModal from './components/BindInterfaceModal.vue'
 
 const store = useFirewallStore()
 const authStore = useAuthStore()
 const message = useMessage()
 
-/** ---- Tab 框架（懒加载：进入端口对照 Tab 且未加载/已过期时拉取；规则 Tab 由进入页面先行拉取） ---- */
+/** ---- 页签框架（v1.1：按 capabilities 能力面渲染，懒加载；Gate 1 W-07——最多五页签） ---- */
 
-const activeTab = ref<'rules' | 'ports'>('rules')
+const activeTab = ref<FirewallTab>('rules')
+
+/** 能力面 → 页签集合（firewalld 五页签 / ufw 三页签；port_rule 与端口对照恒在） */
+const visibleTabs = computed<FirewallTab[]>(() => {
+  const caps = store.capabilities
+  if (caps === null) return ['rules']
+  const tabs: FirewallTab[] = ['rules']
+  if (caps.includes('service_rule')) tabs.push('serviceRules')
+  if (caps.includes('address_rule')) tabs.push('addressRules')
+  if (caps.includes('zone')) tabs.push('zones')
+  tabs.push('ports')
+  return tabs
+})
+
+// 能力面变化（页头刷新后后端切换）时当前页签失效 → 回到端口规则
+watch(visibleTabs, (tabs) => {
+  if (!tabs.includes(activeTab.value)) activeTab.value = 'rules'
+})
 
 watch(activeTab, (tab) => {
-  if (tab === 'ports' && !store.noBackend && (!store.portLoaded || store.portStale)) {
-    void store.loadPorts()
-  }
+  if (!store.noBackend) store.ensureTabLoaded(tab)
 })
 
 /** ---- 页头（4.0 后端状态 Card） ---- */
@@ -59,8 +100,12 @@ const activeDict = computed<DictItem | null>(() =>
   store.backend === null ? null : boolTag(store.backend.active, '运行中', '未启用')
 )
 const statusGeneratedAtText = computed(() => formatDateTime(store.backend?.generatedAt ?? null))
+/** firewalld 时呈现「规则所在区域」（取最近一次清单响应 backend.zone / zoneList.defaultZone，D-12） */
+const showZoneRow = computed(
+  () => store.backend?.backend === 'firewalld' && store.currentZone != null && store.currentZone !== ''
+)
 
-/** 动作支持面灰字说明（supportedActions 服务端权威面，D-01；firewalld 仅 allow 时串中自明） */
+/** 动作支持面灰字说明（supportedActions 服务端权威面，D-01；firewalld v1.1 起为 放行/丢弃/拒绝） */
 const supportedText = computed(() => {
   const acts = store.backend?.supportedActions ?? []
   if (acts.length === 0) return '—'
@@ -71,8 +116,7 @@ const supportedText = computed(() => {
 async function refreshAll(): Promise<void> {
   await store.loadStatus()
   if (store.backend === null || store.noBackend) return
-  if (activeTab.value === 'ports') void store.loadPorts()
-  else void store.loadRules()
+  store.reloadTab(activeTab.value)
 }
 
 /** ---- Tab 1 工具条（4.1 参数变更即触发 ruleList；readonly 无添加按钮——负空间） ---- */
@@ -91,6 +135,26 @@ watch(actionFilter, (v) => store.setActionFilter(v))
 watch(protocolFilter, (v) => store.setProtocolFilter(v))
 
 const ruleGeneratedAtText = computed(() => formatDateTime(store.ruleGeneratedAt))
+
+/** 名单类型筛选下拉（4.6：白名单/黑名单两值；空=全部） */
+const addressTypeOptions: SelectOption[] = [
+  { label: '白名单', value: 'whitelist' },
+  { label: '黑名单', value: 'blacklist' }
+]
+
+/** 调整网卡所属区域 Modal 显隐（目标非空=打开） */
+const bindInterfaceShow = computed({
+  get: () => store.bindInterfaceTarget !== null,
+  set: (v: boolean) => {
+    if (!v) store.closeBindInterface()
+  }
+})
+
+/** 区域下拉候选（区域表全部区域名，5.7） */
+const zoneNameOptions = computed<string[]>(() => store.zoneItems.map((z) => z.name))
+const serviceRuleGeneratedAtText = computed(() => formatDateTime(store.serviceRuleGeneratedAt))
+const addressRuleGeneratedAtText = computed(() => formatDateTime(store.addressRuleGeneratedAt))
+const zoneGeneratedAtText = computed(() => formatDateTime(store.zoneGeneratedAt))
 const portGeneratedAtText = computed(() => formatDateTime(store.portGeneratedAt))
 
 /** ---- 添加规则 Dialog（第 5 节，admin 专属；提交由本页编排以承载 FW_005/006/007/008 分流） ---- */
@@ -110,22 +174,22 @@ function openAddDialog(): void {
   store.openAddDialog()
 }
 
-/** ---- FW_005 两段式危险确认（5.3：服务端权威判定；确认后原 req 追加 confirmDanger 重提交，不记忆） ---- */
+/** ---- FW_005 三维度危险确认（5.3 v1.1：端口 / 来源 / 区域共用；服务端权威判定，
+ *      确认后原请求追加 confirmDanger 重提交，不记忆——pendingDanger 八类） ---- */
 
 type PendingDanger =
-  | { kind: 'create'; req: Omit<FirewallRuleCreateReq, 'confirmDanger'> }
-  | { kind: 'delete'; ruleKey: string }
+  | { kind: 'ruleCreate'; req: Omit<FirewallRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'ruleDelete'; ruleKey: string }
+  | { kind: 'serviceRuleCreate'; req: Omit<FirewallServiceRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'serviceRuleDelete'; ruleKey: string }
+  | { kind: 'addressRuleCreate'; req: Omit<FirewallAddressRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'addressRuleDelete'; ruleKey: string }
+  | { kind: 'zoneSetDefault'; zone: string }
+  | { kind: 'zoneBindInterface'; zone: string; iface: string }
 
 const pendingDanger = ref<PendingDanger | null>(null)
 const dangerInfo = ref<FirewallDangerInfo | null>(null)
 const dangerBusy = ref(false)
-
-/** FW_005 data 收窄（ApiError.data 为 unknown；panelPort×rulePort×action 命中详情） */
-function isDangerInfo(d: unknown): d is FirewallDangerInfo {
-  if (typeof d !== 'object' || d === null) return false
-  const o = d as Record<string, unknown>
-  return typeof o.panelPort === 'number' && typeof o.rulePort === 'string' && typeof o.action === 'string'
-}
 
 function openDanger(pending: PendingDanger, data: unknown): void {
   pendingDanger.value = pending
@@ -137,37 +201,80 @@ function closeDanger(): void {
   dangerInfo.value = null
 }
 
-/** 警示文案：data.hint（api FW_005）优先，缺失时用 PageSpec 5.3 固定文案 */
-const dangerHintText = computed(
-  () =>
-    (dangerInfo.value?.hint ?? '') !== ''
-      ? dangerInfo.value?.hint ?? ''
-      : '此操作可能导致无法访问面板！请确保能通过服务器本地控制台或 SSH 登录后再执行。'
-)
-const dangerActionDict = computed<DictItem | null>(() =>
-  dangerInfo.value === null ? null : dictItem(FIREWALL_RULE_ACTION, dangerInfo.value.action)
-)
+/** 警示文案（5.3：data.hint 服务端优先；client_source 且访问地址未知时换替代文案——Gate 1 W-03） */
+const dangerHint = computed(() => dangerHintText(dangerInfo.value))
+
+/** 命中详情（NDescriptions 单列；空值不显示）：按维度列出 5.3 表字段 */
+const dangerDetailRows = computed<{ label: string; value: string }[]>(() => {
+  const info = dangerInfo.value
+  const pending = pendingDanger.value
+  if (info === null) return []
+  const actionLabel = dictItem(FIREWALL_RULE_ACTION, info.action).label
+  const rows: { label: string; value: string }[] = [
+    { label: '面板端口', value: String(info.panelPort) }
+  ]
+  if (info.hit === 'panel_port') {
+    rows.push({ label: '规则端口 / 服务', value: info.service ?? info.rulePort })
+    rows.push({ label: '动作', value: actionLabel })
+  } else if (info.hit === 'client_source') {
+    rows.push({ label: '条目地址', value: info.address ?? '' })
+    const ip = dangerClientIpText(info)
+    if (ip !== null) rows.push({ label: '你的访问地址', value: ip })
+    rows.push({ label: '动作', value: actionLabel })
+  } else {
+    rows.push({ label: '目标区域', value: info.zone ?? '' })
+    const isBind = pending?.kind === 'zoneBindInterface'
+    rows.push({ label: '操作', value: isBind ? '调整网卡所属区域' : '设为默认区域' })
+    if (isBind) rows.push({ label: '网卡', value: info.interface ?? '' })
+  }
+  return rows.filter((r) => r.value !== '')
+})
 
 async function onDangerConfirm(): Promise<void> {
   const pending = pendingDanger.value
   if (pending === null) return
   dangerBusy.value = true
   try {
-    if (pending.kind === 'create') await execCreate(pending.req, true)
-    else await execDelete(pending.ruleKey, true)
+    switch (pending.kind) {
+      case 'ruleCreate':
+        await execCreate(pending.req, true)
+        break
+      case 'ruleDelete':
+        await execDelete(pending.ruleKey, true)
+        break
+      case 'serviceRuleCreate':
+        await execServiceCreate(pending.req, true)
+        break
+      case 'serviceRuleDelete':
+        await execServiceDelete(pending.ruleKey, true)
+        break
+      case 'addressRuleCreate':
+        await execAddressCreate(pending.req, true)
+        break
+      case 'addressRuleDelete':
+        await execAddressDelete(pending.ruleKey, true)
+        break
+      case 'zoneSetDefault':
+        await execZoneSetDefault(pending.zone, true)
+        break
+      case 'zoneBindInterface':
+        await execZoneBind(pending.zone, pending.iface, true)
+        break
+    }
   } finally {
     dangerBusy.value = false
     closeDanger() // 本次涉险提交已终结（成功/终态错误均由各自路径反馈）
   }
 }
 
-/** ---- FW_007 部分生效说明（5.4：如实反馈两层状态，不虚构全成功；关闭后重拉 ruleList） ---- */
+/** ---- FW_007 部分生效说明（5.4：如实反馈两层状态，不虚构全成功；关闭后重拉当前清单） ---- */
 
 const partialVisible = ref(false)
 
 function closePartial(): void {
   partialVisible.value = false
-  void store.loadRules()
+  // 关闭后重拉当前页签清单 + 端口对照（涉及区域操作时区域清单由各自路径另拉）
+  store.reloadTab(activeTab.value)
 }
 
 /** ---- FW_008 data.reason 收窄 ---- */
@@ -180,7 +287,7 @@ function execReason(data: unknown): string {
   return '未知原因'
 }
 
-/** ---- 写动作（4.3 在途互斥：行级 inFlight + 添加按钮禁用；成功重拉规则+对照标记过期） ---- */
+/** ---- 端口规则写动作（4.3 在途互斥：行级 inFlight + 添加按钮禁用；成功重拉规则+对照标记过期） ---- */
 
 async function execCreate(
   req: Omit<FirewallRuleCreateReq, 'confirmDanger'>,
@@ -201,7 +308,7 @@ async function execCreate(
 function handleCreateError(e: unknown, req: Omit<FirewallRuleCreateReq, 'confirmDanger'>): void {
   if (!(e instanceof ApiError)) return
   if (e.is('FW_005')) {
-    openDanger({ kind: 'create', req }, e.data)
+    openDanger({ kind: 'ruleCreate', req }, e.data)
     return
   }
   if (e.is('FW_006')) {
@@ -274,7 +381,7 @@ async function execDelete(ruleKey: string, confirmed: boolean): Promise<void> {
 function handleDeleteError(e: unknown, ruleKey: string): void {
   if (!(e instanceof ApiError)) return
   if (e.is('FW_005')) {
-    openDanger({ kind: 'delete', ruleKey }, e.data)
+    openDanger({ kind: 'ruleDelete', ruleKey }, e.data)
     return
   }
   if (e.is('FW_003')) {
@@ -303,11 +410,425 @@ function handleDeleteError(e: unknown, ruleKey: string): void {
   if (text !== undefined) message.error(text) // FW_001（ruleKey 非空）正常 UI 不可达兜底
 }
 
-/** ---- 表格列（4.2/4.4；readonly 操作列整列不渲染——负空间） ---- */
+/** ---- 服务规则写动作（4.5 v1.1；成功重拉服务规则 + 端口对照标记过期 D-20） ---- */
+
+const serviceCreateSubmitting = ref(false)
+const serviceCreateServerErrors = ref<{ service: string | null; source: string | null }>({
+  service: null,
+  source: null
+})
+
+function setServiceCreateErrors(service: string | null, source: string | null): void {
+  serviceCreateServerErrors.value = { service, source }
+}
+
+function openAddServiceDialog(): void {
+  setServiceCreateErrors(null, null)
+  store.openAddServiceDialog()
+}
+
+async function execServiceCreate(
+  req: Omit<FirewallServiceRuleCreateReq, 'confirmDanger'>,
+  confirmed: boolean
+): Promise<void> {
+  try {
+    await serviceRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
+    message.success('服务规则已添加')
+    store.closeAddServiceDialog()
+    setServiceCreateErrors(null, null)
+    await store.loadServiceRules()
+    store.markPortsStale()
+  } catch (e) {
+    handleServiceCreateError(e, req)
+  }
+}
+
+function handleServiceCreateError(
+  e: unknown,
+  req: Omit<FirewallServiceRuleCreateReq, 'confirmDanger'>
+): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'serviceRuleCreate', req }, e.data)
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning('等价规则已存在，未重复添加')
+    store.closeAddServiceDialog()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    store.closeAddServiceDialog()
+    store.markPortsStale()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`) // Dialog 保持打开供修正重试
+    return
+  }
+  if (e.is('FW_012')) {
+    setServiceCreateErrors(FW_ERROR_TEXT['FW_012'], null) // Dialog 内字段错误（保持打开）
+    return
+  }
+  if (e.is('FW_002')) {
+    setServiceCreateErrors(null, FW_ERROR_TEXT['FW_002'])
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    store.closeAddServiceDialog()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    store.closeAddServiceDialog()
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text) // FW_001（动作值域）正常 UI 不可达兜底
+}
+
+async function onServiceCreateSubmit(values: {
+  service: string
+  source?: string
+  action: FirewallRuleAction
+}): Promise<void> {
+  serviceCreateSubmitting.value = true
+  try {
+    await execServiceCreate(values, false)
+  } finally {
+    serviceCreateSubmitting.value = false
+  }
+}
+
+async function execServiceDelete(ruleKey: string, confirmed: boolean): Promise<void> {
+  store.setInFlight(ruleKey)
+  try {
+    await serviceRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
+    message.success('服务规则已删除')
+    await store.loadServiceRules()
+    store.markPortsStale()
+  } catch (e) {
+    handleServiceDeleteError(e, ruleKey)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+function handleServiceDeleteError(e: unknown, ruleKey: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'serviceRuleDelete', ruleKey }, e.data)
+    return
+  }
+  if (e.is('FW_003')) {
+    message.warning(FW_ERROR_TEXT['FW_003'])
+    void store.loadServiceRules()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    store.markPortsStale()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+/** ---- 名单写动作（4.6 v1.1；成功重拉名单——不影响端口对照，不标记 portList） ---- */
+
+const addressCreateSubmitting = ref(false)
+const addressCreateServerErrors = ref<{ address: string | null }>({ address: null })
+
+function openAddAddressDialog(): void {
+  addressCreateServerErrors.value = { address: null }
+  store.openAddAddressDialog()
+}
+
+/** FW_003 名单口径文案（4.6：「该条目已不存在」） */
+const ADDRESS_GONE_TEXT = '该条目已不存在（可能已在面板外删除）'
+
+async function execAddressCreate(
+  req: Omit<FirewallAddressRuleCreateReq, 'confirmDanger'>,
+  confirmed: boolean
+): Promise<void> {
+  try {
+    await addressRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
+    message.success('名单条目已添加')
+    store.closeAddAddressDialog()
+    addressCreateServerErrors.value = { address: null }
+    await store.loadAddressRules() // 名单类型筛选保持（以当前参数重拉）
+  } catch (e) {
+    handleAddressCreateError(e, req)
+  }
+}
+
+function handleAddressCreateError(
+  e: unknown,
+  req: Omit<FirewallAddressRuleCreateReq, 'confirmDanger'>
+): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    // 来源维度（client_source）：地址范围包含你的访问地址，或服务端无法确定访问地址（一律二次确认，D-16②）
+    openDanger({ kind: 'addressRuleCreate', req }, e.data)
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning('等价条目已存在，未重复添加')
+    store.closeAddAddressDialog()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    store.closeAddAddressDialog()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`) // Dialog 保持打开供修正重试
+    return
+  }
+  if (e.is('FW_011')) {
+    addressCreateServerErrors.value = { address: FW_ERROR_TEXT['FW_011'] } // 地址字段错误（保持打开）
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    store.closeAddAddressDialog()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    store.closeAddAddressDialog()
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+async function onAddressCreateSubmit(values: {
+  address: string
+  action: FirewallRuleAction
+}): Promise<void> {
+  addressCreateSubmitting.value = true
+  try {
+    await execAddressCreate(values, false)
+  } finally {
+    addressCreateSubmitting.value = false
+  }
+}
+
+async function execAddressDelete(ruleKey: string, confirmed: boolean): Promise<void> {
+  store.setInFlight(ruleKey)
+  try {
+    await addressRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
+    message.success('名单条目已删除')
+    await store.loadAddressRules()
+  } catch (e) {
+    handleAddressDeleteError(e, ruleKey)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+function handleAddressDeleteError(e: unknown, ruleKey: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'addressRuleDelete', ruleKey }, e.data)
+    return
+  }
+  if (e.is('FW_003')) {
+    message.warning(ADDRESS_GONE_TEXT)
+    void store.loadAddressRules()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+/** ---- 区域写动作（4.7 v1.1；区域级互斥 zoneBusy——切换进行中两表按钮全部禁用；
+ *      成功重拉 zoneList + 四份清单标记过期 D-12；changed=false 未执行不重拉） ---- */
+
+const zoneBindSubmitting = ref(false)
+const zoneBindServerError = ref<string | null>(null)
+
+async function execZoneSetDefault(zone: string, confirmed: boolean): Promise<void> {
+  if (store.zoneBusy) return // 区域级互斥（切换进行中不接受第二个提交，防重复写）
+  store.zoneBusy = true
+  try {
+    const out = await zoneSetDefault({ zone, confirmDanger: confirmed ? true : undefined })
+    if (out.changed) {
+      message.success(`默认区域已切换为 ${out.zone}`)
+      await store.loadZones()
+      store.markAllRuleListsStale()
+    } else {
+      message.info(`${out.zone} 已经是默认区域`) // 目标状态已达成，未执行、不重拉
+    }
+  } catch (e) {
+    handleZoneSetDefaultError(e)
+  } finally {
+    store.zoneBusy = false
+  }
+}
+
+function handleZoneSetDefaultError(e: unknown): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    // 区域维度（zone_switch）：目标区域未放行面板端口（运行态+永久配置双层从严评估，D-17）
+    // ——zone 参数从最近一次区域行取（openDanger 前已持有）
+    const zone = lastZoneTarget.value
+    if (zone !== null) openDanger({ kind: 'zoneSetDefault', zone }, e.data)
+    return
+  }
+  if (e.is('FW_014')) {
+    message.error(FW_ERROR_TEXT['FW_014'])
+    void store.loadZones()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    void store.loadZones()
+    store.markAllRuleListsStale()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+/** FW_005 触发时暂存的区域目标（ApiError.data 不含请求参数，pendingDanger 需要回提值） */
+const lastZoneTarget = ref<string | null>(null)
+
+function requestZoneSetDefault(zone: string): void {
+  lastZoneTarget.value = zone
+  void execZoneSetDefault(zone, false)
+}
+
+async function execZoneBind(zone: string, iface: string, confirmed: boolean): Promise<void> {
+  if (store.zoneBusy) return // 区域级互斥（同上）
+  store.zoneBusy = true
+  zoneBindServerError.value = null
+  try {
+    const out = await zoneBindInterface({
+      zone,
+      interface: iface,
+      confirmDanger: confirmed ? true : undefined
+    })
+    if (out.changed) {
+      message.success(`网卡 ${out.interface} 已调整到区域 ${out.zone}`)
+      store.closeBindInterface()
+      await store.loadZones()
+      store.markAllRuleListsStale()
+    } else {
+      message.info(`网卡 ${out.interface} 已在该区域`) // 目标状态已达成，未执行
+      store.closeBindInterface()
+    }
+  } catch (e) {
+    handleZoneBindError(e, zone, iface)
+  } finally {
+    store.zoneBusy = false
+  }
+}
+
+function handleZoneBindError(e: unknown, zone: string, iface: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    lastZoneTarget.value = zone
+    lastBindInterface.value = iface
+    openDanger({ kind: 'zoneBindInterface', zone, iface }, e.data)
+    return
+  }
+  if (e.is('FW_014')) {
+    zoneBindServerError.value = '区域不存在，请刷新后重试' // Modal 内错误（保持打开）
+    void store.loadZones()
+    return
+  }
+  if (e.is('FW_015')) {
+    zoneBindServerError.value = FW_ERROR_TEXT['FW_015'] // Modal 内错误（保持打开）
+    void store.loadZones()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    store.closeBindInterface()
+    void store.loadZones()
+    store.markAllRuleListsStale()
+    return
+  }
+  if (e.is('FW_008')) {
+    zoneBindServerError.value = `${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}` // Modal 内错误
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    store.closeBindInterface()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    store.closeBindInterface()
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+const lastBindInterface = ref<string | null>(null)
+
+function onZoneBindSubmit(zone: string): void {
+  const target = store.bindInterfaceTarget
+  if (target === null) return
+  void execZoneBind(zone, target.name, false)
+}
+
+/** ---- 表格列（4.2/4.5/4.6/4.7/4.4；readonly 操作列整列不渲染——负空间） ---- */
 
 function dictTag(map: Readonly<Record<string, DictItem>>, value: string): VNode {
   const item = dictItem(map, value)
   return h(NTag, { type: item.tag, size: 'small', bordered: false }, { default: () => item.label })
+}
+
+function withTooltip(node: VNode, text: string): VNode {
+  return h(NTooltip, null, { trigger: () => node, default: () => text })
 }
 
 /** 监听进程：null → 「—」；否则 `{name} ({pid})`（字段缺失不虚构，api 4.1.1） */
@@ -365,7 +886,7 @@ const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
         const inFlight = store.isInFlight(row.ruleKey)
         // isPanelPort 仅为预警线索前置（4.3）；权威兜底=服务端 FW_005 两段式（D-06/I-05）
         const confirmText = row.isPanelPort
-          ? `该规则直接命中面板自身端口（${row.port}），删除后可能导致面板失去访问！`
+          ? `该规则直接命中面板自身端口（${row.port}），删除后可能导致面板失去访问。`
           : '确认删除该规则？删除后即时生效。'
         return h(
           NPopconfirm,
@@ -414,10 +935,316 @@ function portRowClass(row: FirewallPortItem): string {
   return row.external && row.openState === 'no_allow_rule' ? 'risk-row' : ''
 }
 
+/** ---- 服务规则表（4.5） ---- */
+
+/** 面板端口列：true=命中 / null=可能命中（端口定义解析失败，从严）+ Tooltip / false=空白（I-11） */
+function panelPortCell(isPanelPort: boolean | null): VNode {
+  if (isPanelPort === true) {
+    return h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '命中面板端口' })
+  }
+  if (isPanelPort === null) {
+    return withTooltip(
+      h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '可能命中面板端口' }),
+      '该服务的端口定义无法解析，删除前请确认是否涉及面板端口'
+    )
+  }
+  return h('span', null, '')
+}
+
+const serviceRuleColumns = computed<DataTableColumns<FirewallServiceRuleItem>>(() => {
+  const base: DataTableColumns<FirewallServiceRuleItem> = [
+    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: '服务', key: 'service', width: 160, render: (row) => h('span', { class: 'mono' }, row.service) },
+    {
+      title: '来源限制',
+      key: 'source',
+      width: 180,
+      render: (row) =>
+        row.source === null ? h('span', { class: 'muted' }, '任意') : row.source // null=任意来源灰字
+    },
+    { title: '动作', key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    { title: '面板端口', key: 'isPanelPort', width: 150, render: (row) => panelPortCell(row.isPanelPort) },
+    {
+      title: '后端原始语义',
+      key: 'rawSpec',
+      width: 300,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec) // 原值透传（与后端自身工具输出互认）
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: '操作',
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        // isPanelPort true/null → 加强文案（预警线索前置；权威兜底 FW_005 服务端）
+        const confirmText =
+          row.isPanelPort !== false
+            ? `服务 ${row.service} 覆盖面板自身端口，删除后可能导致面板失去访问。`
+            : `确认删除服务规则 ${row.service}？`
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execServiceDelete(row.ruleKey, false) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => '删除' }
+              ),
+            default: () => confirmText
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const serviceRuleScrollX = computed(() => (authStore.isAdmin ? 1110 : 1010))
+
+/** ---- 名单表（4.6） ---- */
+
+/** 地址族：ipv4 → IPv4 / ipv6 → IPv6（其余透传原值，不虚构翻译） */
+function familyText(family: string): string {
+  if (family === 'ipv4') return 'IPv4'
+  if (family === 'ipv6') return 'IPv6'
+  return family
+}
+
+const addressRuleColumns = computed<DataTableColumns<FirewallAddressRuleItem>>(() => {
+  const base: DataTableColumns<FirewallAddressRuleItem> = [
+    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: '来源地址', key: 'address', width: 220, render: (row) => h('span', { class: 'mono' }, row.address) },
+    { title: '地址族', key: 'family', width: 90, render: (row) => familyText(row.family) },
+    {
+      title: '名单类型',
+      key: 'listType',
+      width: 100,
+      render: (row) =>
+        row.listType === 'whitelist'
+          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '白名单' })
+          : row.listType === 'blacklist'
+            ? h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => '黑名单' })
+            : dictTag(FIREWALL_RULE_ACTION, row.action) // 未知派生值按动作呈现，不虚构名单归属
+    },
+    { title: '动作', key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    {
+      title: '备注',
+      key: 'isClientSource',
+      width: 220,
+      render: (row) =>
+        row.isClientSource
+          ? withTooltip(
+              h(NTag, { type: 'warning', size: 'small', bordered: false }, {
+                default: () => '包含你当前的访问地址'
+              }),
+              '修改这条规则可能让你立即失去面板访问'
+            )
+          : null // false → 空白（预警线索，权威判定在增删时 FW_005 来源维度）
+    },
+    {
+      title: '后端原始语义',
+      key: 'rawSpec',
+      width: 300,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec)
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: '操作',
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        // isClientSource ∧ 放行 → 加强文案（删除放行类白名单条目可能挡住自己；权威兜底 FW_005）
+        const confirmText =
+          row.isClientSource && row.action === 'allow'
+            ? `该条目放行了包含你当前访问地址的范围（${row.address}），删除后可能导致面板失去访问。`
+            : `确认删除名单条目 ${row.address}？`
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execAddressDelete(row.ruleKey, false) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => '删除' }
+              ),
+            default: () => confirmText
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const addressRuleScrollX = computed(() => (authStore.isAdmin ? 1210 : 1110))
+
+/** ---- 区域表（4.7 表 A） ---- */
+
+function joinedOrDash(items: string[]): string {
+  return items.length === 0 ? '—' : items.join(', ')
+}
+
+/** 省略 + Tooltip 全量（服务/端口列，4.7） */
+function ellipsisListCell(items: string[]): VNode {
+  if (items.length === 0) return h('span', { class: 'muted' }, '—')
+  const text = items.join(', ')
+  return withTooltip(h('span', { class: 'cell-ellipsis' }, text), text)
+}
+
+/** 富规则：`{n} 条` + Tooltip 逐行原文（含面板不解析的高级形态——只读呈现，不提供增删） */
+function richRulesCell(rules: string[]): VNode {
+  if (rules.length === 0) return h('span', { class: 'muted' }, '0 条')
+  return withTooltip(h('span', null, `${rules.length} 条`), rules.join('\n'))
+}
+
+/** 区域是否放行面板端口：true=已放行 / false=未放行 / null=无法判定（从严，D-17） */
+function allowsPanelPortCell(v: boolean | null): VNode {
+  if (v === true) {
+    return h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '已放行' })
+  }
+  if (v === false) {
+    return h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => '未放行' })
+  }
+  return h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '无法判定' })
+}
+
+const zoneColumns = computed<DataTableColumns<FirewallZoneItem>>(() => {
+  const base: DataTableColumns<FirewallZoneItem> = [
+    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    {
+      title: '区域',
+      key: 'name',
+      width: 160,
+      render: (row) =>
+        h('span', { class: 'zone-name' }, [
+          row.name,
+          row.isDefault
+            ? h(NTag, { type: 'info', size: 'small', bordered: false, class: 'zone-default-tag' }, {
+                default: () => '默认'
+              })
+            : null
+        ])
+    },
+    {
+      title: '状态',
+      key: 'active',
+      width: 90,
+      render: (row) =>
+        row.active
+          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '使用中' })
+          : h(NTag, { size: 'small', bordered: false }, { default: () => '未使用' })
+    },
+    { title: '目标', key: 'target', width: 130, render: (row) => row.target }, // 原值透传不翻译（D-17）
+    { title: '网卡', key: 'interfaces', width: 160, render: (row) => joinedOrDash(row.interfaces) },
+    { title: '来源', key: 'sources', width: 160, render: (row) => joinedOrDash(row.sources) },
+    { title: '服务', key: 'services', width: 200, render: (row) => ellipsisListCell(row.services) },
+    { title: '端口', key: 'ports', width: 200, render: (row) => ellipsisListCell(row.ports) },
+    { title: '富规则', key: 'richRules', width: 100, render: (row) => richRulesCell(row.richRules) },
+    { title: '面板端口', key: 'allowsPanelPort', width: 110, render: (row) => allowsPanelPortCell(row.allowsPanelPort) }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: '操作',
+      key: 'actions',
+      width: 150,
+      fixed: 'right',
+      render: (row) => {
+        // isDefault=true 的行不显示操作（当前默认区域无可切换目标，4.7 表 A）
+        if (row.isDefault) return h('span', { class: 'muted' }, '—')
+        const disabled = store.zoneBusy
+        const confirmText =
+          row.allowsPanelPort !== true
+            ? `区域 ${row.name} 未放行面板自身端口，切换后可能导致面板失去访问。`
+            : `将默认区域切换为 ${row.name}？之后新连接和未指定区域的网卡都按该区域处理。`
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => requestZoneSetDefault(row.name) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', disabled },
+                { default: () => '设为默认区域' }
+              ),
+            default: () => confirmText
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const zoneScrollX = computed(() => (authStore.isAdmin ? 1640 : 1490))
+
+/** ---- 网卡归属表（4.7 表 B；readonly 整列不渲染——负空间） ---- */
+
+interface FirewallInterfaceRow {
+  name: string
+  zone: string | null
+}
+
+const interfaceColumns = computed<DataTableColumns<FirewallInterfaceRow>>(() => {
+  const base: DataTableColumns<FirewallInterfaceRow> = [
+    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: '网卡', key: 'name', width: 220, render: (row) => h('span', { class: 'mono' }, row.name) },
+    {
+      title: '当前区域',
+      key: 'zone',
+      width: 220,
+      render: (row) =>
+        row.zone === null
+          ? h(NTag, { size: 'small', bordered: false }, { default: () => '跟随默认区域' }) // null=跟随默认区域（I-21）
+          : row.zone
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: '操作',
+      key: 'actions',
+      width: 150,
+      fixed: 'right',
+      render: (row) =>
+        h(
+          NButton,
+          {
+            size: 'small',
+            disabled: store.zoneBusy,
+            onClick: () => {
+              zoneBindServerError.value = null
+              store.openBindInterface({ name: row.name, zone: row.zone })
+            }
+          },
+          { default: () => '调整所属区域' }
+        )
+    })
+  }
+  return base
+})
+
 function ruleRowKey(row: FirewallRuleItem): string {
   return row.ruleKey
 }
-
+function serviceRuleRowKey(row: FirewallServiceRuleItem): string {
+  return row.ruleKey
+}
+function addressRuleRowKey(row: FirewallAddressRuleItem): string {
+  return row.ruleKey
+}
+function zoneRowKey(row: FirewallZoneItem): string {
+  return row.name
+}
+function interfaceRowKey(row: FirewallInterfaceRow): string {
+  return row.name
+}
 function portRowKey(row: FirewallPortItem): string {
   return `${row.proto}|${row.addr}|${row.port}`
 }
@@ -456,12 +1283,17 @@ onUnmounted(() => {
           <span class="meta">{{ store.backend.version ?? '—' }}</span>
           <span class="status-label">动作支持</span>
           <span class="meta">{{ supportedText }}</span>
+          <!-- v1.1：规则所在区域（firewalld；取最近一次清单响应，D-12） -->
+          <template v-if="showZoneRow">
+            <span class="status-label">规则所在区域</span>
+            <span class="meta">{{ store.currentZone }}</span>
+          </template>
         </div>
         <div class="meta">数据生成于 {{ statusGeneratedAtText }}</div>
       </template>
     </n-card>
 
-    <!-- 引导态（backend=none）：整页降级 NEmpty，不渲染双 Tab 与任何规则/对照内容（FL S-42-02） -->
+    <!-- 引导态（backend=none）：整页降级 NEmpty，不渲染页签与任何规则/对照内容（FL S-42-02） -->
     <n-card v-if="store.noBackend" size="small">
       <n-empty
         description="未检测到受支持的防火墙后端（ufw / firewalld）。请在服务器上安装并启用其一后刷新重试。"
@@ -476,7 +1308,7 @@ onUnmounted(() => {
       </n-alert>
     </n-card>
 
-    <!-- 双 Tab：端口规则 / 监听端口对照 -->
+    <!-- 页签：端口规则 /〔服务规则〕/ IP 黑白名单 /〔区域〕/ 监听端口对照（按 capabilities 渲染） -->
     <n-card v-else size="small">
       <n-tabs v-model:value="activeTab" type="line">
         <!-- Tab 1 端口规则（4.1 工具条 + 4.2 表格） -->
@@ -508,7 +1340,10 @@ onUnmounted(() => {
             </n-button>
             <n-button :loading="store.ruleLoading" @click="store.loadRules()">刷新</n-button>
           </div>
-          <div class="meta">数据生成于 {{ ruleGeneratedAtText }} · 共 {{ store.ruleTotal }} 条规则</div>
+          <div class="meta">
+            <template v-if="showZoneRow">规则所在区域：{{ store.currentZone }} · </template>
+            数据生成于 {{ ruleGeneratedAtText }} · 共 {{ store.ruleTotal }} 条规则
+          </div>
           <n-data-table
             :columns="ruleColumns"
             :data="store.ruleItems"
@@ -522,8 +1357,116 @@ onUnmounted(() => {
           </n-data-table>
         </n-tab-pane>
 
-        <!-- Tab 2 监听端口对照（4.4：无筛选参数全量视图；风险敞口橙底高亮） -->
-        <n-tab-pane name="ports" tab="监听端口对照">
+        <!-- Tab 2 服务规则（4.5 v1.1；仅 capabilities 含 service_rule——即 firewalld） -->
+        <n-tab-pane v-if="visibleTabs.includes('serviceRules')" name="serviceRules" tab="服务规则">
+          <div class="controls-row">
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddServiceDialog()"
+            >
+              添加服务规则
+            </n-button>
+            <n-button :loading="store.serviceRuleLoading" @click="store.loadServiceRules()">刷新</n-button>
+          </div>
+          <div class="meta">
+            数据生成于 {{ serviceRuleGeneratedAtText }} · 共 {{ store.serviceRuleTotal }} 条服务规则 ·
+            规则所在区域：{{ store.currentZone ?? '—' }}
+          </div>
+          <n-alert v-if="store.featureMissing" type="info" :bordered="false" class="tab-alert">
+            该功能仅适用于 firewalld
+          </n-alert>
+          <n-data-table
+            :columns="serviceRuleColumns"
+            :data="store.serviceRuleItems"
+            :loading="store.serviceRuleLoading"
+            :scroll-x="serviceRuleScrollX"
+            :row-key="serviceRuleRowKey"
+          >
+            <template #empty>
+              <n-empty description="当前区域没有服务规则" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
+        <!-- Tab 3 IP 黑白名单（4.6 v1.1；ufw 与 firewalld 均有） -->
+        <n-tab-pane v-if="visibleTabs.includes('addressRules')" name="addressRules" tab="IP 黑白名单">
+          <div class="controls-row">
+            <n-select
+              :value="store.addressListType"
+              clearable
+              :options="addressTypeOptions"
+              class="ctrl-filter"
+              placeholder="名单类型（空=全部）"
+              @update:value="(v: string | null) => store.setAddressListType(v === 'whitelist' || v === 'blacklist' ? v : null)"
+            />
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddAddressDialog()"
+            >
+              添加名单条目
+            </n-button>
+            <n-button :loading="store.addressRuleLoading" @click="store.loadAddressRules()">刷新</n-button>
+          </div>
+          <div class="meta">数据生成于 {{ addressRuleGeneratedAtText }} · 共 {{ store.addressRuleTotal }} 条</div>
+          <div class="meta">名单作用于全部端口。只对特定端口放行或拒绝某个来源，请在端口规则中填写来源限制。</div>
+          <n-data-table
+            :columns="addressRuleColumns"
+            :data="store.addressRuleItems"
+            :loading="store.addressRuleLoading"
+            :scroll-x="addressRuleScrollX"
+            :row-key="addressRuleRowKey"
+          >
+            <template #empty>
+              <n-empty
+                :description="store.addressListType === null ? '名单为空' : '没有符合条件的项目'"
+                class="empty"
+              />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
+        <!-- Tab 4 区域（4.7 v1.1；仅 capabilities 含 zone——即 firewalld）：区域表 + 网卡归属表 -->
+        <n-tab-pane v-if="visibleTabs.includes('zones')" name="zones" tab="区域">
+          <div class="controls-row">
+            <n-button :loading="store.zoneLoading" @click="store.loadZones()">刷新</n-button>
+          </div>
+          <div class="meta">
+            数据生成于 {{ zoneGeneratedAtText }} · 共 {{ store.zoneTotal }} 个区域 ·
+            当前默认区域：{{ store.defaultZone }}
+          </div>
+          <div class="meta">面板的规则清单针对默认区域。切换默认区域后，端口规则、服务规则与名单显示新默认区域的内容。</div>
+          <div class="table-title">区域</div>
+          <n-data-table
+            :columns="zoneColumns"
+            :data="store.zoneItems"
+            :loading="store.zoneLoading"
+            :scroll-x="zoneScrollX"
+            :row-key="zoneRowKey"
+          >
+            <template #empty>
+              <n-empty description="未读取到区域信息" class="empty" />
+            </template>
+          </n-data-table>
+          <div class="table-title">网卡所属区域</div>
+          <n-data-table
+            :columns="interfaceColumns"
+            :data="store.zoneInterfaces"
+            :loading="store.zoneLoading"
+            :scroll-x="authStore.isAdmin ? 600 : 450"
+            :row-key="interfaceRowKey"
+          >
+            <template #empty>
+              <n-empty description="未读取到网卡信息" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
+        <!-- Tab 5 监听端口对照（4.4：无筛选参数全量视图；风险敞口橙底高亮） -->
+        <n-tab-pane v-if="visibleTabs.includes('ports')" name="ports" tab="监听端口对照">
           <div class="controls-row">
             <span class="meta">橙色行=对外监听但没有放行规则</span>
             <n-button :loading="store.portLoading" @click="store.loadPorts()">刷新</n-button>
@@ -557,7 +1500,39 @@ onUnmounted(() => {
       @submit="onCreateSubmit"
     />
 
-    <!-- FW_005 危险确认 Modal（5.3：面板端口保护两段式——服务端权威判定触发） -->
+    <!-- 添加服务规则 Dialog（5.5 v1.1；仅 firewalld 页签可达） -->
+    <add-service-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="store.addServiceDialogVisible"
+      :available-services="store.availableServices"
+      :zone="store.defaultZone"
+      :submitting="serviceCreateSubmitting"
+      :server-errors="serviceCreateServerErrors"
+      @submit="onServiceCreateSubmit"
+    />
+
+    <!-- 添加名单条目 Dialog（5.6 v1.1；默认白名单） -->
+    <add-address-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="store.addAddressDialogVisible"
+      :submitting="addressCreateSubmitting"
+      :server-errors="addressCreateServerErrors"
+      @submit="onAddressCreateSubmit"
+    />
+
+    <!-- 调整网卡所属区域 Modal（5.7 v1.1；仅 firewalld 页签可达） -->
+    <bind-interface-modal
+      v-if="authStore.isAdmin"
+      v-model:show="bindInterfaceShow"
+      :target="store.bindInterfaceTarget ?? { name: '', zone: null }"
+      :zone-options="zoneNameOptions"
+      :default-zone="store.defaultZone"
+      :submitting="zoneBindSubmitting"
+      :server-error="zoneBindServerError"
+      @submit="onZoneBindSubmit"
+    />
+
+    <!-- FW_005 危险确认 Modal（5.3 v1.1 三维度共用：端口 / 来源 / 区域——服务端权威判定触发） -->
     <n-modal
       :show="pendingDanger !== null"
       preset="card"
@@ -565,26 +1540,17 @@ onUnmounted(() => {
       style="width: 480px"
       :mask-closable="false"
     >
-      <n-alert type="error">{{ dangerHintText }}</n-alert>
+      <n-alert type="error">{{ dangerHint }}</n-alert>
       <n-descriptions
-        v-if="dangerInfo !== null"
+        v-if="dangerDetailRows.length > 0"
         :column="1"
         label-placement="left"
         bordered
         size="small"
         class="danger-detail"
       >
-        <n-descriptions-item label="面板端口">{{ dangerInfo.panelPort }}</n-descriptions-item>
-        <n-descriptions-item label="规则端口">{{ dangerInfo.rulePort }}</n-descriptions-item>
-        <n-descriptions-item label="动作">
-          <n-tag
-            v-if="dangerActionDict !== null"
-            :type="dangerActionDict.tag"
-            size="small"
-            :bordered="false"
-          >
-            {{ dangerActionDict.label }}
-          </n-tag>
+        <n-descriptions-item v-for="row in dangerDetailRows" :key="row.label" :label="row.label">
+          {{ row.value }}
         </n-descriptions-item>
       </n-descriptions>
       <template #footer>
@@ -595,7 +1561,7 @@ onUnmounted(() => {
       </template>
     </n-modal>
 
-    <!-- FW_007 部分生效说明（5.4：permanent 已写入/runtime 失败，不回滚不虚构；关闭后重拉 ruleList） -->
+    <!-- FW_007 部分生效说明（5.4：permanent 已写入/runtime 失败，不回滚不虚构；关闭后重拉当前清单） -->
     <n-modal
       :show="partialVisible"
       preset="card"
@@ -661,6 +1627,30 @@ onUnmounted(() => {
 }
 .empty {
   padding: 24px 0;
+}
+.tab-alert {
+  margin-bottom: 8px;
+}
+.table-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 12px 0 8px;
+}
+.zone-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.zone-default-tag {
+  flex-shrink: 0;
+}
+.cell-ellipsis {
+  display: inline-block;
+  max-width: 176px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 .danger-detail {
   margin-top: 12px;

@@ -1,13 +1,28 @@
 /**
- * site-mgmt API 类型 —— 与 api-site-mgmt.md v1.0 4.1.4/4.2.4 对齐（唯一事实源）。
+ * site-mgmt API 类型 —— 与 api-site-mgmt.md v3.1 4.1.4/4.2.4 对齐（唯一事实源）。
  * - site 为配置文件实时投影（D-01/I-06）：列表/详情每请求即时扫描，响应带 generatedAt，
  *   无缓存层；nginx 未检出 list 返回空 items + nginxAvailable:false（SITE_012 语义空态非错误）；
  * - siteId=`{来源文件绝对路径}#{server 块序号}`（D-02）；
  * - certId/certStatus 为 D-11 实时推导值：certRef 非空但 certId 缺失=「未纳管引用」；
  * - listen 为监听声明列表（如 `80`、`443 ssl`）；create 请求 listen 为逗号分隔 string、
- *   update 请求/全部响应为 string[]（api 契约原样，不归一）。
+ *   update 请求/全部响应为 string[]（api 契约原样，不归一）；
+ * - v3.0 增量：条目 +origin/legacy/siteType/loaded（读时推导），list 顶层 +coverage
+ *   （include 检测结论 D-22，reason 为服务端给出的自然语言原因可直接呈现）与
+ *   unmanagedItems（移出管理清单 D-26），detail +securityHeaders（D-27），
+ *   +remove-preview / delete / unmanage / manage / security-headers 五接口；
+ *   SITE_005 data 增 unmanaged（v3.1）。
  */
-import type { AcmeChallenge, CertSource, CertStatus, DnsProvider, SiteEnabled, SiteLogType, SiteType } from './enums'
+import type {
+  AcmeChallenge,
+  CertSource,
+  CertStatus,
+  DnsProvider,
+  IncludeCoverageStatus,
+  SiteEnabled,
+  SiteLogType,
+  SiteOrigin,
+  SiteType
+} from './enums'
 
 /** 站点主反代段（值对象；非反代站点 proxy=null；多反代 location 仅呈现首个，D-03）。
  *  hostHeader 为 string 且恒序列化（backend ProxyDTO.HostHeader string 无 omitempty，
@@ -35,6 +50,14 @@ export interface SiteListItem {
   certStatus?: CertStatus
   proxy: SiteProxy | null
   sourceFile: string
+  /** 站点来源（v3.0 D-24 读时推导；聚合条目内各块同文件故取值一致） */
+  origin: SiteOrigin
+  /** 旧版建站标注（v3.0）：true=面板创建但配置文件无面板标记；仅 origin=panel 时可能为 true */
+  legacy: boolean
+  /** 站点类型（v3.0）：面板创建取标记内 type 值；存量导入与旧版建站为 null */
+  siteType: SiteType | null
+  /** 配置文件是否被 nginx 实际加载（v3.0 D-22）；检测结论 unknown（主配置不可读）时为 null（不虚构） */
+  loaded: boolean | null
   /** 块级子清单（单块条目为 1 元素数组，结构统一；siteId 寻址键在块级） */
   blocks: SiteBlock[]
 }
@@ -56,11 +79,48 @@ export interface SiteDuplicate {
   files: string[]
 }
 
+/** ---- v3.0 列表级附带结构（D-22 coverage / D-26 unmanagedItems） ---- */
+
+/** coverage.dirs 条目：面板管理的三个惯例目录各自的加载/可写结论 */
+export interface SiteCoverageDir {
+  dir: string
+  loaded: boolean
+  /** 目录可放入新的站点配置文件（include 模式匹配且上下文为 http 段） */
+  acceptsNew: boolean
+  exists: boolean
+  writable: boolean
+}
+
+/**
+ * 配置加载目录检测结论（D-22，随 site/list 每次请求实时计算，恒为对象）。
+ * reason=服务端给出的自然语言原因（面向用户、可直接呈现；status=ok 时为 null）；
+ * fallback=true 表示未能按加载结论择定新建落点、沿用既有固定优先级。
+ */
+export interface SiteCoverage {
+  status: IncludeCoverageStatus
+  mainConf: string
+  reason: string | null
+  writableDir: string | null
+  fallback: boolean
+  dirs: SiteCoverageDir[]
+  otherLoadedDirs: string[]
+}
+
+/** 已移出管理的站点清单项（D-26；两角色可看） */
+export interface UnmanagedSiteItem {
+  id: number
+  sourceFile: string
+  serverNames: string[]
+  movedAt: string
+}
+
 /** GET /sites/site/list 响应 data */
 export interface SiteListData {
   nginxAvailable: boolean
   items: SiteListItem[]
   duplicates: SiteDuplicate[]
+  coverage: SiteCoverage
+  unmanagedItems: UnmanagedSiteItem[]
   generatedAt: string
 }
 
@@ -77,10 +137,18 @@ export interface SiteRawBlock {
   text: string
 }
 
-/** GET /sites/site/detail 响应 data（list 项全字段 + locations/rawBlocks） */
+/** 安全响应头当前状态（v3.0 D-27 读时推导零存储；enabled=块内存在 HSTS 响应头） */
+export interface SiteSecurityHeaders {
+  enabled: boolean
+  /** 该头取值为面板预设（false=手工编写的 HSTS，面板不改动它） */
+  panelManaged: boolean
+}
+
+/** GET /sites/site/detail 响应 data（list 项全字段 + locations/rawBlocks + securityHeaders） */
 export interface SiteDetail extends SiteListItem {
   locations: SiteLocation[]
   rawBlocks: SiteRawBlock[]
+  securityHeaders: SiteSecurityHeaders
 }
 
 /** POST /sites/site/create req（字段按 type 条件必填；listen 逗号分隔 string） */
@@ -102,6 +170,8 @@ export interface SiteCreateResult {
   /** 原样回传请求的逗号分隔 string（backend CreateSiteData.Listen string，dto.go:84——Gate 2 W-1 对齐；区别于 update 响应与投影字段的 string[]） */
   listen: string
   sourceFile: string
+  /** 实际写入的目录（v3.0 D-22；coverage.fallback=true 时 toast 追加提示用） */
+  sourceDir?: string
 }
 
 /** POST /sites/site/update req（listen 数组，与 create 的 string 形态区分——api 契约原样） */
@@ -286,9 +356,10 @@ export function fieldOfString(d: unknown, key: string): string | null {
 }
 
 /**
- * SITE_001~014 错误文案（PageSpec 第 1 节错误处理，逐条对应 api 3.4）：
+ * SITE_001~020 错误文案（PageSpec 第 1 节错误处理，逐条对应 api 3.4）：
  * 003/004/010/012 为专项交互（回滚 diff 弹窗/output 弹窗/基线冲突弹窗/空态引导），
- * 由调用方先截获后兜底到本表。
+ * 005/015~019 为专项交互（建站防重提示 / 安全头内联 / 来源错配 / 文件共享 / 根目录原因 /
+ * 证书守卫清单），由调用方先截获后兜底到本表。015~020 为 v3.0 新增。
  */
 export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = {
   SITE_001: '参数非法',
@@ -304,7 +375,13 @@ export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = {
   SITE_011: '日志文件不存在或不可读',
   SITE_012: '未检出 nginx 或无法执行 nginx -t',
   SITE_013: '写前快照失败，本次写入未执行（配置未动）',
-  SITE_014: '内容非法：超过 1MiB 上限或非 UTF-8'
+  SITE_014: '内容非法：超过 1MiB 上限或非 UTF-8',
+  SITE_015: '该站点未启用 HTTPS，无法开启安全响应头',
+  SITE_016: '面板创建的站点请使用删除，存量导入的站点请使用移出管理',
+  SITE_017: '该配置文件内还包含其他站点，不能整文件删除',
+  SITE_018: '网站根目录不满足移入回收站的条件，已保留在原位置',
+  SITE_019: '该站点仍部署着面板证书，请先解除部署再移出管理',
+  SITE_020: 'nginx 没有加载任何可用于写入站点配置的目录'
 }
 
 /** CERT_001~007 错误文案（PageSpec 第 1 节；003/005 专项交互由调用方截获） */
@@ -389,4 +466,311 @@ export interface DnsCertRefItem {
 export interface DnsCredentialDeleteResult {
   id: number
   referencedCerts: DnsCertRefItem[]
+}
+
+/** ---- v3.0 增量（D-22~D-27；站点删除 / 移出管理 / 安全响应头） ---- */
+
+/** 同配置文件内其他站点引用（SITE_017 data.otherSites 与 remove-preview otherSites 同形） */
+export type SitePeerRef = CertReferencedSite
+
+/** 站点仍部署着的面板证书引用项（remove-preview deployedCerts / SITE_019 data.certs /
+ * site/delete releasedCerts 同形 {certId, primaryDomain}） */
+export type SiteCertRef = DnsCertRefItem
+
+/** remove-preview 的动作结论（由 origin 决定：panel→delete / existing→unmanage） */
+export type SiteRemoveAction = 'delete' | 'unmanage'
+
+/**
+ * GET /sites/site/remove-preview 响应 data（D-24/D-25/D-26 只读预检；执行时服务端按
+ * 同一函数重新校验，预检结论只用于弹窗呈现）。
+ * rootTrashableReason 取值即 SITE_018 的 reason；rootTrashableCause=上游错误码
+ * （FILE_001/003/012/016）或 site_mgmt；rootTrashableMessage=服务端给出的自然语言原因
+ * （可直接呈现，缺失时前端按 reason 兜底文案呈现）。
+ */
+export interface SiteRemovePreviewData {
+  siteId: string
+  origin: SiteOrigin
+  legacy: boolean
+  siteType: SiteType | null
+  sourceFile: string
+  serverNames: string[]
+  action: SiteRemoveAction
+  /** 配置文件内存在不属于本聚合组的 server 块（fileShared=true → 不能整文件删除） */
+  fileShared: boolean
+  otherSites: SitePeerRef[]
+  /** 聚合组内首个非空 root；站点没有根目录为 null */
+  root: string | null
+  rootTrashable: boolean
+  rootTrashableReason: string | null
+  rootTrashableCause: string | null
+  rootTrashableMessage: string | null
+  /** 仍部署着的面板证书（统一判据：ssl_cert 命中 acme 证书托管路径，或部署前引用含本站点键） */
+  deployedCerts: SiteCertRef[]
+  /** deployedCerts 非空 → 移出管理被阻断 */
+  unmanageBlocked: boolean
+}
+
+/** POST /sites/site/delete req（trashRoot=true=同时把网站根目录移入文件管理的回收站） */
+export interface SiteDeleteRequest {
+  siteId: string
+  trashRoot?: boolean
+}
+
+/** site/delete warnings.kind（api D-25；各分支呈现文案见 siteDeleteWarningNotice） */
+export type SiteDeleteWarningKind =
+  | 'root_trash_failed'
+  | 'root_not_exists'
+  | 'root_trash_skipped'
+  | 'cert_ref_clear_failed'
+
+/** site/delete warning 项（kind+message 均为服务端原文；message 可直接呈现） */
+export interface SiteDeleteWarning {
+  kind: SiteDeleteWarningKind
+  message: string
+}
+
+/** POST /sites/site/delete 成功 data（trashId/trashOriginalPath/trashSize 供「前往回收站」
+ * 与日志调试；deletedBlockIds/reloaded 不上界面） */
+export interface SiteDeleteResult {
+  siteId: string
+  sourceFile: string
+  deletedBlockIds: string[]
+  /** 删除前配置快照路径（conf.backup/…） */
+  backupFile: string
+  releasedCerts: SiteCertRef[]
+  reloaded: boolean
+  /** 网站根目录是否已移入回收站（false 时看 warnings） */
+  rootTrashed: boolean
+  trashId: number | null
+  trashOriginalPath: string | null
+  trashSize: number | null
+  warnings: SiteDeleteWarning[]
+}
+
+/** POST /sites/site/unmanage 成功 data（幂等：重复移出同一 exclusionId） */
+export interface SiteUnmanageResult {
+  siteId: string
+  sourceFile: string
+  serverNames: string[]
+  exclusionId: number
+}
+
+/** POST /sites/site/manage 成功 data（D-26 幂等：影响 0 行=已是管理状态 restored=false） */
+export interface SiteManageResult {
+  id: number
+  restored: boolean
+}
+
+/** POST /sites/site/security-headers 成功 data（D-27；applied/removed/kept 为头名清单） */
+export interface SecurityHeadersResult {
+  siteId: string
+  /** 写后状态——关闭后若 HSTS 为手工编写值被保留则仍为 true */
+  enabled: boolean
+  applied: string[]
+  removed: string[]
+  kept: string[]
+}
+
+/**
+ * SITE_005 data 收窄（v3.1 field_added）：unmanaged=true 表示命中的是「已移出管理」的
+ * 站点（此时 existingSiteId 为 null——不在在管视图、不可寻址）。
+ * 后端并行期归一口径：unmanaged 缺失视为 false（沿 v0.6 行为），显式 true 才生效。
+ */
+export interface SiteDuplicateData {
+  existingSiteId: string | null
+  unmanaged: boolean
+}
+
+export function isSiteDuplicateData(d: unknown): d is SiteDuplicateData {
+  if (typeof d !== 'object' || d === null) return false
+  const o = d as Record<string, unknown>
+  const idOk =
+    typeof o.existingSiteId === 'string' || o.existingSiteId === null || o.existingSiteId === undefined
+  return idOk && (o.unmanaged === undefined || typeof o.unmanaged === 'boolean')
+}
+
+/** SITE_005 data 归一（unmanaged 缺省 false；existingSiteId 缺省 null） */
+export function normalizeSiteDuplicateData(d: unknown): SiteDuplicateData {
+  if (!isSiteDuplicateData(d)) return { existingSiteId: null, unmanaged: false }
+  return {
+    existingSiteId: typeof d.existingSiteId === 'string' ? d.existingSiteId : null,
+    unmanaged: d.unmanaged === true
+  }
+}
+
+/** ---- 呈现层纯函数（逻辑入 types 供 vitest 覆盖，utils 归一先例） ---- */
+
+/** 主域名后的加载标记（PageSpec 4.1 行内标记）：false=「未被 nginx 加载」warning /
+ * null=「无法确认是否加载」gray / true=null（不渲染，避免整列噪音） */
+export function loadedTag(loaded: boolean | null): { label: string; tag: 'warning' | 'default' } | null {
+  if (loaded === false) return { label: '未被 nginx 加载', tag: 'warning' }
+  if (loaded === null) return { label: '无法确认是否加载', tag: 'default' }
+  return null
+}
+
+/** 列表上方配置加载目录提示（五态按优先级只渲染命中的第一条；PageSpec 4.1，D-22）。
+ * fallback=true 时并入手头这条提示的末句，不单独渲染。partial 分支的 reason 为
+ * 服务端给出的自然语言原因（W-05），原样拼接呈现。 */
+export interface CoverageAlertView {
+  level: 'warning' | 'error'
+  title: string
+  /** 主文案 */
+  text: string
+  /** 处理方法文案 */
+  advice: string
+}
+
+export function coverageAlert(
+  coverage: SiteCoverage,
+  items: ReadonlyArray<Pick<SiteListItem, 'loaded' | 'serverNames'>>
+): CoverageAlertView | null {
+  const loadedDirs = coverage.dirs.filter((d) => d.loaded).map((d) => d.dir)
+  const unloadedDirs = coverage.dirs.filter((d) => !d.loaded).map((d) => d.dir)
+  const fallbackNote =
+    coverage.fallback && coverage.writableDir !== null
+      ? `；新建站点已按默认顺序选择了目录 ${coverage.writableDir}，请核对该目录是否被 nginx 加载`
+      : ''
+  if (coverage.status === 'ok') {
+    const unloaded = items.filter((it) => it.loaded === false)
+    if (unloaded.length > 0) {
+      const names = unloaded.slice(0, 3).map((it) => it.serverNames[0] ?? it.serverNames.join(', '))
+      const more = unloaded.length > 3 ? '等' : ''
+      const dirHint =
+        loadedDirs.length > 0
+          ? `nginx 当前加载的站点目录：${loadedDirs.join('、')}。`
+          : 'nginx 当前没有加载面板管理的站点目录。'
+      const unloadHint =
+        unloadedDirs.length > 0
+          ? `请在 nginx 配置文件（${coverage.mainConf}）的 http 段加入对 ${unloadedDirs.join('、')} 的 include，或把站点配置文件移动到已加载的目录`
+          : `请检查 nginx 配置文件（${coverage.mainConf}）的 include 设置，或把站点配置文件移动到已加载的目录`
+      return {
+        level: 'warning',
+        title: '有站点的配置文件没有被 nginx 加载',
+        text: `有 ${unloaded.length} 个站点的配置文件所在目录没有被 nginx 加载，修改后不会生效：${names.join('、')}${more}（其余在行内标记）${fallbackNote}`,
+        advice: `${dirHint}${unloadHint}`
+      }
+    }
+    if (coverage.writableDir === null) {
+      return {
+        level: 'error',
+        title: '无法新建站点',
+        text: `nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点${fallbackNote}`,
+        advice: `请在 ${coverage.mainConf} 的 http 段加入一行，例如 include /etc/nginx/conf.d/*.conf;（目录取面板管理的三个目录之一），保存后点刷新`
+      }
+    }
+    return null
+  }
+  if (coverage.status === 'partial') {
+    return {
+      level: 'warning',
+      title: 'nginx 配置读取不完整',
+      text: `未能完整读取 nginx 的配置引用，加载情况可能不准${coverage.reason !== null && coverage.reason !== '' ? `：${coverage.reason}` : ''}${fallbackNote}`,
+      advice: `请检查 ${coverage.mainConf} 中 include 指向的文件是否可读；新建站点将写入：${coverage.writableDir ?? '（暂未确定）'}`
+    }
+  }
+  // unknown：主配置不存在或不可读（保守行为——不标记任何站点为未加载，item.loaded=null）
+  return {
+    level: 'warning',
+    title: '无法读取 nginx 主配置',
+    text: `无法读取 nginx 主配置（${coverage.mainConf}），无法确认面板管理的目录是否被加载${fallbackNote}`,
+    advice:
+      '新建站点时将按默认顺序（sites-enabled > conf.d > vhost.d）选择目录，请确认该目录已被 nginx 加载；并检查配置文件路径与读取权限'
+  }
+}
+
+/** otherLoadedDirs 提示（NAlert info 可关闭；独立于五态提示渲染） */
+export function otherLoadedDirsNotice(dirs: readonly string[]): { text: string; advice: string } | null {
+  if (dirs.length === 0) return null
+  return {
+    text: `nginx 还加载了面板管理范围之外的站点配置目录：${dirs.join('、')}；这些目录中的站点不会出现在面板里`,
+    advice: '如需在面板中管理，请把站点配置放入面板管理的目录'
+  }
+}
+
+/** 状态区检测状态 tag 的 tooltip 摘要（主配置路径 + 原因 + 各目录被加载/可放入新配置 + 新建落点） */
+export function coverageSummaryLines(c: SiteCoverage): string[] {
+  const lines: string[] = [`主配置：${c.mainConf}`]
+  if (c.reason !== null && c.reason !== '') lines.push(c.reason)
+  for (const d of c.dirs) {
+    const parts = [d.loaded ? '已被加载' : '未被加载', d.acceptsNew ? '可放入新站点配置' : '不可放入新配置']
+    if (!d.exists) parts.push('目录不存在')
+    else if (!d.writable) parts.push('不可写')
+    lines.push(`${d.dir}（${parts.join('，')}）`)
+  }
+  if (c.writableDir !== null) lines.push(`新建站点将写入：${c.writableDir}`)
+  return lines
+}
+
+/** 删除强确认输入解锁（PageSpec：去首尾空白、不区分大小写） */
+export function removeUnlocked(input: string, primaryDomain: string): boolean {
+  return input.trim().toLowerCase() === primaryDomain.trim().toLowerCase()
+}
+
+/** 根目录开关禁用原因兜底文案（rootTrashableMessage 缺失时按 reason 映射，PageSpec 4.1） */
+export function rootTrashFallbackText(reason: string | null | undefined): string {
+  switch (reason) {
+    case 'no_root':
+      return '该站点没有网站根目录'
+    case 'multiple_roots':
+      return '该站点的各配置块声明的根目录不一致'
+    case 'shared_root':
+      return '该目录同时被其他站点使用，不能整体移入回收站'
+    case 'protected':
+      return '该目录属于系统目录或面板自身使用的目录，不允许移入回收站'
+    case 'symlink':
+      return '该目录本身是一个符号链接，为避免误动其他位置的内容不会移入回收站'
+    case 'mount_point':
+      return '该目录是一个挂载点，不允许移入回收站'
+    case 'cross_device':
+      return '网站目录与回收站不在同一块磁盘上，无法移入回收站'
+    case 'not_directory':
+      return '该路径不是一个目录，无法移入回收站'
+    case 'invalid_path':
+      return '网站根目录路径无效，无法移入回收站'
+    case 'not_exists':
+      return '网站根目录已不存在，无需处理'
+    default:
+      return '网站根目录暂时无法移入回收站'
+  }
+}
+
+/**
+ * 删除成功后 warnings 的常驻提示文案（PageSpec 4.1 结果呈现；duration=0 closable）。
+ * root_trash_skipped 正常只出现在 SITE_004 错误响应的 warnings 里、由该分支弹窗主呈现，
+ * 走本通用分支时同样给出明确文案；未知 kind 呈现服务端 message 原文（无可呈现内容返回 null）。
+ */
+export function siteDeleteWarningNotice(kind: string, message: string | null | undefined): string | null {
+  switch (kind) {
+    case 'root_trash_failed':
+      return `站点已删除，但网站根目录未能移入回收站，仍在原位置。原因：${message ?? '（服务端未返回原因）'}。可到文件管理中手动处理`
+    case 'root_not_exists':
+      return '站点已删除；网站根目录已不存在，未做处理'
+    case 'root_trash_skipped':
+      return '站点已删除；因 nginx 重载失败，网站根目录未移入回收站，仍在原位置'
+    case 'cert_ref_clear_failed':
+      return '证书部署关系记录清理未完成，可到证书页检查'
+    default:
+      return message !== null && message !== undefined && message !== '' ? message : null
+  }
+}
+
+/** 安全响应头状态 tag（PageSpec 4.4：panelManaged=false 且 enabled=true 后缀「手工配置」） */
+export function securityHeadersState(sh: SiteSecurityHeaders): { label: string; manual: boolean } {
+  return sh.enabled
+    ? { label: '已开启', manual: !sh.panelManaged }
+    : { label: '未开启', manual: false }
+}
+
+/** 安全响应头开关结果 toast（PageSpec 4.4：关闭时 removed 为空且 kept 非空=只有手工头；
+ * applied 用于调用方按需呈现本次插入项，本文案未用到） */
+export function securityHeadersToast(
+  enabled: boolean,
+  _applied: readonly string[],
+  removed: readonly string[],
+  kept: readonly string[]
+): string {
+  if (!enabled && removed.length === 0 && kept.length > 0) {
+    return '未发现面板添加的响应头，手工编写的已保留'
+  }
+  return enabled ? '已开启安全响应头并生效' : '已关闭安全响应头并生效'
 }

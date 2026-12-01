@@ -178,13 +178,17 @@ export function entryDelete(path: string): Promise<EntryDeleteData> {
   })
 }
 
-/** ---- 元数据（D-06 不递归） ---- */
+/** ---- 元数据（D-06 chown 不递归；v1.1 chmod 可选「应用到目录内全部内容」D-17） ---- */
 
-/** chmod：mode 为八进制字符串（如 `0755`，0~0777，FILE_015） */
-export function entryChmod(path: string, mode: string): Promise<EntryChmodData> {
+/**
+ * chmod：mode 为八进制字符串（如 `0755`，0~0777，FILE_015）；recursive 仅 true 时携带
+ * （v1.1 additive 可选布尔缺省 false——非递归请求体与 v1.0 一致，旧后端并行期零影响）。
+ * 递归规则（api D-17）：仅目录、清点上限 50000 零变更拒绝（FILE_011）、不跟随符号链接、部分失败如实汇总。
+ */
+export function entryChmod(path: string, mode: string, recursive?: boolean): Promise<EntryChmodData> {
   return request<EntryChmodData>('/files/entry/chmod', {
     method: 'POST',
-    body: { path, mode }
+    body: recursive === true ? { path, mode, recursive } : { path, mode }
   })
 }
 

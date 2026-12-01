@@ -3,7 +3,16 @@
  * bootstrap_status 独立维度（v1.2，api-env-mgmt v1.2 D-18）。
  */
 import { describe, expect, it } from 'vitest'
-import { installedLabel, shortEnvVersion } from '@/views/env-mgmt/envMeta'
+import {
+  appliedToastText,
+  applyFailedTitle,
+  installedLabel,
+  isDatabaseEnv,
+  shortEnvVersion,
+  skippedToastText,
+  switchRelationNote
+} from '@/views/env-mgmt/envMeta'
+import { ENV_CONFIG_FILE_MAX_BYTES, contentByteLength } from '../env'
 import {
   BOOTSTRAP_STATUS,
   ENV_TASK_ACTION,
@@ -78,5 +87,65 @@ describe('shortEnvVersion', () => {
   it('installedLabel 用短版本', () => {
     expect(installedLabel('29.1.3-0ubuntu3-24.04.2')).toBe('已安装 · 29.1.3')
     expect(installedLabel('')).toBe('已安装')
+  })
+})
+describe('v0.7 envMeta 纯函数（切换确认 relation 文案 W-10 + 生效结果文案 D-25）', () => {
+  it('isDatabaseEnv：MySQL/Redis/MongoDB 为数据库类', () => {
+    expect(isDatabaseEnv('mysql')).toBe(true)
+    expect(isDatabaseEnv('redis')).toBe(true)
+    expect(isDatabaseEnv('mongodb')).toBe(true)
+    expect(isDatabaseEnv('nginx')).toBe(false)
+    expect(isDatabaseEnv('node')).toBe(false)
+    expect(isDatabaseEnv('python')).toBe(false)
+  })
+
+  it('switchRelationNote：newer/same/older 按服务端 relation 出文案，null 不虚构', () => {
+    expect(switchRelationNote('newer', 'nginx')).toBe('这一版比当前版本新。')
+    expect(switchRelationNote('same', 'nginx')).toBe('这一版与当前版本相同。')
+    expect(switchRelationNote('older', 'nginx')).toBe('注意：这一版比当前版本旧。')
+    expect(switchRelationNote(null, 'nginx')).toBe('')
+  })
+
+  it('switchRelationNote：older 对数据库类环境额外提示数据格式风险（PRD FR-11 ⑤）', () => {
+    for (const env of ['mysql', 'redis', 'mongodb'] as const) {
+      const note = switchRelationNote('older', env)
+      expect(note).toContain('比当前版本旧')
+      expect(note).toContain('数据格式不兼容')
+      expect(note).toContain('先备份')
+    }
+    // 非数据库类降级不叠加风险提示
+    expect(switchRelationNote('older', 'nginx')).not.toContain('数据格式')
+    expect(switchRelationNote('newer', 'mysql')).not.toContain('数据格式')
+  })
+
+  it('applyFailedTitle：按 apply.action 区分警示条标题（I-06）', () => {
+    expect(applyFailedTitle('reload')).toBe('配置已保存，但服务未能重新加载')
+    expect(applyFailedTitle('restart')).toBe('配置已保存，但服务未能重启')
+  })
+
+  it('appliedToastText：applied 按 reload/restart 区分文案', () => {
+    expect(appliedToastText('reload')).toBe('已保存，服务已重新加载')
+    expect(appliedToastText('restart')).toBe('已保存，服务已重启')
+  })
+
+  it('skippedToastText：skipped 说明服务端原因（无原因回退「已保存」）', () => {
+    expect(skippedToastText('服务当前未运行，新配置将在服务下次启动时生效')).toBe(
+      '已保存。服务当前未运行，新配置将在服务下次启动时生效'
+    )
+    expect(skippedToastText('该环境没有需要重新加载的服务')).toBe('已保存。该环境没有需要重新加载的服务')
+    expect(skippedToastText(null)).toBe('已保存')
+    expect(skippedToastText('')).toBe('已保存')
+  })
+})
+
+describe('v0.7 配置文件读取上限（D-26）', () => {
+  it('ENV_CONFIG_FILE_MAX_BYTES = 1 MiB（编译期常量，文案写「1 MB」）', () => {
+    expect(ENV_CONFIG_FILE_MAX_BYTES).toBe(1_048_576)
+  })
+
+  it('contentByteLength 按 UTF-8 字节计（前端保存前拦截，服务端 AUTH_012 兜底）', () => {
+    expect(contentByteLength('')).toBe(0)
+    expect(contentByteLength('abc')).toBe(3)
+    expect(contentByteLength('配置')).toBe(6) // 每个 CJK 字符 3 字节
   })
 })

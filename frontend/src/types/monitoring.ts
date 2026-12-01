@@ -1,8 +1,9 @@
 /**
- * monitoring 业务类型 —— 与 api-monitoring.md v1.0 请求/响应字段逐字对齐（F02）。
+ * monitoring 业务类型 —— 与 api-monitoring.md v1.2 请求/响应字段逐字对齐（F02）。
  * D-08（采集失败不虚构数据）：快照/系统信息失败字段 null + degraded/errors 标注，
  * 指标组与叶子字段均可空；进程清单整体失败走 MON_004，而单项 cpuPercent/memBytes
  * 亦可空（无基线/单进程读取失败，backend *float64/*uint64）——两层降级并存。
+ * v1.1 C4：net 组 +interfaces[] 逐网卡速率（D-09 所列网卡=物理网卡，合计=各行有值项之和 I-09）。
  */
 import type { MetricDimension, MetricScope, MetricWindow } from './enums'
 
@@ -40,6 +41,17 @@ export interface DiskCapacityItem {
   usedBytes: number | null
 }
 
+/**
+ * 网卡明细项（v1.1 C4，api D-09）：name=系统接口名（服务端按名称稳定排序，前端 rowKey=name
+ * 原位刷新）；upBps/downBps 可空——新加入网卡首轮无基线、计数回绕、单块网卡回采失败
+ * （不虚构 0，Card B-1 空值「—」）。合计 net.upBps/downBps=各行有值项之和（I-09）。
+ */
+export interface NetInterfaceItem {
+  name: string
+  upBps: number | null
+  downBps: number | null
+}
+
 export interface MetricsSnapshot {
   /** 采样时间戳（ISO-8601 UTC，本地时区展示不改写原值） */
   ts: string
@@ -52,7 +64,12 @@ export interface MetricsSnapshot {
     ioReadBps: number | null
     ioWriteBps: number | null
   } | null
-  net: { upBps: number | null; downBps: number | null } | null
+  net: {
+    upBps: number | null
+    downBps: number | null
+    /** 逐网卡速率清单（v1.1 D-09；所列网卡=物理网卡）：null=整轮网络采集失败；[]=没有可列示的网卡 */
+    interfaces: NetInterfaceItem[] | null
+  } | null
   load: { l1: number | null; l5: number | null; l15: number | null } | null
   /** 最新 TOP 清单（快照页一次取全，避免快照与 TOP 两次轮询错拍，api 4.1.4） */
   processes: ProcessItem[] | null
@@ -116,4 +133,22 @@ export interface SystemInfoData {
   uptimeSeconds: number | null
   /** 部分获取失败清单（D-08：失败字段 null + errors，不虚构默认值） */
   errors: SystemInfoFieldError[] | null
+}
+
+/** ---- Card B-1 网卡明细（v1.1 C4；PageSpec admin/readonly Card B-1 降级三态的判定源） ---- */
+
+/** 网卡明细呈现三态（api 4.1.4 snapshot net.interfaces[] 语义） */
+export type NicListView =
+  | { kind: 'items'; rows: NetInterfaceItem[] }
+  /** interfaces=[]：没有可列示的网卡——只显示合计行，不渲染明细表 */
+  | { kind: 'empty' }
+  /** interfaces=null（或 net 组整体缺失）：整轮网络采集失败——合计与明细均「—」 */
+  | { kind: 'failed' }
+
+/** net 组 → 网卡明细视图（null 与 [] 语义分明，判空写 x != null——后端 JSON null 非 undefined） */
+export function nicListView(net: MetricsSnapshot['net'] | undefined): NicListView {
+  if (net == null) return { kind: 'failed' }
+  if (net.interfaces == null) return { kind: 'failed' }
+  if (net.interfaces.length === 0) return { kind: 'empty' }
+  return { kind: 'items', rows: net.interfaces }
 }

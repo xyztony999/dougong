@@ -10,7 +10,13 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { certList as fetchCertList, siteList } from '@/api/site'
 import type { CertSource, CertStatus, SiteEnabled } from '@/types/enums'
-import type { CertItem, SiteDuplicate, SiteListItem } from '@/types/site'
+import type {
+  CertItem,
+  SiteCoverage,
+  SiteDuplicate,
+  SiteListItem,
+  UnmanagedSiteItem
+} from '@/types/site'
 
 export const useSitesStore = defineStore('sites', () => {
   /** ---- 站点列表投影（进入页面/筛选变更/写动作成功后拉取） ---- */
@@ -23,6 +29,12 @@ export const useSitesStore = defineStore('sites', () => {
   const loaded = ref(false)
   const listLoading = ref(false)
   const enabledFilter = ref<SiteEnabled | null>(null)
+  /** 配置加载目录检测结论（v3.0 D-22：随每次 siteList 覆盖；检测不依赖 nginx 二进制，
+   *  nginxAvailable=false 时照常返回——空态页的提示条仍可渲染） */
+  const coverage = ref<SiteCoverage | null>(null)
+  /** 已移出管理的站点清单（v3.0 D-26：unmanagedItems 随 site/list 返回，弹窗数据源，
+   *  不额外发请求；重新纳入等写动作成功后经 loadList 刷新） */
+  const unmanagedItems = ref<UnmanagedSiteItem[]>([])
 
   async function loadList(): Promise<void> {
     if (listLoading.value) return // 刷新按钮 loading 防抖（service-mgmt 先例）
@@ -33,6 +45,8 @@ export const useSitesStore = defineStore('sites', () => {
       duplicates.value = data.duplicates
       generatedAt.value = data.generatedAt
       nginxAvailable.value = data.nginxAvailable
+      coverage.value = data.coverage
+      unmanagedItems.value = data.unmanagedItems
       loaded.value = true
       // 其余错误（网络等）已由 http 拦截器统一提示；列表保持上一投影（I-06 实况语义由下次成功拉取对齐）
     } finally {
@@ -59,6 +73,8 @@ export const useSitesStore = defineStore('sites', () => {
     loaded,
     listLoading,
     enabledFilter,
+    coverage,
+    unmanagedItems,
     loadList,
     setEnabledFilter,
     findBySiteId

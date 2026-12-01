@@ -6,6 +6,9 @@
  * （若 types/panel.ts 残留 string，本文件 typecheck 即 FAIL）。
  * v2.0 增量（2026-11-16）：+bindDomain 分组 fixture（D-P12）与 loadCertStatus 流
  * （面板证书 Card 数据源，certStatus 两角色可见）。
+ * v0.7 增量（2026-12-01，api v3.0/v3.3）：session 组扩为 {运行值, effectMode, pending,
+ * lockedByEnv}（D-P23）；+rateLimit 组 fixture（D-P24/D-P25，含 trustedProxiesFromEnv v3.2）；
+ * +session.pending / rateLimit 透传断言（页面级「会话时长已修改」横幅与 Card 9 数据源）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
@@ -23,7 +26,7 @@ const mockCertStatus = vi.mocked(certStatus)
 const mockConfigDetail = vi.mocked(configDetail)
 const mockMenuList = vi.mocked(menuList)
 
-/** 默认 12h/2h（api §3.5 配置矩阵），int64 秒（契约 §4.1.4，W1 钉死） */
+/** 默认 12h/2h（api §3.5 配置矩阵），int64 秒（契约 §4.1.4，W1 钉死）；pending=null 无待生效值 */
 const DETAIL: PanelConfigDetail = {
   listen: { scope: 'all', address: null, port: 44300, effectMode: 'restart_required' },
   entryPath: { enabled: false, path: null, effectMode: 'immediate' },
@@ -31,7 +34,21 @@ const DETAIL: PanelConfigDetail = {
   https: { mode: 'off', cert: null, effectMode: 'immediate' },
   updateCheck: { enabled: false, effectMode: 'immediate' },
   lang: { value: 'zh-CN', supported: ['zh-CN'], effectMode: 'immediate' },
-  session: { absoluteTimeout: 43200, idleTimeout: 7200 },
+  session: {
+    absoluteTimeout: 43200,
+    idleTimeout: 7200,
+    effectMode: 'restart_required',
+    pending: null,
+    lockedByEnv: false
+  },
+  rateLimit: {
+    globalPerMinute: 600,
+    authPerMinute: 20,
+    trustedProxies: ['127.0.0.1', '::1'],
+    trustedProxiesFromEnv: false,
+    clientIp: '203.0.113.7',
+    effectMode: 'restart_required'
+  },
   pendingRestart: false
 }
 
@@ -82,6 +99,42 @@ describe('panelStore · loadConfig 加载流', () => {
     mockConfigDetail.mockResolvedValueOnce({ ...DETAIL, pendingRestart: true })
     await store.loadConfig()
     expect(store.pendingRestart).toBe(true)
+  })
+
+  it('session.pending 透传（v3.0 D-P23：页面级「会话时长已修改」横幅源，与监听横幅独立）', async () => {
+    mockConfigDetail.mockResolvedValueOnce({
+      ...DETAIL,
+      session: {
+        ...DETAIL.session,
+        pending: { absoluteTimeout: 604800, idleTimeout: 7200 }
+      }
+    })
+    const store = usePanelStore()
+    await store.loadConfig()
+    expect(store.configDetail?.session.pending).toEqual({
+      absoluteTimeout: 604800,
+      idleTimeout: 7200
+    })
+    expect(store.configDetail?.session.lockedByEnv).toBe(false)
+    expect(store.pendingRestart).toBe(false) // 两横幅独立判定
+  })
+
+  it('rateLimit 组透传（v3.0 D-P24/D-P25：Card 9 只读数据源，含 v3.2 trustedProxiesFromEnv）', async () => {
+    mockConfigDetail.mockResolvedValueOnce({
+      ...DETAIL,
+      rateLimit: {
+        globalPerMinute: 600,
+        authPerMinute: 20,
+        trustedProxies: ['127.0.0.1', '::1'],
+        trustedProxiesFromEnv: true,
+        clientIp: '198.51.100.2',
+        effectMode: 'restart_required'
+      }
+    })
+    const store = usePanelStore()
+    await store.loadConfig()
+    expect(store.configDetail?.rateLimit.trustedProxiesFromEnv).toBe(true)
+    expect(store.configDetail?.rateLimit.clientIp).toBe('198.51.100.2')
   })
 })
 

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /**
- * 运行时项目面板（PageSpec app-mgmt v1.1，ADR-033）：按 runtime 属性实例化——
+ * 运行时项目面板（PageSpec app-mgmt v1.4，ADR-033）：按 runtime 属性实例化——
  * 网站管理页的「Python 项目」「Node 项目」分栏各挂一份。就绪度状态条 + 项目表格
- * （操作列 admin only）+ 创建表单 + 删除强确认 + 运维 Drawer（概要/参数/日志——
- * 参数与日志 admin 专属 ⚠️A8）+ 任务 Drawer（running 5s 轮询终态即停，retry 按钮
- * retryable 态 D-13）；readonly 3 读+13 负空间（ADR-018）。
+ * （含「健康」列——两角色可见，C6；操作列 admin only）+ 创建表单 + 删除强确认 +
+ * 运维 Drawer（概要/参数/日志/健康检查——参数与日志与健康检查配置 admin 专属
+ * ⚠️A8/C6）+ 任务 Drawer（running 5s 轮询终态即停，retry 按钮 retryable 态 D-13）；
+ * readonly 3 读+14 负空间（ADR-018：健康结论随列表同等可见，配置页签不渲染）。
  *
  * Python 项目：venv + 系统服务（既有行为）。Node 项目：由 PM2 托管进程——状态、
  * 重启次数、内存来自 PM2；开机自启开关开启会同时启动应用、关闭会同时停止应用
  * （PM2 只能用「保存时的运行状态」表达这个设置，所以切换前二次确认）。
+ * 健康检查只检查不处置（⚠️A14）：面板不会因健康结论做任何自动动作。
  * UI 文案人话化。
  */
 import { computed, h, onMounted, onUnmounted, reactive, ref } from 'vue'
@@ -16,11 +18,24 @@ import { NAlert, NButton, NDataTable, NDrawer, NDrawerContent, NEmpty, NForm, NF
 import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
-import { appCreate, appDelete, appDepsReinstall, appEnvGet, appLogGet, appParamsSave, appServiceOp, appSiteLink, appTaskRetry } from '@/api/app'
+import { appCreate, appDelete, appDepsReinstall, appEnvGet, appHealthSave, appLogGet, appParamsSave, appServiceOp, appSiteLink, appTaskRetry } from '@/api/app'
+import { ApiError } from '@/api/http'
 import { APP_ERROR_TEXT } from '@/types/app'
-import { APP_START_MODE, APP_RUNTIME, APP_TASK_ACTION, APP_TASK_STATUS } from '@/types/enums'
-import type { AppItem, AppStartSpec, AppTaskDetailData } from '@/types/app'
+import { APP_START_MODE, APP_RUNTIME, APP_TASK_ACTION, APP_TASK_STATUS, APP_HEALTH_STATUS } from '@/types/enums'
+import { formatTime } from '@/utils/format'
+import type { AppHealthView, AppItem, AppStartSpec, AppTaskDetailData } from '@/types/app'
 import type { AppRuntime, AppStartMode } from '@/types/enums'
+import {
+  HEALTH_EXPECTED_STATUS_DEFAULT,
+  HEALTH_INTERVAL_DEFAULT,
+  HEALTH_UNHEALTHY_NOTE,
+  healthFieldKey,
+  healthTagType,
+  healthTooltip,
+  validateHealthExpectedStatus,
+  validateHealthInterval,
+  validateHealthUrl
+} from './healthMeta'
 
 const props = defineProps<{ runtime: AppRuntime }>()
 
@@ -37,7 +52,7 @@ const deleteTarget = ref<AppItem | null>(null)
 const purgeDir = ref(false)
 const deleteConfirmInput = ref('')
 const opsShow = ref(false)
-const opsTab = ref<'summary' | 'params' | 'logs'>('summary')
+const opsTab = ref<'summary' | 'params' | 'logs' | 'health'>('summary')
 const opsApp = ref<AppItem | null>(null)
 const opsAppId = ref(0)
 const envLines = ref<string[]>([])
@@ -47,6 +62,89 @@ const logContent = ref('')
 const tasksShow = ref(false)
 const taskTab = ref<'history' | 'detail'>('history')
 const siteDomain = ref('')
+
+/** ---- 健康检查页签（C6；仅 admin 渲染；当前状态区 + 配置表单） ---- */
+
+const healthView = ref<AppHealthView | null>(null)
+const healthUrl = ref('')
+const healthInterval = ref<number | null>(HEALTH_INTERVAL_DEFAULT)
+const healthExpected = ref<number | null>(HEALTH_EXPECTED_STATUS_DEFAULT)
+const healthSaving = ref(false)
+const healthErrors = ref<{ url?: string; intervalSeconds?: string; expectedStatus?: string }>({})
+
+const healthEnabled = computed(() => healthView.value?.enabled === true)
+const healthStatusLabel = computed(() =>
+  healthView.value === null ? '' : (APP_HEALTH_STATUS[healthView.value.status]?.label ?? healthView.value.status)
+)
+
+/** 打开页签时按应用当前健康配置预填（health 为空=后端未下发，按未配置呈现） */
+function prefillHealth(hv: AppHealthView | null | undefined): void {
+  healthView.value = hv ?? null
+  healthUrl.value = hv?.enabled === true && hv.url != null ? hv.url : ''
+  healthInterval.value = hv?.intervalSeconds ?? HEALTH_INTERVAL_DEFAULT
+  healthExpected.value = hv?.expectedStatus ?? HEALTH_EXPECTED_STATUS_DEFAULT
+  healthErrors.value = {}
+}
+
+/** 保存并检查：前端预校验（限本机地址等）→ appHealthSave（保存即同步探测一次）→
+ *  状态区以响应直更 + 列表写后刷新一次（保证「健康」列与抽屉一致；仅此一次非轮询） */
+async function submitHealth() {
+  if (!opsApp.value) return
+  const errs: typeof healthErrors.value = {}
+  const urlErr = validateHealthUrl(healthUrl.value)
+  if (urlErr !== null) errs.url = urlErr
+  const intervalErr = validateHealthInterval(healthInterval.value)
+  if (intervalErr !== null) errs.intervalSeconds = intervalErr
+  const statusErr = validateHealthExpectedStatus(healthExpected.value)
+  if (statusErr !== null) errs.expectedStatus = statusErr
+  healthErrors.value = errs
+  if (Object.keys(errs).length > 0) return // 预校验不过不发请求（越界/外部地址在本地拦截）
+  healthSaving.value = true
+  try {
+    const out = await appHealthSave({
+      appId: opsApp.value.id,
+      url: healthUrl.value.trim(),
+      intervalSeconds: healthInterval.value ?? undefined,
+      expectedStatus: healthExpected.value ?? undefined
+    })
+    healthView.value = out.health
+    message.success(`已保存，当前状态：${APP_HEALTH_STATUS[out.health.status]?.label ?? out.health.status}`)
+    await refresh()
+  } catch (e) {
+    applyHealthError(e)
+  } finally {
+    healthSaving.value = false
+  }
+}
+
+/** 关闭健康检查（url=null；触发按钮只开 NPopconfirm，确认才执行） */
+async function disableHealth() {
+  if (!opsApp.value) return
+  try {
+    const out = await appHealthSave({ appId: opsApp.value.id, url: null })
+    healthView.value = out.health
+    message.success('已关闭健康检查')
+    await refresh()
+  } catch (e) {
+    message.error(errText(e))
+  }
+}
+
+/** APP_017 → 按 data.field 定位到对应字段下方显示 data.reason；其余走 errText 通道 */
+function applyHealthError(e: unknown): void {
+  if (e instanceof ApiError && e.is('APP_017')) {
+    const data = e.data as Record<string, unknown> | null
+    const key = healthFieldKey(data?.field)
+    const reason = typeof data?.reason === 'string' && data.reason !== '' ? data.reason : e.message
+    if (key !== null) {
+      healthErrors.value = { [key]: reason }
+      return
+    }
+    message.error(reason)
+    return
+  }
+  message.error(errText(e))
+}
 
 /** 启动参数的输入值（创建表单与参数页签共用一套形状；参数页签打开时按应用实际保存的值预填） */
 const specInput = reactive({ module: 'app', app: 'app', args: '', command: '', file: '', script: 'start' })
@@ -147,6 +245,20 @@ const columns = computed(() => [
           value: r.serviceEnabled === true,
           onUpdateValue: (v: boolean) => toggleAuto(r, v),
           disabled: r.runningTaskId !== null
+        })
+      }
+    },
+    {
+      // 健康（C6）：两角色可见（readonly 同数据同配色，tooltip 指路不同）；结论为
+      // 打开/刷新列表时刻的快照，无自动轮询（N1-4，手动刷新更新）
+      title: '健康', key: 'health', width: 90,
+      render: (r: AppItem) => {
+        if (r.health == null) return '—'
+        const d = APP_HEALTH_STATUS[r.health.status]
+        const tag = h(NTag, { type: healthTagType(r.health.status) }, { default: () => d?.label ?? r.health.status })
+        return h(NTooltip, { trigger: 'hover' }, {
+          trigger: () => tag,
+          default: () => h('div', { style: 'white-space: pre-line; max-width: 260px' }, healthTooltip(r.health, isAdmin.value))
         })
       }
     },
@@ -312,7 +424,7 @@ async function submitDelete() {
   }
 }
 
-function openOps(r: AppItem, tab: 'summary' | 'params' | 'logs' = 'summary') {
+function openOps(r: AppItem, tab: 'summary' | 'params' | 'logs' | 'health' = 'summary') {
   opsApp.value = r
   opsAppId.value = r.id
   opsTab.value = tab
@@ -330,6 +442,7 @@ function openOps(r: AppItem, tab: 'summary' | 'params' | 'logs' = 'summary') {
     loadEnv()
   }
   if (tab === 'logs') loadLog()
+  if (tab === 'health') prefillHealth(r.health)
 }
 
 async function loadEnv() {
@@ -564,6 +677,51 @@ onUnmounted(() => {
             </div>
             <pre class="log">{{ logContent }}</pre>
           </NTabPane>
+          <!-- 健康检查（C6，admin 专属；readonly 负空间——配置/关闭为变更类，健康结论随列表可见） -->
+          <NTabPane v-if="isAdmin" name="health" tab="健康检查">
+            <div v-if="healthView !== null" class="summary health-status">
+              <div>状态：<NTag :type="healthTagType(healthView.status)">{{ healthStatusLabel }}</NTag></div>
+              <template v-if="healthEnabled">
+                <div v-if="healthView.checkedAt != null && healthView.checkedAt !== ''">
+                  最近检查：{{ formatTime(healthView.checkedAt) }}<template v-if="healthView.latencyMs != null">（耗时 {{ healthView.latencyMs }} ms）</template>
+                </div>
+                <div v-else>已配置，等待第一次检查。</div>
+                <div>每 {{ healthView.intervalSeconds }} 秒检查一次 · 期望状态码 {{ healthView.expectedStatus }}</div>
+              </template>
+            </div>
+            <NAlert v-if="healthEnabled && healthView !== null && healthView.status === 'unhealthy'" type="warning" class="health-note">
+              <div v-if="healthView.detail != null && healthView.detail !== ''">{{ healthView.detail }}</div>
+              <div>{{ HEALTH_UNHEALTHY_NOTE }}</div>
+            </NAlert>
+            <NAlert v-if="!healthEnabled" type="info" :bordered="false">
+              尚未配置健康检查。填写下方表单后点「保存并检查」。
+            </NAlert>
+            <NForm label-placement="top" class="health-form">
+              <NFormItem label="健康地址">
+                <NInput v-model:value="healthUrl" placeholder="http://127.0.0.1:8000/health" />
+              </NFormItem>
+              <div v-if="healthErrors.url" class="field-err">{{ healthErrors.url }}</div>
+              <div class="hint health-hint">应用自己提供的健康检查地址，只能填本机地址（端口不限）；面板会按下面的间隔访问它，返回的状态码等于期望值即为健康。</div>
+              <NFormItem label="检查间隔（秒）">
+                <NInputNumber v-model:value="healthInterval" :min="10" :max="3600" :step="10" style="width: 160px" />
+              </NFormItem>
+              <div v-if="healthErrors.intervalSeconds" class="field-err">{{ healthErrors.intervalSeconds }}</div>
+              <NFormItem label="期望状态码">
+                <NInputNumber v-model:value="healthExpected" :min="100" :max="599" style="width: 160px" />
+              </NFormItem>
+              <div v-if="healthErrors.expectedStatus" class="field-err">{{ healthErrors.expectedStatus }}</div>
+            </NForm>
+            <div class="health-actions">
+              <NButton type="primary" :loading="healthSaving" @click="submitHealth">保存并检查</NButton>
+              <!-- 关闭是变更类操作：二次确认（触发按钮只开气泡，确认才执行） -->
+              <NPopconfirm v-if="healthEnabled" @positive-click="disableHealth">
+                <template #trigger>
+                  <NButton type="error" ghost>关闭健康检查</NButton>
+                </template>
+                关闭后将不再检查这个应用的健康状态，列表中显示「未知」。
+              </NPopconfirm>
+            </div>
+          </NTabPane>
         </NTabs>
       </NDrawerContent>
     </NDrawer>
@@ -622,5 +780,11 @@ onUnmounted(() => {
 .log-head { display: flex; gap: 8px; margin-bottom: 8px; }
 .log { background: rgba(128, 128, 128, 0.08); padding: 8px; max-height: 360px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
 .site-row { display: flex; gap: 8px; align-items: center; }
+.health-status { margin-bottom: 10px; }
+.health-note { margin-bottom: 10px; }
+.health-form { margin-top: 4px; }
+.health-hint { margin: -6px 0 10px; }
+.field-err { color: #d03050; font-size: 12px; margin: -8px 0 10px; }
+.health-actions { display: flex; gap: 10px; margin-top: 6px; }
 .tbl-empty { padding: 36px 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 </style>

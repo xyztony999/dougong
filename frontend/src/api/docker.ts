@@ -1,7 +1,9 @@
 /**
- * docker api 层 —— 24 Action 与 api-docker-mgmt.md 第 4 章端点一一对应（S7，无虚构接口）：
- * 读 9 GET（admin+readonly，ADR-018 全可看）+ 写 13 POST（admin 专属 + CSRF——http.ts 统一注入
- * X-CSRF-Token）+ 日志跟随 2 WS（admin+readonly，Cookie 会话握手 + Origin 同源，D-03/D-09）。
+ * docker api 层 —— 26 Action 与 api-docker-mgmt.md 第 4 章端点一一对应（S7，无虚构接口）：
+ * 读 10 GET（admin+readonly，ADR-018 全可看；含 v1.3 容器终端预检 admin 专属 GET）+
+ * 写 13 POST（admin 专属 + CSRF——http.ts 统一注入 X-CSRF-Token）+ 日志跟随 2 WS（admin+readonly）
+ * + 容器内终端 1 WS（v1.3 admin 专属，通道建立归 stores/terminal 的 createSession endpoint 注入——
+ * PageSpec 4.5 复用约定，本层只出预检与地址常量）。
  * 函数名 = PageSpec 第 2 节 Action 名；WS 传输层封装于本层（组件不裸连，frontend-rules §3；
  * terminal 先例：一通道一对象，无自动重连——end 帧后服务端关闭，重试=用户重开跟随开关）。
  */
@@ -32,6 +34,7 @@ import type {
   DockerNetworkDeleteResult,
   DockerNetworkListData,
   DockerStatsData,
+  DockerTerminalCheckData,
   DockerVolumeDeleteReq,
   DockerVolumeDeleteResult,
   DockerVolumeListData
@@ -103,6 +106,18 @@ export function containerUnpause(req: DockerContainerActionReq): Promise<DockerC
 /** containerDelete：删除（仅 stopped 态开放、无 force 字段，I-04/I-05；确认交互在前端） */
 export function containerDelete(req: DockerContainerDeleteReq): Promise<DockerContainerDeleteResult> {
   return request<DockerContainerDeleteResult>('/docker/container/delete', { method: 'POST', body: req })
+}
+
+/**
+ * containerTerminalCheck（v1.3）：容器内终端预检——运行态复核 → 并发预检（TERM_001）→ shell 探测
+ * （DK_033/034）；不建立会话。失败原因走 HTTP 包络对用户可见（D-20）；预检请求计入 panel-core
+ * 全局访问频次（D-P24），超限由全局拦截器按 RATE_LIMITED 提示。通过后由消费方把 containerId
+ * 交给 terminalStore.createSession 的 endpoint（/docker/container/terminal-connect）发起 WS。
+ */
+export function containerTerminalCheck(containerId: string): Promise<DockerTerminalCheckData> {
+  return request<DockerTerminalCheckData>('/docker/container/terminal-check', {
+    query: { containerId }
+  })
 }
 
 /** ---- 镜像 ---- */

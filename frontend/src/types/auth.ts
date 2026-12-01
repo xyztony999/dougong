@@ -10,7 +10,7 @@ import type {
   PanelUserStatus
 } from './enums'
 
-/** 错误码标识（api 3.4；AUTH_001~AUTH_014） */
+/** 错误码标识（api 3.4；AUTH_001~AUTH_018——v1.3 登录安全 +015~018，v2.0 补入错误码表） */
 export type AuthErrorCode =
   | 'AUTH_001'
   | 'AUTH_002'
@@ -26,6 +26,10 @@ export type AuthErrorCode =
   | 'AUTH_012'
   | 'AUTH_013'
   | 'AUTH_014'
+  | 'AUTH_015'
+  | 'AUTH_016'
+  | 'AUTH_017'
+  | 'AUTH_018'
 
 /** 传输层失败标识（非后端错误码：网络不可达/响应异常/标准 404——D-P03 EntryPathGuard 语义） */
 export type TransportErrorCode = 'NETWORK_ERROR' | 'BAD_RESPONSE' | 'NOT_FOUND'
@@ -74,8 +78,15 @@ export interface UserListItem {
   role: PanelRole
   status: PanelUserStatus
   totpEnabled: boolean
+  /** v0.7 D-12：首次动态码验证通过时间（RFC3339）；未启用或早期绑定未记录为 null */
+  totpConfirmedAt: string | null
   lockedUntil: string | null
   createdAt: string
+}
+
+/** GET /auth/user/check（api D-11，v0.7 B5①）：available=true 可用 / false 已占用 */
+export interface UserCheckData {
+  available: boolean
 }
 
 export interface UserCreateReq {
@@ -138,13 +149,15 @@ export interface TotpVerifyReq {
   code: string
 }
 
-/** 在线会话行：id=token_hash 前 8 位摘要；current=是否当前会话（api 4.2.4） */
+/** 在线会话行：id=token_hash 前 8 位摘要；current=是否当前会话（api 4.2.4）；
+ * userAgent=登录签发时记录的浏览器标识原文（v0.7 D-12 下发，旧会话无值为 null——来源列悬浮展示） */
 export interface SessionListItem {
   id: string
   username: string
   createdAt: string
   lastActiveAt: string
   sourceIp: string | null
+  userAgent: string | null
   current: boolean
 }
 
@@ -226,4 +239,41 @@ export function extractLoginTicket(v: unknown): string | null {
 export function fieldErrorsToText(v: unknown): string | null {
   if (!isFieldErrorList(v) || v.length === 0) return null
   return v.map((f) => `${f.field}: ${f.message}`).join('；')
+}
+
+/** RATE_LIMITED data.retryAfterSeconds（访问频次超限等待秒数；缺失/非法返回 null） */
+export function extractRetryAfterSeconds(v: unknown): number | null {
+  if (typeof v === 'object' && v !== null && 'retryAfterSeconds' in v) {
+    const s = (v as Record<string, unknown>).retryAfterSeconds
+    if (typeof s === 'number' && Number.isFinite(s) && s >= 0) return Math.ceil(s)
+  }
+  return null
+}
+
+/** ---- 用户名失焦查重（v0.7 B5①，PageSpec 4.1；逻辑入 types 供 vitest 覆盖） ---- */
+
+/** 用户名格式（api I-10：非空、≤32 字符、[a-zA-Z0-9_.-]；check 与 create 服务端同一校验函数） */
+export const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{1,32}$/
+
+/**
+ * 失焦是否发起查重（PageSpec 4.1「触发」行）：值非空、前端格式预检通过（不通过只显示
+ * 格式错误，不发请求）、与上一次查询过的值不同；输入过程不查询，提交期间由调用方短路。
+ */
+export function usernameCheckTrigger(current: string, lastChecked: string | null): boolean {
+  return current !== '' && USERNAME_PATTERN.test(current) && current !== lastChecked
+}
+
+export type UsernameCheckConclusion = 'available' | 'taken'
+
+/**
+ * 响应 → 查重结论（PageSpec 4.1「竞态处理」行）：响应返回时输入框的值已变化则丢弃该次
+ * 响应（返回 null，只认与当前值一致的结论）；consistent 时 available=true→可用 / false→已占用。
+ */
+export function usernameCheckConclusion(
+  current: string,
+  responded: string,
+  available: boolean
+): UsernameCheckConclusion | null {
+  if (current !== responded) return null
+  return available ? 'available' : 'taken'
 }
