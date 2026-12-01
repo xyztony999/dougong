@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0 |
+| 版本 | v1.1 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-12 |
+| 最后更新 | 2026-11-30（v1.1 v0.7 迭代增量：C4 多网卡明细——实时快照 Card B 网络区块增加「网卡明细」表；零新 Action、零新字典） |
 | 用户类型 | admin（readonly 视角与本视角完全一致——本模块无任何变更操作，详见 readonly 文档） |
-| 唯一数据源 | 02-detailed/api/api-monitoring.md v1.0 |
-| 组件体系 | Vue 3 + Naive UI + **echarts**（趋势折线图；Naive UI 为栈版本表选型，echarts 为 idea.md §5.3 前端关键组件材料给定选型；无激活栈 profile，不使用 vue3-engine 栈 Scm* 组件） |
-| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-monitoring.md D-01/D-03/D-04/D-08）+ ADR-014/ADR-018 + ⚠️A12/A13 + FL v1.0 推导，标注于各节 |
+| 唯一数据源 | 02-detailed/api/api-monitoring.md v1.2 |
+| 组件体系 | Vue 3 + Naive UI + **echarts**（趋势折线图；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI + echarts；echarts 为 idea.md §5.3 前端关键组件材料给定选型） |
+| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-monitoring.md D-01/D-03/D-04/D-08/D-09）+ ADR-014/ADR-018 + ⚠️A12/A13 + FL v1.1 推导，标注于各节 |
 
 ## 第 1 节 模块元信息
 
@@ -98,10 +98,22 @@
 | 内存 | NProgress 环形（usedPercent）+ 已用/总量文本（bytes 格式化） | memory.usedPercent / usedBytes / totalBytes |
 | 磁盘容量 | 每挂载点一行：mount 名 + NProgress（used/total）+ 用量文本 | disk.capacity[]{mount,totalBytes,usedBytes} |
 | 磁盘 IO | 读/写速率数字（bps 格式化，↑read ↓write 双色） | disk.ioReadBps / ioWriteBps |
-| 网络 | 上行/下行速率数字（↑up ↓down 双色，bps 格式化） | net.upBps / downBps |
+| 网络 | 上行/下行速率数字（↑up ↓down 双色，bps 格式化）；其下为「网卡明细」表（v1.1，见 Card B-1） | net.upBps / downBps（合计 = 网卡明细各行有值项之和，api I-09） |
 | 负载 | 三个数字（1m/5m/15m） | load.l1 / l5 / l15 |
 
 每次刷新整卡替换数据（无增量动画——3s 节拍下数字直更即为「实时感」，echarts 不用于快照区避免重绘开销）。
+
+#### Card B-1 网卡明细（v1.1，C4 多网卡明细；数据随 Card B 同一 metricsSnapshot 响应）
+
+| 元素 | 组件 | 数据映射（api snapshot 响应 net.interfaces[]） |
+|------|------|----------------------------------------------|
+| 明细表 | 紧凑表格（NDataTable size=small；列：网卡 / 上行 / 下行） | 每行一块网卡：name（等宽字体）、↑upBps（bps 格式化）、↓downBps（bps 格式化）；rowKey=name——接口已按名称稳定排序，前端按 key 原位更新，3s 刷新不跳行 |
+| 单格空值 | 该格显示「—」 | 该网卡 upBps / downBps 为 null（新加入网卡首轮无基线、计数回绕、单块网卡回采失败——api D-09，不虚构 0） |
+| 空清单 | 只显示合计行，不渲染明细表 | interfaces=[]（没有可列示的网卡） |
+| 整轮失败 | 合计与明细均显示「—」 | interfaces=null 且 upBps/downBps=null（采集失败横幅由页面级 degraded 横幅承载，api D-08） |
+| 说明 tooltip | 明细表标题旁 info 图标，文案「默认只列物理网卡；回环、容器与网桥等虚拟接口不计入」（「默认」对应 api D-09 回退规则：物理判定一块网卡都没有时按名称规则列示） | 常量文案（api D-09 所列网卡口径；PRD OUT-9） |
+
+呈现约束：明细表**无操作列、无排序控件、无分页**（网卡启停与地址配置不在产品范围，PRD OUT-9——负空间声明）；行数以实际网卡数为准（通常 1~4 块），超过 8 行时限高滚动，不把概览页撑高；网卡热插拔后行随下一轮响应自动增减，不做动画提示。
 
 #### Card C TOP 进程（快照同源 processes[]）
 
@@ -167,11 +179,13 @@ NDataTable ≤10 行、无分页、无排序控件（服务端已排序）、**�
 | 10 | 无 📎 Scm* 组件；echarts 为 idea.md §5.3 材料给定选型 | ✅ 头部组件体系 + 6.2 |
 | 11 | 无列表页/无表单/无 operList 的诚实性声明（工具类只读观测，零持久化） | ✅ 第 4/5 节 |
 | 12 | 时间本地时区展示、ISO UTC 原值不改写；度量单位按 D-02 前端格式化 | ✅ 第 3 节格式化行 + 6.2 |
+| 13 | v1.1 网卡明细：合计与明细同源同轮（合计 = 各行有值项之和，api I-09）；空值显示「—」不虚构；明细表无操作列（网卡管理不在范围，PRD OUT-9）；所列网卡口径 tooltip 已声明 | ✅ Card B / Card B-1 |
 
 ## 第 9 节 文档版本与变更记录
 
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
+| v1.1 | 2026-11-30 | 增量 | v0.7 迭代增量（C4 多网卡明细，数据源升 api v1.1 / prd v1.1 FR-10 / FL v1.1 S-14-03）：实时快照 Card B 网络区块在合计之下新增「网卡明细」紧凑表（网卡 / 上行 / 下行；rowKey=name 原位刷新；空值「—」；空清单与整轮失败的降级呈现；所列网卡口径 tooltip）。**Action、字典、路由、轮询纪律零变更**（明细随既有 metricsSnapshot 响应下发，不新增请求）；readonly 同步。涉及节：Card B / Card B-1 / 第 8 节；2026-11-30 一致性订正：头部「组件体系」原写「无激活栈 profile」，改为 go-vue3 现状口径；**Gate 1 订正（不升版本）**：头部「唯一数据源」指针 api-monitoring.md v1.1 → v1.2、「确认方式」FL v1.0 → v1.1（并补 D-09 为推导依据）；Card B-1 tooltip 文案「只列物理网卡」改为「默认只列物理网卡」（对应 api D-09 回退规则）；第 9 节脚注「第 8 节 12 项」按实数改为 13 项 |
 | v1.0 | 2026-11-12 | initial | 首次生成：2 页面（监控概览 3 Card + 历史趋势 1 Card 控件条）、4 Action、3 字典 Key + panel_role 复用、0 列表页/0 表单页/2 hybrid 展示页；轮询纪律（快照 3s/趋势按需/系统信息 60s）与清零边界呈现（startTime+空态）为本阶段核心交互定义 |
 
-> FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（panel-core 先例同口径复核），本节按分册 9 节结构逐节落实，并以第 8 节 12 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
+> FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（panel-core 先例同口径复核），本节按分册 9 节结构逐节落实，并以第 8 节 13 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。

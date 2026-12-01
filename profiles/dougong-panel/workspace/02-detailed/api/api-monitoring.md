@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0 |
+| 版本 | v1.2 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-12 |
-| 输入 | prd-monitoring.md v1.0（完备性检查通过：G 5/5、T 适用 3/3、N 4/4）、domain-model.md v1.2（monitoring 域：2 值对象，无聚合根）、d0-clarification-monitoring.md、D1 三文档（BA/AA/FL v1.0） |
-| 接口规约 | 无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计；认证=HttpOnly Cookie 会话（R-02）；鉴权=RBAC 两角色边界矩阵（ADR-018）；**零持久化**（ADR-014：无表、无 DDL、无 SQL） |
+| 最后更新 | 2026-11-30（v1.2 用户裁决落实：网络合计口径（合计=所列物理网卡之和）获确认；D-09 ⑤ 与 history network 条目登记口径变更的影响——趋势缓冲随面板重启清零，升级后不出现新旧口径混合；版本更新说明只写口径变更本身（Gate 1 订正后措辞）；零接口变更、零错误码、零枚举变更。v1.1 v0.7 迭代增量：C4 多网卡明细——快照响应 net 组 +interfaces[] 逐网卡速率，合计口径改为所列网卡之和；零新接口、零错误码、零枚举变更） |
+| 输入 | prd-monitoring.md v1.2（完备性检查通过：G 5/5、T 适用 3/3、N 4/4；FR-10 网卡收发速率分设备查看；v1.2 用户裁决：网络合计口径确认与版本更新说明要求）、**用户裁决（2026-11-30，监控的网络合计口径）**、domain-model.md v1.2（monitoring 域：2 值对象，无聚合根）、d0-clarification-monitoring.md、d0-clarification-v0.7-iteration-2026-11-30.md（C4）、D1 三文档（BA/AA/FL v1.1） |
+| 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话（R-02）；鉴权=RBAC 两角色边界矩阵（ADR-018）；包络字段沿全项目既有契约 `message`（栈规约 §1 `msg` 的项目级统一偏差）；路径沿项目三段式 `/domain/resource/action`（G1-08，栈规约 §3 REST 形态的项目级裁剪）；**零持久化**（ADR-014：无表、无 DDL、无 SQL） |
 
 ## 1. 模块设计概述
 
@@ -34,6 +34,7 @@
 | D-06 | 混合模式（MIXED）声明：全部对象实际为自管只读（无外部数据源，R-09 零外呼），不设 manage_mode 字段，权限管控按角色区分 | 分册 Step 2 默认混合模式；本模块无托管侧、无写侧 |
 | D-07 | 查询均为非分页单范围读：快照/TOP/系统信息为单点读；历史趋势以窗口为范围一次返回，窗口内无数据返回空 series + startTime=null（code=0，非错误流） | 监控查询天然幂等且量级有界（1440 点上限）；空数据为常态（重启初期），以正常响应表达 |
 | D-08 | 采集失败不虚构数据：单指标失败该值缺失（趋势 v=null/快照字段置空并标注），系统信息部分失败失败字段 null + errors[] | R-14 精神延伸至数据侧：不伪造默认值；快照携带采集时间戳可辨识数据新旧 |
+| D-09 | **分网卡速率与所列网卡口径（v1.1，C4）**：①采样改逐接口读取计数器（gopsutil `net.IOCounters(pernic=true)`），每块网卡独立维护差分基线，速率 = 计数差 / 实际流逝时间（与既有合计同式，D-02 bytes/s 整数；新出现或计数回绕的网卡当轮速率为 null，下一轮起有值）；②**所列网卡 = 物理网卡**——判定依据为存在 `/sys/class/net/{name}/device`（PCI/USB/平台设备入口），由此一并排除回环（lo）、容器与网桥虚拟接口（docker0 / veth* / br-* / virbr*）、bond / VLAN 子接口 / tun·tap·wg 等全部虚拟接口；**回退规则**：按物理判定一块网卡都没有时（WSL、LXC 等虚拟化环境里接口没有 device 入口），改用名称规则「非回环且名称不以 docker / veth / br- / virbr 开头」；③**合计 `net.upBps / net.downBps = 所列网卡速率之和**（替代 v1.0 的「系统全部接口求和」——旧口径把回环流量〔应用连本机数据库等〕算进网络速率，且在有 bond/桥接/VLAN 的机器上父子接口重复计数）；合计只累加本轮有值的网卡，全部网卡都无值时合计为 null；④逐网卡速率**仅驻留实时层**（最新采样单槽位），不写入分钟聚合条目、不进环形缓冲——分网卡历史趋势不做，缓冲内存估算 D-05 不变；⑤口径变更的影响如实登记：趋势缓冲为进程内环形缓冲、随面板重启清零（I-04），升级必然重启面板进程，因此**升级后不出现新旧口径混合**，趋势图网络维度无口径台阶，无需补正、不为此给缓冲条目增加口径字段；**版本更新说明只写口径变更本身（v1.2，用户裁决 2026-11-30 接受新口径；Gate 1 订正措辞）——现象：升级后网络速率合计通常低于旧版；原因：只统计物理网卡，不再计入回环与虚拟接口；无持续时间**；⑥判定规则为编译期常量，非用户可配、无写面 | D0 v0.7 C4「监控页按网卡分别展示收发速率（现状只有汇总）」；取「物理网卡」而非名称黑名单为主判据的理由：bond/桥接/VLAN/隧道等父子接口会使合计重复计算，物理判定一次覆盖，名称规则只作虚拟化环境回退；合计取所列网卡之和使「合计 = 各行相加」恒成立（界面上可直接核对） |
 
 ### 1.4 领域对象总览
 
@@ -99,10 +100,10 @@
 | code | 标识 | HTTP 语义 | 说明 |
 |------|------|----------|------|
 | 0 | OK | 成功 | — |
-| MON_001 | INVALID_WINDOW | 参数错误 | window 非法（不在 metric_window 取值内） |
-| MON_002 | INVALID_DIMENSION | 参数错误 | dimension 非法（不在 metric_dimension 取值内） |
-| MON_003 | INVALID_SCOPE | 参数错误 | scope 非法，或 dimension≠cpu 时携带 scope（D-04） |
-| MON_004 | NO_DATA_YET | 数据未就绪 | 启动后尚无成功采样（快照/TOP/趋势均可能；code=0 空序列优先，见 D-07） |
+| MON_001 | INVALID_WINDOW | 参数错误 | window 取值非法（metric_window：last_1h\|last_24h） |
+| MON_002 | INVALID_DIMENSION | 参数错误 | dimension 取值非法（metric_dimension：cpu\|memory\|disk\|network\|load） |
+| MON_003 | INVALID_SCOPE | 参数错误 | scope 取值非法，或仅 dimension=cpu 时允许携带——dimension≠cpu 时携带 scope 同拒（D-04） |
+| MON_004 | NO_DATA_YET | 数据未就绪 | 监控数据尚未就绪（启动后首轮采样未完成）——启动后尚无成功采样（快照/TOP/趋势均可能；code=0 空序列优先，见 D-07） |
 
 **枚举**（均在 workspace/01-solution/04-business-enum.md 定义；前两个 D2 定稿、metric_scope 本次 D3 定稿）：
 
@@ -121,8 +122,9 @@
 | 缓冲容量 | 1440 条（1min 粒度 ≈ 24h） | ⚠️A12；滚动淘汰 |
 | TOP 进程数 | 10 | ⚠️A12；按 CPU 占用降序 |
 | series 命名前缀 | cpu_total / cpu_core_{n} / memory_used / disk_capacity:{mount} / disk_io_read / disk_io_write / network_up / network_down / load_1m / load_5m / load_15m | D-03 统一形状的 key 规范 |
+| 所列网卡判定（v1.1） | 主判据：存在 `/sys/class/net/{name}/device`；回退判据（主判据一块都没有时）：非回环且名称不以 docker / veth / br- / virbr 开头 | D-09；编译期常量，非用户可配；决定 net.interfaces[] 与网络合计的覆盖范围 |
 
-**配置项**：无——采样周期/缓冲容量/TOP N 为编译期常量（⚠️A12 定值，PRD OUT-6：无用户可配置面），非配置键、不入库。
+**配置项**：无——采样周期/缓冲容量/TOP N/所列网卡判定规则为编译期常量（⚠️A12 定值，PRD OUT-6：无用户可配置面），非配置键、不入库。
 
 ## 4. 领域对象与服务详细设计
 
@@ -144,12 +146,13 @@
 | mem_used_bytes / mem_total_bytes / mem_used_percent | int / int / float | 内存占用 |
 | disk_capacity | {mount, totalBytes, usedBytes}[] | 按挂载点分设备（⚠️A13） |
 | disk_io_read_bps / disk_io_write_bps | int | 全设备合计 IO 速率（⚠️A13） |
-| net_up_bps / net_down_bps | int | 全设备合计上下行速率（⚠️A13） |
+| net_up_bps / net_down_bps | int | 所列网卡合计上下行速率（⚠️A13 v1.1；= net_interfaces 各行之和，D-09） |
+| net_interfaces | {name, upBps, downBps}[] | 逐网卡上下行速率（v1.1 C4，D-09；仅实时层条目携带，分钟聚合条目不含——分网卡历史不做；name=系统接口名，upBps/downBps 可空） |
 | load_1m / load_5m / load_15m | float(2 位小数) | 系统负载 |
 | top_processes | {pid, name, cpuPercent, memBytes}[]（≤10） | TOP 进程清单（⚠️A12，按 cpuPercent 降序） |
 | degraded | bool | 本轮存在采集失败指标（部分字段缺省） |
 
-实时层：最新 3s 采样条目（同结构、未聚合）仅驻留内存单槽位，供快照/TOP 直读；分钟聚合异步落入环形缓冲。双层组织（实时最新 + 历史缓冲）见 D1 BA 术语表。
+实时层：最新 3s 采样条目（同结构、未聚合）仅驻留内存单槽位，供快照/TOP 直读；分钟聚合异步落入环形缓冲。双层组织（实时最新 + 历史缓冲）见 D1 BA 术语表。**v1.1**：net_interfaces 只在实时层条目上承载（单槽位内 ≤ 数十项，每项 名称 + 两个整数），分钟条目 MinuteEntry 不扩字段。
 
 **不变量**：
 
@@ -161,6 +164,7 @@
 | I-04 | 重启即空：缓冲不落库，进程生命周期 = 数据生命周期（ADR-014）；history 的 startTime 恒 ≥ 本进程启动时刻 | 结构保证 |
 | I-05 | 条目字段不伪造：采集失败指标置缺省并置 degraded=true（D-08）；聚合条目含 null 值时趋势对应点 v=null | 写入侧校验 |
 | I-06 | TOP 进程 ≤10、按 cpuPercent 降序（⚠️A12） | 采样侧保证 |
+| I-09 | 合计与明细同源同轮（v1.1，D-09）：快照响应 `net.upBps / net.downBps` 恒等于 `net.interfaces[]` 中本轮有值网卡的 upBps / downBps 之和；逐网卡速率不进入分钟缓冲 | 采样侧同一轮计算（合计由明细求和得出，不另行读取全设备合计） |
 
 **领域服务**：MetricsSampler（3s 周期采集 + 容错）、MinuteAggregator（3s→1min 聚合入缓冲）、RingBuffer（I-01~04 承载）。
 
@@ -182,12 +186,12 @@
 
 **接口详情**：
 
-- **GET /monitoring/metrics/snapshot**：无 query。校验：无参数；数据就绪性见下。响应 data=`{ts, degraded, cpu:{totalPercent, perCore:[float]}, memory:{usedBytes, totalBytes, usedPercent}, disk:{capacity:[{mount, totalBytes, usedBytes}], ioReadBps, ioWriteBps}, net:{upBps, downBps}, load:{l1, l5, l15}, processes:[{pid, name, cpuPercent, memBytes}]}`——processes 为最新 TOP 清单（快照页一次取全，避免快照与 TOP 两次轮询错拍；/processes/top 保留为独立契约供仪表盘单取）。启动后首轮采样未完成返回 MON_004；单指标失败对应字段 null + degraded=true（D-08）。
+- **GET /monitoring/metrics/snapshot**：无 query。校验：无参数；数据就绪性见下。响应 data=`{ts, degraded, cpu:{totalPercent, perCore:[float]}, memory:{usedBytes, totalBytes, usedPercent}, disk:{capacity:[{mount, totalBytes, usedBytes}], ioReadBps, ioWriteBps}, net:{upBps, downBps, interfaces:[{name, upBps, downBps}]}, load:{l1, l5, l15}, processes:[{pid, name, cpuPercent, memBytes}]}`——processes 为最新 TOP 清单（快照页一次取全，避免快照与 TOP 两次轮询错拍；/processes/top 保留为独立契约供仪表盘单取）。**v1.1 net 组扩展（C4）**：`interfaces[]` 为逐网卡收发速率清单（所列网卡口径见 D-09；按接口名稳定排序，便于前端按行原位刷新；每项 name 非空、upBps/downBps 可空——新加入或计数回绕的网卡当轮为 null；空数组 []=没有可列示的网卡；整轮网络采集失败时 interfaces=null 且 upBps/downBps=null）；`upBps/downBps` = 清单各行有值项之和（I-09）。启动后首轮采样未完成返回 MON_004；单指标失败对应字段 null + degraded=true（D-08）；单块网卡速率为空不置 degraded（整轮网络采集失败才置位）。
 - **GET /monitoring/metrics/history**：query `{window, dimension, scope?}`。校验（R-14）：window ∈ metric_window 否则 MON_001；dimension ∈ metric_dimension 否则 MON_002；scope 省略时默认 total，非空时须 ∈ metric_scope 且仅 dimension=cpu 合法，否则 MON_003。响应 data=`{window, dimension, scope, startTime, partial, series:[{key, label, unit, points:[{ts, v}]}]}`：
   - cpu + total → 1 条 series（key=cpu_total, unit=percent）；cpu + per_core → 每核 1 条（key=cpu_core_{n}）；
   - memory → 1 条（key=memory_used, unit=percent，v=usedPercent）；
   - disk → 每挂载点 1 条（key=disk_capacity:{mount}, unit=bytes, v=usedBytes）+ 2 条合计 IO（key=disk_io_read / disk_io_write, unit=bps）；
-  - network → 2 条（key=network_up / network_down, unit=bps）；
+  - network → 2 条（key=network_up / network_down, unit=bps；v1.1 起为所列网卡合计，与快照同口径 D-09；分网卡历史序列不做；**v1.2：趋势缓冲随面板重启清零，升级后序列不出现新旧口径混合、无口径台阶；版本更新说明只写口径变更本身（升级后合计通常低于旧版——只统计物理网卡），D-09 ⑤**）。
   - load → 3 条（key=load_1m / load_5m / load_15m, unit=value）。
   - `startTime` = 窗口内最早有效点时间（受 I-04 约束 ≥ 进程启动时刻；无数据时 null）；`partial` = 窗口内存在 v=null 点或窗口未被数据完整覆盖；点数上限 = 窗口分钟数（last_1h→≤60、last_24h→≤1440）；窗口内无任何数据 → series=[] + startTime=null + code=0（D-07）。
 - **GET /monitoring/processes/top**：无 query。响应 data=`{ts, processes:[{pid, name, cpuPercent, memBytes}]}`（≤10，降序，I-06）；本轮 TOP 采集失败返回 MON_004（区别于指标降级——进程维度无部分成功语义）。
@@ -256,7 +260,7 @@ MetricsBuffer {
 
 | 服务（接口） | 消费方 | 契约要点 |
 |-------------|--------|---------|
-| GET /monitoring/metrics/snapshot | 前端监控页；panel-core 仪表盘 | 最新采样全量；轮询 3s（D-01） |
+| GET /monitoring/metrics/snapshot | 前端监控页；panel-core 仪表盘 | 最新采样全量（v1.1 含逐网卡 interfaces[]，D-09）；轮询 3s（D-01） |
 | GET /monitoring/metrics/history | 前端监控页；panel-core 仪表盘 | 窗口×维度×口径序列；清零边界经 startTime/partial（D-03） |
 | GET /monitoring/processes/top | 前端监控页；panel-core 仪表盘 | TOP 10 进程（⚠️A12） |
 | GET /monitoring/system/info | 前端监控页；panel-core 仪表盘 | 静态+运行信息单响应 |
@@ -276,6 +280,8 @@ MetricsBuffer {
 
 | 版本 | 日期 | 变更类型 | 变更摘要 | 目标节号 |
 |------|------|---------|---------|---------|
+| v1.2 | 2026-11-30 | rule_changed（口径确认登记，零接口变更） | 用户裁决落实（网络合计口径；prd-monitoring.md v1.2）：用户接受新口径「合计 = 所列物理网卡之和」；D-09 ⑤ 登记口径变更的影响——趋势缓冲随面板重启清零，升级后不出现新旧口径混合；**版本更新说明只写口径变更本身**（现象 / 原因，无持续时间），4.1.4 history network 条目同步；不补正、不新增口径字段；零接口变更、零错误码、零枚举变更、零 DDL；**2026-11-30 一致性订正**：文档头「接口规约」原写「无激活技术栈（ACTIVE_STACKS 为空）」，改为 go-vue3 现状口径（沿 api-terminal / api-docker-mgmt 已订正写法）；**Gate 1 订正（不升版本）**：原记「升级后 24 小时内趋势图出现一次口径台阶，必须写进版本更新说明」前提不成立——分钟缓冲为进程内环形缓冲、不落盘，升级重启后清零（I-04）；D-09 ⑤（编号不变）、4.1.4 history network 条目、文档头与本行改写为「升级后不出现新旧口径混合；更新说明只写口径变更本身——现象：升级后网络速率合计通常低于旧版；原因：只统计物理网卡，不再计入回环与虚拟接口；无持续时间」 | 1.3（D-09 ⑤）、4.1.4（history network）、文档头 **代码对齐订正（不升版本，2026-12-01）**：错误码表「说明」列的用户可见文案逐字对齐 backend/internal/errcode 现行消息（提交 c9312a3 文案净化 + v0.7 新增码；语义注记、data 字段与行为约定全部保留）；契约与行为零变化|
+| v1.1 | 2026-11-30 | field_added + rule_added + rule_changed | v0.7 迭代增量（d0-clarification-v0.7-iteration-2026-11-30.md §1.3 C4 多网卡明细；prd-monitoring.md v1.1 FR-10）：①field_added：GET /monitoring/metrics/snapshot 响应 net 组 +interfaces:[{name, upBps, downBps}]（逐网卡收发速率，additive；接口数不变 4，S7 Action 数不变）；②rule_added D-09 分网卡速率与所列网卡口径（逐接口计数差分；所列网卡=物理网卡〔/sys/class/net/{name}/device 判定 + 虚拟化环境名称规则回退〕；合计=所列网卡之和；逐网卡仅实时层不进分钟缓冲；口径台阶如实登记）；③rule_changed：⚠️A13 网络口径 v1.1 修订（条目字段 net_up_bps/net_down_bps 语义、history network 序列、新增不变量 I-09 合计与明细同源同轮）；无新接口、无新错误码、无新枚举、零 DDL | 1.3（D-09）、4.1.1（字段清单/I-09）、4.1.4（snapshot/history network）、5.1 |
 | v1.0 | 2026-11-12 | initial | 首次生成：4 个只读 HTTP 接口（/monitoring/{metrics/{snapshot,history},processes/top,system/info}，全部 GET、admin+readonly）+ 1 个进程内缓冲访问契约 MetricsBuffer + 零持久化（无表/无 DDL/无 SQL）+ 4 错误码（MON_001~004）+ 3 枚举引用（metric_window/metric_dimension D2 已定稿、metric_scope 本次定稿入池）+ 8 项设计决策（D-01 REST 轮询、D-03 series 统一形状、D-04 scope 参数、D-05 缓冲内存估算等）；关闭 prd-monitoring.md 待对齐-1/-3/-4；无旧版对比 | — |
 
 ### 6.2 变更类型词汇表

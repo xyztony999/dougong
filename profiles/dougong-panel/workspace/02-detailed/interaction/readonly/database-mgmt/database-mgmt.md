@@ -2,12 +2,12 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.5 |
+| 版本 | v1.7 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-19（v1.5 db-tools 高级管理入口负空间增量） |
+| 最后更新 | 2026-11-30（v1.7 契约对齐随 admin PageSpec v1.7 同步：高级管理入口的「连接凭据待同步」提示随入口整体负空间不渲染；Action 零变更） |
 | 用户类型 | readonly |
-| 唯一数据源 | 02-detailed/api/api-database-mgmt.md v2.4 |
-| 公共页定义 | 复用 admin 文档（../admin/database-mgmt/database-mgmt.md v1.5）：登录/框架/守卫链（account-auth PageSpec 定义）；本模块无自助凭证操作页（凭据配置非本模块页面） |
+| 唯一数据源 | 02-detailed/api/api-database-mgmt.md v2.7 |
+| 公共页定义 | 复用 admin 文档（../admin/database-mgmt/database-mgmt.md v1.7）：登录/框架/守卫链（account-auth PageSpec 定义）；本模块无自助凭证操作页（凭据配置非本模块页面） |
 | 边界依据 | ADR-018：全可看 + 禁一切变更 + 禁上传下载；D0 readonly 查看清单=实例/库/用户/状态概览/进程列表/慢日志（key 浏览不含——key 值属数据内容取出）；**v1.4 Q6 细化（D0 2026-11-18，沿 redis key 先例）：元数据（表清单/表结构/集合清单/库清单）两角色全可看；数据内容（行数据/文档/key 值）admin 专属——readonly 浏览页数据区呈现「数据内容仅管理员可见」负空间（不请求数据内容接口）；全部写操作 admin+CSRF，操作列整列不渲染** |
 | 组件体系 | Vue 3 + Naive UI（同 admin 文档） |
 
@@ -130,15 +130,19 @@
 | 6 | 字典同源 enums.ts（v1.4 零新增） | ✅ |
 | 7（v1.4） | 元数据入口（库行浏览/浏览集合）两角色可见与 Q6 一致；写操作列整列不渲染（tableDrop/mongoDatabaseDrop 等） | ✅ 6.1/6.3/6.4/6.6 |
 | 8（v1.5） | 高级管理入口跨模块负空间（dbtoolOpen 等不渲染，⚠️A10）；工具路径 gating 网络层闸门登记；轻量浏览保留可达（Q3/Q6 不变）；本模块只读子集 13/44 与负空间 31 不变（跨模块引用非本模块 Action） | ✅ 第 2 节/4.1/6.1/6.3 |
+| 9（v1.6） | 登录信息变更工具联动（D0 报告 B7，api v2.5）对只读用户零可见差异：三处登录信息写点（instanceCredentials/mysqlRootPassword/redisPassword）均为既有负空间项，联动提示文案随其不渲染；后台通知为服务端行为、无 readonly 触发路径；备份实例信息供给（C2）为进程内协作无页面承载；只读子集 13/44 与负空间 31 不变（api v2.5 HTTP 零变更） | ✅ 第 2 节 |
+| 10（v1.7） | 契约对齐随 admin PageSpec v1.7 同步（api v2.6 D-30 / api-db-tools.md v1.9 D-28）：高级管理入口的「连接凭据待同步」短暂提示（消费 db-tools tool/list 条目 credentialStale）随入口整体负空间不渲染，只读用户不请求 dbtoolList；通知契约口径调整（保存接口返回前同步执行、不重试）为服务端行为无 readonly 触发路径；只读子集 13/44 与负空间 31 不变（api v2.6 HTTP 零变更） | ✅ 第 2 节 |
 
 ## 第 9 节 文档版本与变更记录
 
-| 版本 | 日期 | 变更类型 | 说明 |
-|------|------|---------|------|
-| v1.0 | 2026-11-12 | initial | 首次生成：只读视角 3 页面（实例清单去操作按钮 + mysql 三 Tab 去写面 + redis 两 Tab 无 key）；7 可见 Action + 16 负空间标注 |
+| 版本 | 日期 | 变更类型 | 说明 | 目标节号 |
+|------|------|---------|------|---------|
+| v1.0 | 2026-11-12 | initial | 首次生成：只读视角 3 页面（实例清单去操作按钮 + mysql 三 Tab 去写面 + redis 两 Tab 无 key）；7 可见 Action + 16 负空间标注 | — |
 | v1.1 | 2026-11-12 | field_changed | Gate 1 W2 修正：第 1 节页面类型行 mysql-manage 计数笔误「两 Tab」→「三 Tab」（与第 21 行可见页面/第 6.1 节/FL/API 四方证据一致）；本模块 readonly 视角无 key 路径引用，F-1 改名不涉及本文档正文 | 1 |
 | v1.2 | 2026-11-17 | interface_added | v0.1.4 反馈第 3 项 MongoDB 增量（API v2.0/admin PageSpec v1.2 同步）：+3 可见 Action（mongoStatus/mongoDatabaseList/mongoUserList，只读子集 10/30）+ 新页面 6.3 mongo-manage 只读视图（三 Tab：状态/数据库/用户——全部无工具栏无操作列）；负空间 +4（mongoUserCreate/Delete/Grant/Revoke）；字典同源 +mongo_role/+mongodb 值 | 1/2/3/6/7 |
 | v1.4 | 2026-11-18 | interface_added / rule_changed | database-mgmt v1.4 用户实机反馈轮（API v2.3/admin PageSpec v1.4 同步，Q1~Q6；版本号对齐 admin v1.4——v1.3 DBM_005 诊断轮 readonly 无凭据配置面未涉及本文档，跳过 v1.3）：①+3 可见 Action（tableList/tableStructure/mongoCollectionList，元数据 Q6，只读子集 13/44）；②+4 页面只读视图（6.4 mysql-tables 去操作列/6.5 mysql-table-detail 结构 Tab 可见+数据浏览 Tab 负空间/6.6 mongo-collections 去工具栏操作列/6.7 mongo-documents 文档区负空间）+4 browse 路由同 admin；③负空间 20→31（+tableDrop/rowList/rowUpdate/rowDelete/mongoCollectionCreate/Drop/mongoDatabaseDrop/mongoDocumentList/Insert/Update/Delete 11 个，rowList/mongoDocumentList 属数据内容取出 Q6 沿 key 先例）；④rule_changed——6.1 库 Tab +浏览入口、6.3 数据库 Tab +浏览集合入口/删除库负空间（ADR-031 D-18 废止）、4.1 TCP 优先呈现+tooltip/图例+redundantSocket 标注同款获益（F1/F2）；⑤面包屑同 admin 7.2 两角色同获益（F5）；⑥数据内容区负空间呈现口径登记（NEmpty 不请求数据接口，与 FL v1.2 负空间菜单行逐项对应）；字典零新增 | 1/2/4/6/7/8 |
 | v1.5 | 2026-11-19 | rule_added（跨模块负空间） | db-tools 高级管理入口负空间增量（admin PageSpec v1.5 同步，api-db-tools.md v1.0/v1.1）：①4.1 实例行/6.1 库行/6.3 库行「高级管理」入口不渲染（dbtoolOpen 跨模块负空间，⚠️A10 工具访问整体 admin 专属）；②第 2 节跨模块负空间声明（dbtoolOpen/install/upgrade/uninstall/rotate + gating 网络层闸门登记 + 轻量浏览保留可达 Q3/Q6 不变）；③第 8 节 +检查 8；**本模块只读子集 13/44 与负空间 31 不变**（跨模块引用非本模块 Action，api 零新增接口）；字典/路由零新增 | 2/4.1/6.1/6.3/8 |
+| v1.6 | 2026-11-30 | 无交互变更（负空间复核） | v0.7 迭代随 admin PageSpec v1.6 / api v2.5 同步（D0 报告 B7 登录信息变更工具联动 + C2 备份实例信息供给）：①第 8 节 +检查 9——三处登录信息写点的工具联动提示随既有负空间不渲染，后台通知无 readonly 触发路径，备份实例信息供给为进程内协作无页面承载；②第 9 节表头补「目标节号」列（v1.1 起行内已有该列、表头缺失，本轮订正）并补 v1.0 行占位；**Action/只读子集/负空间/字典/路由零变更** | 8 |
+| v1.7 | 2026-11-30 | 无交互变更（负空间复核） | 契约对齐随 admin PageSpec v1.7 同步（api v2.6 D-30 / api-db-tools.md v1.8 D-28）：①第 8 节 +检查 10——高级管理入口新增的「连接凭据待同步」短暂提示随入口整体负空间不渲染，只读用户不请求 dbtoolList；②通知契约口径调整（保存接口返回前同步执行、不重试）为服务端行为，无 readonly 触发路径；③唯一数据源与公共页定义版本更新。**Action/只读子集/负空间/字典/路由零变更**；**Gate 1 订正（不升版本，2026-11-30，W-01）**：唯一数据源 api-database-mgmt v2.6 → v2.7、第 8 节行 10 的 api-db-tools 指针 v1.8 → v1.9 | 1/8 |
 
 > FX 清单执行方式同 admin 文档第 9 节注记（清单文件未随 payload 发布，按 9 节结构落实 + 第 8 节自查；全量留待 Gate 1）。

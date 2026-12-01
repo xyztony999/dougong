@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.1 |
+| 版本 | v1.3 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-14 |
+| 最后更新 | 2026-11-30（v1.3 回收站列表 +「来源」列（文件管理 / 站点管理 · 站点域名），来源条目还原/清空同流程） |
 | 用户类型 | admin（readonly 视角为本文档子集，差异见 ../readonly/file-manager/file-manager.md） |
-| 唯一数据源 | 02-detailed/api/api-file-manager.md v1.0 |
-| 组件体系 | Vue 3 + Naive UI（NDataTable/NSelect/NInput/NButton/NSwitch/NTag/NPopconfirm/NModal/NDrawer/NAlert/NEmpty/NDescriptions/NProgress/NGrid/NUpload 触发/NCheckbox；在线编辑器=Monaco Editor 深度集成；无激活栈 profile，不使用 vue3-engine 栈 Scm* 组件） |
-| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-file-manager.md D-01~D-16）+ ADR-018 + ⚠️A12 + FL v1.0 推导，标注于各节 |
+| 唯一数据源 | 02-detailed/api/api-file-manager.md v1.2 |
+| 组件体系 | Vue 3 + Naive UI（NDataTable/NSelect/NInput/NButton/NSwitch/NTag/NPopconfirm/NModal/NDrawer/NAlert/NEmpty/NDescriptions/NProgress/NGrid/NUpload 触发/NCheckbox；在线编辑器=Monaco Editor 深度集成；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile，不使用 vue3-engine 栈 Scm\* 组件」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm\* 组件体系，组件选型为 Naive UI（Monaco 为 idea.md §5.3 前端关键组件给定选型）） |
+| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-file-manager.md D-01~D-20）+ ADR-018 + ⚠️A12 + FL v1.2 推导，标注于各节 |
 
 ## 第 1 节 模块元信息
 
@@ -19,7 +19,7 @@
 | 页面类型 | **config ×2 + code ×1**：files（文件管理列表页，标准列表：无 Tab/无左树右表——回收站为独立路由页非 Tab，不触发 hybrid）、trash（回收站列表页，config）、edit（在线编辑页，**code**——Monaco 第三方组件深度集成，分册 2.2 触发条件） | 分册 2.2；api 3.1 |
 | UI 框架 | Naive UI + Monaco Editor（edit 页） | 栈版本表 |
 | 状态管理 | Pinia：fileStore（currentPath/breadcrumb/viewMode 列表图标/sortParams/entries/generatedAt/inFlightSet/selection 多选/目录选择器态）；trashStore（trashItems/total/inFlightSet）；editorStore（path/content/dirty/savedMeta）；枚举常量 store（与 account-auth/monitoring/service-mgmt 共用 enums.ts） | 栈版本表 |
-| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（全局）、AUTH_003→CSRF 提示（全局）、AUTH_008→「权限不足：只读角色禁止该操作」（全局边界拒绝，正常 UI 无入口不触发）、FILE_001/007/008/010/015→「参数非法」兜底提示（正常 UI 由控件约束不可达，api R-14）、FILE_002→error「该路径不受管理（越界或命中排除目录）」+ data.reason（D-01；正常导航不可达，符号链接外指等兜底）、FILE_003→warning「条目不存在（可能已被删除）」+ 自动刷新列表、FILE_004→warning「{目标} 已存在」（D-13 无覆盖语义动作）、FILE_005→**冲突决策 Modal**（4.4.8，D-07 核心交互）、FILE_006→warning「该文件为二进制或超过 1MiB，请下载后本地编辑」（D-05）、FILE_009→error「压缩包包含越界条目（安全拦截），已整体取消解压」（zip slip，D-07）、FILE_011→warning「超过单请求 5MiB 上限」（兜底，前端预判走分块）、FILE_012→warning「目标目录不存在」+ 刷新、FILE_013→error「文件系统错误：{data.reason}」（磁盘满/权限等如实呈现）、FILE_014→warning「回收站条目不存在或已处理」+ 刷新回收站 | api 3.4 + D-01/D-05/D-07/D-13 |
+| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（全局）、AUTH_003→CSRF 提示（全局）、AUTH_008→「权限不足：只读角色禁止该操作」（全局边界拒绝，正常 UI 无入口不触发）、FILE_001/007/008/010/015→「参数非法」兜底提示（正常 UI 由控件约束不可达，api R-14）、FILE_002→error「该路径不受管理（越界或命中排除目录）」+ data.reason（D-01；正常导航不可达，符号链接外指等兜底）、FILE_003→warning「条目不存在（可能已被删除）」+ 自动刷新列表、FILE_004→warning「{目标} 已存在」（D-13 无覆盖语义动作）、FILE_005→**冲突决策 Modal**（4.4.8，D-07 核心交互）、FILE_006→warning「该文件为二进制或超过 1MiB，请下载后本地编辑」（D-05）、FILE_009→error「压缩包包含越界条目（安全拦截），已整体取消解压」（zip slip，D-07）、FILE_011→warning「超过单请求 5MiB 上限」（兜底，前端预判走分块；**v1.2：递归 chmod 清点超上限同码——error「目录内条目超过 50000 项，无法一次性应用，请分目录操作」，零修改**）、FILE_012→warning「目标目录不存在」+ 刷新、FILE_013→error「文件系统错误：{data.reason}」（磁盘满/权限等如实呈现；**v1.2：递归 chmod 目录自身失败同码，此时内容未改动**）、FILE_014→warning「回收站条目不存在或已处理」+ 刷新回收站；**FILE_016（v1.3）不经本模块 HTTP 接口产生**——仅进程内契约返回给调用方模块（站点管理），前端无映射、不虚构文案 | api 3.4 + D-01/D-05/D-07/D-13/D-17/D-18 |
 
 ## 第 2 节 Action 定义（与 API 一一对应）
 
@@ -39,7 +39,7 @@
 | entryRename | POST | /files/entry/rename | files·行操作「重命名」Dialog | admin | ✓ |
 | entryMove | POST | /files/entry/move | files·行操作「移动」Dialog | admin | ✓ |
 | entryDelete | POST | /files/entry/delete | files·行操作「删除」 | admin | ✓ |
-| entryChmod | POST | /files/entry/chmod | files·行操作「权限」Dialog | admin | ✓ |
+| entryChmod | POST | /files/entry/chmod | files·行操作「权限」Dialog（含「应用到目录内全部内容」确认 Modal，v1.2） | admin | ✓ |
 | entryChown | POST | /files/entry/chown | files·行操作「属主」Dialog | admin | ✓ |
 | systemAccountsList | GET | /files/system-accounts/list | files·属主 Dialog 候选数据源 | admin | —（GET） |
 | entryArchive | POST | /files/entry/archive | files·工具栏「压缩」Dialog（4.4.9） | admin | ✓ |
@@ -56,7 +56,7 @@
 |------|------|
 | 进入页面 / 点击「刷新」/ 面包屑与上级导航 | entryList 重拉（loading 态）；trash 页同构 trashList |
 | **改变目录内容**的操作成功（upload/chunkComplete/create/rename/move/delete/archive/unarchive/restore） | **重拉当前列表**（响应无投影快照，api 4.2.4；操作驱动刷新，D-03） |
-| **仅改元数据**的操作成功（chmod/chown/content-save） | 以响应新值直更对应行（mode/mtime/size，api 响应含刷新值），不整表重拉 |
+| **仅改元数据**的操作成功（chmod/chown/content-save） | 以响应新值直更对应行（mode/mtime/size，api 响应含刷新值），不整表重拉；**v1.2：递归 chmod 同样只直更当前行**（子项不在当前目录列表内呈现，无需重拉；部分失败的明细经页面级 NAlert 呈现） |
 | pathScopeUpdate 成功 | 关闭 Dialog + message「已生效」；当前目录可能变为越界（排除自身）→ FILE_002 页面提示兜底（api FR-02） |
 | 无自动轮询 | 不设定时轮询（D-03：按需拉取；文件系统无推送语义，手动+操作驱动） |
 | purge 成功 | message「已清空 N 条」+ 重拉 trashList |
@@ -71,7 +71,7 @@
 | panel_role | admin / readonly | 菜单可见性判定（authStore 复用；readonly 为子集视角，见 readonly 文档） |
 | trash_entry_status | in_trash / restored / purged | **不进入 UI 字典**——trash/list 恒为 in_trash 子集（api I-02 服务端过滤），页面无状态列；登记于此仅作枚举池对齐声明，不渲染 |
 
-局部常量（非枚举池条目，前端 TS 常量）：回收站条目类型 `file / directory`（api 4.1.1 内联 CHECK 两值，与 file_type 值域不同——symlink 删除归 file）；排序域 `name / size / mtime` + `asc / desc`；冲突策略 `ask / overwrite / skip`（还原 `ask / overwrite`）。
+局部常量（非枚举池条目，前端 TS 常量）：回收站条目类型 `file / directory`（api 4.1.1 内联 CHECK 两值，与 file_type 值域不同——symlink 删除归 file）；排序域 `name / size / mtime` + `asc / desc`；冲突策略 `ask / overwrite / skip`（还原 `ask / overwrite`）；**v1.3：回收站来源 `file_manager / site_mgmt`**（api 3.4 TRASH_ENTRY_SOURCES，本模块常量、非池枚举）及展示名映射 `file_manager → 文件管理`、`site_mgmt → 站点管理`。
 
 **数据源规范偏差声明**（同 account-auth/panel-core/monitoring/service-mgmt 先例）：不实现 `POST /{domain}/dict/batch`（分册 3.6）——枚举全部固定值，字典由前端 TS 常量提供（enums.ts 单一事实源，共用同一文件）。此偏差为设计决策，待 Gate 1 复核。
 
@@ -166,8 +166,23 @@ NModal（内嵌 mini 目录浏览器）：面包屑（起始=当前浏览目录�
 |------|------|------|
 | 权限九宫格 | 3×3 NCheckbox（所有者/组/其他 × 读/写/执行；预勾选自 mode 解析） | 八进制合成显示随勾选联动 |
 | 八进制值 | 只读展示 | 合成值 ∈ 0~0777（FILE_015 兜底） |
+| 应用到目录内全部内容（v1.2，recursive） | NCheckbox——**仅当 entry.entryType=directory 时渲染**（文件行不出现该选项）；每次打开弹窗重置为不勾选（默认关） | 勾选后选项下方出现说明文字「将把权限 {mode} 同时应用到该目录内的全部文件和子目录（目录内的符号链接不改动）」 |
 
-不提供递归选项（D-06：chmod 仅作用目标自身）。成功 → 行 mode 直更（响应刷新值）。
+**完整链路（触发 → 弹窗 → 确认 → Action → 接口；v1.2，api D-17）**：
+
+| 环节 | 行为 |
+|------|------|
+| 触发 | 行操作「权限」→ 打开权限 Dialog（预勾选自 mode 解析；递归选项重置为不勾选） |
+| 未勾选「应用到目录内全部内容」 | 点「保存」→ 直接 entryChmod `{path, mode}`（缺省行为与 v1.1 一致：仅作用于所选对象自身） |
+| 勾选「应用到目录内全部内容」 | 点「保存」→ **不直接提交**，弹出 NModal 强确认（标题「应用到目录内全部内容」）：正文「将把权限 {mode} 应用到 {path} 及其内部的全部文件和子目录。此操作会影响目录下的所有内容，且无法一键撤销。确认继续？」；按钮「取消」（关闭确认框、回到权限弹窗，可调整勾选）/「确认执行」（关闭两弹窗并调用 entryChmod `{path, mode, recursive:true}`）。**仅「确认执行」发起请求，确认框自身不带执行** |
+| 全部成功（failedCount=0） | message.success「权限已修改」；递归时「已应用到目录内全部内容：{appliedCount} 项」 |
+| 部分失败（failedCount>0） | message.warning「已生效 {appliedCount} 项，跳过 {skippedCount} 项（符号链接），失败 {failedCount} 项」+ 页面级可关闭 NAlert（warning）列出失败明细（响应 failures[]，至多 20 条：路径 + 原因）；不重试、不自动续做（用户据汇总修正后可再次发起） |
+| FILE_011（清点超上限） | error「目录内条目超过 50000 项，无法一次性应用，请分目录操作」（data.reason 优先）；零修改 |
+| FILE_013（目录自身修改失败） | error「文件系统错误：{data.reason}」；此时目录内容未改动 |
+| FILE_001（对非目录提交 recursive） | 正常 UI 不可达（选项对文件不渲染）；兜底 error |
+| 刷新 | 直更当前行 mode（响应不含投影快照）；目录内子项不在当前列表呈现，无需重拉 |
+
+成功（未勾选递归）→ 行 mode 直更（响应刷新值）。
 
 #### 4.4.5 属主（entryChown）
 
@@ -252,6 +267,7 @@ NModal（内嵌 mini 目录浏览器）：面包屑（起始=当前浏览目录�
 | 类型 | 局部常量 + 图标 | 100 | items[].entryType（**file/directory 两值内联域**，与 file_type 值域不同，第 3 节局部常量声明；symlink 删除归 file，api 4.1.1） |
 | 大小 | text（右对齐） | 120 | items[].size 人类可读格式（删除入站时快照——目录为累计值，与 4.2 实时投影「目录恒 0」的差异，api 4.1.1） |
 | 删除人 | text | 140 | items[].operatorName（D-12 操作者快照：面板用户改名/删除后仍可读） |
+| 来源（v1.3） | text | 170 | items[].source / sourceRef（api 4.1.4，D-19）：source=file_manager → 灰字「文件管理」（本页删除的条目）；site_mgmt → 「站点管理」+ sourceRef 非空时追加「 · {sourceRef}」（如站点主域名）——用于还原前辨认「这是删站点时留下的目录」；未登记的编码（未来调用方）原样显示编码，不虚构名称 |
 | 删除时间 | text | 180 | items[].deletedAt 本地时区（倒序首列语义） |
 | 操作（admin） | action | 120 fixed:right | 见 4A.3（readonly 整列不渲染） |
 
@@ -265,6 +281,8 @@ NModal（内嵌 mini 目录浏览器）：面包屑（起始=当前浏览目录�
 | 按钮 | 可见性条件 | 二次确认 | 调用 |
 |------|-----------|---------|------|
 | 还原 | 恒显（在站条目恒可还原，api I-02） | 无（冲突走 4.4.8 决策，非轻/强确认） | trashRestore `{trashId, onConflict:"ask"}` → 成功 message「已还原至 {data.originalPath}」+ 重拉 trashList 与原目录列表（刷新纪律「改变目录内容」行含 restore）；**FILE_005 → 4.4.8 冲突决策 Modal**（还原场景选项=「覆盖全部」重发 onConflict=overwrite /「取消」=放弃——**无「跳过全部」**，api D-07）；FILE_002 → error「原路径已不受管理（白名单可能已收紧）」+ 重拉（第 1 节兜底）；FILE_014 → warning「回收站条目不存在或已处理」+ 重拉（第 1 节） |
+
+- **来源为「站点管理」的条目（v1.3）**：还原、清空与其他条目同流程、同确认口径（4A.1 / 4.4.8），不因来源不同而差异化；若网站根目录不在当前受管根内，还原同样返回 FILE_002（上方提示）——需先在「路径边界设置」（4.4.7）把受管根调整到覆盖原路径后再还原。来源列只作辨认用途，不提供按来源筛选（在站条目量级小，D-03 全量返回）。
 
 ## 第 5 节 在线编辑页（edit，code 类型页，/files/edit?path=…）
 
@@ -306,11 +324,14 @@ NModal（内嵌 mini 目录浏览器）：面包屑（起始=当前浏览目录�
 | 5 | 上传管线 D-04/D-10：5MiB 阈值、三段式分块、中断作废无续传 UI（OUT-4） | ✅ 第 4.5 节 |
 | 6 | 编辑页 D-05/D-16：1MiB+二进制拒绝进入、全量覆盖保存、dirty 拦截、无版本历史 UI（OUT-2） | ✅ 第 5 节 |
 | 7 | 刷新纪律符合 D-03：手动+操作驱动、无轮询；目录内容类操作重拉、元数据类直更（响应含新值） | ✅ 第 2 节纪律表 |
-| 8 | FILE_001~015 + AUTH_001/002/003/008 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理 + 4.x/第 5 节 |
+| 8 | FILE_001~015 + AUTH_001/002/003/008 错误文案与 api 3.4 一一对应；FILE_016 仅进程内契约返回、前端无映射（v1.3） | ✅ 第 1 节错误处理 + 4.x/第 5 节 |
 | 9 | ⚠️A12 落法：路径边界设置 Dialog（pathScopeGet/Update），readonly 无入口 | ✅ 第 4.4.7 节 + readonly 文档 |
 | 10 | R-17 落法：删除=轻确认移入回收站（可逆），purge=强警告终局销毁 | ✅ 第 4.3 节（删除 NPopconfirm 轻确认）+ 第 4A.1 节（清空 NModal 强警告，两级确认口径）+ 4.4.8（还原冲突决策） |
 | 11 | ADR-018：readonly 为子集视角（工具栏写按钮/行写操作/编辑页/边界设置整组不渲染），20 个 ✗ 项逐项负空间 | ✅ readonly 文档对应 |
 | 12 | 无 📎 Scm* 组件；Naive UI+Monaco 为栈版本表选型；时间本地时区；枚举原值透传不翻译 | ✅ 头部组件体系 + 第 3/4.2 节 |
+| 14（v1.2） | 递归 chmod 完整链路「触发 → 权限弹窗 → 勾选 → 强确认 Modal →『确认执行』→ entryChmod(recursive:true)」：选项仅目录渲染且默认关、确认框不带执行、取消回到权限弹窗；结果反馈覆盖全成功/部分失败汇总/FILE_011 超限零修改/FILE_013 目录自身失败；Action/接口零新增（S7 22/22 不变，api v1.1 additive 参数） | ✅ 第 2 节 / 4.4.4 |
+| 15（v1.2） | 新增用户可见文案不含内部术语：「应用到目录内全部内容」「此操作会影响目录下的所有内容，且无法一键撤销。确认继续？」「目录内条目超过 50000 项，无法一次性应用，请分目录操作」 | ✅ 4.4.4 / 第 1 节 |
+| 16（v1.3） | 回收站「来源」列完整链路：trashList items[].source/sourceRef → 展示名映射（文件管理 / 站点管理 · 站点域名）→ 还原前可辨认；来源为局部常量非池枚举（S8 不受影响）；来源条目还原/清空同流程、不按来源筛选；进程内契约 TrashIntake（api §4.3）无前端承载——无入口、无 Action、无弹窗（S7 22/22 不变） | ✅ 第 3 节 / 4A.2 / 4A.3 |
 
 ## 第 9 节 文档版本与变更记录
 
@@ -318,5 +339,7 @@ NModal（内嵌 mini 目录浏览器）：面包屑（起始=当前浏览目录�
 |------|------|---------|------|
 | v1.0 | 2026-11-12 | initial | 首次生成：3 页面（files 列表 config + trash 回收站 config + edit 在线编辑 code/Monaco）、22 Action（6 读 + 16 写，与 api 一一对应）、2 池枚举 + panel_role 复用（trash_entry_status 声明不进 UI）、8 类 Dialog（新建/重命名/移动目录选择器/权限九宫格/属主/解压/路径边界设置/冲突决策统一 Modal）、上传管线直传+分块双分支、刷新纪律（内容类重拉/元数据直更）；冲突决策（D-07）、分块 5MiB（D-04/D-10）、编辑 1MiB+二进制（D-05）、删除入站轻确认 vs 清空强警告（R-17）为本阶段核心交互定义 |
 | v1.1 | 2026-11-14 | update | Gate 1 WARN 收尾（05-reports/gate1-file-manager-2026-11-12.md W1~W3，Action 集/接口契约零变更）：**W1** 补第 4A 节回收站列表页（4A.1 工具栏=刷新+清空 NModal 强警告「终局销毁不可还原」文案+空站禁用、4A.2 列定义对照 api trash/list items 六键 id/originalPath/entryType/size/operatorName/deletedAt——id 不渲染、deleted_at 倒序无排序控件、无 generatedAt 不虚构、4A.3 还原行操作触发既有 4.4.8 冲突 Modal[还原无 skip]），第 7 节路由行与第 8 节自查项 10 指向同步修正（原「第 4 节对话框」失准指向已除）；**W2** 补 4.4.9 压缩 Dialog（paths=selection 只读摘要、format=NSelect archive_format 三选一、targetName=选填 NInput 缺省 archive.{ext}、FILE_004 同名直接错误 D-13 无覆盖不触发 4.4.8），修正 4.1 工具条（原错指 4.4.4）与 Action 表 entryArchive 行（补 4.4.9 编号）两处指向；**W3** 第 3 节 archive_format 行解压指向 4.4.5→4.4.6 并补压缩 Dialog 4.4.9 指向。机械复验摘录（grep 实跑 2026-11-14，修复后行号）：`grep -n "4A"`=8 行（:231 节标题/:235 4A.1/:245 4A.2/:256/:263 4A.3/:291 路由行/:311 自查项 10）；`grep -n "第 4 节对话框"` exit=1 无残留；`grep -n "4\.4\.9"`=4 行（:45 Action 表/:70 dict 行/:100 工具条/:209 小节标题）；`grep -c "targetName"`=2（4.4.9 字段行+确认段，原 0 落点已补）；`grep -n "4\.4\.4"`仅剩 :132（4.3 权限行正确指向）+:163（4.4.4 标题自身）；`grep -n "第 4\.4\.5 节"` exit=1、`grep -n "第 4\.4\.6 节"`=1 行（:70） |
+| v1.2 | 2026-11-30 | interface_changed（additive）/ rule_changed | v0.7 迭代增量（api v1.1 同步，D0 报告 B4 文件递归 chmod 选项）：①4.4.4 权限弹窗 +「应用到目录内全部内容」NCheckbox（仅目录行渲染、默认不勾选、每次打开重置）与勾选后的说明文字；②完整链路——勾选后点「保存」先弹 NModal 强确认（影响范围 + 无法一键撤销），仅「确认执行」调用 entryChmod `{path, mode, recursive:true}`，「取消」回到权限弹窗；未勾选行为与 v1.1 一致；③结果反馈——全成功/部分失败（生效/跳过/失败计数 + 页面级 NAlert 明细至多 20 条）/FILE_011 超限零修改/FILE_013 目录自身失败/FILE_001 兜底；④第 1 节错误处理 FILE_011/FILE_013 适用范围扩、第 2 节 Action 表 entryChmod 行与刷新纪律（递归 chmod 只直更当前行）同步；⑤第 8 节 +检查 14/15。**Action 22/22 不变（S7）**；字典零新增（S8）；readonly 无同步项（权限弹窗整体负空间，见 readonly v1.2） |
+| v1.3 | 2026-11-30 | interface_changed（additive）/ rule_added | 新裁决登记增量（api v1.2 同步：用户选定「删除站点时勾选连网站根目录一起删，根目录移入文件管理的回收站」；本模块提供进程内契约 TrashIntake，消费方为站点管理）：①4A.2 回收站列表 +「来源」列（items[].source/sourceRef：文件管理 / 站点管理 · 站点域名，用于还原前辨认）；②4A.3 +说明——来源条目还原/清空同流程，原路径不在受管根内时同样 FILE_002 需先调整受管根；不提供按来源筛选；③第 3 节 +来源局部常量与展示名映射；第 1 节注明 FILE_016 仅进程内契约返回、前端无映射；④第 8 节 +检查 16。**Action 22/22 不变（S7）；字典零新增（S8）**；进程内契约无前端承载（无入口/Action/弹窗）；readonly 同步见 readonly v1.3（「来源」列两角色同见）；**同日收尾订正（不升版本）**：头部组件体系「无激活栈 profile」订正为 go-vue3 现状口径（沿 api-firewall.md / docker-mgmt PageSpec 先例），文档头「最后更新」补更新说明（原只有日期）；**Gate 1 订正（不升版本，2026-11-30，I-03）**：文末 FX 脚注补第 8 节编号说明（13 号未启用、实数 15 行，不重排以保持既有「+检查 14/15/16」引用稳定） |
 
-> FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（account-auth/panel-core/monitoring/service-mgmt 先例同口径复核），本节按分册 9 节结构逐节落实，并以第 8 节 12 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
+> FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（account-auth/panel-core/monitoring/service-mgmt 先例同口径复核），本节按分册 9 节结构逐节落实，并以第 8 节全局一致性自查替代可机械执行部分（v1.1 12 项，v1.2 起 14 项，v1.3 起 15 项；**编号说明〔Gate 1 I-03〕：自查项编号自 v1.2 起从 14 续编、13 号未启用——为保持既有更新记录中「+检查 14/15/16」的引用稳定不重排编号，第 8 节实数 15 行**）；全量 141 项留待 Gate 1 validation 执行。

@@ -2,12 +2,12 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.5 |
+| 版本 | v1.7 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-19（v1.5 db-tools 高级管理入口增量） |
+| 最后更新 | 2026-11-30（v1.7 契约对齐与可选呈现：登录信息变更通知改为「保存接口返回前同步执行、不重试」口径〔api v2.6 D-30〕；高级管理入口 +「连接凭据待同步」提示〔消费 db-tools tool/list 条目 credentialStale，api-db-tools.md v1.7+〕；接口/Action 零变更）；同日收尾订正（不升版本）：头部组件体系「无激活栈 profile」订正为 go-vue3 现状口径（沿 api-firewall.md / docker-mgmt PageSpec 先例） |
 | 用户类型 | admin |
-| 唯一数据源 | 02-detailed/api/api-database-mgmt.md v2.4（本模块接口）+ 02-detailed/api/api-db-tools.md v1.0（跨模块高级入口消费：dbtoolList/dbtoolOpen） |
-| 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；无激活栈 profile，不使用 vue3-engine 栈 Scm* 组件） |
+| 唯一数据源 | 02-detailed/api/api-database-mgmt.md v2.7（本模块接口）+ 02-detailed/api/api-db-tools.md v1.9（跨模块高级入口消费：dbtoolList/dbtoolOpen；v1.7 起 tool/list 条目 credentialStale 可选呈现） |
+| 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile，不使用 vue3-engine 栈 Scm\* 组件」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm\* 组件体系，组件选型为 Naive UI） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-database-mgmt.md）+ ADR-018 + FL v1.0 推导，标注于各节 |
 
 ## 第 1 节 模块元信息
@@ -125,13 +125,13 @@
 | 连接方式 | connMode | dict db_conn_mode | 100 | — |
 | 版本 | version | text | 120 | null 显示 —（探测初期如实，api 4.1.1） |
 | 连接状态 | connState | dict instance_conn_state | 110 | colorTag **+ NTooltip 语义包裹（v1.4 F2）**：「绿色=可达（面板能连上该实例）；橙色=不可达。仅反映连通性，不代表凭据正确。」 |
-| 凭据 | credentialsSet | 布尔 tag | 100 | 已配置(green)/未配置(gray)；未配置行提示引导配置；**+ NTooltip 语义包裹（v1.4 F2）**：「是否已在面板配置该实例登录凭据（加密存储、不回显）。未配置时治理与观测不可用。」 |
+| 凭据 | credentialsSet | 布尔 tag | 100 | 已配置(green)/未配置(gray)；未配置行提示引导配置；**+ NTooltip 语义包裹（v1.4 F2）**：「是否已在面板保存该实例的登录账号密码（加密存储、保存后不再显示）。未配置时无法管理和查看状态。」 |
 | 发现时间 | discoveredAt | text | 180 | 本地时区展示 |
 | 操作 | — | action | 240 fixed:right | operList（admin）；readonly 仅「查看」链接 |
 
 **TCP 优先呈现与图例（v1.4 F1/F2，api D-21/D-24 呈现面）**：
 - TCP 优先登记策略下清单**天然一行 TCP**（socket-only 实例一行 socket）——**无归并展开 UI**（初版「合并展开子行」方案经用户二次拍板废止，后端探测策略承载去重）。
-- 清单卡片 header-extra 或说明行补图例文案：「面板优先经 TCP 纳管；仅当实例关闭 TCP（skip-networking）时经本机 Socket 兜底发现。」+ 状态图例（绿=可达/橙=不可达，仅连通性）。
+- 清单卡片 header-extra 或说明行补图例文案：「面板优先经 TCP 连接；仅当实例关闭 TCP（skip-networking）时经本机 Socket 发现。」+ 状态图例（绿=可达/橙=不可达，仅连通性）。
 - **redundantSocket=true 行**（api v2.3 instance/list 新增字段：已配凭据的冗余 socket 行，同引擎本机 TCP 可达）：实例标识列追加 NTag(gray/orange)「冗余 Socket」+ NTooltip「该实例已可经 TCP 纳管；此 Socket 档案因已配置凭据而保留。建议改配 TCP 行凭据后手动移除本行。」（保守清理口径 D-21，不做凭据自动迁移）。
 - 治理页摘要条同款 connState/credentialsSet Tag 复用同一 tooltip 助手（6.1/6.2/6.3 页面头部自动获益）。
 
@@ -169,6 +169,8 @@
 
 **交互**：提交即验证（D-03）——DBM_005 内联「认证被拒（未保存）：服务器拒绝了该账户的登录」+ **data.reason 服务器原文**（v1.3）+ **按引擎族可操作排查指引**（v1.3，dbmAuthRejectedTips：MySQL/MariaDB 三则=账户存在性[MySQL 对不存在账户同样回 Access denied]/host 形态覆盖连接来源[TCP 连 localhost 须 localhost/127.0.0.1/%，建用户默认 host=localhost]/密码一致[@ 等特殊字符原样传递，ALTER USER 重置或用户管理删除重建]；Redis=requirepass/ACL；MongoDB=admin 库 authSource=admin）；DBM_006 内联「连接失败（未保存）：网络或 socket 不可达」+ data.reason 服务器原文（v1.3）（均不落库语义，弹窗保持打开；文案不再断言「用户名或密码错误」——1045 不区分账户不存在/host 落空/密码不符）；成功 toast「凭据已验证并保存」+ 行状态刷新（connState=reachable、credentialsSet=true）。连接目标纠正字段变更触发 DBM_020 时提示「该连接目标已存在其他实例档案」。
 
+**v1.6 工具联动提示（D0 报告 B7，api v2.5 §4.9/D-29）**：保存成功后，若该实例引擎为 mysql / mariadb / mongodb（存在对应的集成工具），成功提示追加一句「已部署的数据库工具下次打开时将自动使用新的登录信息」（以 toast 附带第二行或紧随的 info message 呈现）；redis 实例不追加（无对应工具）。该提示仅为告知——后台通知由服务端在保存提交后自动完成，前端不调用任何额外接口，也不等待工具侧处理结果（通知为尽力而为，失败由工具侧打开时自行校正）。
+
 ### 5.2 建库弹窗（databaseCreate，mysql-manage 库 Tab 工具栏）
 
 | 字段 | 组件 | 校验 | 默认 |
@@ -198,7 +200,7 @@
 | 新密码 | NInput type=password | 必填 |
 | 确认新密码 | NInput type=password | 前端一致性比对 |
 
-**交互**：成功 toast「root 密码已修改，面板凭据已同步」；**DBM_019 强提示**（api D-05）：「实例密码已修改成功，但面板凭据同步失败——请立即重新配置凭据」+ 按钮直达 5.1 弹窗（recoverHint）。
+**交互**：成功 toast「root 密码已修改，面板凭据已同步」+ **v1.6 追加提示「已部署的数据库工具下次打开时将自动使用新密码」**（后台通知自动完成，前端无额外调用）；**DBM_019 强提示**（api D-05）：「实例密码已修改成功，但面板凭据同步失败——请立即重新配置凭据」+ 按钮直达 5.1 弹窗（recoverHint）。DBM_019 分支不触发工具联动提示（面板侧登录信息未同步，工具侧不应换用）。
 
 ### 5.6 备份导入弹窗（backupImport，mysql-manage 库 Tab 行内，预选目标库）
 
@@ -211,7 +213,7 @@
 
 ### 5.7 Redis 密码设置弹窗（redisPassword，redis-manage 页面头部）
 
-字段同 5.5（新密码+确认）；DBM_019 处置同 5.5（api D-05：面板建连即旧密码验证，修改场景天然满足）。
+字段同 5.5（新密码+确认）；DBM_019 处置同 5.5（api D-05：面板建连即旧密码验证，修改场景天然满足）。**v1.6**：成功后不追加工具联动提示（Redis 无对应集成工具）；后台仍会发出登录信息变更通知（订阅方收到后无动作）。
 
 ### 5.8 行内无弹窗动作
 
@@ -448,6 +450,8 @@
 3. **未装分支**（installed=false）：NModal 引导「{工具 displayName} 未安装——安装后可经面板安全访问进行高级数据库管理」+ 依赖就绪度呈现（depsReady=false 时列出缺失项 + 「到环境管理安装」链接 /env）+「到工具管理安装」主按钮（router.push /db-tools）。
 4. **mongo-express 实例绑定校验**：工具部署时绑定目标实例（api D-07）；dbtoolList 条目 `boundInstanceId`（api v1.1 新增，mongo_express=绑定实例 id，phpmyadmin=null）与当前治理实例 id 比对——**不一致时**入口 NModal 明示「mongo-express 部署时绑定实例 {boundInstanceId 经 instanceList 缓存反查 identityKey}，打开将进入该实例」+「仍要打开」/「到工具管理重新部署」（/db-tools，卸载重装切换绑定）二选；一致时直接打开。
 5. **错误分流**：DBT_006（实例未就绪/凭据未配置）→「到数据库管理配置凭据」链接（本模块 5.1 弹窗语境）；DBT_004（未装）→ 未装分支引导；AUTH_008（readonly 越界）→ 边界原因提示（前端本不渲染入口，双保险）。
+6. **登录信息变更联动（v1.6，D0 报告 B7；api v2.5 §4.9/D-29 提供方关系）**：本模块保存新的登录信息（5.1 配置凭据 / 5.5 root 密码 / 5.7 Redis 密码）后，服务端即通知工具侧换用新值；点击「高级管理」时 db-tools 另会核对其已注入的登录信息是否为最新（以 api-db-tools.md 与 db-tools PageSpec 为准），不一致则先刷新连接设置再返回打开地址——**本模块入口不感知该过程**，仅在 dbtoolOpen 返回 DBT_012 且原因为「连接凭据同步失败」时按既有错误分流提示并引导到工具管理；打开成功后工具即以新登录信息连接，无需卸载重装或等待面板升级。**v1.7 口径对齐（api v2.6 D-30）**：该通知在保存接口返回之前同步执行完毕（每个工具逐个执行、失败不重试），因此 5.1/5.5 的成功提示出现时通知已尝试过；提示失败的情形由打开工具时的核对兜底，见步骤 7。
+7. **连接凭据待同步提示（v1.7，可选消费 api-db-tools.md tool/list 条目 `credentialStale`，D-28）**：步骤 1 取得目标工具条目后，若 `credentialStale === true`（仅 mongo_express 已装时可能为 true；phpmyadmin 恒为 null）→ 点击入口后先出一条短暂提示「工具保存的登录信息与实例当前不一致，正在自动同步，请稍候」（message.info，不阻断、不弹窗），再发起 dbtoolOpen——同步耗时由打开按钮 loading 态覆盖，成功后新标签页照常打开；`credentialStale` 为 null/false 时不提示。**文案取中性口径（Gate 1 I-02 订正）**：该值为 true 的情形不止「密码已改」，还含旧档案待补登记（cred_synced_at 为 NULL）与实例未配置登录信息，原文案「数据库实例的登录信息已修改」会误导，故不指明原因（与 db-tools PageSpec 同一 tooltip 措辞对齐）。**不提供单独的「同步」按钮**（同步在打开时由后端完成，无对应 Action，S7 不受影响）。**`entryPathStale` 不在本模块呈现**：它表示面板安全入口路径已变更，与数据库管理无关，打开时同样由后端自动同步、失败经 DBT_012 原因提示，其专属标记归 db-tools PageSpec 4.1。
 
 **安全口径呈现**：入口 tooltip「经面板会话安全访问（仅管理员）；工具仅监听本机，凭据加密存储不回显」（⚠️A6~A10 用户面文案）；打开后浏览器经 gating 进入工具（readonly/无会话不可达，网络层闸门）。
 
@@ -500,22 +504,26 @@
 | 5 | ADR-018 + Q6 边界：readonly 按钮隐藏=前端 role 判断 + 后端 AUTH_008 双保险；数据内容（行/文档）admin 专属负空间 | ✅（详见 readonly 文档负空间 31 项） |
 | 6 | 错误文案与 api 3.4 错误码一一对应（DBM_001~028 分流见第 1 节；v1.4 +DBM_022~028 七码） | ✅ |
 | 7 | 字典数据源偏差（无 dict/batch，前端常量）已声明 | ✅ 第 3 节 |
-| 8 | 无 📎 Scm* 组件（无 vue3-engine 栈 profile，Naive UI 等价映射） | ✅ |
+| 8 | 无 📎 Scm\* 组件（栈 profile 为 go-vue3，该栈规范未定义 Scm\* 组件体系，组件选型为 Naive UI——与头部组件体系同口径，Gate 1 I-06 订正：原写「无 vue3-engine 栈 profile」） | ✅ |
 | 9 | 时间展示本地时区、ISO UTC 提交（公共约定）；TTL/时长类数值按 Redis 语义如实透传（-1=永不过期）；**v1.4 行值/文档 JSON null≠TS undefined 显式呈现（NULL tag/扩展 JSON 透传）** | ✅ |
 | 10 | 引擎守卫与页面路由一一对应（mysql 族/redis/mongo 三治理路由 + v1.4 四浏览路由同链，DBM_018 前端镜像） | ✅ 第 7 节 |
 | 11（v1.4） | 面包屑 crumb 链与路由层级一一对应（7.2）；动态段 dbStore+params 组装不虚构（档案缺失兜底 instanceId） | ✅ |
 | 12（v1.4） | 单列主键行写禁用态与服务端 I-10 同源判定（singlePk 派生，DBM_023 兜底）；系统库删除禁用态与 I-12 同源（DBM_028 兜底） | ✅ 5.12/5.15/6.5 |
 | 13（v1.5） | 高级管理入口跨模块消费：dbtoolList/dbtoolOpen 引用归 db-tools PageSpec（本模块 S7 44/44 不变，api 零新增接口）；入口 admin only（readonly 负空间）；引擎映射 mysql/mariadb→phpmyadmin、mongodb→mongo_express、redis 无入口（OUT）；绑定校验 boundInstanceId（api v1.1）；打开=新标签页（db-tools 4.4 裁定） | ✅ 4.1/6.1/6.3/6.8 |
+| 14（v1.6） | 登录信息变更联动（D0 报告 B7）：三处登录信息写点成功提示按引擎差异化（mysql/mariadb/mongodb 追加「已部署的数据库工具下次打开时将自动使用新登录信息/新密码」；redis 不追加；DBM_019 分支不追加）；前端零新增调用（后台通知为服务端行为）；S7 44/44 不变（api v2.5 HTTP 零变更，ReadyInfo 扩字段属进程内 OHS）；新增文案不含内部术语 | ✅ 5.1 / 5.5 / 5.7 / 6.8 |
+| 15（v1.7） | 契约对齐与可选呈现（api v2.6 D-30 / api-db-tools.md v1.9 D-28）：①6.8 步骤 6 口径对齐——通知在保存接口返回前同步执行、不重试，成功提示与「下次打开时自动使用新登录信息」文案自洽；②步骤 7 消费 tool/list 条目 `credentialStale`（mongo_express）出短暂提示、不提供同步按钮（无对应 Action，S7 44/44 不变）；`entryPathStale` 明示不在本模块呈现及理由；③新增文案「工具保存的登录信息与实例当前不一致，正在自动同步，请稍候」不含内部术语（Gate 1 I-02 订正：原文案「数据库实例的登录信息已修改」在实例未配置登录信息等情形下会误导，改中性口径并与 db-tools 侧 tooltip 一致） | ✅ 6.8 |
 
 ## 第 9 节 文档版本与变更记录
 
-| 版本 | 日期 | 变更类型 | 说明 |
-|------|------|---------|------|
-| v1.0 | 2026-11-12 | initial | 首次生成：3 页面（db-list config + mysql-manage hybrid 三 Tab + redis-manage hybrid 三 Tab[含 admin 专属 key Tab]）、23 Action、4 字典 Key、8 个表单弹窗/行内动作 |
+| 版本 | 日期 | 变更类型 | 说明 | 目标节号 |
+|------|------|---------|------|---------|
+| v1.0 | 2026-11-12 | initial | 首次生成：3 页面（db-list config + mysql-manage hybrid 三 Tab + redis-manage hybrid 三 Tab[含 admin 专属 key Tab]）、23 Action、4 字典 Key、8 个表单弹窗/行内动作 | — **代码对齐订正（不升版本，2026-12-01）**：文案与前端现行用户可见文案逐字对齐（提交 c9312a3 文案净化：实例凭据提示改为「保存该实例的登录账号密码（加密存储、保存后不再显示）」、TCP 纳管改为「TCP 连接」两处）；流程与字段零变化|
 | v1.1 | 2026-11-12 | interface_changed | Gate 1 F-1 同步：redisKeyList/redisKeyTtl 路径随 API v1.1 由四段式 /db/redis/key/{list,ttl} 改为三段式 /db/key/{list,ttl}（Action 名/页面归属/权限不变，S7 映射 23/23 保持） | 2 |
 | v1.2 | 2026-11-17 | interface_added / enum_added | v0.1.4 反馈第 3 项 MongoDB 增量（API v2.0 同步）：+7 Action（S7 30/30）——mongoStatus/mongoDatabaseList/mongoUserList（两角色）+mongoUserCreate/Delete/Grant/Revoke（admin+CSRF）；新页面 6.3 mongo-manage（三 Tab：状态概览白名单/数据库只读投影（名称/大小/集合数，无建删库 D-18）/用户治理（三档库级角色 D-19））；表单 5.9 建用户/5.10 角色管理/5.11 删除行内；字典 +mongo_role 三值 + db_engine +mongodb（S8 5/5 同值）；路由 +/databases/mongo/:instanceId（engineGuard mongodb）；配色 mongodb=green、mongo_role 三色 | 2/3/5/6/7/8 |
 | v1.3 | 2026-11-17 | rule_changed | v0.1.6 后 DBM_005 诊断轮 UX 增强（API v2.1 同步，d0-clarification-2026-11-17-dbm005.md）：5.1 凭据弹窗 DBM_005/006 内联追加 data.reason 服务器原文；DBM_005 另按引擎族呈现可操作排查指引（dbmAuthRejectedTips 纯函数）；DBM_005 文案订正不再断言「用户名或密码错误」；Action/接口/字典零变更（S7 30/30 保持）；readonly 无凭据配置面（负空间）无需同步 | 5.1 |
 | v1.4 | 2026-11-18 | interface_added / rule_changed | database-mgmt v1.4 用户实机反馈轮（API v2.3 同步，d0-clarification-database-mgmt-ux-2026-11-18.md Q1~Q6）：①+14 Action（S7 44/44）——tableList/tableStructure/tableDrop/rowList/rowUpdate/rowDelete + mongoCollectionList/Create/Drop + mongoDatabaseDrop + mongoDocumentList/Insert/Update/Delete；②+4 页面（6.4 mysql-tables 表清单/6.5 mysql-table-detail 数据浏览+结构两 Tab/6.6 mongo-collections 集合清单/6.7 mongo-documents 文档 JSON 分页）+4 路由（browse 层级，engineGuard 同链）；③库行「浏览」入口（6.1 两角色）+mongo 库行「浏览集合」「删除库」（6.3，D-18 只读口径废止 ADR-031，系统库 DBM_028 禁用态）；④表单 5.12 行编辑（单列主键约束禁用态 I-10/NULL 勾选/主键只读）/5.13 新建集合（隐式建库说明）/5.14 文档 JSON 编辑（双层校验）/5.15 五个强确认行内动作；⑤rule_changed——4.1 实例清单 TCP 优先呈现（天然一行 TCP，无归并展开 UI）+说明文案+connState/credentialsSet NTooltip 语义包裹+图例（F2）+redundantSocket 冗余标注+rescan toast merged 统计（F1/D-21）；⑥7.2 MainLayout 面包屑规格（F5，crumb 链+动态段 dbStore+params，能力归 panel-core S-09-01 消费）；⑦错误分流 +DBM_022~028；字典/配色零新增（沿用 5 Key）；分页默认 20 上限 100（TABLE/DOC_PAGE_LIMIT）；本轮无插入行/建表入口（OUT-12） | 1/2/3/4/5/6/7/8 |
 | v1.5 | 2026-11-19 | interface_added（跨模块引用） | db-tools 高级管理入口增量（api-db-tools.md v1.0/v1.1 消费，D0 Q3 高级入口兑现，api-database-mgmt 待同步项闭环）：①4.1 db-list 实例行 operList +「高级管理」（admin only，mysql/mariadb→phpmyadmin、mongodb→mongo_express、redis 无入口 OUT）；②6.1 mysql-manage 库行 +「高级管理」（操作列 260→320）；③6.3 mongo-manage 库行 +「高级管理」（操作列 200→280，绑定实例校验提示）；④新增 6.8 高级管理入口规格（工具状态懒加载判定/已装打开〔新标签页，db-tools 4.4 裁定〕/未装引导安装〔依赖就绪度+环境管理链接〕/mongo-express boundInstanceId 绑定校验〔api v1.1 联动〕/错误分流 DBT_004/006/012）；⑤第 2 节跨模块 Action 引用声明（dbtoolList/dbtoolOpen，**本模块 S7 44/44 不变，api 零新增接口**——沿 F5 面包屑消费先例）；⑥第 8 节 +检查 13；readonly 同步（入口负空间，见 readonly v1.5）；字典/配色/路由零新增 | 2/4.1/6.1/6.3/6.8/8 |
+| v1.6 | 2026-11-30 | rule_changed（提示文案与联动说明） | v0.7 迭代增量（api v2.5 同步，D0 报告 B7 实例密码修改后数据库工具换用新登录信息）：①5.1 配置凭据成功提示按引擎追加「已部署的数据库工具下次打开时将自动使用新的登录信息」（mysql/mariadb/mongodb；redis 不追加）；②5.5 root 密码修改成功追加「已部署的数据库工具下次打开时将自动使用新密码」，DBM_019 分支不追加；③5.7 Redis 密码设置注明无提示（后台通知仍发出）；④6.8 高级管理入口 +步骤 6「登录信息变更联动」（打开时 db-tools 自行核对并刷新连接设置，本模块入口不感知过程；刷新失败走既有 DBT_012 分流）；⑤第 8 节 +检查 14；⑥第 9 节表头补「目标节号」列（v1.1 起行内已有该列、表头缺失，本轮订正）并补 v1.0 行占位。**Action/接口/字典/路由零新增**（S7 44/44 不变）；readonly 无同步项（三处写点均为 admin 专属，负空间不变） | 5.1/5.5/5.7/6.8/8 |
+| v1.7 | 2026-11-30 | rule_changed（口径对齐）/ rule_added（可选呈现） | 契约对齐（主会话裁定「实例登录信息变更」契约统一口径，api v2.6 D-30 / api-db-tools.md v1.8 D-28）：①6.8 步骤 6——通知由「在后台通知」改为「保存接口返回前同步执行、不重试」，成功提示文案与同步语义自洽，失败由打开时核对兜底；②新增 6.8 步骤 7「连接凭据待同步提示」——消费 dbtoolList 条目 credentialStale（mongo_express）：为 true 时点击入口先出短暂提示再打开（loading 态覆盖同步耗时），不提供同步按钮；entryPathStale 明示不在本模块呈现（面板入口路径事项，专属标记归 db-tools PageSpec）；③第 8 节 +检查 15；④唯一数据源版本更新（api-database-mgmt.md v2.6、api-db-tools.md v1.8）。**Action/接口/字典/路由零新增**（S7 44/44 不变）；readonly 同步见 readonly v1.7（负空间复核）；**同日收尾订正（不升版本）**：头部组件体系「无激活栈 profile」订正为 go-vue3 现状口径（沿 api-firewall.md / docker-mgmt PageSpec 先例）；**Gate 1 订正（不升版本，2026-11-30，W-01）**：唯一数据源 api-database-mgmt v2.6 → v2.7、api-db-tools v1.8 → v1.9（第 8 节行 15 引用同步）；**Gate 1 订正（续，I-02 / I-06）**：①I-02——6.8 步骤 7 的 credentialStale 提示文案由「数据库实例的登录信息已修改，正在为工具同步，请稍候」改为中性口径**「工具保存的登录信息与实例当前不一致，正在自动同步，请稍候」**（该值为 true 的情形除密码已改外还含旧档案待补登记与实例未配置登录信息，原文案会误导；与 db-tools 侧同一 tooltip 措辞对齐，第 8 节行 15 同步）；②I-06——第 8 节行 8「无 vue3-engine 栈 profile」改为 go-vue3 现状口径（与头部组件体系一致） | 1/6.8/8 |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（find 验证无 checklist.md，与 account-auth PageSpec 同判），本节按分册 9 节结构逐节落实，并以第 8 节 10 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
