@@ -86,26 +86,26 @@ EOF
 }
 
 start_mysql() {
-  if [ "$SMOKE_SYSTEMD" = 1 ]; then
-    systemctl start mysql
-  else
-    # 没有 systemd：发行版包已初始化好数据目录，直接后台拉起。
-    nohup mysqld --user=mysql >/var/log/dougong-mysql.log 2>&1 &
-  fi
-  wait_for "MySQL 就绪" 90 mysqladmin ping --silent
-
-  # root 走 auth_socket 免密；面板是用密码走 TCP 连的，所以要另建一个带密码的账号。
-  # 回环地址可能被解析成 127.0.0.1、::1 或 localhost，三种来源都建上。
+  # 不依赖 root 的认证方式：不同镜像的 MySQL 给 root 配的认证插件并不一致（有的 auth_socket 免密，
+  # 有的带随机密码），所以既不用 root 探活也不用 root 建号，而是用 --init-file 让 mysqld 在启动时
+  # 直接建好冒烟账号，再用这个账号（TCP + 密码，与面板的连接方式相同）做就绪探测。
+  # init 文件放在数据目录下并属主 mysql：AppArmor 的 mysqld 配置允许读那里，/tmp 未必。
   SMOKE_DB_PASS="$(openssl rand -hex 16)"
-  local host
+  local init=/var/lib/mysql/dougong-ci-init.sql host
   for host in 127.0.0.1 localhost ::1; do
-    mysql -uroot <<SQL
-CREATE USER IF NOT EXISTS '$SMOKE_DB_USER'@'$host' IDENTIFIED BY '$SMOKE_DB_PASS';
-GRANT ALL PRIVILEGES ON *.* TO '$SMOKE_DB_USER'@'$host' WITH GRANT OPTION;
-SQL
+    # shellcheck disable=SC2016  -- $host 需要在这里展开成 SQL 字面量
+    printf "CREATE USER IF NOT EXISTS '%s'@'%s' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON *.* TO '%s'@'%s' WITH GRANT OPTION;\n" \
+      "$SMOKE_DB_USER" "$host" "$SMOKE_DB_PASS" "$SMOKE_DB_USER" "$host" >> "$init"
   done
-  mysql -uroot -e 'FLUSH PRIVILEGES;'
-  # 用与面板相同的方式（TCP + 密码）确认账号可用。
+  chown mysql:mysql "$init" && chmod 0600 "$init"
+  # systemd 可用时也统一手工拉起：CI 是一次性环境，不需要服务单元，只要进程在、参数对。
+  if [ "$SMOKE_SYSTEMD" = 1 ]; then
+    systemctl stop mysql 2>/dev/null || true
+  fi
+  nohup mysqld --user=mysql --init-file="$init" >/var/log/dougong-mysql.log 2>&1 &
+  wait_for "MySQL 就绪（冒烟账号可登录）" 120 \
+    env MYSQL_PWD="$SMOKE_DB_PASS" mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u "$SMOKE_DB_USER" -e 'SELECT 1'
+  rm -f "$init"
   MYSQL_PWD="$SMOKE_DB_PASS" mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u "$SMOKE_DB_USER" -e 'SELECT 1' >/dev/null
 }
 
