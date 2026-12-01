@@ -45,3 +45,9 @@ var (
 	// 相对路径；脚本名白名单）；data.reason（D-16）。
 	ErrAppNodeStartSpecInvalid = New("APP_016", "Node 启动参数非法")
 )
+
+// ErrAppHealthConfigInvalid APP_017 健康检查配置不合法（v1.3 C6，D-21/R-14）：
+// 健康地址非 http/https、主机非本机环回、含非法字符或过长、含 userinfo；
+// 检查间隔不在 10~3600；期望状态码不在 100~599；data.reason + data.field
+// （url / intervalSeconds / expectedStatus）。
+var ErrAppHealthConfigInvalid = New("APP_017", "健康检查配置不合法")

@@ -56,6 +56,14 @@ func newFakeNginx(t *testing.T) *fakeNginx {
 
 func (f *fakeNginx) Available() error { return f.availErr }
 
+// ConfRoot / DirWritable（v0.7 NginxGateway 端口扩面：include 检测）。
+func (f *fakeNginx) ConfRoot() string { return f.root }
+
+func (f *fakeNginx) DirWritable(dir string) bool {
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
+}
+
 func (f *fakeNginx) PriorityDirs() []string {
 	out := make([]string, len(sitesvc.ScanDirNames))
 	for i, d := range sitesvc.ScanDirNames {
@@ -575,4 +583,140 @@ func confEscape(siteID string) string {
 		}
 	}
 	return sb.String()
+}
+
+// v0.7 五新接口（D-24~D-27）：HTTP 全栈——readonly 越界 AUTH_008（remove-preview
+// 入 readAdmin、四个 POST 入 write）；admin 流（预检 / 删除〔trashRoot 经装配
+// 注入的 TrashIntake；测试以服务层 v07_test.go 覆盖编排，此处核权限与包络〕/
+// 移出 / 重新纳入 / 安全响应头 SITE_015 前置与开启包络）。
+func TestV07EndpointsPermissionAndFlow(t *testing.T) {
+	app := newTestApp(t)
+	admin := initWizardAndLogin(t, app)
+	ro := loginAndCreateReadonly(t, app, admin)
+
+	panelFile := app.writeConf(t, "dougong-app.example.com.conf",
+		sitesvc.SiteMarkerPrefix+" type=static\n\nserver {\n    listen 443 ssl;\n    server_name app.example.com;\n    ssl_certificate /etc/ssl/a.pem;\n}\n")
+	existingFile := app.writeConf(t, "legacy.conf",
+		"server {\n    listen 80;\n    server_name old.example.com;\n}\n")
+	panelID := panelFile + "#0"
+	existingID := existingFile + "#0"
+	// 主配置 include sites-enabled（D-22 结论 ok：loaded=true 可断言）。
+	mainBody := "http {\n    include sites-enabled/*.conf;\n}\n"
+	if err := os.WriteFile(filepath.Join(app.gw.root, "nginx.conf"), []byte(mainBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// readonly：预检与全部写接口越界 AUTH_008。
+	env := get(t, app, ro, "/sites/site/remove-preview?siteId="+confEscape(panelID))
+	wantCode(t, env, "AUTH_008")
+	for _, ep := range []struct {
+		path string
+		body any
+	}{
+		{"/sites/site/delete", map[string]any{"siteId": panelID}},
+		{"/sites/site/unmanage", map[string]string{"siteId": panelID}},
+		{"/sites/site/manage", map[string]any{"id": 1}},
+		{"/sites/site/security-headers", map[string]any{"siteId": panelID, "enabled": true}},
+	} {
+		env = post(t, app, ro, ep.path, ep.body)
+		wantCode(t, env, "AUTH_008")
+	}
+
+	// admin：预检包络（action=delete / rootTrashable）。
+	env = get(t, app, admin, "/sites/site/remove-preview?siteId="+confEscape(panelID))
+	wantCode(t, env, "0")
+	var prev struct {
+		Origin        string `json:"origin"`
+		Action        string `json:"action"`
+		FileShared    bool   `json:"fileShared"`
+		RootTrashable bool   `json:"rootTrashable"`
+	}
+	json.Unmarshal(env.Data, &prev)
+	if prev.Origin != "panel" || prev.Action != "delete" || prev.FileShared {
+		t.Fatalf("remove-preview = %s", env.Data)
+	}
+
+	// admin：安全响应头 SITE_015 前置（80 无 ssl 块——用 existing 文件另一块
+	// 不可寻址，改以单独 80 块文件验证）。
+	plainFile := app.writeConf(t, "plain.conf",
+		"server {\n    listen 80;\n    server_name plain.example.com;\n}\n")
+	env = post(t, app, admin, "/sites/site/security-headers",
+		map[string]any{"siteId": plainFile + "#0", "enabled": true})
+	wantCode(t, env, "SITE_015")
+	var r15 struct {
+		Reason string `json:"reason"`
+	}
+	json.Unmarshal(env.Data, &r15)
+	if r15.Reason != "no_https" {
+		t.Fatalf("SITE_015 data = %s", env.Data)
+	}
+
+	// admin：443 块开启 → code 0 + applied 四项；list/detail 包络含 origin/
+	// loaded/securityHeaders；coverage 恒为对象。
+	env = post(t, app, admin, "/sites/site/security-headers",
+		map[string]any{"siteId": panelID, "enabled": true})
+	wantCode(t, env, "0")
+	var sh struct {
+		Enabled bool     `json:"enabled"`
+		Applied []string `json:"applied"`
+	}
+	json.Unmarshal(env.Data, &sh)
+	if !sh.Enabled || len(sh.Applied) != 4 {
+		t.Fatalf("security-headers = %s", env.Data)
+	}
+	env = get(t, app, admin, "/sites/site/detail?siteId="+confEscape(panelID))
+	wantCode(t, env, "0")
+	var det struct {
+		Origin          string `json:"origin"`
+		Loaded          *bool  `json:"loaded"`
+		SecurityHeaders struct {
+			Enabled      bool `json:"enabled"`
+			PanelManaged bool `json:"panelManaged"`
+		} `json:"securityHeaders"`
+	}
+	json.Unmarshal(env.Data, &det)
+	if det.Origin != "panel" || det.Loaded == nil || !*det.Loaded || !det.SecurityHeaders.Enabled || !det.SecurityHeaders.PanelManaged {
+		t.Fatalf("detail = %s", env.Data)
+	}
+	env = get(t, app, ro, "/sites/site/list")
+	wantCode(t, env, "0")
+	var lst struct {
+		Coverage struct {
+			Status string  `json:"status"`
+			Dirs   []any   `json:"dirs"`
+			Reason *string `json:"reason"`
+		} `json:"coverage"`
+		UnmanagedItems []any            `json:"unmanagedItems"`
+		Items          []map[string]any `json:"items"`
+	}
+	json.Unmarshal(env.Data, &lst)
+	if lst.Coverage.Status != "ok" || lst.Coverage.Reason != nil || len(lst.Coverage.Dirs) != 3 || lst.UnmanagedItems == nil {
+		t.Fatalf("list coverage/unmanagedItems = %s", env.Data)
+	}
+
+	// admin：移出管理存量站点 → 0；从清单消失、unmanagedItems 出现；重新纳入
+	// → 0。
+	env = post(t, app, admin, "/sites/site/unmanage", map[string]string{"siteId": existingID})
+	wantCode(t, env, "0")
+	var um struct {
+		ExclusionID int64 `json:"exclusionId"`
+	}
+	json.Unmarshal(env.Data, &um)
+	if um.ExclusionID == 0 {
+		t.Fatalf("unmanage = %s", env.Data)
+	}
+	env = get(t, app, ro, "/sites/site/list")
+	json.Unmarshal(env.Data, &lst)
+	if len(lst.UnmanagedItems) != 1 {
+		t.Fatalf("unmanagedItems = %s", env.Data)
+	}
+	env = post(t, app, admin, "/sites/site/manage", map[string]any{"id": um.ExclusionID})
+	wantCode(t, env, "0")
+	var mg struct {
+		Restored bool `json:"restored"`
+	}
+	json.Unmarshal(env.Data, &mg)
+	if !mg.Restored {
+		t.Fatalf("manage = %s", env.Data)
+	}
 }

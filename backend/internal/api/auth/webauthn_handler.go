@@ -141,7 +141,7 @@ func (h *Handler) RecoveryGenerate(c *gin.Context) {
 	response.OK(c, res)
 }
 
-// RecoveryCount GET /auth/recovery-codes（会话）。
+// RecoveryCount GET /auth/recovery-codes/count（会话；v2.2 订正为三段式）。
 func (h *Handler) RecoveryCount(c *gin.Context) {
 	id, ok := middleware.Identity(c)
 	if !ok {

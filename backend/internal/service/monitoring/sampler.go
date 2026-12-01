@@ -4,7 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"math"
+	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -18,18 +20,26 @@ import (
 // MetricsSampler 是本机指标采样器（api §4.1.1 领域服务；idea.md §5.3 gopsutil
 // 选型，材料给定事实）。逐指标容错（PRD N2）：单指标失败该值 nil + degraded，
 // 不中断采集进程；速率类指标维护累计计数基线，差分 / 实际流逝时间（A-M6/A-M7）。
+// v1.1（D-09）：网络计数按接口独立维护差分基线，所列网卡 = 物理网卡（判定
+// 规则见 listedNICs，编译期常量）。
 type MetricsSampler struct {
 	lastWall     time.Time // 上一轮采样时刻（速率差分基线时钟；零值 = 无基线）
 	lastDiskRead uint64    // 磁盘 IO 累计字节基线
 	lastDiskWr   uint64
-	lastNetUp    uint64 // 网络累计字节基线
-	lastNetDown  uint64
-	lastProcCPU  map[int32]float64 // pid → 累计 CPU 秒基线（瞬时占比差分依据）
+	lastNet      map[string]netCounterBase // 接口名 → 收发累计字节基线（v1.1 逐网卡差分）
+	lastProcCPU  map[int32]float64         // pid → 累计 CPU 秒基线（瞬时占比差分依据）
+	deviceProbe  func(string) bool         // 物理网卡判定探针（默认 sysfs；测试注入）
 }
+
+// netCounterBase 是单接口的收发累计字节差分基线。
+type netCounterBase struct{ sent, recv uint64 }
 
 // NewMetricsSampler 构造采样器（首轮仅建立基线，速率类指标 nil，A-M7）。
 func NewMetricsSampler() *MetricsSampler {
-	return &MetricsSampler{lastProcCPU: make(map[int32]float64)}
+	return &MetricsSampler{
+		lastProcCPU: make(map[int32]float64),
+		deviceProbe: sysfsDeviceEntry,
+	}
 }
 
 // Sample 执行一轮全量采样（ctx 首参贯穿全部 WithContext 读取）。
@@ -76,13 +86,15 @@ func (s *MetricsSampler) Sample(ctx context.Context) Sample {
 	}
 	degraded = degraded || capDegraded
 
-	// 磁盘 IO / 网络速率（全设备合计 ⚠️A13；首轮无基线 → nil 不计 degraded）。
+	// 磁盘 IO 速率（全设备合计 ⚠️A13；首轮无基线 → nil 不计 degraded）。
 	diskRead, diskWrite, derr := s.sampleDiskIO(ctx, hasBaseline, elapsed)
 	smp.DiskIOReadBps, smp.DiskIOWriteBps = diskRead, diskWrite
 	degraded = degraded || derr
-	netUp, netDown, derr := s.sampleNetIO(ctx, hasBaseline, elapsed)
-	smp.NetUpBps, smp.NetDownBps = netUp, netDown
-	degraded = degraded || derr
+	// 网络速率（v1.1 D-09：逐接口计数差分；合计 = 所列网卡有值项之和，I-09；
+	// 单网卡无值不置 degraded，整轮网络采集失败才置位）。
+	ifs, netUp, netDown, nerr := s.sampleNetIO(ctx, hasBaseline, elapsed)
+	smp.NetInterfaces, smp.NetUpBps, smp.NetDownBps = ifs, netUp, netDown
+	degraded = degraded || nerr
 
 	// 负载。
 	if avg, ok := safeRead(ctx, "load", func() (*load.AvgStat, error) {
@@ -153,22 +165,112 @@ func (s *MetricsSampler) sampleDiskIO(ctx context.Context, hasBaseline bool, ela
 	return read, write, false
 }
 
-// sampleNetIO 读取全设备合计网络上下行速率。
-func (s *MetricsSampler) sampleNetIO(ctx context.Context, hasBaseline bool, elapsed float64) (*int64, *int64, bool) {
+// sampleNetIO 逐接口读取网络计数器（v1.1 D-09①：gopsutil pernic=true，每块
+// 网卡独立差分基线，速率 = 计数差 / 实际流逝时间）。返回（逐网卡速率清单，
+// 合计上行，合计下行，整轮采集是否失败）：整轮失败 → 清单 nil + degraded；
+// 无可列示网卡 → 空清单 + 合计 nil（非失败）。
+func (s *MetricsSampler) sampleNetIO(ctx context.Context, hasBaseline bool, elapsed float64) ([]NetInterfaceRate, *int64, *int64, bool) {
 	counters, ok := safeRead(ctx, "net.io", func() ([]gnet.IOCountersStat, error) {
-		return gnet.IOCountersWithContext(ctx, false)
+		return gnet.IOCountersWithContext(ctx, true) // pernic=true：逐接口计数（v1.1 D-09①）
 	})
 	if !ok {
-		return nil, nil, true
+		return nil, nil, nil, true // 整轮网络采集失败：interfaces=null（D-08/4.1.4）
 	}
-	if len(counters) == 0 {
-		return nil, nil, false
+	rates, up, down := s.netRates(counters, hasBaseline, elapsed)
+	return rates, up, down, false
+}
+
+// netRates 由逐接口计数产出所列网卡速率与合计（读取成功路径；合计由明细求和
+// 得出，不另行读取全设备合计——I-09 同源同轮）。读失败不进本函数：差分基线
+// 保留上一轮值，下一轮以更长流逝时间差分。
+func (s *MetricsSampler) netRates(counters []gnet.IOCountersStat, hasBaseline bool, elapsed float64) ([]NetInterfaceRate, *int64, *int64) {
+	byName := make(map[string]gnet.IOCountersStat, len(counters))
+	names := make([]string, 0, len(counters))
+	for _, c := range counters {
+		names = append(names, c.Name)
+		byName[c.Name] = c
 	}
-	up, down := counters[0].BytesSent, counters[0].BytesRecv
-	upBps := diffRate(s.lastNetUp, up, hasBaseline, elapsed)
-	downBps := diffRate(s.lastNetDown, down, hasBaseline, elapsed)
-	s.lastNetUp, s.lastNetDown = up, down
-	return upBps, downBps, false
+	listed := listedNICs(names, s.deviceProbe)
+	rates := make([]NetInterfaceRate, 0, len(listed))
+	next := make(map[string]netCounterBase, len(listed))
+	var upSum, downSum int64
+	hasUp, hasDown := false, false
+	for _, name := range listed {
+		c := byName[name]
+		next[name] = netCounterBase{sent: c.BytesSent, recv: c.BytesRecv}
+		item := NetInterfaceRate{Name: name}
+		if prev, seen := s.lastNet[name]; seen && hasBaseline {
+			// 新出现的网卡当轮无基线 → 双 null；计数回绕由 diffRate 判 nil。
+			item.UpBps = diffRate(prev.sent, c.BytesSent, true, elapsed)
+			item.DownBps = diffRate(prev.recv, c.BytesRecv, true, elapsed)
+		}
+		if item.UpBps != nil {
+			upSum += *item.UpBps
+			hasUp = true
+		}
+		if item.DownBps != nil {
+			downSum += *item.DownBps
+			hasDown = true
+		}
+		rates = append(rates, item)
+	}
+	s.lastNet = next // 基线整体重建：消失的接口随之弃置，重现按新网卡处理
+	// 合计只累加本轮有值网卡，全部无值 → nil（D-09③）。
+	var up, down *int64
+	if hasUp {
+		up = &upSum
+	}
+	if hasDown {
+		down = &downSum
+	}
+	return rates, up, down
+}
+
+// listedNICs 决定快照 net.interfaces[] 与网络合计的覆盖范围（v1.1 D-09②，
+// 编译期常量规则、非用户可配）：主判据 = 物理网卡（存在 /sys/class/net/{name}/
+// device——PCI/USB/平台设备入口）；一块物理网卡都没有时（WSL、LXC 等虚拟化
+// 环境）回退名称规则「非回环且名称不以 docker/veth/br-/virbr 开头」。输出按
+// 名称字典序升序（api 4.1.4 稳定排序，前端按行原位刷新）。
+func listedNICs(names []string, probe func(string) bool) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if probe(n) {
+			out = append(out, n)
+		}
+	}
+	if len(out) > 0 {
+		sort.Strings(out)
+		return out
+	}
+	out = out[:0]
+	for _, n := range names {
+		if n != loopbackName && !isVirtualNICName(n) {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// isVirtualNICName 回退名称规则（D-09②：docker0/veth*/br-*/virbr* 判虚拟）。
+func isVirtualNICName(name string) bool {
+	for _, p := range virtualNICPrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// sysfsDeviceEntry 物理网卡主判据（D-09②）：/sys/class/net/{name}/device 存在
+// 即物理网卡。无 sysfs 平台（Windows 等）恒 false——面板服务端仅 Linux 部署
+// （ADR-008），Windows 形态仅供本地编译。
+func sysfsDeviceEntry(name string) bool {
+	if name == "" || strings.ContainsRune(name, '/') || strings.ContainsRune(name, '\\') {
+		return false // 防御：接口名不进入路径拼接（R-14 输入边界）
+	}
+	_, err := os.Stat(sysfsNetDevicePrefix + name + "/device")
+	return err == nil
 }
 
 // sampleProcesses 枚举进程并计算瞬时 CPU 占比（A-M6：pid→累计 CPU 秒基线差分

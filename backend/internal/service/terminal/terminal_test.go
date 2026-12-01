@@ -29,16 +29,18 @@ func (c *testClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c
 
 func (c *testClock) Advance(d time.Duration) { c.mu.Lock(); c.now = c.now.Add(d); c.mu.Unlock() }
 
-// fakePty 记录写入/尺寸并模拟输出与退出。
+// fakePty 记录写入/尺寸并模拟输出与退出（v0.7：failWrites 注入写失败——
+// 托管会话 Write 报错归因路径用）。
 type fakePty struct {
-	mu        sync.Mutex
-	outCh     chan []byte
-	done      chan struct{}
-	written   [][]byte
-	resizes   [][2]uint16
-	killed    bool
-	waited    bool
-	closeOnce sync.Once
+	mu         sync.Mutex
+	outCh      chan []byte
+	done       chan struct{}
+	written    [][]byte
+	resizes    [][2]uint16
+	killed     bool
+	waited     bool
+	failWrites bool
+	closeOnce  sync.Once
 }
 
 func newFakePty() *fakePty {
@@ -56,9 +58,19 @@ func (p *fakePty) Read(b []byte) (int, error) {
 
 func (p *fakePty) Write(b []byte) error {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.failWrites {
+		return errors.New("fake pty: broken pipe")
+	}
 	p.written = append(p.written, append([]byte(nil), b...))
-	p.mu.Unlock()
 	return nil
+}
+
+// setFailWrites 注入写失败（通道侧终结模拟；happens-before 经帧通道传递）。
+func (p *fakePty) setFailWrites(v bool) {
+	p.mu.Lock()
+	p.failWrites = v
+	p.mu.Unlock()
 }
 
 func (p *fakePty) Resize(cols, rows uint16) error {
@@ -380,7 +392,7 @@ func (e *testEnv) admit(t *testing.T, identitySource, username string) (*Session
 // attach 后台附着（serve 阻塞于空读）。
 func attach(t *testing.T, svc *Service, pending *Session, conn *fakeConn) {
 	t.Helper()
-	go func() { _ = svc.Attach(pending, conn) }()
+	go func() { _ = svc.Attach(context.Background(), pending, conn) }()
 	waitFor(t, "ready frame", func() bool {
 		fs := parseFramesQuiet(conn.framesSnapshot())
 		return len(fs) > 0 && fs[0].Type == FrameReady
@@ -933,7 +945,7 @@ func TestAbortPendingSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("admit: %v", err)
 	}
-	env.svc.Abort(sess, ReasonNetworkError)
+	env.svc.Abort(context.Background(), sess, ReasonNetworkError)
 	if env.svc.registry.Len() != 0 {
 		t.Fatal("abort 不应登记会话")
 	}
@@ -970,7 +982,7 @@ func TestAttachQuotaRace(t *testing.T) {
 		HardDeadlineAt: hardDeadline(now, env.svc.limits.HardLimit),
 	}
 	conn := newFakeConn()
-	if err := env.svc.Attach(race, conn); err == nil {
+	if err := env.svc.Attach(context.Background(), race, conn); err == nil {
 		t.Fatal("配额竞态应返回 TERM_001")
 	} else {
 		wantSymbol(t, err, "TERM_001")

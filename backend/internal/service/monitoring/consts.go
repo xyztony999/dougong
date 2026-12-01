@@ -13,7 +13,18 @@ const (
 	BufferCapacity = 1440
 	// TopN TOP 进程条数（按 cpuPercent 降序，I-06）。
 	TopN = 10
+	// sysfsNetDevicePrefix 物理网卡主判据入口（v1.1 D-09②：存在
+	// /sys/class/net/{name}/device 即物理网卡——回环、网桥、veth、bond、
+	// VLAN 子接口、tun/tap/wg 均无此入口，一并排除）。
+	sysfsNetDevicePrefix = "/sys/class/net/"
+	// loopbackName 回环接口名（回退名称规则固定排除）。
+	loopbackName = "lo"
 )
+
+// virtualNICPrefixes 回退名称规则的虚拟接口前缀（v1.1 D-09②：主判据一块
+// 物理网卡都没有时〔WSL、LXC 等虚拟化环境接口无 device 入口〕，排除名称以
+// 这些前缀开头的接口）。编译期定值，非用户可配。
+var virtualNICPrefixes = []string{"docker", "veth", "br-", "virbr"}
 
 // Window 是趋势时间窗口枚举（metric_window）。
 type Window string

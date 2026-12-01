@@ -47,4 +47,16 @@ var (
 	ErrNotFound = New("NOT_FOUND", "资源或接口不存在")
 	// ErrInternal 未分类错误的对外脱敏表达（细节只进日志）。
 	ErrInternal = New("INTERNAL", "内部错误")
+	// ErrRateLimited 访问频次超限（v0.7 D-P24，api-panel-core.md §3.4 公共块：
+	// 由全局限流中间件直接输出 HTTP 429 + Retry-After 头——面板业务响应中
+	// 唯一的非 200 状态；data={retryAfterSeconds, scope}；前端统一拦截器按
+	// code 全局提示，各模块不单独定义限流码）。
+	ErrRateLimited = New("RATE_LIMITED", "请求过于频繁，请稍后再试")
 )
+
+// RateLimitData RATE_LIMITED 的 data 载荷（D-P24：retryAfterSeconds 向上取整
+// 且 ≥1；scope="global"|"auth"）。
+type RateLimitData struct {
+	RetryAfterSeconds int    `json:"retryAfterSeconds"`
+	Scope             string `json:"scope"`
+}

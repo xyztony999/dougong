@@ -13,20 +13,66 @@ import (
 	"github.com/dougong/dougong/internal/service/audit"
 )
 
-// Gateway 是 ufw/firewalld 命令网关契约（api §4.1.5 FirewallGateway；接口
-// 定义在消费方，实现为 internal/adapter/firewallx.Gateway，main 装配注入
-// ——backend-01 §1）。全部方法 ctx 首参（backend-rules §1.1）；错误以包级
-// 哨兵表达（ErrNoBackend/ErrNotActive/ErrAlreadyExists/ErrRuleNotFound，
-// 其余如实包装原文）；测试以 fake 实现注入（CLI 交互不出本模块单测边界）。
+// Gateway 是 ufw/firewalld 命令网关契约（api §4.1.5 FirewallGateway + v1.1
+// §4.2.5/§4.3.5/§4.4.5 扩展；接口定义在消费方，实现为
+// internal/adapter/firewallx.Gateway，main 装配注入——backend-01 §1）。全部
+// 方法 ctx 首参（backend-rules §1.1）；错误以包级哨兵表达（ErrNoBackend/
+// ErrNotActive/ErrAlreadyExists/ErrRuleNotFound，其余如实包装原文）；测试以
+// fake 实现注入（CLI 交互不出本模块单测边界）。
 type Gateway interface {
 	// Detect 即时探测（D-01：ufw 优先→firewalld→none；只读）。
 	Detect(ctx context.Context) (firewallx.BackendInfo, error)
 	// ListRules 端口级规则实况投影（I-01/I-02；含原文语义）。
 	ListRules(ctx context.Context) ([]firewallx.BackendRule, error)
-	// AddRule 添加（ufw 四动作；firewalld permanent+runtime 双写 D-08）。
+	// AddRule 添加（ufw 四动作；firewalld permanent+runtime 双写 D-08；
+	// v1.1 D-13：firewalld 下 deny/reject/带来源经富规则）。
 	AddRule(ctx context.Context, spec firewallx.RuleSpec) (firewallx.AddResult, error)
 	// DeleteRule 删除（ruleKey=后端原生定位串 D-03）。
 	DeleteRule(ctx context.Context, ruleKey string) (firewallx.DelResult, error)
+
+	// —— v1.1 扩展：服务规则（仅 firewalld，D-14）——
+	// ListServices 默认区域服务规则投影（原生条目 ruleKey="service:<name>" +
+	// 服务类富规则）。
+	ListServices(ctx context.Context) ([]firewallx.BackendServiceRule, error)
+	// AvailableServices 可添加服务名候选（--get-services；字典序升序）。
+	AvailableServices(ctx context.Context) ([]string, error)
+	// ServicePorts 服务端口集（--info-service；解析失败 → error，调用方按
+	// 「无法判定」从严处理）。
+	ServicePorts(ctx context.Context, name string) ([]firewallx.PortSpec, error)
+	// AddService 添加（无来源 ∧ allow → 原生 --add-service；其余 → 富规则；
+	// permanent 先写、runtime 后应用，D-08）。
+	AddService(ctx context.Context, spec firewallx.ServiceSpec) (firewallx.AddResult, error)
+	// DeleteService 删除（ruleKey 以 "service:" 开头 → --remove-service；否则
+	// → --remove-rich-rule；双写）。
+	DeleteService(ctx context.Context, ruleKey string) (firewallx.DelResult, error)
+
+	// —— v1.1 扩展：名单条目（ufw / firewalld，D-15）——
+	// ListAddresses 来源规则投影（ufw：To=Anywhere 的来源行；firewalld：仅含
+	// source 的富规则）。
+	ListAddresses(ctx context.Context) ([]firewallx.BackendAddressRule, error)
+	// AddAddress 添加（ufw：<action> from <addr>；firewalld：富规则双写）。
+	AddAddress(ctx context.Context, spec firewallx.AddressSpec) (firewallx.AddResult, error)
+	// DeleteAddress 删除（ruleKey 寻址；ufw：delete <action> from <addr>）。
+	DeleteAddress(ctx context.Context, ruleKey string) (firewallx.DelResult, error)
+
+	// —— v1.1 扩展：区域（仅 firewalld，D-17/D-18）——
+	// ListZones 区域配置投影（[--permanent] --list-all-zones；permanent=false
+	// 为运行态）。
+	ListZones(ctx context.Context, permanent bool) ([]firewallx.BackendZone, error)
+	// DefaultZone 当前默认区域（--get-default-zone）。
+	DefaultZone(ctx context.Context) (string, error)
+	// SetDefaultZone 切换默认区域（permanent 先写、runtime 后应用，D-18）。
+	SetDefaultZone(ctx context.Context, zone string) (firewallx.DualResult, error)
+	// BindInterface 调整网卡所属区域（permanent 先写、runtime 后应用）。
+	BindInterface(ctx context.Context, zone, iface string) (firewallx.DualResult, error)
+}
+
+// HostInterfaceSource 是主机网卡清单取数契约（v1.1 D-16；实现为
+// adapter/netlisten 同源通道——与监听端口取数统一 gopsutil 纯库直读；取数
+// 失败如实报错、不返回虚构清单。方法名 ListNames 与同源通道的监听端口 List
+// 区分——两者由同一 *netlisten.Source 实现，main 装配传同一实例）。
+type HostInterfaceSource interface {
+	ListNames(ctx context.Context) ([]string, error)
 }
 
 // ListenPortSource 是监听端口实况取数契约（api §4.1.5；实现为

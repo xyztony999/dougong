@@ -61,17 +61,35 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	if req.Root != "" && !s.gw.Exists(req.Root) {
 		return nil, fieldError("root", "根目录不存在")
 	}
-	// D-15 防重：同「主域名+监听端口」server 块已存在（扫描实况）。
+	// D-15 防重：同「主域名+监听端口」server 块已存在（扫描实况；v0.7 以
+	// 全量为准——命中已移出管理的站点时 existingSiteId=null、unmanaged=true，
+	// 移出不会使重复建站可行，D-26/v3.1）。
 	scan, err := s.scanSites(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if existing := findDuplicateSite(scan, primary, listenPort(req.Listen)); existing != "" {
-		return nil, errcode.ErrSiteExists.WithData(ExistingSiteData{ExistingSiteID: existing})
+		e := scan.Find(existing)
+		unmanaged := false
+		if e != nil {
+			managed, merr := s.managedView(ctx, scan)
+			unmanaged = merr == nil && !containsEntry(managed, existing)
+		}
+		payload := ExistingSiteData{Unmanaged: unmanaged}
+		if !unmanaged {
+			id := existing
+			payload.ExistingSiteID = &id
+		}
+		return nil, errcode.ErrSiteExists.WithData(payload)
 	}
-	// D-03 落点：首个存在可写惯例目录 + dougong-{规范化主域名}.conf。
-	dir, err := s.gw.FirstWritableDir()
+	// v0.7 D-22 落点：写入目录由配置加载结论择定（被 nginx 加载且可写；多
+	// 可用沿既有优先级取首个——既有择一结果不回退；结论 ok 且无候选 →
+	// SITE_020；partial/unknown 回退 FirstWritableDir 并随响应如实标注）。
+	dir, _, err := s.ManagedWriteDir(ctx) // fallback 标记随 list coverage 呈现
 	if err != nil {
+		if isNoWritableLoadedDir(err) {
+			return nil, err // SITE_020 原样上浮（data.mainConf/dirs）
+		}
 		return nil, errcode.ErrNginxUnavailable.WithData(ReasonData{Reason: err.Error()})
 	}
 	file := filepath.Join(dir, NewSiteFilePrefix+normalizeDomain(primary)+".conf")
@@ -82,15 +100,27 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	if rerr := s.reloadAfterWrite(ctx); rerr != nil {
 		return &CreateSiteData{
 			SiteID: buildSiteID(file, 0), Type: req.Type,
-			ServerNames: req.ServerNames, Listen: req.Listen, SourceFile: file,
+			ServerNames: req.ServerNames, Listen: req.Listen,
+			SourceFile: file, SourceDir: dir,
 		}, rerr
 	}
 	s.auditAction(ctx, actor, AuditActionSiteCreated, ObjectTypeSite, buildSiteID(file, 0),
-		map[string]any{"type": req.Type}, true)
+		map[string]any{"type": req.Type, "sourceDir": dir}, true)
 	return &CreateSiteData{
 		SiteID: buildSiteID(file, 0), Type: req.Type,
-		ServerNames: req.ServerNames, Listen: req.Listen, SourceFile: file,
+		ServerNames: req.ServerNames, Listen: req.Listen,
+		SourceFile: file, SourceDir: dir,
 	}, nil
+}
+
+// containsEntry 在管视图内 siteId 存在判定（D-15 unmanaged 标记推导）。
+func containsEntry(entries []SiteEntry, siteID string) bool {
+	for i := range entries {
+		if entries[i].SiteID == siteID {
+			return true
+		}
+	}
+	return false
 }
 
 // requirePool pool 实况存在性（SITE_009，D-14 实时读取）；命中返回 pool
@@ -138,9 +168,13 @@ func findDuplicateSite(scan *ScanResult, primary, port string) string {
 }
 
 // renderTemplate 按类型生成 server 块文本（三模板，FR-14~16；poolSocket 为
-// php_fpm pool 的 listen 实况值）。
+// php_fpm pool 的 listen 实况值）。v0.7（D-24/I-17）：首两行固定为面板标记
+// `# dougong: site type=<模板>` + 一个空行——标记行后必留空行，nginxx 停用
+// 块识别按连续注释行分组剥离判定，标记行若与被注释的 server 块相邻会被并
+// 入同一注释组导致停用块无法识别（解析器已同步加固：遇标记行断组）。
 func renderTemplate(req CreateSiteRequest, poolSocket string) string {
 	var sb strings.Builder
+	sb.WriteString(SiteMarkerPrefix + " type=" + req.Type + "\n\n")
 	sb.WriteString("server {\n")
 	sb.WriteString("    listen " + req.Listen + ";\n")
 	sb.WriteString("    server_name " + strings.Join(req.ServerNames, " ") + ";\n")

@@ -161,6 +161,12 @@ func (f *apiFakes) ConfigApply(_ context.Context, file, content string, _ bool) 
 
 func (f *apiFakes) ConfigRemove(_ context.Context, _ string) error { return nil }
 
+// ManagedWriteDir 写入目录选择供给替身（v0.7 D-19①）：恒返回惯例目录（测试
+// 落地块目录选择经 pipeline 择定语义）。
+func (f *apiFakes) ManagedWriteDir(_ context.Context) (string, bool, error) {
+	return "/etc/nginx/conf.d", false, nil
+}
+
 func (f *apiFakes) EnvStatus(_ context.Context, _ string) (bool, string, bool) {
 	return true, "1.0", true
 }
@@ -247,6 +253,7 @@ type nginxAdapter struct{ f *apiFakes }
 func (a nginxAdapter) ScanConfDirs() ([]nginxx.FileSnapshot, error) { return a.f.ScanConfDirs() }
 func (a nginxAdapter) ReadFile(p string) (string, time.Time, error) { return a.f.ReadFileConf(p) }
 func (a nginxAdapter) FirstWritableDir() (string, error)            { return "/etc/nginx/conf.d", nil }
+func (a nginxAdapter) ConfRoot() string                             { return "/etc/nginx" }
 
 // ---- 测试装配 ----
 

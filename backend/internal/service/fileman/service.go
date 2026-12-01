@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
@@ -23,7 +24,8 @@ type AuditRecorder interface {
 // Service 是文件管理器门面（22 接口的业务承载；handler 薄壳，不感知 HTTP）。
 // 各领域服务方法按文件分置：projector（entry/list）、scope（path-scope）、
 // transfer（上传/分块/下载）、edit（在线编辑）、entry（整理动作）、meta
-// （chmod/chown/候选）、archive（压缩/解压）、trash（回收站）。
+// （chmod/chown/候选）、archive（压缩/解压）、trash（回收站）、trashintake
+// （被依赖契约 TrashIntake，v1.2 §4.3）。
 type Service struct {
 	gw     FSGateway
 	store  *storefileman.Store
@@ -31,6 +33,13 @@ type Service struct {
 	guard  *PathScopeGuard
 	chunks *ChunkStore
 	clock  func() time.Time
+	// chmodRecursiveLimit 递归 chmod 子树条目数上限（D-17；默认为编译期
+	// 常量 ChmodRecursiveMaxEntries，可注入覆盖供测试）。
+	chmodRecursiveLimit int
+	// panelOwnedDirs 面板自有目录清单（v1.2 Gate 1 补强：PANEL_OWNED_DIRS，
+	// 装配期由 main 注入——取值权威在 site-mgmt 侧 api-site-mgmt.md §3.4，
+	// 本模块不自行推断、不写死路径）。保护判定见 trashintake.go。
+	panelOwnedDirs atomic.Pointer[[]string]
 }
 
 // New 构造服务（clock 为 nil 用 time.Now；rec 为审计 OHS，R-03）。
@@ -39,14 +48,32 @@ func New(gw FSGateway, st *storefileman.Store, rec AuditRecorder, guard *PathSco
 	if guard == nil {
 		guard = NewGuard(ScopeConfig{RootPath: "/"}) // 防御默认（正常装配必传）
 	}
-	return &Service{
-		gw:     gw,
-		store:  st,
-		audit:  rec,
-		guard:  guard,
-		chunks: NewChunkStore(time.Now),
-		clock:  time.Now,
+	empty := []string(nil)
+	s := &Service{
+		gw:                  gw,
+		store:               st,
+		audit:               rec,
+		guard:               guard,
+		chunks:              NewChunkStore(time.Now),
+		clock:               time.Now,
+		chmodRecursiveLimit: ChmodRecursiveMaxEntries,
 	}
+	s.panelOwnedDirs.Store(&empty)
+	return s
+}
+
+// SetPanelOwnedDirs 注入面板自有目录清单（PANEL_OWNED_DIRS，v1.2 Gate 1
+// 补强；装配期调用一次）：TrashIntake 对清单内目录及其上下级恒拒
+// FILE_016 reason=protected。传 nil/空清单=仅文件系统根、系统关键目录
+// （TRASH_PROTECTED_DIRS）、面板数据目录与回收站目录防线生效。
+func (s *Service) SetPanelOwnedDirs(dirs []string) {
+	cp := append([]string(nil), dirs...)
+	s.panelOwnedDirs.Store(&cp)
+}
+
+// panelOwned 返回当前注入的面板自有目录副本。
+func (s *Service) panelOwned() []string {
+	return *s.panelOwnedDirs.Load()
 }
 
 // Guard 暴露守卫（main 启动加载/装配与 api 层测试使用）。

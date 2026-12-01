@@ -150,7 +150,7 @@
 - 数据：2 表 DDL（panel_config/panel_cert 单行表，I-P01/D-P04）随 002 迁移落库；§5.2 SQL 清单 5 条全实现（参数化、白名单列）；配置保存与审计/证书生成同事务（I-P07/I-05）
 - 关键实现裁定：A-P1~A-P10（见上表）——含 EntryPathHandler 必须包裹 gin engine 之外（gin 路由解析先于中间件，gin middleware 内改写路径无效）
 - 测试：8 包 `go test -race -count=1 ./...` 全绿；本模块新增 3 测试文件 20+ 用例（表驱动 + httptest 全栈）
-- 遗留（非阻断）：版本源适配器未装配（prd 待对齐-1 源未锁定，触发即 PANEL_005，A-P8）；协议模式（HTTP↔TLS）随 systemctl 重启生效、证书材料热读取即时生效（A-P3）；会话参数透传为秒数整数（A-P2）
+- 遗留（非阻断）：~~版本源适配器未装配~~（订正 2026-12-01，Gate 1 W-06：版本源已装配——v0.6.2 落地 main.go WithVersionSource(&GitHubReleaseSource{})，默认 GitHub Releases 最新 tag，超时 10s 编译期常量；未装配时触发 PANEL_005 的降级路径仅存于测试替身）；协议模式（HTTP↔TLS）随 systemctl 重启生效、证书材料热读取即时生效（A-P3）；会话参数透传为秒数整数（A-P2）
 
 - [x] T10 · 复核运行（2026-11-14，重复派发的验收核验，沿 account-auth T09 先例）
   - 现状：本 ask 再次派发时 backend/ 已含 panel-core 全量交付（T01~T07 全 [x]，INDEX backend=done）——按「不破坏已验证成果」原则不重建，逐项核验：7 接口路由与 §3.3 权限矩阵（api/panel/routes.go：GET 3 两角色 / POST 4 admin+CsrfGuard→RequireRole）、PANEL_001~006（errcode/panel.go）、2 表 DDL 逐字（002_panel_core.sql ↔ api §5.3）、EntryPathHandler 全局网关（middleware/entrypath.go，net/http 包装 gin 之外 + 标准 404 无业务码 + fail-closed）、ModuleMenuRegistry 构建期登记与角色过滤（service/panel/menu.go）、D-P02 Bootstrap 基线/pendingRestart、D-P06 TLS GetCertificate 热读取、D-P08 session 透传秒数+update 拒 session 字段、I-P05 双重门控、I-P06 零材料下发、I-P07 单事务+同事务审计——均确认在位；stack-specs 经 Skill 工具仍不可加载（沿 A-P1 直读等效全文）
@@ -1250,3 +1250,685 @@
 - [x] 自验：go build/vet=0；gofmt 0；Windows 全仓 test 56 包 0 FAIL；Linux 交叉 amd64 build=0；**交叉编译测试二进制在 WSL 实跑**——toolx/api·dbtools PASS，service·dbtools 首跑 FAIL=我新加的反向断言过宽（`{TOOL_DIR}/phpmyadmin` 误命中合法的 phpmyadmin-fastcgi.conf；Windows 因分隔符差异假阴性）→ 收紧为正斜杠归一+结尾斜杠后 PASS；变异检验：去掉「逐级向上 chmod」→ umask 用例精确抓到隐式目录 0700
 - [x] A-DBT19 实现裁定：config.inc.php/signon.php 随程序树 0644（PHP-FPM worker 须读；内含 blowfish 密钥与内部秘密头——后者在 nginx 注入配置里本为 0644 可读，D-11 三重防护不依赖其保密）；不做 php-fpm 属主推导（各发行版 socket 属主/池用户不一致，猜错即不可用），TempDir 用粘滞位 1777；SELinux 下 php-fpm 对 tmp 的写权限标签归 RHEL 实机轮（至多 TempDir 警告）；TOOL_WEB_DIR 不开放为用户配置
 - [x] Linux/Windows 双平台教训：路径断言一律经 filepath.ToSlash 归一并带结尾分隔符——模板以 "/" 拼接而 filepath.Join 随平台，Windows 全绿不代表 Linux 全绿——同「Linux CI 先绿再打 tag」教训再添一例
+
+
+## v0.7 增量：cron-backup + database-mgmt 后端（2026-11-30，api-cron-backup.md v2.1 + api-database-mgmt.md v2.7）
+
+> 输入：api-cron-backup.md v2.1（B2/C1/C2 + v2.1 跨模块登记）、api-database-mgmt.md v2.7（D-28~D-30 + v2.7 提供方义务）、两模块 prd v1.1/v1.4、D0 报告 §3/§4/§8、Gate 1 报告（W-01~W-05 已订正入文档）、Gate 1 增补（R1 节）。范围：cronback（HTTP /cron/*）与 dbmgmt（进程内 OHS 两项）；附带缺陷 /cron/job/list 空 crontab、依赖小升 + make vuln、lego 单独试升。
+
+- [x] T01 · 缺陷修复（先红后绿）：/cron/job/list 主机无 crontab/不可读 → 空列表（HTTP 200、code 0、items=[]、systemEntries 按实况），不返回 INTERNAL、不新增错误码；根因 cronx gateway lookupErr 未映射业务码（cronx.ErrCrontabUnavailable 哨兵 + cronback ListCronJobs 映射；写接口失败语义不变）
+- [x] T02 · 迁移 021_cron_backup_job_enabled.sql（ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1，存量全启用）；store/cronback：Job.Enabled 读写、SetEnabled（SQL #10）；升级测试 U1 带数据升级 / U2 幂等重放 / U3 全新安装 / U5 行为回归（U4 不适用——无表重建）
+- [x] T03 · cron-backup service：backup-job/detail 读接口（编辑回填唯一来源 D-15，两角色沿 list）、enable/disable 幂等启停（D-16，无操作不写库不写审计）、list +enabled +sourceSummary[].engine +停用 nextFireAt=null、调度 tick 仅对启用中任务判定到期（D-13 v2.0）、可备份引擎门槛 I-12/D-18（redis 拒、mongodb socket 拒、mysql/mariadb/mongodb-tcp 放行）、update 不触碰 enabled、run 不读 enabled
+- [x] T04 · cron-backup MongoDB 备份：backupx mongodump 归档（参数数组、--config 临时密码文件、mongo-{实例}-{库}.archive.gz / 整实例单归档、失败原因可辨：未找到/版本过旧<100.3/实例未就绪/stderr 首行、进程退出后 Release）；dbmgmt 侧 InstanceArchive 扩 ConnMode（结构化 InstanceArchiveInfo）+ MongoDumpTarget（0700 专用临时子目录 + 0600 密码文件 + 启动清扫 + socket → DBM_030）
+- [x] T05 · 配置键 cron.mongodump_bin（默认 "mongodump"，DOUGONG_MONGODUMP_BIN，空值启动校验失败）；cron.journalctl_bin 为既有键跨模块共用（service-mgmt adapter/journalx，R2 落码，本轮零代码改动）
+- [x] T06 · database-mgmt：CredentialChangeNotifier/CredentialChangeSubscriber 契约（签名照 api-database-mgmt §4.9 契约块；D-30 调用语义——提交后/响应前/同步/不重试/30s 上限/ctx 不随浏览器断开取消/panic 隔离）；三写点（instance/credentials、mysql/root-password、redis/password）提交成功后通知；ReadyInfo +CredentialsUpdatedAt（4 字段权威定义）；D-29③ 四写点推进 cred_updated_at 落证测试（DBM_019/探测/rescan/remove 不推进）
+- [x] T07 · 附带：第三方依赖小升（x/net→v0.60.0、go-jose/v4→v4.1.4、gorilla/websocket 小升）+ make vuln 前后对比；lego v4.22.2→v4.34.x 单独评估（build+全量测试绿才保留）
+- [x] 自验：gofmt/go build/go vet/GOOS=linux build/go test -count=1 全量/WSL 交叉测试/make check-noshell/T07 扫描
+
+### R1 实现报告（2026-12-01，cron-backup + database-mgmt 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单**
+- cron-backup：+3 端点（GET /cron/backup-job/detail 两角色；POST /cron/backup-job/enable、/disable admin+CSRF）；迁移 021_cron_backup_job_enabled.sql（ADD COLUMN enabled DEFAULT 1）；list +enabled +sourceSummary[].engine、停用 nextFireAt=null；调度 tick 仅启用中任务（D-13 v2.0）；可备份引擎门槛 I-12/D-18（redis/socket-mongodb 保存期 CB_001 拒）；update 不含 enabled；run 不读 enabled；MongoDB 源执行分流（backupx mongodump --config 临时密码文件、整实例单归档 mongo-{实例}.archive.gz、指定库 mongo-{实例}-{库}.archive.gz、失败可辨：未检出/版本过旧(<100.3)/实例未就绪/stderr 首行）；配置键 cron.mongodump_bin（默认 mongodump，DOUGONG_MONGODUMP_BIN，空值校验失败）；cron.journalctl_bin 既有键零代码改动（service-mgmt adapter/journalx 归 R2）。
+- database-mgmt：CredentialChangeNotifier/CredentialChangeSubscriber 契约（crednotify.go，签名照 §4.9 契约块逐字；三写点 instance/credentials、mysql/root-password、redis/password 提交成功后同步通知；D-30 语义：WithoutCancel+30s 上限+不重试+panic/错误隔离）；ReadyInfo 扩 CredentialsUpdatedAt（§4.9 权威 4 字段）；InstanceArchive 结构化 InstanceArchiveInfo{Found,Engine,ConnMode,InstanceName}（cronback 消费方别名）；MongoDumpTarget（0700 专用子目录 tmp-mongo-dump + 0600 密码文件 + Release 幂等 + 启动清扫 SweepMongoDumpTempFiles + socket→DBM_030 data.reason=socket_mode）；错误码 +DBM_030；main 装配 SetDataDir/Sweep/NewExecutor 三参。
+- 附带：缺陷 /cron/job/list 修复（cronx.ErrCrontabUnavailable 哨兵→空列表，写路径语义不变）；依赖小升 x/net v0.59.0→v0.60.0、go-jose/v4 v4.0.4→v4.1.4、gorilla/websocket v1.5.3→v1.5.4-0.20240701034025-d67f41855da4（无 tag 版，钉 advisory 建议伪版本）；lego v4.22.2→**v4.34.0 保留**（编译+全量测试绿，acme 适配层零 API 变更；连带 go-isatty/backoff-v5/validator/otelhttp 等 transitive 随升）。
+
+**2. 文件清单（新增/修改）**
+- 新增：store/migrations/021_cron_backup_job_enabled.sql；service/dbmgmt/mongodump.go、crednotify.go；测试 store/migrate_021_test.go、service/cronback/v07_test.go、service/dbmgmt/v07_test.go、adapter/backupx/mongo_test.go、config/cron_test.go。
+- 修改：adapter/cronx/{crontab,gateway}.go；store/cronback/{models,job_repo}.go；service/cronback/{ports,service,run,dto,validate,scheduler,consts}.go；api/cronback/{routes,handler}.go；adapter/backupx/executor.go；service/dbmgmt/{ohs,toolgateway,service,instance,mysql}.go；errcode/dbmgmt.go；config/config.go；cmd/dougong/main.go；go.mod/go.sum。
+- 共享接线最小增量：main.go（3 行装配）、config.go（MongodumpBin 一键）、errcode/dbmgmt.go（DBM_030 一码）、api/cronback/routes.go（+3 路由）。**dbtools 侧注册（dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)）留给 R4**——dbtoolsSvc 尚无 OnInstanceCredentialsChanged 实现，本轮只交付提供方。
+
+**3. 测试（新增；先红后绿证据）**
+- 缺陷 1：TestListCronJobsCrontabUnavailableReturnsEmpty——修复前红：`list with unavailable crontab err = cronback: list crontab: cronx: crontab unavailable..., want empty list (no error)`；修复后绿。
+- 迁移：TestMigrate021UpgradeWithData（U1 带数据）/ReplayIdempotent（U2）/FreshInstallDefaultEnabled（U3）；U5 行为回归=TestSchedulerSkipsDisabledJobsAndManualRunAllowed。
+- cronback service：TestBackupEligibilityGate / TestBackupJobDetailStructuredFields / TestSetBackupJobEnabledIdempotentAndAudit / TestUpdateBackupJobKeepsEnabled。
+- backupx：TestMongoDumpWholeInstanceSingleArchive / NamedDatabaseArchive / FailureStderrFirstLine / VersionTooOldClassified / BinaryMissingReason（helper-process 替身 mongodump，跨平台）。
+- dbmgmt：TestMongoDumpTargetTCPWritesPasswordFile / SocketRejectedDBM030 / Prechain / TestYAMLDoubleQuotedEscaping / TestReadyInfoCredentialsUpdatedAt / TestCredentialChangeNotifierOnWritePoints（三写点+前置失败不通知+错误/panic 隔离+D-30⑤ 父取消不传导）/ TestBootstrapFirstWriteAdvancesCredUpdatedAt / TestProbeUpdatesDontAdvanceCredUpdatedAt。
+- api：TestJobListUnavailableCrontabEmptyList / TestBackupJobDetailEnableDisableChain（权限矩阵/CSRF/幂等/CB_001·CB_004）。
+
+**4. 验证结果（backend/ 下实跑）**
+- gofmt -l ./internal ./cmd → 空；go build ./... → 0；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → 0；go vet ./... → 0。
+- go test -count=1 ./... → 58 包 ok、FAIL 0（Windows）。
+- WSL 交叉实跑：backupx/dbmgmt/cronback(service)/api·cronback/store 五包测试二进制全 PASS（dbmgmt 0600 档位断言仅非 Windows 生效，Linux 实证通过）。
+- make check-noshell → 阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- make vuln → **代码可达 8→0**（基线：高危 2〔x/net GO-2026-6617〕、中 1〔websocket GO-2026-6278〕、低 1〔lego GO-2025-3847〕、未分级 4；升后 0，阻断 6→0，结论通过）；余 8 个均为代码未调用的 required 级（docker×5、x/crypto/openpgp、x/net html×2——后者需 v0.62.0，超出本轮小升指定版本，留待后续）。
+- T07：G-01 零新增 shell 拼接（新增 exec 仅 backupx mongodump 参数数组，密码经 --config 文件不进 argv）；G-02 Sprintf SQL 0；G-03 硬编码凭据 0（密码文件内容运行期生成）；G-04 SQL 仅 store 层（021+job_repo）；G-05 新代码 panic 0（仅 recover 隔离）；G-06 新增 goroutine 0（通知为写点内同步调用）；G-07 全绿（上行）；G-08 用户可见消息 0 命中。
+
+**5. 入口可达性（后端侧）**
+- 启停：列表状态列开关（前端并行轮）→ POST /cron/backup-job/enable|disable（admin+CSRF）→ SetBackupJobEnabled → UPDATE+审计同事务；幂等无操作不写库不写审计。
+- 编辑回填：编辑抽屉 → GET /cron/backup-job/detail（两角色）→ 保存 POST /cron/backup-job/update（不含 enabled）。
+- MongoDB 备份：任务 create/update 校验（InstanceArchive 引擎门槛 CB_001）→ run → backupx mongodump（密码文件不进 argv/响应/日志）；产物经 backup-run/detail files + download 既有通道。
+- 通知提供方：main 装配期注册（R4 接线）；db-tools 比对点消费 tool/list credentialStale（R4 落码）。
+
+**6. 设计偏差与裁定（编号接 tasks.md 既有模块序列）**
+- A-C15：list/detail DTO 按 D-15 拆分——SourceItemReq（请求）/SourceSummaryDTO（list 概要）/SourceDetailDTO（detail 结构化）；list 响应**移除**实现曾超集透传的 path/instanceId/database（契约收缩，前端须同轮切 detail 回填）；detail 源项 instanceId 对 site_dir 项省键（非显式 null）——「其余可空字段显式 null」在 site_dir/database 两形态分别取「无该键」语义（与 create 请求形态一致）。
+- A-C16：调度器对停用任务直接跳过（不解析表达式、不进 next 状态表）——重启用后下一 tick 自当时刻重算，与 D-13 v2.0/D-16 一致。
+- A-C17：mongodump「版本过旧」判定=stderr 含 "config" + unknown/unrecognized/parse/not supported/invalid option 关键词（不额外起 --version 子进程探测；误判只影响失败文案不影响成败）。
+- A-C18：Engine 字段为空的 SourceSpec（存量/既有测试构造）仍走 MySQL 族路径——引擎分流仅 engine=="mongodb" 生效，既有行为零变化（fail-safe）。
+- A-C19：mongodump 二进制在 NewExecutor 构造期 exec.LookPath 预解析，缺失仅在 MongoDB 源执行时如实失败（不阻断非 Mongo 备份、不预拒任务保存——D-17「执行期失败如实记录」口径）。
+- A-DB17：D-30⑤「不随浏览器断开取消」用 context.WithoutCancel + WithTimeout(30s) 实现（Go 1.21+ 原语）；单订阅方 panic recover 隔离于 notifyOne；无队列无重试。
+- A-DB18：临时密码文件启动清扫为装配期同步调用（SweepMongoDumpTempFiles，非后台 goroutine）；目录不存在=无遗留常态静默。
+- A-DB19：D-29③(a) 四写点推进 cred_updated_at 由既有 UpdateCredentials/UpdateTargetAndCredentials「每次写 now」结构天然满足（无值判断分支）；本轮以 store 层直证测试锁定「探测 UpsertDiscovered/UpdateConnState 不触碰该列」，DBM_019 分支不推进由「UpdateCredentials 未执行」结构保证。
+- A-DB20：InstanceArchive 改结构化返回（InstanceArchiveInfo 单一定义在提供方 dbmgmt，cronback 以别名消费——dbtools ReadyInfo 先例）；ReadyInfo 按 §4.9 权威 4 字段落码（dbtools 侧为别名，additive 无感）。
+- A-DB21：gorilla/websocket 无 v1.5.4+ 正式 tag——按 GO-2026-6278 建议钉伪版本 v1.5.4-0.20240701034025-d67f41855da4（官方修复提交，unreleased 小升）。
+- A-DB22：x/net 按任务指定升至 v0.60.0；GO-2026-6860/6866 需 v0.62.0（代码未调用层，仅 report 级），不在本轮指定范围，留待后续批次。
+
+**7. 未完成项与交接**
+- db-tools 订阅侧（OnInstanceCredentialsChanged 实现 + main 注册 dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc) + cred_synced_at 比对）归 R4（批2a）——本轮提供方契约、三写点编排、ReadyInfo 字段已就绪，R4 落码即可接。
+- cron.journalctl_bin 跨模块消费（service-mgmt journalx）归 R2；api-panel-core 3.4 配置键登记表为设计文档侧（本轮不代改）。
+- x/net v0.62.0（清 GO-2026-6860/6866）、docker 客户端漏洞（GO-2026-4883 等 5 项，代码未调用）、x/crypto openpgp——均 required 级非阻断，建议另批评估。
+- 给 Gate 2：DBM_030 仅进程内返回（无 HTTP 映射面）；backup_run.error_message 为用户可见失败原因（mongodump 文案已按 ER-04 人工读）；list 响应字段收缩（A-C15）需前端同轮已对齐（并行轮任务书含「编辑抽屉按 detail 回填」）。
+- 升级注意（CHANGELOG 素材）：升级后备份任务全部保持启用（迁移 021 存量 DEFAULT 1）；MongoDB 备份需主机安装 MongoDB Database Tools ≥ 100.3（mongodump）；数据库实例密码修改后，数据库工具保存的登录信息在打开时自动同步（通知主通道+打开时校正兜底）；主机未安装 crontab 时计划任务页显示「无任务」空态（不再报内部错误）；漏洞修复：WebSocket/HTTP2/ACME 客户端相关已知漏洞已随依赖升级消除。
+
+## v0.7 增量：file-manager + terminal 后端（2026-11-30，api-file-manager.md v1.2 + api-terminal.md v1.5）
+
+> 输入：api-file-manager.md v1.2（v1.1 递归 chmod D-17 / v1.2 TrashIntake §4.3、D-18~D-20、迁移 026、FILE_016）、api-terminal.md v1.5（v1.2 idle_warning D-10 + 粘贴确认 D-11 + 配置键两枚 / v1.3~v1.5 托管会话 D-12、TerminalSessionHost §4.1.4、归因框架）、两模块 prd、D0 报告 §3/§4/§8、Gate 1 报告（订正已入文档）、Gate 1 增补（R2 节：保护集装配期并入 PANEL_OWNED_DIRS、authsvc.Identity=internal/service/auth、CheckTrashable 只收 dirPath、Kill EOF 用会话关闭标记抑制、粘贴确认弹窗前端约束）。范围：fileman（HTTP /files/*、store）与 terminal（/terminal/*、middleware/terminalws、api/terminal WS 适配导出）；docker/site-mgmt 两侧消费归后续轮次。
+
+- [x] T01 · fileman 数据层：迁移 026_file_manager_trash_source.sql（trash_entry +source TEXT NOT NULL DEFAULT 'file_manager' / +source_ref TEXT，ADD COLUMN 型重放升级测试 U1~U5）；store/fileman TrashEntry +Source/SourceRef 读写
+- [x] T02 · fileman 递归 chmod（D-17）：FSGateway +CountTree/+ChmodTree（fslocal 实现：不跟随符号链接 WalkDir、先目标自身后子项、失败汇总）；service Chmod +recursive（缺省 false 行为不变；仅目录 FILE_001 field=recursive；清点超上限 FILE_011 零变更；先自身后子项；部分失败汇总 appliedCount/skippedCount/failedCount/failures≤20）；常量 CHMOD_RECURSIVE_MAX_ENTRIES=50000 / CHMOD_FAILURES_LIST_MAX=20；响应字段 additive（非递归 recursive=false/applied=1/skipped=0/failed=0/failures=[]）；审计 detail 扩 4 字段
+- [x] T03 · fileman 回收站对外入站 TrashIntake（§4.3/D-18~D-20）：CheckTrashable（只收 dirPath）与 TrashDirectory（先校验后执行、rename 原子入站不复制、同事务登记+file_deleted 审计、失败补偿移回）；结构性校验六步（形态→存在→目录且自身非符号链接→受保护目录→非挂载点→同文件系统）；常量 TRASH_PROTECTED_DIRS / TRASH_ENTRY_SOURCES / TRASH_SOURCE_REF_MAX=255；保护集装配期注入（SetPanelOwnedDirs，main 先注入空清单留注释指向 site-mgmt 接入点）；FILE_016 DIR_NOT_TRASHABLE（reason ∈ protected/mount_point/cross_device/symlink）；trash/list +source/+sourceRef；trash_restored detail +source；HTTP 删除 source=file_manager 缺省
+- [x] T04 · terminal v1.2：idle_warning 帧（剩余 ≤5min 每空闲周期至多一次、idleWarned 随 TouchActivity 清零、不改 I-03 判定）；ready 帧 limits +idleWarnSeconds/pasteConfirm{maxLines,maxChars}；配置键 terminal.paste_confirm_lines（默认 30）/ terminal.paste_confirm_chars（默认 4096），DOUGONG_TERMINAL_PASTE_CONFIRM_*，非负整数启动校验 fail-fast
+- [x] T05 · terminal 托管会话（D-12）：TerminalSessionHost { CountByUser/AdmitExternal/Attach/Abort }（签名照 api-terminal.md v1.4 §4.1.4 契约块逐字）；HostedMeta（Kind/TargetID/TargetName/Shell/RunUser/AuditProfile/ClassifyEnd）；identity.source +container_exec（握手端点不接受）；end_reason +target_gone；ready 帧 target{kind,id,name,shell}；并发合并计数上限 5；审计动作码可指定缺省本模块码；ClassifyEnd 只在通道自行结束时调用一次、取值域外按 network_error 兜底并记日志、清理路径不调用；Kill EOF 用会话关闭标记抑制（真实原因不被 self_close 覆盖）；Wait 返回值不参与归因与审计
+- [x] T06 · terminal WS 连接适配导出（api/terminal）：gorillaConn/wrapConn/writeWait/upgrader/wsFail 导出最小集合（NewGorillaConn/NewUpgrader/FailHandshake），供 docker 模块（R8）复用帧通道与升级器，不复制实现
+- [x] T07 · 共享接线：main 装配（fileSvc 保护集注入空清单 + termSvc WithPasteConfirm）；config +Terminal{paste_confirm_lines/chars}；errcode +FILE_016；握手路由确认不在任何豁免清单（限流中间件 R4 才落码）
+- [x] 自验：gofmt/go build/GOOS=linux build/go vet/go test -count=1 全量/WSL 交叉实跑（fileman 权限位与 terminal）/make check-noshell/T07 扫描
+
+### R2 实现报告（2026-12-01，file-manager + terminal 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单**
+- file-manager：①递归 chmod（v1.1 D-17）——POST /files/entry/chmod 请求 +recursive（缺省 false 行为不变）；FSGateway +CountTree/+ChmodTree（fslocal：WalkDir 不跟随符号链接、先目标自身后子项、子项失败汇总不中断、明细≤20 条）；仅目录 FILE_001 field=recursive；清点超上限 FILE_011（data.reason 含上限值）零变更拒绝；响应 +recursive/appliedCount/skippedCount/failedCount/failures[]（非递归恒 false/1/0/0/[]）；审计 detail +recursive/appliedCount/skippedCount/failedCount。②回收站对外入站 TrashIntake（§4.3/D-18~D-20）——Service 实现 TrashIntake{CheckTrashable(ctx,dirPath); TrashDirectory(ctx,TrashDirectoryRequest)→*TrashDirectoryResult}（Actor 类型=auth.Identity，即 internal/service/auth）；结构性校验六步（形态→Lstat 存在→目录且自身非符号链接〔上级符号链接经 EvalSymlinks 解析、记真实路径〕→受保护目录〔/ 与 TRASH_PROTECTED_DIRS 21 项精确匹配、PANEL_OWNED_DIRS 装配期注入项本身及上下级、回收站目录本身/子目录/祖先〕→非挂载点〔设备号比较，不可得时跳过〕→与回收站同文件系统〔设备号比较，不可得以 rename EXDEV 兜底〕）；执行=生成标识→SizeOf→EnsureDir→rename 原子入站（D-20 拒绝跨盘不复制，EXDEV→FILE_016 cross_device）→同事务 INSERT+file_deleted 审计（detail={source, sourceRef?, via:"in_process", trashId}；Actor nil→operator_name="system"、审计 source=system）→登记失败补偿移回原位；FILE_016 DIR_NOT_TRASHABLE reason∈protected/mount_point/cross_device/symlink；trash_entry +source/+source_ref（迁移 026）；trash/list items +source/+sourceRef（*string 无则显式 null）；trash_restored 审计 detail +source；HTTP 删除 source=file_manager。保护集注入方式=Service.SetPanelOwnedDirs（main 注入空清单+一行注释指向 site-mgmt 接入点）。③FILE_016 落 errcode/filemanager.go。
+- terminal：①idle_warning 帧（D-10）——lifecycle 同轮扫描对「未到期且剩余≤IdleWarnThreshold（=IdleTimeout/6=5min，编译期常量）且本空闲周期未预告」的会话发一帧 {remainingSeconds, thresholdSeconds, idleTimeoutSeconds}；idleWarned 随 touch（input/resize）清零；预告不改 I-03 判定、不写 PTY、不记审计；ready 帧 limits +idleWarnSeconds+pasteConfirm{maxLines, maxChars}。②粘贴确认阈值配置键 terminal.paste_confirm_lines（默认 30）/terminal.paste_confirm_chars（默认 4096），DOUGONG_TERMINAL_PASTE_CONFIRM_LINES/_CHARS，非负整数启动校验 fail-fast；service 经 New 的 variadic Option +WithPasteConfirm 注入（main 传 cfg.Terminal.*）。③托管会话（D-12）——TerminalSessionHost{CountByUser/AdmitExternal/Attach/Abort}（签名照 api-terminal.md v1.4 §4.1.4 契约块逐字；HostedMeta 七字段含 ClassifyEnd）；AdmitExternal=原子配额 CAS（同一注册表合并计数）→组装会话（identity.source=container_exec、runUser/auditProfile/hosted=meta）→建立审计（失败→注销+关闭句柄+TERM_006；配额满 TERM_001 句柄由调用方回收；nil 句柄 TERM_004）；Attach 托管分支跳过 CAS，ready 帧 +target{kind,id,name,shell}；Abort/Attach/CountByUser 签名带 ctx（与契约一致；Attach 的 ctx 仅日志用，会话生命周期锚 sessCtx 不变）；terminal_end_reason +target_gone、terminal_identity_source +container_exec（握手端点 TERM_005 拒绝）。④归因框架（v1.5）——通道自行结束（Read 得 EOF/其后 Write 报错）统一收敛 closeChannelEnded：主机终端=self_close；托管会话经 ClassifyEnd 归因（classifyOnce 仅调用一次）；返回值域外（含本模块给定的原因）按 network_error 兜底并记日志；cause 只记日志不进 closed 帧不入审计。清理路径不再误触发：Session.closeOnce 改为 closing atomic.Bool（幂等闸门兼会话关闭标记）——清理 Kill 造成的 Read EOF 被 ptyPump 的 closing 检查抑制，真实断开原因（idle_timeout 等）不被覆盖、ClassifyEnd 不被调用；句柄回收统一 closeHandle 先 Kill 后 Wait，Kill/Wait 返回非 nil 仅记日志、Wait 返回值不参与归因与审计。⑤api/terminal WS 适配导出：NewGorillaConn（gorilla→WSConn 包装：关闭回执抑制+写截止）/NewUpgrader（CheckOrigin 恒真——同源校验在守卫）/FailHandshake（握手拒绝包络输出），附用法注释供 docker（R8）复用、不复制实现；middleware/terminalws.go 零改动（TerminalHandshakeGuard 本已导出）。
+- 共享接线：main.go（fileSvc.SetPanelOwnedDirs(nil)+指向 site-mgmt 的注释；termSvc +WithPasteConfirm(cfg.Terminal.*)）；config.go +Terminal 结构两键（默认/环境变量/非负校验）；errcode/filemanager.go +FILE_016；store/fileman（TrashEntry +Source/SourceRef 读写、TrashSource* 常量）；路由零新增（fileman 22 接口不变、terminal 2 端点不变）。
+
+**2. 文件清单**
+- 新增：store/migrations/026_file_manager_trash_source.sql；store/migrate_026_test.go；service/fileman/{trashintake.go, fsdev_unix.go, fsdev_windows.go, v07_test.go}；service/terminal/{hosted.go, v07_test.go}；config/terminal_test.go。
+- 修改：store/fileman/{models.go, trash_repo.go}；service/fileman/{consts.go, service.go, meta.go, gateway.go, dto.go, trash.go, fileman_test.go}；adapter/fslocal/gateway.go；service/terminal/{consts.go, dto.go, session.go, lifecycle.go, service.go, registry.go, terminal_test.go}；api/fileman/handler.go（chmodRequest+recursive）；api/terminal/{handler.go, wsconn.go}；errcode/filemanager.go；config/config.go；cmd/dougong/main.go；tasks.md。
+- 共享接线最小增量：main.go 8 行、config.go 1 结构+默认值+2 env+2 校验、errcode 1 码；路由/菜单零改动。
+
+**3. 测试（新增；先红后绿证据）**
+- 迁移 026（store 包）：TestMigrate026UpgradeWithData（U1 带数据升级+U4 自增序号不变）/TestMigrate026ReplayIdempotent（U2）/TestMigrate026FreshInstall（U3 全新装缺省来源）；U5 行为回归=fileman v07_test 的 HTTP/进程内入站来源断言。变异检验：去掉 026 的 DEFAULT 子句→U1 列定义断言变红。
+- fileman：TestChmodRecursiveConstants（50000/20/255）/TestChmodNonRecursiveUnifiedShape/TestChmodRecursiveRequiresDirectory（FILE_001 field=recursive）/TestChmodRecursiveCountLimitZeroChange（limitedGW 注入计数；超限零变更、ChmodTree 不调用）/TestChmodRecursiveAppliesCountsAndSkipsSymlinks（0755：applied=4、symlink skipped=1、审计 4 字段）/TestChmodRecursiveSelfLockoutHonestSummary（0600 锁死：applied=1、failed>0 仍 code=0，与 GNU chmod -R 600 WSL 实测同语义）/TestChmodRecursiveDoesNotFollowSymlinks（受管根外目标不被改写）/TestCheckTrashableFormAndExistence/TestCheckTrashableProtectedDirs（回收站目录及子目录/祖先、注入 PANEL_OWNED_DIRS 本身及上下级、空清单恢复）/TestCheckTrashableSystemDirs（仅 Linux：/、/etc、/usr、/var、/home）/TestCheckTrashableSymlink（自身 symlink→FILE_016 symlink；上级 symlink 解析记真实路径）/TestTrashDirectoryHappyPath（结果三字段+同事务审计 detail 四键+list source/sourceRef+还原+还原审计 source）/TestTrashDirectorySourceValidation（file_manager/未登记/超长→FILE_001，零变更）/TestTrashDirectoryCrossDeviceRejected（EXDEV→FILE_016 cross_device 不复制）/TestTrashDirectoryCompensatesOnDBFailure（关库→FILE_013+补偿回原位+失败留痕）/TestTrashListSourceFieldsForHTTPDelete（file_manager/显式 null）。
+- terminal：TestIdleWarningOncePerIdlePeriod（恰一帧/载荷字段/同周期不重发/续期重预告/到期仍 idle_timeout）/TestReadyFrameLimitsIdleWarnAndPasteConfirm/TestPasteConfirmDefaults/TestValidateConnectRejectsContainerExec/TestAdmitExternalRegistersHostedSession（合并计数+审计档位+CountByUser）/TestAdmitExternalQuotaExhausted（句柄不被服务侧关闭）/TestAdmitExternalAuditFailRejects（Kill 后 Wait+注销）/TestAdmitExternalNilHandleRejected（TERM_004）/TestAttachHostedReadyFrameTarget（target 四字段+container_exec+同组粘贴阈值 I-09）/TestHostedChannelEndClassifiedTargetGone（EOF→target_gone、ClassifyEnd 恰一次、source=system）/TestHostedClassifyEndOutOfDomainFallback（域外→network_error）/TestHostedWriteErrorClassified（Write 错误经归因不短路 self_close）/TestLifecycleKillEofSuppressed（清理路径 ClassifyEnd 0 次、closed 审计保持 idle_timeout）/TestHostTerminalIdleReasonStands。
+- config：TestTerminalPasteConfirmKeys（默认 30/4096、文件/env 覆盖、0 合法、负数 fail-fast）。
+- 先红后绿：新增用例相对既有代码天然为红（AdmitExternal 落码前编译失败；idle_warning 落码前「应恰好一帧预告，实际 0 帧」）；缺陷类一条先红后绿：TestChmodRecursiveSelfLockoutHonestSummary 首版在 WSL 红（counts=1/1/3≠期望）→实机取证 GNU chmod -R 600 同为报错不回滚→按文档「与 chmod -R 语义一致」修正期望并补根枚举失败处理→绿。
+- 平台注记：symlink/权限位/系统目录断言按 GOOS 分流（Windows 跳过或降级），Linux 语义经 WSL 交叉编译实跑覆盖。
+
+**4. 验证结果（backend/ 下实跑）**
+- gofmt -l ./internal ./cmd → 空；go build ./... → 0；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → 0；go vet ./... → 0。
+- go test -count=1 ./... → 首轮 58 包全 ok、FAIL 0；复跑出现 api/appmgmt TestAppPermissionMatrix FAIL（APP_005 端口 8100 被占）——取证：xray.exe（本机代理工具，PID 36892）出站连接占用本地端口 8100，该既有测试硬编码绑定 8100；git diff HEAD -- internal/api/appmgmt 为空（本轮零改动），属环境偶发非本轮回归。受本轮改动包（fileman/terminal/fslocal/store/config/api·fileman/api·terminal）单包复跑含 -race 全部 PASS。
+- WSL 交叉实跑（GOOS=linux CGO_ENABLED=0 go test -c → wsl -e bash）：fileman.test PASS（权限位/symlink/系统关键目录/锁死汇总）/fslocal.test PASS（CountTree/ChmodTree unix）/terminal.test PASS/store.test PASS（需在包目录内运行——既有 TestMigrateIdempotent 以 CWD 相对路径读 migrations，属既有形态）/config.test PASS。
+- make check-noshell（仓库根）→ 扫描 330 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07：G-01 零新增 exec.Command；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 SQL 仅 store 层（服务层 grep 命中均为注释）；G-05 新代码 panic 0；G-06 新增 goroutine 0（Attach 两泵为既有，退出路径不变）；G-07 全绿（appmgmt 环境项见上）；G-08 新增用户可见文案（FILE_016 消息、递归上限 data.reason、chmod 失败 reason）人工读=说清原因与出路、无内部术语/emoji/感叹号。
+
+**5. 入口可达性（后端侧）**
+- 递归 chmod：列表行「权限」→ 权限弹窗勾选「应用到目录内全部内容」→（前端强确认）→ POST /files/entry/chmod {path, mode, recursive:true}（admin+CSRF）→ service 校验链 → 响应汇总字段；未勾选=既有一请求一端点不变。
+- 回收站「来源」列：GET /files/trash/list 两角色 → items[].source/sourceRef 只读展示，无按钮无写请求。
+- 空闲预告条：服务端 idle_warning 帧（仅推送）→ 前端提示条；「继续使用」为前端发一帧 resize（非写请求），后端 touch 续期并清零预告标记。
+- 粘贴确认：前端拦截（阈值取自 ready 帧 limits.pasteConfirm），确认后按 16KB 分片连发 input 帧——服务端帧协议零改动（I-06 白名单不变）。
+- TrashIntake / TerminalSessionHost：无 HTTP 入口——main 装配期由消费方（site-mgmt R3 / docker R8）持有 Service 引用调用。
+
+**6. 设计偏差与裁定（编号接既有序列）**
+- A-F23：递归 chmod 清点上限以 Service 字段（默认=编译期常量 ChmodRecursiveMaxEntries=50000）承载，测试注入小值覆盖；常量本体仍为编译期定值（常量断言锁定 50000）——与 terminal Limits 字段化同口径。
+- A-F24：FILE_011 递归超限的 data.reason 给出「目录内条目数 n 超过单次可应用上限 50000，请分目录操作」；包络 message 沿 ErrFileTooLarge 既有文案，前端按 data.reason 呈现（契约 §4.2.4 口径）。
+- A-F25：ChmodTree 根目录枚举失败（如 mode 去掉读位致不可读）计入 failedCount（reason=无法读取目录内容）并停止遍历——「先目标自身后子项」在同一 mode 值语义下存在自锁场景（与 GNU chmod -R 600 实测一致：报错不回滚、子项原样），实现如实汇总不伪装整体成败（D-17⑤）。
+- A-F26：挂载点与跨文件系统判定经 fsdev_{unix,windows} 平台文件——unix 用 syscall.Stat_t.Dev；Windows 恒「不可得」：挂载点检查跳过、跨设备以 rename EXDEV 兜底（契约原文「无法取得设备号时以 rename 的 EXDEV 结果为准」）。mount_point 分支无真实第二文件系统可构造，以同设备判定不误拒的实跑间接覆盖。
+- A-F27：TrashIntake 结构性校验拒绝零审计（业务侧留痕归调用方——D-19 只规定入站成功审计归本模块；沿 A-F10 越界拒绝零审计口径）；执行阶段失败（rename/登记）仍留一条 file_deleted 失败审计（沿 Delete 的 fail 通道）。
+- A-T12：Attach/Abort/CountByUser 签名带 ctx 照抄契约（api-terminal §4.1.4）；Attach 的 ctx 仅用于日志追踪，不锚定会话生命周期（hijack 后请求 ctx 取消时机不定——既有 A-T7 口径不变）。
+- A-T13：Session 幂等闸门由 closeOnce 换为 closing atomic.Bool，兼任「会话关闭标记」（Kill EOF 抑制，Gate 1 I-08/增补 R2）；ptyPump/readLoop 在 closing 置位后不再触发 close 与 ClassifyEnd。
+- A-T14：托管会话建立审计 detail={identitySource, runUser, target}（target=容器名；sourceIp/UA 不在 WsActor 契约内故缺省）——契约未细化托管会话审计 detail，取对运维可辨识的最小集。
+- A-T15：未附着（AdmitExternal 已登记、Attach 未及）的托管会话在生命周期扫描中跳过复核与心跳（Conn==nil 守卫），空闲判定照常兜底；心跳/复核调度锚定建立时刻（initSchedule）防首轮误判。
+- A-T16：terminal.paste_confirm_* 的 env 覆盖对不可解析值沿 DOUGONG_COOKIE_SECURE 先例静默回默认（负数/文件非法值仍 fail-fast）；如需 env 非法即启动失败，归 Gate 2 裁定。
+
+**7. 未完成项与交接**
+- site-mgmt（R3）：消费方落码时须由 main 注入 PANEL_OWNED_DIRS（main.go 现有空清单+注释即接入点）；还原承诺文案不得写「一定能还原」（I-04：原路径不在受管根内时还原被拒）。
+- docker-mgmt（R8）：ExecPty 适配 terminal.PtyHandle 五方法后调 svc.AdmitExternal/Attach/Abort；WS 通道用 terminalapi.NewGorillaConn + NewUpgrader + FailHandshake（勿复制实现，D-23）；握手守卫复用 middleware.TerminalHandshakeGuard；ClassifyEnd 闭包自持会话建立时间（与容器 StartedAt 比对，相等或取不到从严 target_gone）。
+- panel-core（R4）：限流中间件落地时须把 /terminal/session/connect 握手（及 R8 的 /docker/container/terminal-check、terminal-connect）纳入全局访问频次——本轮核实：握手路由不在 entrypath/hostguard 任何豁免清单（两处豁免仅 /dbtool/gate/、/dbtool/signon/ 前缀），限流未装配前握手不受影响。
+- 给 Gate 2：FILE_016 仅进程内返回（无 HTTP 映射面）；recursive chmod 的 FILE_011 data.reason 已按 ER-04 人工读；sourceRef 输出显式 null（前端判空写 x != null）；appmgmt 端口 8100 测试存在环境偶发（本机出站连接偶占该端口），与本轮无关。
+- 升级注意（CHANGELOG 素材）：升级后回收站新增「来源」列（存量条目显示来源为文件管理）；权限弹窗对目录多出「应用到目录内全部内容」选项（默认不勾选；单次最多作用 5 万条目；部分失败会如实列出原因）；终端空闲前 5 分钟会出现临期提示条（发送任意内容即续期）；粘贴大文本（超过 30 行或 4096 字符）会先弹确认，可勾选「本次会话不再提示」（仅当前标签页生效；「继续粘贴」仅鼠标点击下发）；超长粘贴不再被断开（前端自动分片）。
+
+## v0.7 增量：site-mgmt 后端（2026-11-30，api-site-mgmt.md v3.1 + prd-site-mgmt.md v1.4 + application-arch-site-mgmt.md v1.4）
+
+> 输入：api-site-mgmt.md v3.1（v3.0 五新接口/六新错误码/D-22~D-27 + v3.1 Gate 1 订正：SITE_005 data.unmanaged、HTTP-01 候选仅 ok 时限定、移出预检与执行守卫统一判据、coverage.reason 内容定义）、prd v1.4 FR-31~34、application-arch v1.4（S-67/S-68/C-07-04/C-07-05）、d0-clarification-v0.7 §1 A1/A2/B1/C8 + §3 Q3/Q10 + §4 迁移号终表、Gate 1 报告 gate1-v07-site-mgmt-2026-11-30.md（W-01/02/05/06 已入 v3.1）、Gate 1 增补（R3 节）。范围：nginxx 适配层 + service/api sitemgmt + store（迁移 023）+ main 装配（PANEL_OWNED_DIRS 注入与 TrashIntake 消费）；db-tools / panel-core 消费归 R4。
+
+- [x] T01 · A1 include 覆盖检测（D-22，nginxx 适配层）：ConfFS 注入接口（OS 实现/内存假 FS）+ ResolveIncludes（主配置逐层展开、相对路径按所在文件目录解析、继承 include 上下文链、深度 16/文件 512/单文件 1MiB 上限、visited 去重防环，超限按 partial）+ DirLoaded/DirAcceptsNew（WRITE_DIR_PROBE_NAME 匹配 ∧ http 段）/FileLoaded/OtherLoadedDirs；service ManagedWriteDir OHS（签名照文档 `ManagedWriteDir(ctx) (dir string, fallback bool, err error)`：ok 无候选 → SITE_020；partial/unknown 回退 FirstWritableDir + fallback=true，既有择一不回退）；三条调用链接线——建站（create 写入目录改 D-22 择定）、ACME HTTP-01（prepareHTTP01 候选仅 ok 时限定已加载文件，全部未加载 → 签发失败 data.reason）、coverage 随 site/list（恒为对象，nginx 二进制不可用亦计算）与 item.loaded
+- [x] T02 · A2 非站点配置排除（D-23）：NON_SITE_CONF_NAMES={dougong-tools.conf}；managedView 单一入口（名单文件与命中 site_exclusion 条目在投影层过滤：list/detail/寻址/importExistingCerts/referencedSites）；建站防重仍以全量为准；历史影子行 referencedSites 变空可删
+- [x] T03 · 迁移 023 site_exclusion（纯建表，UNIQUE(source_file, server_names)）+ SiteExclusionRepository（InsertIgnore/Delete/List/IsExcluded）+ 升级测试三场景 + 约束测试
+- [x] T04 · B1 站点来源与面板标记（D-24）：SiteOriginResolver（标记行 `# dougong: site type=` → panel；`dougong-*.conf` 且非名单 → panel legacy；否则 existing）；模板首行标记+空行；nginxx 注释分组遇标记行断组（I-17）；origin/legacy/siteType/loaded 随 list/detail 下发
+- [x] T05 · B1 站点删除（D-25）：removePipeline（快照→RemoveFile→nginx -t→失败恢复；成功 pruneBackups+清 .origin-absent）；DeleteSite 编排（守卫链→removePipeline→清 deploy_prev_refs→reload→[trashRoot] TrashDirectory→审计 site_deleted）；根目录业务守卫（no_root/multiple_roots/shared_root/protected[PANEL_OWNED_DIRS]）+ CheckTrashable 错误映射 SITE_018（not_exists 例外=跳过+告警）；失败语义（重载失败不移走根目录 SITE_004 带 data；移入失败=删除成立+warnings）
+- [x] T06 · B1 移出管理/重新纳入（D-26）：unmanage（existing 守卫→证书统一判据 SITE_019→INSERT OR IGNORE→清键→审计 site_unmanaged；不触达 nginx）；manage（幂等 DELETE，restored=false 不审计）；unmanagedItems 随 list；remove-preview（来源/动作/fileShared/otherSites/rootTrashable{Reason,Cause,Message}/deployedCerts 同一判据/unmanageBlocked）
+- [x] T07 · C8 安全响应头（D-27）：SECURITY_HEADERS 四项预设（always）；读=HSTS 锚点推导 enabled/panelManaged；写=editTarget+span 定点（同名不覆盖/关闭只移除预设值/零变更不经管线不审计）；SITE_015 no_https 前置；审计 site_security_headers_updated
+- [x] T08 · HTTP 层 + 错误码 + 装配：5 新端点（GET remove-preview 入 readAdmin；POST delete/unmanage/manage/security-headers 入 write）；SITE_015~020；SITE_005 data.unmanaged；main 装配（fileSvc 注入 PANEL_OWNED_DIRS、siteSvc 注入 TrashIntake）
+- [x] 自验：gofmt/go build/GOOS=linux build/go vet/go test -count=1 全量/WSL 交叉实跑（nginxx 解析与路径相关）/make check-noshell/T07 扫描
+
+### R3 实现报告（2026-12-01，site-mgmt 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单**
+- A1 include 覆盖检测（D-22，S-68-01）：adapter/nginxx 新增 include.go——ConfFS 注入接口（OSConfFS 生产实现；测试内存假 FS，无 nginx 实机可测）+ ResolveIncludes（主配置 {conf_root}/nginx.conf 逐层展开；include 相对路径按所在文件目录解析〔POSIX 绝对性按 `/` 前缀判定——Windows 开发机 filepath.IsAbs 会误判〕；上下文块名链随 include 展开继承〔Debian 嵌套：被 http{} include 的文件其顶层即 http 上下文〕；深度 16/文件 512/单文件 1MiB 上限、visited 去重防环、边数软上限；超限与目标缺失按 partial；主配置不可读 unknown）；DirLoaded/DirAcceptsNew（基名含通配符 ∧ Match(Base, WRITE_DIR_PROBE_NAME=dougong-probe.conf) ∧ 上下文末端 http）/FileLoaded/OtherLoadedDirs（非惯例目录、.conf、含顶层 server 块）。service/include.go——includeReport（每请求实时计算不缓存）+ coverageData/coverageReason（用户可见自然语言原因，ok=null）+ **ManagedWriteDir(ctx) (dir string, fallback bool, err error)**（OHS 签名照 api §4.2.5 契约块逐字：ok 无候选 → SITE_020 data.mainConf/dirs；partial/unknown 回退 FirstWritableDir + fallback=true——既有优先级目录选择行为不回退）；三条调用链全部接线：①建站（create.go 写入目录改 D-22 择定，响应 +sourceDir，审计 detail +sourceDir）②ACME HTTP-01（certsvc.prepareHTTP01：结论 ok 时复用判定/注入目标/80 兜底块限定 IncludedFiles 内文件；相关块全部未加载 → 不注入、终态落库 failStatus + ErrAcmeFailed data.reason=「…未被 nginx 加载…改用 DNS-01」；partial/unknown 不限定沿既有择一——Gate 1 W-01）③coverage 随 site/list（恒为对象，nginx 二进制不可用亦计算）与 item.loaded（unknown=null 不虚构）。NginxGateway 消费方端口 +ConfRoot/+DirWritable（nginxx.Gateway 同步导出）。
+- A2 非站点配置排除（D-23）：NonSiteConfNames={dougong-tools.conf}（consts 单点，字面量锁定测试）；managedView 单一入口（scanner：scanSites 产全量 + 在管双视图；managedEntries=全量−名单文件−site_exclusion 命中；ListSites/SiteDetail/resolveSite/importExistingCerts/referencedSites 一律消费在管视图；findDuplicateSite 消费全量——移出与落地块不会使重复建站可行〔fail-closed〕）；落地块影子行不再产生，历史 imported 行 referencedSites 变空可直接 cert/delete（删除语义不变）。
+- 迁移 023 site_mgmt_site_exclusion.sql（纯建表，UNIQUE(source_file, server_names)）+ store/sitemgmt SiteExclusionRepo（InsertIgnore 返回既有 id 幂等 / Delete / List created_at DESC / IsExcluded；SQL 全参数化）+ 升级测试三场景 + UNIQUE 约束 index_list 断言 + INSERT OR IGNORE 幂等与重复键违例 + 变异检验（去掉 UNIQUE → 三用例全红）。
+- B1 删除/移出管理（D-24~D-26，C-07-04/05）：SiteOriginResolver（标记行 `# dougong: site` + 行尾/空格 → panel+siteType；`dougong-*.conf` 且非名单 → panel legacy；否则 existing；停用态同样成立；origin.go 单点，I-13）；建站模板首两行=标记+空行；nginxx 注释分组遇 `# dougong:` 行断组（I-17：标记行与被注释块相邻〔手工删空行〕时停用块仍可识别还原）；remove.go——removePipeline（快照 → RemoveFile → nginx -t〔通道不可用恢复+SITE_012；配置错误恢复+SITE_003 diff=全量 `-` 行〕→ 成功 pruneBackups+清 .origin-absent）；DeleteSite 编排（requireNginx → assessRemove〔在管寻址〕→ origin=panel 守卫 SITE_016 → 文件独占 SITE_017 → trashRoot 预检〔业务守卫 no_root/multiple_roots/shared_root〔全量含已移出站点〕/protected(PANEL_OWNED_DIRS)；not_exists 例外=跳过+告警〕→ removePipeline → 清 deploy_prev_refs（失败 warnings）→ reload（失败 SITE_004 带 data，根目录不处理+root_trash_skipped）→ [trashRoot] TrashIntake.TrashDirectory（DirPath=root、Source=site_mgmt、SourceRef=主域名、Actor=管理员；失败=删除成立+root_trash_failed）→ 审计 site_deleted〔detail 含 trashOriginalPath 固定字段/reload/releasedCerts/warnings〕→ 响应）；RemovePreview（只读零副作用；action 由 origin 决定；rootTrashable{Reason,Cause,Message}；deployedCerts 与 SITE_019 执行守卫同一函数同一判据〔ssl_cert 命中 acme storage_path ∨ deploy_prev_refs 含本站点键〕——Gate 1 W-02）；UnmanageSite（existing 守卫 → 证书守卫 SITE_019 data.certs → INSERT OR IGNORE 同一 exclusionId 幂等〔重复提交寻址越过在管过滤——findInFullView，列表/详情/删除/预检仍视同不存在 SITE_002〕→ 审计仅实际登记；不触达 nginx）；ManageSite（幂等 DELETE；restored=false 不审计）；unmanagedItems 随 list（两角色）。main 装配：fileSvc.SetPanelOwnedDirs(sitesvc.PanelOwnedDirs(cfg.Sites.ConfRoot, panelDataDir))（六项：nginx 配置根/面板数据目录/conf.backup/certs//var/www/dougong-acme//var/www/dougong-tools）+ siteSvc Options.TrashIntake=fileSvc（消费方类型别名 TrashIntake=fileman.TrashIntake，单向依赖 site-mgmt→file-manager）。
+- C8 安全响应头（D-27，S-67-01）：sechdrs.go——SECURITY_HEADERS 四项固定预设（HSTS max-age=31536000 / nosniff / SAMEORIGIN / strict-origin-when-cross-origin，均 always，不开放自定义）；读=readSecurityHeadersState（HSTS 锚点头 EqualFold；panelManaged=参数归一恰为预设）；写=editTarget（dormant 同样可开关）+ span 定点插入/整行移除 → WritePipeline → reload；开启前置 HTTPS（listen 含 ssl 词元 ∨ ssl_certificate，否则 SITE_015 data.reason=no_https）；同名不覆盖（kept）、关闭只移除预设值（手工值保留）、零变更不经管线不 reload 不审计；写后 enabled=applied/kept 含 HSTS；审计 site_security_headers_updated。
+- HTTP 层：5 新端点——GET /sites/site/remove-preview（readAdmin）、POST /sites/site/{delete,unmanage,manage,security-headers}（write+CSRF），23→28；errcode +SITE_015~020（模块累计 30）；SITE_005 data.existingSiteId 可空（*string）+data.unmanaged（v3.1：命中已移出站点=null/true）。
+- 共享接线最小增量：cmd/dougong/main.go（保护集注入 + TrashIntake 注入，原空清单接入点兑现）；ports.go 端口扩面 2 方法；errcode 6 码。
+
+**2. 文件清单**
+- 新增：store/migrations/023_site_mgmt_site_exclusion.sql；store/migrate_023_test.go；store/sitemgmt/exclusion_repo.go；adapter/nginxx/{include.go, include_test.go}；service/sitemgmt/{include.go, origin.go, remove.go, sechdrs.go, v07_test.go}。
+- 修改：adapter/nginxx/{extract.go（标记行断组 I-17 + MarkerCommentPrefix）, gateway.go（+DirWritable）}；service/sitemgmt/{consts.go（枚举/常量/预设/PanelOwnedDirs/审计码）, service.go（+trash 字段/Options.TrashIntake）, ports.go（端口扩面+TrashIntake 别名）, scanner.go（双视图+import 在管）, projector.go（list coverage/unmanagedItems/origin/loaded、resolveSite 在管、groupOf）, certcalc.go（referencedSites 传在管条目）, certsvc.go（cert list/delete 引用在管、HTTP-01 候选限定、confNotLoaded 终态）, create.go（D-22 择定+标记+SITE_005 unmanaged）, dto.go（列表/详情/预检/删除/移出/纳入/安全头 DTO + 错误载荷）}；api/sitemgmt/{routes.go（+5 端点）, handler.go（+5 handler）, module_test.go（fake 端口实现 + TestV07EndpointsPermissionAndFlow）}；service/sitemgmt/sitemgmt_test.go（fake 端口实现）；cmd/dougong/main.go；tasks.md。
+
+**3. 测试（新增 31 个函数；先红后绿证据）**
+- nginxx（include_test.go）：TestResolveIncludesChainAndContext（嵌套 include/上下文继承/loaded/acceptsNew）/TestOtherLoadedDirs/TestResolveIncludesUnknown（缺失与不可读）/TestResolveIncludesPartial（目标缺失/不可读/超限仍计入已加载）/TestResolveIncludesLimitsAndCycle（环引用去重/文件数与深度上限→partial）/TestDirAcceptsNewGuards（精确 include 与非 http 段拒绝）/TestMarkerAdjacentToDormantServerBreaksGroup + TestMarkerPrefixBreaksGroup（I-17）。**先红后绿**：TestResolveIncludesLimitsAndCycle 初版红（文件数上限按边而非按文件检查）→ 逐文件检查修复转绿；TestResolveIncludesChainAndContext 初版红（filepath.IsAbs 在 Windows 误判 POSIX 路径 → isConfAbsPath 前缀判定）转绿。
+- store：TestMigrate023UpgradeWithData（U1 列/UNIQUE 索引/存量 certificate·dns_credential 逐字段不变）/TestMigrate023ReplayIdempotent（U2）/TestMigrate023FreshInstall（U3 + OR IGNORE 幂等 + 重复键 UNIQUE 违例 + 同文件异域名集合可登记）。**变异检验**：删去 UNIQUE 行 → 三用例全红 → 还原转绿。
+- service（v07_test.go）：TestManagedWriteDirSelection（unknown 回退/ok 择定/仅 conf.d 加载切换/SITE_020 data）/TestSiteListCoverageAndLoaded（unknown null 不虚构/ok false/nginx 不可用照常）/TestSiteOriginResolution（三种来源+停用态标记+非法 type+create 产物标记与 sourceDir）/TestRemovePipelineRestoresOnTestFail（恢复+`-` diff）/TestDeleteSiteHappyPath（快照/TrashDirectory 请求四字段/trashId·Path·Size/审计 trashOriginalPath/列表实况）/TestDeleteSiteTrashFailureWarning（删除成立+磁盘原因）/TestDeleteSiteReloadFailureKeepsRoot（SITE_004 data+skipped 告警+审计 reload=failed）/TestDeleteSiteGuards（SITE_016/017/018 shared_root+no_root+not_exists 跳过告警）/TestUnmanageManageCycle（登记/隐藏/寻址 SITE_002/建站防重 unmanaged=true+existingSiteId=null/幂等不重复审计/重新纳入 restored 语义）/TestUnmanageBlockedByDeployedCert（两判据+remove-preview 同函数+解除后放行）/TestCertScanSkipsToolsLanding（不进列表/不纳管/影子行引用空可删/寻址 SITE_002/全量防重 fail-closed）/TestNonSiteConfNamesLocked（名单/标记/探针/上限/预设/PANEL_OWNED_DIRS 六项字面量锁定）/TestRemovePreviewFields/TestSecurityHeadersLifecycle（SITE_015 no_https/四项插入/自定义头保全/幂等零写回/手工 HSTS 保留 enabled=true/panelManaged 推导）/TestSecurityHeadersOnDormantBlock（停用块开关+注释态插入+还原）/TestHTTP01CandidateLimitedToLoaded（ok+全部未加载 → CERT_004 reason+零 ACME 调用+renew_failed；unknown 不限定；ok 已加载正常签发）/TestCreateSiteUsesLoadedDir（ok 落 conf.d；unknown 回退 sites-enabled 不回退）。
+- api（module_test.go）：TestV07EndpointsPermissionAndFlow（readonly 越界 AUTH_008×5；admin 预检包络/SITE_015/开启包络/detail origin·loaded·securityHeaders/list coverage+unmanagedItems/unmanage→manage 闭环）。
+- WSL 交叉实跑：nginxx.test / sitemgmt.test / store.test（包目录内运行——既有 TestMigrateIdempotent CWD 相对路径，既有形态）全部 PASS。
+
+**4. 验证结果（backend/ 下实跑，2026-12-01）**
+- gofmt -l ./internal ./cmd → 空（退出码 0）。
+- go build ./... → 0；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → 0。
+- go vet ./... → 0。
+- go test -count=1 ./... → 58 包全部 ok、FAIL 0（复跑两次确认）。
+- WSL 实跑（交叉编译二进制）：nginxx.test PASS；sitemgmt.test PASS；store.test PASS（须在 internal/store 目录运行——既有用例相对路径读 migrations，非本轮引入）。
+- make check-noshell → 扫描 336 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07（backend-rules §8 逐项，限本轮改动包）：G-01 exec.Command 5 处均为既有字面量参数数组（-t/-s reload/systemctl），`-c` 形态 0；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 SQL 仅 store 层（服务层命中均为注释）；G-05 新代码 panic 0；G-06 新增 goroutine 0；G-07 build/vet/test 全绿；G-08 新增用户可见文案（SITE_015~020 消息、SITE_018 reason 映射 message、warnings、coverage.reason、HTTP-01 失败 reason）人工逐条读=说清原因与出路、无内部编号/emoji/感叹号。
+
+**5. 入口可达性（后端侧；前端 R3 并行落码）**
+- 删除站点：站点行「更多 ▾ › 删除站点」/ 详情底部「删除站点」→ 强确认弹窗（两段警示+输入主域名解锁）→ GET /sites/site/remove-preview（渲染勾选项可用性与原因）→ POST /sites/site/delete {siteId, trashRoot}（admin+CSRF）→ 响应 rootTrashed/trashId/warnings 呈现；确认按钮不带执行、单请求。
+- 移出管理：存量导入站点行同两入口 → 弹窗（预检 deployedCerts 非空时禁用并引导解除）→ POST /sites/site/unmanage {siteId}。
+- 重新纳入：列表「已移出的站点 (N)」入口 → 清单弹窗 → 行内 NPopconfirm → POST /sites/site/manage {id}。
+- 安全响应头：详情「安全响应头」区块 NSwitch+NPopconfirm → POST /sites/site/security-headers {siteId, enabled}；location 继承规则提示为前端固定文案（后端不改写 location）。
+- include 检测结论：GET /sites/site/list 的 coverage（两角色可看，只读展示无写请求）。
+- 证书影子行删除：证书列表行删除 → POST /sites/cert/delete（既有端点，引用推导变更后影子行无引用可删）。
+
+**6. 设计偏差与裁定（A-SM 编号接既有序列）**
+- A-SM19：unmanage 幂等重复提交的寻址走全量视图（findInFullView，仅排除非站点文件）——D-26 I-15「寻址消费在管视图」与 api 幂等语义「unmanage 重复提交幂等成功（同一 exclusionId）」在已登记站点上字面冲突；取「幂等语义为准、越过滤仅限该动作」，列表/详情/删除/预检的寻址仍消费在管视图（被移出站点视同不存在 SITE_002）。
+- A-SM20：include 上下文链随 include 展开继承——被 http{} include 的文件其顶层视为 http 上下文（D-22 未写明嵌套 include 的上下文归属；Debian 惯例 conf.d 文件顶层 include sites-enabled/* 必须识别为「http 段内可放新文件」，否则该布局被误判不可写）。
+- A-SM21：include 相对路径按「所在文件目录」解析而非「主配置所在目录」（D-22 原文写「相对路径按主配置所在目录解析」；nginx 实际语义=相对 include 所在文件——include 常出现在 nginx.conf http 段内，二者通常同值，嵌套时以 nginx 语义为准）。
+- A-SM22：SITE_016 消息按 api §3.4 契约原文「…存量导入的站点请使用移出管理」——ER-04 术语映射「存量导入→手动导入」与契约文案冲突时以契约为准（前端 R3 已按同一文案落 SITE_016 映射）；术语统一归 Gate 2 裁定。
+- A-SM23：删除编排的清键落在 delete 路径（clearGroupDeployRefs 对统一判据命中的证书逐键清除，失败入 warnings）；unmanage 路径因守卫（SITE_019）通过即无键，不再二次遍历（api 4.2.4「防御性操作；失败记日志不影响结果」语义保留在 delete 侧）。
+- A-SM24：unmanagedItems[].serverNames 由登记键（\x00 连接）拆分还原呈现；登记表 List 排序 created_at DESC, id DESC（契约只写 created_at DESC；id 作稳定次序）。
+- A-SM25：Options.TrashIntake 为 nil 时（测试缺省/装配遗漏）trashRoot 预检按 SITE_018 protected 保护性拒绝（fail-closed，I-18 无直接删除兜底），不 panic。
+- A-SM26：include 边数软上限 2048（D-22 未定；防重复 include 无限记账，超限按 partial）。
+
+**7. 未完成项与交接**
+- 给批2/R4：db-tools 侧须 ①landingConfPath 改调 sitesvc.Service.ManagedWriteDir（签名照 api §4.2.5；结论 ok 且无候选 → DBT_012）②dbtools 包内测试锁定 NonSiteConfNames 含 ToolLandingConfName（本侧已锁定字面量 "dougong-tools.conf"）③迁移 025 cred_synced_at 与 tool/list +credentialStale/landingLoaded/entryPathStale；panel-core 侧 HTTP-01 候选限定消费 nginxx.ResolveIncludes+FileLoaded（ok 时候选限定，partial/unknown 不限定——本模块 prepareHTTP01 已有同口径实现可参照：certsvc.go candidates/limited 段）。
+- 给 Gate 2：SITE_016 文案含「存量导入」为契约原文（术语映射冲突见 A-SM22，待统一裁定）；coverage.reason/unmanagedItems 为两角色可见（v3.0 明文）；SITE_005 data.existingSiteId 由 string 改 *string（unmanaged 时 null）——前端判空写 x != null；remove-preview/rootTrashable 系字段与 delete warnings 为前端渲染契约（trashId/trashOriginalPath/trashSize/deletedBlockIds/reloaded 未上界面，PageSpec 缺口已由 Gate 1 I-06 登记）。
+- 范围外未动：scanSites 每请求导入证书的性能项（D0 §5 已登记）；nginx -t 不带 -c（D0 §5 已登记）；db-tools「轮换凭据」类文案统一（归批2）。
+
+**8. CHANGELOG 素材**
+- 新增：站点管理支持删除面板创建的站点（可勾选把网站根目录移入文件管理的回收站，可在回收站还原；重载失败或移入失败时如实告知原因与处理建议）；存量导入的站点支持「移出管理」与「重新纳入」（移出后不再出现在站点列表与证书引用中，已移出清单在站点页可见）；站点列表显示「面板创建/存量导入」来源与「是否被 nginx 加载」标记及配置加载目录检测结论——nginx 主配置只加载了部分目录时，新建站点会自动写入被加载的目录（此前可能写入从未生效的目录）；站点详情新增「安全响应头」开关（HSTS 等四项预设，仅 HTTPS 站点可开启，默认关）；证书列表不再出现指向面板工具配置文件的重复「存量导入」行，历史遗留的此类行可直接删除。
+- 升级注意：升级后站点列表新增来源与加载标记列；数据库工具自动落地块所在目录若未被 nginx 加载，将在批2（R4）后获得与站点一致的目录选择行为（本轮仅站点与面板侧生效）；对已被移出管理的站点重新建站会被拒绝并提示先重新纳入。
+
+## v0.7 增量（panel-core + db-tools，2026-11-30，api-panel-core.md v3.3 / api-db-tools.md v1.9；Gate 1 报告 05-reports/gate1-v07-panel-core-db-tools-2026-11-30.md）
+
+- [x] T01 · panel-core 配置变更钩子扩「安全入口路径变更」（D-P21）：config/update 的 entryPathEnabled 翻转与 regenerate-entry-path 在事务提交后通知 OnEntryPathChanged(enabled, entryPath)（库中保留值）；钩子失败 recover+slog 不阻断配置变更；CLI 独立进程不触发（观察者表为空）。
+- [x] T02 · panel-core 接口访问频次管控（D-P24，S-70）：middleware/ratelimit.go——Entry → Host → RateLimit → 引擎；按（桶,来源地址）令牌桶（global 600/分、auth 20/分默认，ratelimit.global_per_minute / ratelimit.auth_per_minute，1..1,000,000 非法启动失败）；认证入口六路径 AUTH_RATE_LIMIT_PATHS 同时消耗两桶；内部回环通道（INTERNAL_EXEMPT_PREFIXES）、/assets/、非模块前缀 GET/HEAD 页面导航豁免；超限 HTTP 429 + Retry-After（向上取整≥1）+ 包络 RATE_LIMITED（公共错误码，data.retryAfterSeconds/scope=auth|global）；桶空闲 10min 回收、每桶跟踪上限 10000；拒绝 slog.Warn 不落审计、拒绝在登录业务前不计锁定。
+- [x] T03 · panel-core 可信代理（D-P25）：config 顶层键 trusted_proxies（默认 ["127.0.0.1","::1"]）+ DOUGONG_TRUSTED_PROXIES（逗号分隔非空覆盖、TrustedProxiesFromEnv 标记）；engine.SetTrustedProxies + RemoteIPHeaders 仅留 X-Forwarded-For；限流分桶键与 gin c.ClientIP() 同算法同源。
+- [x] T04 · panel-core 会话时长设置（D-P23/B6）：POST /panel/config/update-session（admin+CSRF）——校验序①字段②锁定 PANEL_013（DOUGONG_SESSION_* 接管）③范围 60s ≤ idle ≤ absolute ≤ 30d（AUTH_012 fields）；internal/config SessionFileStore 只改 session 两键、原子写；审计 panel_session_timeout_changed，审计失败以原内容补偿回写 PANEL_014；幂等同值零写零审计；detail.session 扩 {运行值, effectMode, pending, lockedByEnv}、detail.rateLimit 新组 {globalPerMinute, authPerMinute, trustedProxies, trustedProxiesFromEnv, clientIp, effectMode}。
+- [x] T05 · 会话时长上限规则（api-account-auth.md v2.4 I-11/Gate 1 W-08；最小改动 auth/session.go 并在报告标明）：VerifyToken/VerifyWs 生效到期 = min(库中 expires_at, created_at + 当前配置绝对时长)；空闲时限每次请求按 last_active_at + 当前配置重算（滑动语义不变）。
+- [x] T06 · db-tools 入口路径自动跟随收窄（D-27 v1.9）：panelLoopbackBase 不再拼 EntryPath（gate 子请求与 signon.php 回调改规范回环路径）；entrypath.go——staleCheck（gate 标记 span 规范回环地址+scheme / signon.php 规范回调 / config.inc.php SignonURL 前缀）+ rebakeEntryPath（gate span 重写经 ConfigApply R-06、config.inc.php/signon.php 整文件重渲染）；三通道：OnEntryPathChanged 钩子 / 启动自愈 SelfHealEntryPath（main RecoverInFlight 同处调用）/ open·reopen·install 惰性校正；既有装机回环地址统一迁移；tool/list entryPathStale 收窄语义；nginx 文件刷新互斥（gate/域名/TLS/stale 共用）。
+- [x] T07 · db-tools 落地块写入目录改调 site-mgmt ManagedWriteDir（D-19①：结论 ok 且无候选 → DBT_012 reason；fallback=true 任务摘要如实注明）+ tool/list +landingLoaded（D-19⑨：IncludeDetector/FileLoaded 同源，false 只提示不搬移；partial/unknown 与非自动块=null）+ dbtools 侧测试锁定 NonSiteConfNames 含 ToolLandingConfName。
+- [x] T08 · db-tools 登录信息变更传播（B7/D-28/迁移 025）：025_dbtool_cred_synced_at.sql（ADD COLUMN 可空）+ 删列删账本重放升级测试；db_tool.cred_synced_at（明文非凭据）；AccessService 实现 CredentialChangeSubscriber.OnInstanceCredentialsChanged（mongo_express 档案 instance_id 匹配 → refreshMongoCredentials(trigger=hook)，失败回滚旧单元返回错误只记日志）；tool/list +credentialStale（cred_synced_at ≠ CredentialsUpdatedAt 计 true，NULL 旧档案/实例未配置均 true，比对不解密凭据；phpmyadmin/未装=null；就绪探测失败=null 不虚构）；install/upgrade/rotate/open 惰性四写点；审计 dbt_credential_refreshed；读取顺序先 ReadyInfo 后凭据。
+- [x] T09 · 共享接线：main 装配（RateLimit 链序、SetTrustedProxies、SessionFileStore+env 锁定注入、SelfHealEntryPath、订阅注册 dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)、钩子注册沿用）；api.Server +Prefixes/+SetTrustedProxies；errcode +PANEL_013/014 +公共码 RATE_LIMITED；tasks.md「版本源适配器未装配」滞后表述订正。
+- [x] T10 · 自验：gofmt -l 空；go build 与 GOOS=linux build；go vet；go test -count=1 全量；WSL 交叉实跑涉及系统语义测试；make check-noshell；T07 扫描。
+### R4 实现报告（2026-12-01，panel-core + db-tools 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单（按模块）**
+
+- panel-core：
+  - D-P21 钩子扩展：confighook.go——ConfigChangeHook +OnEntryPathChanged(ctx, enabled, entryPath)（enabled=false=关闭、entryPath 为库中保留值）；触发点 config/update 的 entryPathEnabled 翻转与 regenerate-entry-path，均在 withTx 提交之后；逐观察者 recover+slog 不阻断；CLI 独立进程观察者表为空不触发（设计口径）；UpdateConfig 开启自动生成路径时 merged.EntryPath 同步（通知载荷取当前路径值）。
+  - D-P24 限流中间件：middleware/ratelimit.go——RateLimitHandler（Entry→Host→RateLimit→引擎第三环）；AUTH_RATE_LIMIT_PATHS 六认证入口编译期清单；按（桶,来源地址）令牌桶（容量=每分钟阈值、回填阈值/60 每秒、首访问桶满且首请求消费）；global/auth 双桶（认证入口同耗两桶、先查后扣——auth 拒绝不连带消耗 global）；豁免=INTERNAL_EXEMPT_PREFIXES＋/assets/＋非模块前缀 GET/HEAD（terminal GET 握手与 docker 预检 POST 计入 global 不豁免）；超限 HTTP 429+Retry-After（向上取整≥1）+包络 RATE_LIMITED（errcode 公共块 +RateLimitData{retryAfterSeconds,scope}）；桶空闲 10min 回收、每桶 10000 上限淘汰最久未活跃；拒绝 slog.Warn 不落审计、拒绝在登录业务前不计锁定。
+  - D-P25 可信代理：config 顶层键 trusted_proxies（默认 ["127.0.0.1","::1"]）+DOUGONG_TRUSTED_PROXIES（逗号分隔非空覆盖，TrustedProxiesFromEnv 标记）；非法项/阈值越界启动失败（config.validate fail-fast）；api.Server.SetTrustedProxies（engine.SetTrustedProxies + RemoteIPHeaders 仅留 X-Forwarded-For + TrustedPlatform 置空）；限流分桶键用同算法同输入的自研解析器（对端可信→XFF 自右向左取首个非可信、全可信取最左、任一项非法退对端；不可信→忽略转发头），与 gin c.ClientIP() 同源。
+  - D-P23/B6 update-session：POST /panel/config/update-session（admin+CSRF）；校验序①缺字段 AUTH_012→②锁定 PANEL_013（data.lockedBy；config.SessionEnvLockedKeys）→③范围 60s≤idle≤abs≤30d；internal/config SessionFileStore（只改 session 两键、time.Duration 字符串、读兼容整数秒 sessionKV、原子写临时文件+rename、文件不存在建最小 JSON）+ReadRaw/WriteRaw 快照通道（补偿回写：字节级精确恢复/文件原不存在则移除；compensator 不可用时退化值级回写）；审计 panel_session_timeout_changed（{field,before,after}[]秒数）失败补偿并返回 PANEL_014；幂等同值零写零审计；不并入 config/update（update 仍拒 session 字段）。
+  - 会话上限规则（api-account-auth v2.4 I-11；auth/session.go 最小改动并在报告标明）：sessionAlive=吊销→false；生效到期=min(库中 expires_at, created_at+当前配置绝对时长)；空闲到期=last_active_at+当前配置空闲时限（每次请求按当前配置重算，滑动语义不变）；VerifyToken/VerifyWs（gating/终端 WS）同用。
+  - detail 扩展：session 组 {运行值秒, effectMode=restart_required, pending|null, lockedByEnv}；rateLimit 组 {globalPerMinute, authPerMinute, trustedProxies, trustedProxiesFromEnv, clientIp（gin ClientIP 本次请求）, effectMode=restart_required}；trustedProxies nil 序列化为 []。
+  - 文档级只做登记不改码：更新检查版本源（GitHubReleaseSource 已装配）与 CLI 命令族补登、他模块配置键汇总登记（cron.mongodump_bin/cron.journalctl_bin/terminal.paste_confirm_*——detail 契约无对应字段、PageSpec 无展示位，本轮零接口变更，A-P26 裁定见下）。
+- db-tools：
+  - D-27 收窄落地：templates.go panelLoopbackBase 不再拼 EntryPath（gate 子请求与 signon.php 回调＝{scheme}://127.0.0.1:{port}/dbtool/{gate,signon}/verify 规范路径）；consts +GateVerifyPath/SignonVerifyPath；entrypath.go——staleCheckForRef（gate 标记 span 规范 proxy_pass＋scheme / signon.php 规范回调 / config.inc.php SignonURL 前缀＝唯一随入口项；读失败判不一致 fail-closed；gate 标记缺失不判 stale）＋rebakeEntryPathForRef（gate span strip→EndOfBlockBody 重插→ConfigApply R-06；config.inc.php/signon.php 整文件重渲染 0644——signonURLFor 单一出处）；三通道 OnEntryPathChanged 钩子／SelfHealEntryPath 启动自愈（main RecoverInFlight 同处）／syncEntryPathForRef 惰性（open·reopen·install·upgrade）；install 链 gate 项校正失败=任务 failed 如实；nginx 文件刷新互斥 refreshMu（gate/域名/TLS/本文件共用）；既有装机回环地址统一迁移（消除对入口路径的依赖，v0.6.11 收口后恢复可用的必要步骤）。
+  - D-19①⑨：landingConfPath 改调 pipeline.ManagedWriteDir（err→DBT_012「nginx 配置目录不可用: {原因}」；既有文件幂等复用寻址不搬移）；tool/list +landingLoaded（IncludeDetector/FileLoaded 同源——{conf_root}/nginx.conf 逐层展开；ok→bool、partial/unknown→null、非自动块/未装→null；false 只提示不搬移）；NginxConfReader +ConfRoot、ConfigPipeline +ManagedWriteDir；dbtools 侧测试锁定 sitemgmtsvc.NonSiteConfNames 含 ToolLandingConfName（依赖 site-mgmt、无反向 import）。
+  - D-28/迁移 025：025_dbtool_cred_synced_at.sql（ADD COLUMN TEXT 可空）+删列删账本重放升级测试（列恢复 TEXT 可空/存量行 NULL/其余列不变/账本重登记/幂等重放/首装可写）；store Tool +CredSyncedAt、SQL #10 含列、+UpdateCredSyncedAt（#16）；credentials.go——OnInstanceCredentialsChanged（mongo_express 档案 instance_id 匹配→refreshMongoCredentials(trigger=hook)、错误如实返回由提供方记日志、实现幂等）；refreshMongoCredentials（读取顺序先 ReadyInfo 后凭据；未就绪不刷新记日志；口令不变 cookie/session 密钥重生成；WriteSecretFile→DaemonReload→RestartUnit(查 JobResult.Succeeded)→就绪等待轮询 127.0.0.1:8081 ≤5s 超时不阻断；失败回滚旧单元+daemon-reload+重启；成功 tx 回写 cred_synced_at＋审计 dbt_credential_refreshed〔hook=source system／lazy=source web+actor〕）；tool/list +credentialStale（cred_synced_at≠CredentialsUpdatedAt→true；NULL 档案/实例未配置→true；就绪结论读失败→null 不虚构；phpmyadmin/未装→null；不解密凭据不触发刷新）；写点四处=install 落档/upgrade 终态（finishTask +credSyncedAt 参数）/rotate 同事务/open 惰性（失败回滚→DBT_012 reason「数据库连接信息同步失败: …，工具暂不可用」）。
+  - ReadyInfo 消费 database-mgmt 4 字段权威定义（CredentialsUpdatedAt *string 原样保存比对）。
+- 共享接线（最小增量）：cmd/dougong/main.go（WithSessionConfigStore+WithAccessLimits、server.SetTrustedProxies、RateLimitOptions 链序 Entry→Host→RateLimit、dbtoolsSvc.SelfHealEntryPath、dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)——钩子注册沿用）；internal/api/server.go +Prefixes/+SetTrustedProxies；internal/errcode +PANEL_013/PANEL_014/公共码 RATE_LIMITED(+RateLimitData)；internal/config +RateLimit/TrustedProxies/FromEnv/ParseTrustedProxy/SessionFileStore/SessionEnvLockedKeys；internal/service/auth/session.go sessionAlive（上限规则，最小改动）；tasks.md:153「版本源适配器未装配」滞后表述订正（Gate 1 W-06）。
+
+**2. 文件清单**
+
+- 新增：internal/api/middleware/ratelimit.go+ratelimit_test.go；internal/api/v07_gateway_ratelimit_test.go；internal/config/sessionfile.go+v07_test.go；internal/service/panel/sessionconfig.go+v07_test.go；internal/service/auth/v07_test.go；internal/service/dbtools/{entrypath.go, credentials.go, v07_test.go}；internal/store/migrations/025_dbtool_cred_synced_at.sql；internal/store/migrate_025_test.go。
+- 修改：internal/config/config.go；internal/errcode/{auth.go, panel.go}；internal/api/server.go；internal/api/panel/{routes.go, handler.go}；internal/service/panel/{service.go, config.go, confighook.go, dto.go, consts.go, confighook_test.go, panel_test.go}；internal/service/auth/session.go；internal/service/dbtools/{ports.go, consts.go, templates.go, landing.go, landing_test.go, access.go, deploy.go, service.go, dto.go, fakes_test.go}；internal/store/dbtools/{models.go, tool_repo.go}；internal/api/dbtools/module_test.go；cmd/dougong/main.go；tasks.md。
+- 共享接线改动点：server.go 两方法；main.go 五处装配；errcode 两文件；routes.go 一行。
+
+**3. 测试（新增 39 个函数；先红后绿证据）**
+
+- store（migrate_025_test.go）：TestMigrate025UpgradeReplays（删列删账本→列回 TEXT 可空/存量行 NULL/其余列不变/账本恰 1 行）/TestMigrate025ReplayIdempotent/TestMigrate025FreshInstall。**先红**：初版直接 DROP COLUMN 红（no such column——013 初建本无此列）→ 改为列存在才删的双历史形态收敛，转绿。
+- middleware（ratelimit_test.go）：TestRateLimitGlobalBucket（容量即上限/429/Retry-After/包络 scope=global/其它来源不受影响）/TestRateLimitAuthBucket（两桶同耗、auth 先耗尽 scope=auth、不连带 global）/TestRateLimitExemptions（gate/signon 豁免、/assets/、SPA 深链、模块前缀未知路径计入、GET /terminal/session/connect 握手计入不豁免）/TestRateLimitClientIPTrustedProxy（可信链右起取首个非可信/全可信取最左/非法退对端/不可信忽略 XFF/分桶按真实来源不合并）/TestRateLimitTrackedEviction（10000 上限淘汰）/TestAuthRateLimitPathsLocked（六路径字面量锁定）。**先红**：TestRateLimitGlobalBucket 初版红（首请求不消费令牌——容量+1 泄漏）→ take 首桶同样消费修复转绿。
+- api（v07_gateway_ratelimit_test.go，真实链 Entry→Host→RateLimit→gin＋专用路由＋页面兜底夹具）：TestGatewayRateLimitInternalEndpointsExempt（限流器饱和后 gate/signon 仍落专用路由非 429 非页面兜底；旧前缀内部端点仍标准 404——收口语义不变）/TestGatewayRateLimitEntryPrefixCanonicalBucketing（开启入口形态下带前缀认证入口按剥前缀规范路径计入 auth 桶、429 包络 scope=auth）。
+- config（v07_test.go）：TestRateLimitKeysValidation/TestTrustedProxiesDefaultsAndEnv（默认回环/env 覆盖+FromEnv/非法启动失败/空列表合法）/TestSessionFileStoreRoundTrip（只改两键其余保留）/TestSessionFileStoreIntegerSeconds（读兼容整数秒）/TestSessionFileStoreAbsent（found=false/首建最小 JSON）/TestSessionFileStoreMissingKeys/TestSessionFileStoreRawSnapshot（快照回写/不存在形态移除还原）/TestSessionEnvLockedKeys。**先红**：TestSessionFileStoreIntegerSeconds 初版红（string 字段不收数字）→ sessionKV 宽松读取；TestSessionFileStoreAbsent 初版 panic（nil map 赋值）→ root 初始化，均转绿。
+- panel（v07_test.go）：TestUpdateSessionHappyPath（文件两键/审计秒数/运行值+pending 并呈）/TestUpdateSessionValidation（校验序与逐字段）/TestUpdateSessionEnvLocked（PANEL_013 data.lockedBy）/TestUpdateSessionIdempotent（同值零审计、pending 如实呈现）/TestUpdateSessionAuditFailCompensation（关库→审计失败→补偿移除新建文件→PANEL_014）/TestUpdateSessionStoreAbsentFailClosed/TestEntryPathChangeHook（开启/regenerate/关闭三通知+bindDomain 不触发）/TestDetailSessionPendingAndLock/TestDetailRateLimitGroup（含 trustedProxies 序列化 [] 非 null）。**先红**：TestEntryPathChangeHook 初版红（开启自动生成路径时 merged.EntryPath 未同步→通知载荷为空）→ config.go 补 merged.EntryPath=&p 转绿；TestUpdateSessionAuditFailCompensation 初版红（snapshot=nil 时补偿不删文件）→ rollbackSessionFile 按存在性分流转绿。
+- auth（v07_test.go）：TestSessionAliveAbsoluteCap（五态表驱动：调小超时失效/新时长内有效/调大不延长/库中到期仍生效/空闲按当前配置重算）/TestSessionAliveRevoked（吊销优先）。
+- dbtools（v07_test.go）：TestNonSiteConfNamesContainLanding（跨包锁定）/TestCanonicalLoopbackForms（规范地址形态锁定）/TestLegacyLoopbackMigrationHook（旧前缀回环→钩子→规范迁移+工具 span 不动+php 文件重渲染+幂等零写）/TestEntryPathStaleProjection（变更后 true→open 惰性后 false）/TestCredentialLazyRefreshOnOpen（t1 安装写点→改密 t2→list true 不刷新→open 刷新：单元新串+口令不变+cred_synced_at=t2+审计 lazy/web→list false）/TestCredentialChangeSubscriber（匹配刷新/非匹配 nil）/TestLandingWriteDirViaManagedWriteDir/TestLandingLoadedProjection（真实 include 链 true/false/null/unknown null）/TestResolveIncludesLandingSmoke（与 site-mgmt 同源判定）。
+- 既有测试适配：recordingHook +OnEntryPathChanged；panel_test Detail 加 clientIP 参；fakes_test fakePipeline+ManagedWriteDir、fakeNginx+ConfRoot；api/dbtools module_test 同补；TestAutoLandingNoConfDir 改经 writeDirErr 注入（D-19① 新语义）；TestPanelLoopbackBaseScheme 断言更新为规范路径（D-27 收窄）。
+
+**4. 验证结果（2026-12-01 实跑；测试一律经 make test 入口——硬规则：Windows 上不直接 go test）**
+
+- gofmt -l ./internal ./cmd → 空（退出码 0）。
+- go build ./... → ok；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → ok。
+- go vet ./... → 0 命中。
+- make test（仓库根；= test-linux：交叉编译测试二进制 → WSL 执行全部包，与 CI 同语义、不触发防火墙）→ 尾行「结果：全部通过（58 个包）」、FAIL 0——本步同时覆盖任务书原「交叉编译 + WSL 实跑」步骤（store/config/dbtools/middleware 四包此前单独特跑亦 PASS，未重复）。
+- make check-noshell → 扫描 341 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- 备注（规则生效前的补充观察，供 Gate 2 参考）：go test -race ./internal/api/middleware ./internal/api → ok（限流桶并发安全）。
+- T07（backend-rules §8 逐项，限本轮改动包）：G-01 exec.Command 0 处、-c 形态 0（唯一命中为 noshellcheck 自身 testdata）；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 SQL 仅 store 层（测试内 audit_log 计数为测试装配）；G-05 panic 仅 api/server.go:70 embed 编译期保证（既有）；G-06 本轮新增 goroutine 0（仅 mutex）；G-07 build/vet/test 全绿；G-08 新增用户可见文案（PANEL_013/014 消息、update-session 字段提示、DBT_012 新 reason、RATE_LIMITED 消息）逐条人工读=说清原因与出路、无内部编号/emoji/感叹号。
+
+**5. 入口可达性（后端侧；前端 R4 并行落码）**
+
+- 会话时长设置：设置页 Card 7「保存」→ NPopconfirm 确认 → POST /panel/config/update-session {absoluteTimeout, idleTimeout}（admin+CSRF）→ 响应 session{运行值, pending, effectMode} 呈现「已保存，重启服务后生效」；PANEL_013 锁定态禁用输入（detail.session.lockedByEnv）；确认按钮不自带执行、单请求。
+- 访问频次只读展示：设置页 Card 9 → GET /panel/config/detail 的 rateLimit 组（阈值/可信代理/trustedProxiesFromEnv/clientIp）纯只读无写请求。
+- 入口路径变更依赖方同步：设置页安全入口三动作 → update/regenerate（admin+CSRF）→ 进程内 OnEntryPathChanged 通知 db-tools 重烘焙（无新接口；呈现归前端）。
+- db-tools 工具列表：GET /dbtool/tool/list 两角色 → entryPathStale/credentialStale/landingLoaded 三状态提示（只读投影，无迁移动作按钮——设计明令只提示不搬移）。
+
+**6. 设计偏差与裁定（A-DBT 编号接既有序列；A-P 编号接 panel 序列）**
+
+- A-DBT27：凭据刷新的就绪等待轮询 127.0.0.1:8081 在 service 层以 net.DialTimeout 实现（未扩 DeployGateway）——D-28② 只约定轮询行为未指定通道归属；net 连接探针与 updatecheck 的 http 外呼同层，不违反「外部命令参数数组」纪律（无命令）。
+- A-DBT28：landingConfPath 的 fallback=true 任务摘要注明沿 v1.3 口径由输出尾部 [landing] 行承载（本轮未额外加显式「写入目录未被 nginx 确认加载」字样——与站点侧呈现一致归前端提示对齐，归 Gate 2 核对）。
+- A-DBT29：staleCheck 对「gate 标记缺失」不判 stale（比对已烘焙项；注入缺失由运行态探测与安装链负责）——D-27④「任一不含即判不一致」按反义推演会把「文件被外部清空」误判为待同步并重写注入，掩盖更大破坏；fail-closed 口径改为「读失败判不一致、标记缺失不判」。
+- A-DBT30：credentialStale 在 InstanceReadyForTool 出错（存储层故障）时投影 null 而非 true——D-28 未指定错误态，按模块 D-02「探测失败字段 null 不虚构」同口径；不就绪（Ready=false 且无错）仍按 true。
+- A-P26：「他模块配置键汇总登记」（cron.mongodump_bin/cron.journalctl_bin/terminal.paste_confirm_*）为零接口变更——api v3.3 §4.1.4 detail 响应契约无对应字段、PageSpec Card 9 数据源仅 rateLimit 组，新增字段将违反「DTO 禁止自行增删」；汇总登记为文档级（api §3.4 表已由设计阶段落齐），本轮只核对不动码。
+- A-P27：update-session 的补偿回写在「快照通道不可用且文件原不存在」时无法恢复「不存在」原状（记错误日志如实返回 PANEL_014）——SessionConfigStore 契约以 api §4.1.5 两键读写为限，快照/还原为 config.SessionFileStore 可选扩展；测试经真实 store 注入临时文件全链路覆盖。
+- A-P28：RateLimitHandler 对非法阈值（<1）钳到 1 而非启动失败——config.validate 才是「非法即启动失败」关卡（1..1,000,000 已实装）；中间件层防御性钳制保证误装配时 fail-closed（最严档）而非放开限流。
+- A-P29：D-P25「全部非法 → 取对端地址」按 gin validateHeader 同判实现（链上任一项非法=整头无效退对端；全可信取最左一项）——与「同采 gin c.ClientIP()」的硬约束一致，逐字语义以 gin 实现为口径。
+
+**7. 未完成项与交接**
+
+- 前端 R4 并行消费点：detail.session.pending/lockedByEnv、detail.rateLimit 六字段、update-session 响应形状、tool/list 三投影字段、RATE_LIMITED 拦截器分流（data.retryAfterSeconds/scope=auth 登录页倒计时）——契约已全数落码可对接。
+- 给 R5（account-auth）：本轮已在 auth/session.go 落 I-11 上限规则（VerifyToken/VerifyWs 共用 sessionAlive）；R5 无需重复实现，仅需回归。
+- 给 R8（firewall）：来源地址判定消费 D-P25 口径——限流侧解析器在 internal/api/middleware（net/http 层）；gin 侧消费方照旧 c.ClientIP()，两者同算法同输入已由测试对齐。
+- 给 Gate 2：①限流豁免集合 INTERNAL_EXEMPT_PREFIXES 与入口/域名网关共用同一常量（hostguard.go:26），收口回归 v07_gateway_ratelimit_test.go 打穿真实链；②迁移 025 升级测试含删列重放；③db-tools 存量文案「轮换凭据/凭据已轮换/配置凭据」按任务书指示未动（Gate 1 W-05 待统一裁定）；④A-DBT28 fallback 注明句与前端提示对齐；⑤W-05 术语（连接信息 vs 凭据）本轮新增文案已按「连接信息/登录信息」落，存量未动。
+- 范围外未动：前端 vite 配置、设计文档、其他子代理的工程化包改动（CI 工作流/noshellcheck/vulnpolicy 等在其基础上继续未回退）。
+
+**8. CHANGELOG 素材**
+
+- 新增：面板设置新增「会话时长」修改入口（1 分钟～30 天，保存后重启服务生效；当前生效值与待生效值并呈；被启动环境变量接管时如实提示且不可改；调小时长并重启后，超出新时长的登录会话即失效、调大不延长已有会话）。
+- 新增：接口访问频次管控——全部面板接口按来源地址限流（默认每来源每分钟 600 次），登录、动态码、passkey、恢复码登录等认证入口更严（默认 20 次/分）；超限返回「请求过于频繁，请稍后再试」与等待秒数，不计入登录锁定；面板内部回环通道与页面静态资源不计入；终端握手计入。
+- 新增：可信代理配置（配置文件顶层 trusted_proxies，默认仅信任本机回环地址；环境变量 DOUGONG_TRUSTED_PROXIES 可覆盖）——仅登记的可信代理转发的来源地址被采信，其余访问按连接对端计（可伪造的转发头不再生效）；设置页展示本次访问识别出的来源地址供核对。
+- 修复：安全入口路径重新生成/开启/关闭后，数据库工具无需卸载重装——面板自动同步其访问配置（访问校验回环地址改用不带入口前缀的规范路径，浏览器可见的重登录跳转地址自动跟随）；旧版本安装的工具升级后首次启动/首次打开自动完成迁移。
+- 修复：修改数据库实例账号密码后，mongo-express 立即用新连接信息重启（无需升级/重装工具；工具列表可见「连接信息待同步」提示，打开工具时自动同步）。
+- 修复：数据库工具自动落地块改为写入「已被 nginx 加载且可写」的配置目录；落地块所在目录未被 nginx 加载时在工具列表如实提示（此前静默不可达）。
+- 升级注意：升级后首次启动会对已装数据库工具执行一次访问配置迁移（nginx 配置文件将产生一次受管变更）；配置文件新增 ratelimit.* 与 trusted_proxies 键（缺省即默认值，无需手工补）；/panel/config/detail 响应新增 session.pending/lockedByEnv 与 rateLimit 组（additive）。
+
+## v0.7 增量（account-auth，2026-11-30，api-account-auth.md v2.4 / prd-account-auth.md v1.3 / application-arch-account-auth.md v1.2；Gate 1 报告 05-reports/gate1-v07-account-auth-2026-11-30.md）
+
+- 输入：api-account-auth.md v2.4（增量 §4.7、D-11~D-14、3.3 补列、3.4 字典 170 码、§4.6 路径订正段）、prd v1.3（FR-09/07/13/26）、AA v1.2、D0 报告、Gate 1 报告（WARN 已由 v2.3/v2.4 落实）。
+- [x] T01 · B5① GET /auth/user/check?username=（D-11）：admin 专属（RequireRole admin）、GET 免 CSRF；三态——格式不合法 AUTH_012 fields.username（与 create 共用 validateUsername）、已占用 available=false（GetByUsername，I-06 大小写不敏感同通道）、可用 available=true；只读探测不落审计（readonly → AUTH_008、未认证 → AUTH_001）；提交时 create 唯一性校验 AUTH_011 仍为权威，不删。
+- [x] T02 · B5② GET /auth/session/list items +userAgent: string|null（panel_session.user_agent 既有列下发；token 哈希与 csrf_token 仍不下发）。
+- [x] T03 · B5③ GET /auth/user/list items +totpConfirmedAt: string|null（RFC3339；panel_user_totp.confirmed_at 既有列下发；未启用或无行为为 null）。
+- [x] T04 · 恢复码剩余数量查询路径订正 GET /auth/recovery-codes/count（旧 GET /auth/recovery-codes 不留，前后端同版本发布；routes.go 路由与两处注释同步）。
+- [x] T05 · 认证入口更严阈值作用面核对：文档六接口与 middleware AUTH_RATE_LIMIT_PATHS 逐字一致（R4 已实现，本轮零代码）。
+- [x] T06 · 审计动作码字典核对：后端实际写出的动作码全部对照 api-account-auth.md v2.4 §3.4 字典（170 码），缺项列出交主会话（不改字典文档）。
+- [x] T07 · 3.3 权限矩阵与 §4.6 的 10 个接口「补列」核对（文档级行为，代码既有接口已一致，不改码）+ 自验：make test / gofmt / build（win+linux）/ vet / check-noshell / T07 扫描。
+
+### R5 实现报告（2026-12-01，account-auth 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单（按任务）**
+
+- B5① GET /auth/user/check?username=（新端点，api v2.4 D-11/§4.7）：admin 专属（AuthRequired + RequireRole(admin)，GET 免 CSRF，路由在 sess 组不挂 CsrfGuard）；三态——格式不合法 → AUTH_012 data.fields[].username（与 create 共用 validateUsername）；格式合法 → GetByUsername 大小写不敏感查重（I-06 同一数据源）：已占用 {available:false}、可用 {available:true}；只读探测不落审计、零副作用；提交时 create 的 AUTH_011 唯一性校验保留为权威（未删）。负空间 +1：readonly → AUTH_008（与 api 3.3 v2.0/v2.1 补列行一致）。
+- B5② GET /auth/session/list items +userAgent: string|null（SessionItem 增 *string 字段，投影 panel_session.user_agent 既有列；token 哈希与 csrf_token 仍不下发，脱敏不变）。
+- B5③ GET /auth/user/list items +totpConfirmedAt: string|null（RFC3339；UserInfo 增 *time.Time；仅「已启用且库中有 confirmed_at」给值——未启用/无行为 null）。
+- 恢复码剩余数量查询路径订正：GET /auth/recovery-codes → GET /auth/recovery-codes/count（旧路径移除不留、前后端同版本发布；routes.go 注册、webauthn_handler.go 与 recovery.go 注释同步；api §4.6 调用点登记的另外两处在前端，已由前端子代理并行同步）。
+- 认证入口更严阈值作用面核对（文档六接口 vs middleware AUTH_RATE_LIMIT_PATHS）：逐字一致（session/login、session/totp-verify、session/passkey-verify、webauthn/login-begin、webauthn/login-finish、session/recovery-login）——R4 已实现，本轮零代码；user/check 属 D-13④「user/* 较宽桶」组，无需登记进更严清单。
+- 审计动作码字典核对：静态提取（audit.Entry 字面量/字段赋值/actorEntry·loginAuditEntry 定位 + 148 个名称含 Action/Audit 的常量符号表 + audit 命名调用字面量兜底）——后端当前写出的动作码全部在 api-account-auth.md v2.4 §3.4 字典（170 码）内，缺失 0 个；映射型写入（appmgmt auditActionForService、dockermgmt containerActionAudit、envmgmt auditActionFor、firewall AuditActionRule*）的产出常量逐一人工追踪均在字典。字典有 8 码后端尚未写出（app_health_updated、container_terminal_opened/closed、firewall_address_rule_created/deleted、firewall_service_rule_created/deleted、firewall_zone_default_changed、firewall_zone_interface_changed）——属 R7/R8 未来轮次范围（env_config_updated 已由 envmgmt/config.go 以字面量写出且在字典内），字典领先于代码、无需改文档。名称含 Action/Audit 的 17 个字典外常量值（allow/limit/deny/reject、start/stop/restart/pause/unpause/create/delete/install/upgrade/uninstall/deps_install/unmanage、audit_log）逐个核对均为防火墙规则动作/任务操作枚举/object_type，非审计码。
+- 3.3 权限矩阵与 §4.6 的 10 接口「补列」：文档级行为确认——10 接口在 routes.go 全部已注册（webauthn register-begin/finish/delete、webauthn/login-begin/finish、session/passkey-verify、recovery-codes/generate、recovery-codes/count〔v2.2 订正后路径〕、session/recovery-login、webauthn/list），权限与矩阵一致，代码零改动。routes.go 头注释「18 接口」为 v1.0 遗留计数，随本轮订正为 29（公开 8 + 会话 GET 8 + 会话+CSRF POST 13，与 api v2.0「HTTP 接口 29」一致）。
+
+**2. 文件清单**
+
+- 新增：backend/internal/api/auth/v07_test.go（5 个测试函数 + 独立夹具，未动 module_test.go）。
+- 修改：backend/internal/api/auth/routes.go（+GET /user/check [admin]、recovery-codes→recovery-codes/count、Register 注释计数）；backend/internal/api/auth/handler.go（+CheckUsername 薄壳）；backend/internal/api/auth/webauthn_handler.go（RecoveryCount 注释）；backend/internal/service/auth/dto.go（SessionItem +UserAgent、UserInfo +TotpConfirmedAt、+UsernameCheckRequest/UsernameCheckResponse）；backend/internal/service/auth/user.go（ListUsers 投影 +totpConfirmedAt、+CheckUsername）；backend/internal/service/auth/session.go（ListSessions 投影 +userAgent）；backend/internal/service/auth/recovery.go（RecoveryCount 注释）。
+- 共享接线文件：零改动（新端点在既有 auth Module.Register 内；无路由前缀/errcode/main 装配/菜单变化）。
+- backend/tasks.md：v0.7 增量小节（T01~T07）与本报告。
+
+**3. 测试（新增 5 函数；先红后绿）**
+
+- TestUserCheckThreeStatesOverHTTP：三态（占用含大小写变体/可用/三种非法格式）+ AUTH_012 fields 指向 username + readonly AUTH_008 + 未认证 AUTH_001。
+- TestUserCheckNoAuditOverHTTP：多次探测（含失败态）前后 /auth/audit-log/list total 不变（不落审计回归防线）。
+- TestSessionListUserAgentExposed：携带 UA 登录下发原值；库中 user_agent 置 NULL 的旧行下发 JSON null（键存在）；两形态并存断言。
+- TestUserListTotpConfirmedAtExposed：未绑定 null → setup+enable 后 RFC3339 可解析 → disable 后回到 null。
+- TestRecoveryCodesCountPath：初始 remaining=0 → generate 10 → count=10；旧路径 /auth/recovery-codes 返回 NOT_FOUND 包络（不留）。
+- 先红证据（实现前 make test-linux PKG=./internal/api/auth）：TestRecoveryCodesCountPath「v07_test.go:314: code = NOT_FOUND, want 0」、TestUserListTotpConfirmedAtExposed「v07_test.go:269: user item missing key totpConfirmedAt: map[...]」；WSL verbose 复跑并列 FAIL：TestUserCheckThreeStatesOverHTTP (0.15s)、TestSessionListUserAgentExposed (0.10s)（TestUserCheckNoAuditOverHTTP 为负空间回归测试，实现前平凡通过）。实现后同包转绿。
+- 既有测试（api/auth module_test.go、service/auth 全部、58 包全量）零改动、零回归。
+
+**4. 验证结果（2026-12-01 实跑；测试一律走 make 入口）**
+
+- gofmt -l ./internal ./cmd（backend/ 下）→ 空（退出码 0）。
+- go build ./... → ok；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → ok。
+- go vet ./... → 0 命中。
+- make test（仓库根；= 交叉编译 + WSL 全量）→「结果：全部通过（58 个包）」。
+- make test-linux PKG=./internal/api/auth、PKG=./internal/service/auth → 各「全部通过」。
+- make check-noshell → 扫描 341 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07（backend-rules §8，限本轮改动文件）：G-01 exec.Command/sh -c/bash -c 0；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 SQL 仅 store 层（唯一层外命中 user.go:137 注释「FK ON DELETE CASCADE」非执行 SQL，前序轮同判）；G-05 panic 0；G-06 go func 0；G-07 build/vet/test 全绿；G-08 本轮零新增用户可见文案（AUTH_012 复用既有 validateUsername 文案「用户名不能为空」「用户名须为 32 字符以内的大小写字母、数字、_.- 组合」——说清原因与出路、无内部编号与叹号）。
+
+**5. 入口可达性（后端侧；前端 R5 并行落码）**
+
+- 用户管理·新增用户弹窗：用户名输入框失焦 → GET /auth/user/check?username=（admin 会话，GET 免 CSRF）→ available=false 内联提示并禁用「确定」；查重请求失败不阻断输入；「确定」→ POST /auth/user/create（CSRF）——确认按钮不自带执行、一次点击一个写请求（失焦查重为 GET 只读、不构成第二个写请求，Gate 1 I-07 口径）。
+- 在线会话页「来源」列悬浮 → GET /auth/session/list 的 userAgent（null 不渲染悬浮，前端职责）。
+- 个人安全设置「绑定时间」→ GET /auth/user/list 的 totpConfirmedAt 按自身 id 匹配（既有口径，D-12）。
+- 恢复码卡片剩余数量 → GET /auth/recovery-codes/count；旧路径 NOT_FOUND 包络为契约预期。
+
+**6. 设计偏差与裁定（A-AA 编号接本模块，此前无 A-AA 前缀）**
+
+- A-AA01：totpConfirmedAt 投影加 Enabled 门槛——契约「未启用或无行为 null」；库内 confirmed_at 仅在 totp-enable 事务写入，enabled=0 而有值属异常数据，门槛为防御性收口（宁可 null 不虚构），与 api v2.4 §4.1.4 字段说明一致。
+- A-AA02：user/check 的 username 缺失/为空不区分「必填缺失」与「格式不合法」两态——统一走 validateUsername 产出 AUTH_012 fields.username（文档未区分，取与 create 同一校验函数的单一出口，R-14 同源）。
+- A-AA03：routes.go Register 注释「18 接口」为 v1.0 遗留计数，随新端点订正为 29 并按三组列明——纯注释，不改行为。
+- A-AA04：审计字典核对采用「静态提取 + 文件级上近似 + audit 命名调用字面量兜底」三通道，映射函数（auditActionForService/containerActionAudit/auditActionFor）逐一人工追踪产出常量；脚本与结果存 E:\Temp\dg-v07\code\（audit_dict_check.py、audit_literal_sweep.py、dict-result.txt），Gate 2 可复跑。
+- 无与设计文档冲突处；未发现需主会话修订字典/文档的事项（Gate 1 W-01/W-02 已随 v2.3/v2.4 闭环）。
+
+**7. 未完成项与交接**
+
+- 前端并行消费点已全部就绪：userCheck({username})→{available}、session/list +userAgent、user/list +totpConfirmedAt、recoveryCount → /auth/recovery-codes/count（前端 src/api/auth.ts:226 与 views/account-auth/__tests__/b5-entry.test.ts 已由前端子代理同步；本轮未动任何前端文件）。
+- 给 R7（env-mgmt/app-mgmt）：字典的 env_config_updated 已有写出先例（字面量直写），app_health_updated 落码时按字典写即可。
+- 给 R8（docker-mgmt/firewall）：container_terminal_opened/closed、firewall_address_rule_*、firewall_service_rule_*、firewall_zone_* 六族码在字典已有释义，落码零文档改动；firewall 现有 firewall_rule_created/deleted（端口规则）已落。
+- 给 Gate 2：①user/check 验收线 = 三态 + admin 专属 + 不落审计（api 3.3/4.1.4/4.7 三处一致）；②GET /auth/recovery-codes 旧路径 NOT_FOUND 为契约预期非回归；③限流作用面六路径本轮复核一致，无需回改 R4 中间件。
+
+**8. CHANGELOG 素材**
+
+- 新增：管理员新建用户时，用户名输入框移开焦点即提示该名称是否已被占用（格式不符同样即时提示），不再需要提交后才知道；提交时的唯一性检查保持不变。
+- 新增：在线会话列表的来源地址支持悬停查看该会话的浏览器与设备信息（较早创建、没有记录的会话不显示）。
+- 新增：个人安全设置页显示动态码的绑定时间（首次验证通过的时间；未绑定时不显示）。
+- 变更：恢复码剩余数量的查询地址由 /auth/recovery-codes 调整为 /auth/recovery-codes/count（前后端同版本发布，旧地址不再保留）。
+
+## v0.7 增量（monitoring + service-mgmt，2026-11-30，api-monitoring.md v1.2 / api-service-mgmt.md v1.2；Gate 1 报告 05-reports/gate1-v07-monitoring-service-mgmt-2026-11-30.md）
+
+- 输入：api-monitoring.md v1.2（增量 D-09、I-09、4.1.1 字段清单、4.1.4 snapshot net 组 +interfaces[]）、api-service-mgmt.md v1.2（增量 C3 服务日志 D-10/D-11/D-12、SVC_009、4.1.4 实现约定五条、canViewLogs、APP_UNIT_PREFIX）、prd 两份 v1.2、D0 报告（Q9/Q14/§8.1）、Gate 1 报告（WARN 0 阻断；I-01/I-05 实现约定照做）。
+- [x] T01 · monitoring C4：采样改 gopsutil net.IOCounters(pernic=true) 逐接口读取，每网卡独立差分基线，速率=计数差/实际流逝时间；新出现或计数回绕网卡当轮 null；所列网卡=物理网卡（/sys/class/net/{name}/device 判定；回退名称规则「非回环且不以 docker/veth/br-/virbr 开头」）；合计=所列网卡有值项之和（全部无值 → null）；逐网卡仅实时层（Sample.NetInterfaces），MinuteEntry 不扩字段；快照 net 组 +interfaces:[{name,upBps,downBps}]（按名称稳定排序；整轮网络采集失败 interfaces=null + degraded；单网卡无值不置 degraded）；判定规则编译期常量不可配。
+- [x] T02 · service-mgmt C3①：adapter/journalx（JournalGateway.Read：journalctl --no-pager -o json -u {unit} [-n {lines} | --after-cursor={cursor} -n {lines}] 参数数组；-o json MESSAGE 数字数组按字节还原、无效 UTF-8 每字节 U+FFFD 不丢行；单行 LOG_LINE_MAX_BYTES=4096 字节截断回退 UTF-8 边界「…」结尾；超时 LOG_QUERY_TIMEOUT=10s；哨兵 ErrBinNotFound/ErrDenied/ErrCursorInvalid/ErrTimeout/其他非 0 退出）；二进制路径取既有配置键 cron.journalctl_bin（main 装配注入）。
+- [x] T03 · service-mgmt C3①：LogReader 编排（名称形态 SVC_001 → 单元级守卫 AUTH_008 → 存在性 SVC_003 → lines∈{200,500,1000} 缺省 200 否则 AUTH_012 field=lines → afterCursor 匹配 LOG_CURSOR_PATTERN 否则 AUTH_012 field=afterCursor → JournalGateway）；nextCursor=最后一条游标（无条目时有入参游标原样回传、否则 null）；truncated=续读新增超 lines；SVC_009 data.reason 五类固定文案。
+- [x] T04 · service-mgmt Q9②：LogReadGuard（readonly ∧ strings.HasPrefix(name, AppUnitPrefix="dougong-app-") → AUTH_008 + data={reason:"app_log_admin_only"}，判定先于存在性校验；admin 恒放行）；常量本模块自持，生产代码不 import app-mgmt，同值由跨包测试锁定；list/detail +canViewLogs（admin 恒 true；readonly=未命中前缀）。
+- [x] T05 · service-mgmt：GET /services/unit/logs 路由（读组 admin+readonly，GET 免 CSRF）+ handler 薄壳；审计不落（I-08 查看类）；限流计入全局（第 4 轮已全局装配，零代码）。
+- [x] T06 · 测试：monitoring（逐接口差分基线/回绕 null/物理判定回退/合计同源 I-09/interfaces 仅实时层/DTO 形状）；servicemgmt（journalx 替身覆盖 + WSL 实跑、守卫顺序、游标校验、canViewLogs、AUTH_008 data.reason、跨包前缀锁定）。
+- [x] T07 · 自验：make test / gofmt / build（win+linux）/ vet / check-noshell / T07 扫描。
+
+### R6 实现报告（2026-12-01，monitoring + service-mgmt 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单（逐模块）**
+
+- monitoring（C4/Q14/D-09，api-monitoring.md v1.2）：
+  - 采样改 `gnet.IOCountersWithContext(ctx, true)`（pernic=true 逐接口读取）；每接口独立差分基线（`sampler.lastNet map[string]netCounterBase`，接口名→收发计数），速率=计数差/实际流逝时间（既有 diffRate 同式）；新出现（基线无此名）与计数回绕（diffRate cur<prev）当轮双 null，基线每轮按当前所列网卡整体重建（消失即弃置、重现按新网卡）。
+  - 所列网卡判定（编译期常量，consts.go）：主判据 `/sys/class/net/{name}/device` 存在（sysfsDeviceEntry；名称含路径分隔符/空名防御恒否）；主判据一块都没有时回退名称规则「非 lo 且不以 docker/veth/br-/virbr 开头」（isVirtualNICName + listedNICs）；输出字典序升序。
+  - 合计 `net.upBps/downBps` = 所列网卡有值项之和（netRates 同轮由明细求和，不另行读全设备合计——I-09）；全部无值 → null；单网卡无值不置 degraded；整轮网络采集失败 → interfaces=null + up/down=null + degraded=true（接口数不变 4，零新错误码零枚举零 DDL）。
+  - 快照响应 net 组 +`interfaces:[{name,upBps,downBps}]`（dto.NetSnapshot.Interfaces）；逐网卡仅实时层（Sample.NetInterfaces；MinuteEntry 不扩字段、分钟聚合与 history network 序列不变——分网卡历史不做；分钟缓冲不落盘无需迁移）。
+- service-mgmt（C3/Q9，api-service-mgmt.md v1.2）：
+  - 新端点 GET /services/unit/logs（读组 admin+readonly，GET 免 CSRF；查询 {name, lines?, afterCursor?}）。LogReader 编排校验顺序=D-12④：名称形态（SVC_001）→ 单元级守卫（AUTH_008）→ 存在性（SVC_003）→ lines∈{200,500,1000} 缺省 200（AUTH_012 field=lines）→ afterCursor 匹配 `^[A-Za-z0-9+/=;]{1,512}$`（AUTH_012 field=afterCursor，空/省略=尾部读取不校验）→ JournalGateway。
+  - adapter/journalx（新包，JournalGateway 实现）：tail= `--no-pager -o json -u {unit} -n {limit}`（实测 journalctl -n=最新 N 条升序）；cursor= `--no-pager -o json -u {unit} --after-cursor={cursor}` **不带 -n**（本机取证：journalctl 对 --after-cursor+-n 取「游标后最前 N 条」、--reverse 完全忽略游标〔Ubuntu WSL2，i= 计数器逐条比对〕，与 D-11「最新 lines 行+truncated」相悖——续读读全量新增窗口升序，由 LogReader 截尾取最新 lines 并置 truncated；轮询 2s/超时 10s 封顶）。MESSAGE 数字数组按字节还原、无效 UTF-8 每字节 U+FFFD 不丢行（[]rune 转换语义，测试抓出 string() 直转不含替换的红）；单行 4096 字节截断回退 UTF-8 边界「…」结尾（计入上限）；游标字段异常置空不作 nextCursor 来源；哨兵 ErrBinNotFound（构造期 LookPath+运行期 exec.Error）/ErrDenied（stderr permission/access denied）/ErrCursorInvalid（stderr cursor）/ErrTimeout（LogQueryTimeout=10s 到期）/其他非 0 退出（携 stderr 首行摘要）；二进制路径取既有配置键 cron.journalctl_bin（main 装配注入，无新增键）。
+  - LogReadGuard（guard.go，服务层首道业务校验）：readonly ∧ HasPrefix(name, AppUnitPrefix="dougong-app-") → errcode.ErrForbidden.WithData({reason:"app_log_admin_only"})（message=「权限不足」复用 AUTH_008 不新增码）；先于存在性校验（不存在单元同一响应，不暴露存在性）；admin 恒放行；前缀区分大小写；角色取会话身份。AppUnitPrefix 本模块自持（生产代码不 import app-mgmt），与 appmgmt.UnitPrefix 同值由跨包测试锁定（TestAppUnitPrefixMatchesAppMgmt，dbtools v07_test 先例）。
+  - list items[] 与 detail 响应 +canViewLogs（服务端按会话角色计算：admin 恒 true、readonly=未命中前缀；与守卫同一口径 canViewLogs()）；list/detail handler 传入会话身份。
+  - SVC_009 data.reason 五类固定文案（consts.go LogReason*，与哨兵一一对应；诊断细节仅进服务端结构化日志）。查看类不落审计（I-08，含守卫拒绝）；2 秒轮询计入全局访问频次——R4 限流中间件已全局装配，本模块零额外代码（api §3.1 访问频次行口径，未单设模块级限流）。
+- 跨模块契约：消费 cron.journalctl_bin（cron-backup 落码键）；消费 app-mgmt 单元命名前缀（同值测试锁定）；对外提供 snapshot net.interfaces[]、/services/unit/logs、canViewLogs（前端 R6 并行消费）。
+
+**2. 文件清单**
+
+- 新增：backend/internal/adapter/journalx/journalx.go、journalx_test.go；backend/internal/service/monitoring/v07_test.go；backend/internal/service/servicemgmt/v07_test.go；backend/internal/api/servicemgmt/v07_test.go；backend/internal/api/monitoring/v07_test.go。
+- 修改：backend/internal/service/monitoring/{types.go,sampler.go,consts.go,dto.go,service.go}；backend/internal/service/servicemgmt/{consts.go,guard.go,ports.go,service.go,dto.go,projector.go,servicemgmt_test.go〔New/List/Detail 签名适配：+journal 参数、+actor 参数，用例断言未改〕}；backend/internal/api/servicemgmt/{handler.go,routes.go,module_test.go〔夹具 +fakeJournalGateway 注入〕}；backend/internal/errcode/servicemgmt.go（+SVC_009）；backend/cmd/dougong/main.go（+journalx import、+journalx.New(cfg.Cron.JournalctlBin) 一处装配——共享接线最小增量）。
+- 共享接线文件改动点：仅 main.go 两处（import + 构造参数）与 errcode/servicemgmt.go 一码；无路由前缀/菜单/迁移/配置键变化；未 commit。
+
+**3. 测试（新增 20 个测试函数；先红后绿证据）**
+
+- journalx：TestParseLinesMessageShapes（字符串/数字数组/U+FFFD 每字节/空行/时间戳游标映射）、TestParseLinesMalformedJSON、TestTruncateMessage、TestReadTailCommandShape、TestReadCursorCommandShape、TestReadOutputParsed、TestReadClassifiesSentinels（脚本替身：denied/cursor/通用+stderr 首行）、TestReadBinNotFound、TestReadParentCancel、TestClassifyTimeout、TestRealJournalctlIfAvailable（WSL 实跑 PASS）、TestReadRealCursorContinuationSemantics（WSL 实跑 PASS：真实 journal 尾部升序、续读严格在游标之后、非法游标→ErrCursorInvalid）。
+- monitoring service：TestListedNICsPhysicalPrimary、TestListedNICsFallbackNameRule、TestNetRatesPerNICDiff、TestNetRatesNewAndRewoundNIC、TestSampleNetInterfacesOnlyRealtimeLayer、TestSnapshotNetGroupShapes、TestSysfsDeviceEntryGuard、TestSamplerLivePerNICShape（WSL 实跑 PASS；本机 WSL2 eth0 有 /sys/class/net/eth0/device → 实跑走物理主判据路径，回退规则由注入探针用例覆盖）。
+- servicemgmt service：TestAppUnitPrefixMatchesAppMgmt（跨包锁定）、TestGuardLogReadRoles、TestCanViewLogsSameSourceAsGuard、TestLogsGuardBeforeExistence、TestLogsValidationChain、TestLogsTailAndContinuation、TestLogsJournalErrorFiveReasons、TestListAndDetailCanViewLogsProjection、TestLogCursorPatternChars、TestLogTailOptions。
+- servicemgmt api：TestUnitLogsGuardOverHTTP、TestUnitLogsValidationAndErrorsOverHTTP、TestUnitLogsTailContinuationOverHTTP、TestCanViewLogsOverHTTP。
+- monitoring api：TestMonitoringSnapshotNetInterfacesOverHTTP、TestMonitoringSnapshotNetNullAndEmptyOverHTTP、TestMonitoringHistoryNetworkUnchangedOverHTTP。
+- 先红后绿证据（make test-linux 输出摘要）：①journalx TestParseLinesMessageShapes「entry1 message = \xd0\xd0\xd0, want 三个 U+FFFD」——string() 直转不做 UTF-8 替换，改 []rune 转换后绿；②servicemgmt TestLogsTailAndContinuation「tail logs: AUTH_012」——空 afterCursor 被游标正则拒绝，改为空值跳过校验后绿；③TestLogsGuardBeforeExistence 断言方向写反（getSeq 消费判定），修正断言后绿；④monitoring TestListedNICsPhysicalPrimary 探针漏配 eth0.100、TestSnapshotNetGroupShapes 夹具未隔离进程维度 degraded，修夹具后绿；⑤journalx 替身与 service 截尾用例按「续读不带 -n、全量新增窗口」语义同步修正（初版 limit+1 采样设计与实测 journalctl 语义不符，见 A-SV01）。
+
+**4. 验证命令与结果（2026-12-01 实跑；测试一律走 make 入口）**
+
+- gofmt -l ./internal ./cmd（backend/ 下）→ 空（退出码 0）。
+- go build ./... → ok；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → ok。
+- go vet ./... → 0 命中。
+- make test（仓库根；= 交叉编译 + WSL 全量）→「结果：全部通过（59 个包）」（较上轮 +1 = journalx 新包）。
+- 受影响包单跑：make test-linux PKG=./internal/adapter/journalx、./internal/service/{monitoring,servicemgmt}、./internal/api/{monitoring,servicemgmt} → 各「全部通过」。
+- make check-noshell → 扫描 342 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07（backend-rules §8，限本轮改动文件）：G-01 exec.Command 1 处=journalx.go:106 字面量参数数组（unit 经 SVC_001 正则、cursor 经 LOG_CURSOR_PATTERN 校验后进参数值位；check-noshell 0 阻断）；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 SQL 层外 0（零持久化模块无 SQL）；G-05 panic 0；G-06 新增 goroutine 0（monitoring 采集链路既有 G-06 退出路径未动）；G-07 全绿；G-08 新增用户可见文案 8 条（AUTH_012 两条 field 提示、SVC_009 五类 reason、SVC_009/TimeoutNote 沿既有）逐条人工读=说清原因与出路、无内部编号/emoji/感叹号（app_log_admin_only 为机器可读 reason、前端不消费）。
+- WSL 环境取证（报告口径区分）：「WSL 实跑」=TestRealJournalctlIfAvailable、TestReadRealCursorContinuationSemantics、TestSamplerLivePerNICShape（真实二进制/真实 /sys）；「替身覆盖」=journalctl 命令形态、哨兵归一、-o json 解析、截断（临时脚本与脚本化 fake）；物理网卡回退名称规则为纯函数用例（本机 WSL2 eth0 有 device 入口，无法在开发机实跑回退环境）。
+
+**5. 入口可达性（后端侧；前端 R6 并行落码）**
+
+- 服务列表/详情「日志」页签（首次进入才请求）→ GET /services/unit/logs?name=&lines=200（不带 afterCursor=尾部读取）→ 跟随=约 2s 轮询带 afterCursor=nextCursor（每次请求独立过 AuthRequired+守卫；nextCursor=null 时续取省略 afterCursor——约定③）；行数档位切换/「重新加载」均为同端点 GET（查看类，各自至多 1 个请求）。
+- 只读角色 canViewLogs=false：前端不渲染「日志」页签（服务端守卫兜底——直接请求 dougong-app-* 得 AUTH_008 data.reason=app_log_admin_only，先于存在性不暴露单元存在性）。
+- 只读角色操作列不渲染为前端职责；写接口仍是 RoleRequired admin 专属（AUTH_008 全局边界，本轮未动）。
+- 新增路由 1 条挂既有读组（routes.go read.GET("/unit/logs")）；无新菜单/按钮的后端接线；确认类按钮规范不涉及（本轮零写操作）。
+
+**6. 设计偏差与裁定（A-SV 编号接本模块；此前无 A-SV 前缀）**
+
+- A-SV01：游标续读命令不带 `-n`（读全量新增窗口，LogReader 截尾取最新 lines 并置 truncated）——api-service-mgmt.md D-10 字面命令为 `--after-cursor={cursor} -n {lines}`，但本机实测（WSL2 Ubuntu，journalctl 以 i= 计数器逐条比对）：`--after-cursor X -n N` 返回游标后「最前 N 条」（非最新 N 条），`--reverse` 则完全忽略游标（返回游标之前的条目）——照字面实现无法满足 D-11「超出只返回最新 lines 行并置 truncated=true」（首次超窗后续读会以 nextCursor 跳过被丢弃的旧条目，造成永久漏行）。取「契约行为优先、命令字面让步」：读取全量新增窗口升序、截尾语义与 D-11 逐字一致；窗口体量受 2s 轮询节奏与 LOG_QUERY_TIMEOUT=10s 封顶（stdout 缓冲与 cronx LogSource 同口径）。需 Gate 2 知悉并在实机（有长期 journal 的发行版）复核。
+- A-SV02：ErrDenied 分类判据为「非 0 退出 ∧ stderr 含 permission/access denied」（大小写不敏感）——journalctl 无读取权限时部分版本以 exit 0 + Hint 文本呈现（返回本人可见日志的子集），按「非零退出才判权限失败」处理，不把 exit 0 + Hint 误判为空结果或权限错误；生产面板以 root 运行（安装脚本），该路径为防御性兜底。需实机非 root 场景复核。
+- A-SV03：ErrCursorInvalid 分类判据含 stderr 含 "cursor"（真实 stderr="Failed to seek to cursor: Invalid argument"，已实跑验证）；游标存在但已被轮转清理时 journalctl 返回空集 exit 0——按「无新增条目」处理（nextCursor 原样回传），非错误，符合「游标失效→重新加载」的用户出口。
+- A-SV04：svc.Logs 的 lines 非数字（如 abc）与越档位统一走 guardLogLines(0) → AUTH_012 field=lines——文档只写「非空须 ∈ LOG_TAIL_OPTIONS」，未区分非数字形态；单一出口同码同字段。
+- A-SV05：snapshot 的空清单 `[]` 语义对齐「无可列示网卡」：IOCounters 成功但物理判定与名称回退均无命中（如仅 lo 的容器）时 interfaces=[] 且 up/down=null、不置 degraded；gopsutil 读失败仍为 null+degraded——null/[] 两形态由 4.1.4 语义自持。
+- 无与设计文档其他冲突处；未改设计文档。
+
+**7. 未完成项与交接**
+
+- 前端 R6 并行消费点已全部就绪：snapshot net.interfaces[]（null/[]/有值三形态）、logs 请求/响应形状（entries[{ts,message,cursor}]/nextCursor/truncated）、canViewLogs（list/detail）、AUTH_008 服务层守卫包络（data.reason=app_log_admin_only）、AUTH_012 fields（lines/afterCursor）、SVC_009 data.reason 五类文案——前端按 4.1.4 实现约定④设计渲染上限（1000 档约 4 MiB）、行渲染 key 用 cursor。
+- 给 R7（env-mgmt/app-mgmt）：app-mgmt 日志路径 /app/log/tail 与本接口互不影响；AppUnitPrefix 前缀规则两侧已锁定（改名任一侧测试即红）。
+- 给 Gate 2：①A-SV01 的 journalctl 续读语义需实机复核（本机 WSL2 取证，命令形态不带 -n 是刻意偏差）；②A-SV02/A-SV03 的哨兵分类判据在非 root 与 journal 轮转场景的实测；③物理网卡回退路径需在无 device 入口的虚拟化环境（LXC/容器）实机观察；④SVC_009 五类文案已落 consts.go（LogReason*），前端消费时以 data.reason 为准。
+- 范围外未动：前端文件、设计文档、其他子代理工程化包改动；未 commit。
+
+**8. CHANGELOG 素材**
+
+- 新增：监控页可按网卡分别查看收发速率（默认只列物理网卡；虚拟化环境回退按名称识别）；网络收发合计只统计所列物理网卡，不再把回环与虚拟接口流量计入——升级后网络速率合计通常低于旧版本（原因：只统计物理网卡，不再计入回环与虚拟接口）。
+- 新增：服务管理支持查看单个服务的最近运行日志（200/500/1000 行）并可持续跟进新日志（约每 2 秒一次自动续读，随时可停）；日志为只读，不修改不清理。
+- 新增：面板托管应用的服务日志仅管理员可看（只读角色不可见，且不暴露该服务是否存在）；普通系统服务日志管理员与只读角色均可查看；服务列表与详情新增「能否查看日志」标记供界面控制入口。
+- 升级注意：监控趋势随面板重启清零（进程内缓冲，不落盘），升级重启后网络维度直接为新口径、无新旧口径混合；无数据库变更、无新增配置项（服务日志沿用既有 journalctl 工具配置键）。
+
+## v0.7 增量（env-mgmt + app-mgmt，2026-11-30，api-env-mgmt.md v1.8 / api-app-mgmt.md v1.6；Gate 1 报告 05-reports/gate1-v07-env-mgmt-app-mgmt-2026-11-30.md）
+
+- 输入：api-env-mgmt.md v1.8（增量 v1.6 补登 + C5、v1.7 用户裁决 D-21~D-26、v1.8 Gate 1 订正 W-04/W-05/W-10）、api-app-mgmt.md v1.6（增量 v1.3 C6 健康检查 D-19~D-21、v1.5 服务日志口径、v1.6 路径订正 /app/log/tail）、prd 两份、D0 报告（C5/C6/Q13/§4 迁移 022）、Gate 1 报告（W-04/W-05/W-10 影响实现，照做）。
+- [x] T01 · env 缺陷修复（W-05，先红后绿）：ServiceOp 检查 JobResult.Succeeded——非 done（Succeeded=false）→ ENV_006 data.reason=Reason；ErrJobTimeout 超时同码 reason=「服务操作超时（90 秒内未完成）」。
+- [x] T02 · env D-25：save-config-file / save-settings 响应 +apply{outcome,action,reason,unit}；无单元或服务未运行 → skipped 不启动服务；nginx -s reload 失败不再自动回退重启；其余 RestartUnit ≤90s 检查 JobResult；生效失败不回滚文件、code 恒 0；审计 detail +applyOutcome/applyAction。
+- [x] T03 · env D-22：save-settings 先在内存算全部新内容再逐文件写入；任一写入/校验失败全部还原后才返回 ENV_008；被注释示例占位行（`# maxmemory <bytes>`）按未配置读取；redis maxmemory 提示改「如 256mb；填 0 表示不限制」。
+- [x] T04 · env D-26：CONFIG_FILE_MAX_BYTES=1 MiB——config-file 读取超限 ENV_007 data={path,sizeBytes,limitBytes,reason}；profile configFiles[] +sizeBytes/tooLarge（超限不读内容、常用项空串）；save-config-file content 超限 AUTH_012 field=content、原文件超限 ENV_007；save-settings 涉及文件超限 ENV_007、改写将超限 ENV_008；请求体上限=常量+64KiB MaxBytesReader 超限 AUTH_012 field=body。
+- [x] T05 · env C5：envpack.UpgradeCheck（apt apt-cache policy / rpm dnf|yum check-update --cacheonly，30s 超时，三态结论 null≠false，缓存过期标记）+ 服务层缓存 600s（单飞合并；任务终态失效）+ GET /env/env/upgrade-check（admin+readonly）+ versions 响应 +latest/upgradeAvailable/note + versions[] 每项 +relation（apt dpkg --compare-versions / rpm lua vercmp 主、rpmdev-vercmp 回退；置顶补入条目 relation=same；current 空=全 null）。
+- [x] T06 · app 缺陷修复（W-05，先红后绿）：ServiceOp systemd 分支同源修正——Succeeded=false → APP_010 data.reason=Reason；超时同码。
+- [x] T07 · app 日志路径：GET /app/log/tail（旧 GET /app/log 路由移除不留）。
+- [x] T08 · app 迁移 022_app_health.sql：app 表重建增三列（health_url NULL / health_interval_seconds DEFAULT 30 CHECK 10~3600 / health_expected_status DEFAULT 200 CHECK 100~599）+ 自增序号两语句；带数据升级测试三场景（TestMigrate022PreservesExistingApps / KeepsAutoincrementHighWaterMark / Idempotent）+ 变异检验（去掉自增两语句必须变红）。
+- [x] T09 · app C6 健康检查：store App 三列 + UpdateHealthConfig / ListHealthConfigured（SQL #14/#15）；APP_017；HealthProbe（adapter/appx：仅环回 GET、不跟随重定向、无 Cookie、UA=dougong-panel-health、响应体 4KiB 读后丢弃、5s 超时）；HealthConfigService（D-21 校验链 + UPDATE 同事务审计 app_health_updated 不含地址 + 同步首探测）；HealthChecker 后台循环（10s 节拍、并发 8、状态变化 Info 日志、不自动重启、应用删除清结论）；app/list 条目 +health HealthView（读内存不触发探测，两角色可看）；POST /app/app/health（admin）。
+- [x] T10 · 自验：make test / gofmt / build（win+linux）/ vet / check-noshell / T07 扫描。
+
+### R7 实现报告（2026-12-01，env-mgmt + app-mgmt 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单（逐模块）**
+
+- env-mgmt（api-env-mgmt.md v1.6/v1.7/v1.8）：
+  - 缺陷修复（W-05 先红后绿）：ServiceOp start/stop/restart 经 jobResultErr 检查 JobResult——Succeeded=false → ENV_006 data.reason=Reason（如 exit-code）；ErrJobTimeout → 同码 reason=「服务操作超时（90 秒内未完成）」；enable/disable 仍只看 err（无 Job 语义）。为承载替身，Service.sysd 收窄为本地 SysdGateway 接口（*sysd.Gateway 实现，main 装配零改动，沿 app-mgmt 先例）。
+  - D-25：save-config-file / save-settings 响应 +apply{outcome, action, reason, unit}（outcome ∈ applied/failed/skipped；保存成功恒 code=0）。生效前置：无单元 → skipped（unit=null）；有单元但 ActiveState≠active（含状态不可知，fail-closed）→ skipped 且**不因保存而启动服务**；nginx 运行中 → nginx -s reload（CONFIG_APPLY_TIMEOUT=30s；失败即 failed，**不再自动回退 RestartUnit**，原因取输出截断 ≤CONFIG_APPLY_REASON_MAX_BYTES=512 字节、rune 边界回退）；其余运行中 → RestartUnit（网关 90s 等待，检查 JobResult）；生效失败不回滚文件；审计 env_config_updated detail +applyOutcome/applyAction；生效只做一次（saveConfigPipeline 尾部单次 applyConfig）。
+  - D-22：save-settings 先在内存算出每个涉及文件的新内容再按清单顺序逐个写入 → 任一写入失败已写入的全部还原后才返回 ENV_008（reason 注明「已恢复原内容」；还原失败追加「请人工检查 {path}」）→ 校验一次失败全部还原 → 空提交 keys=[] + apply.outcome=skipped；被注释的示例占位行（`# maxmemory <bytes>`）按未配置读取（captureValue：注释行 ∧ 值为 `<…>` 形态 → ""；被注释但非占位符如 `; memory_limit = 128M` 保持既有口径）；redis maxmemory 提示改「如 256mb；填 0 表示不限制」。
+  - D-26：CONFIG_FILE_MAX_BYTES=1 MiB——config-file 读取超限 ENV_007 data={path,sizeBytes,limitBytes,reason:「文件大小超过读取上限 1 MB，无法在面板中打开」}（不读内容）；profile configFiles[] +sizeBytes（不存在 null）/tooLarge，超限文件不读、常用项 value=""；save-config-file content 超限 AUTH_012 field=content、原文件超限 ENV_007；save-settings 涉及文件超限 ENV_007、改写后将超限 ENV_008（写入前拒绝）；两个保存接口请求体经 MaxBytesReader（CONFIG_FILE_MAX_BYTES+64KiB，沿 dbmgmt 先例）超限 AUTH_012 field=body。ConfigFS 注入面 +FileSize。
+  - C5（D-24/I-11）：envpack.UpgradeCheck（apt=apt-cache policy 取 Installed/Candidate + dpkg 比较判先后；rpm 系=dnf|yum check-update <pkg> --cacheonly，退出码 0/100/其他三态，100 解析输出去 epoch 取版本；--cacheonly 为 W-04 硬要求、apt-cache 天然只读缓存）；结论三态 upgradeAvailable ∈ {true,false,null} null≠false + latest + note + CacheStale 标记（元数据过期输出含 expired/cache/metadata 关键词 → note=「包管理器缓存可能过期…」不自动刷新）；服务层缓存 UPGRADE_CHECK_CACHE_TTL=600s（键=envType|family，同键并发单飞合并，失败不缓存），任务终态经 finishTask → invalidateUpgradeCache 失效，重启清空；单条检测命令 30s 超时 → 结论 null。
+  - 新端点 GET /env/env/upgrade-check（admin+readonly，code=0 恒不报错——通道不可用全条目 null+note）；GET /env/env/versions 响应 +latest/upgradeAvailable/note（同一检测逻辑经缓存）+ versions[] 每项 +relation（服务端比较：完全相等短路 same；比较器不可用 → null 不虚构；**置顶补入的当前版本条目 relation="same"**；current 为空全 null）。
+- app-mgmt（api-app-mgmt.md v1.3/v1.6）：
+  - 缺陷修复（W-05 先红后绿，与 env 同源同法）：ServiceOp systemd 分支经 jobResultErr 检查——Succeeded=false → APP_010 reason=Reason；超时同码 reason=「服务操作超时（90 秒内未完成）」。fakeSysd/stubSysd 修正为复刻真实网关（done → Succeeded:true）。
+  - 日志路径订正（v1.6 M2）：GET /app/log/tail（admin 专属 ⚠️A8 不变）；**旧 GET /app/log 路由移除不留**（按未注册路由处理）。
+  - 迁移 022_app_health.sql：app 表重建增三列（health_url TEXT NULL / health_interval_seconds DEFAULT 30 CHECK 10~3600 / health_expected_status DEFAULT 200 CHECK 100~599）+ sqlite_sequence 自增高水位两语句（沿 018 逐条，SQL 与 api-app-mgmt v1.3 E 节一致）；store：appCols/scanApp 扩三列，+UpdateHealthConfig（SQL #14）/ListHealthConfigs（SQL #15）。
+  - C6 健康检查（D-19~D-21/I-11/I-12）：adapter/appx +Probe（独立 http.Client：无 CookieJar、CheckRedirect=ErrUseLastResponse 不跟随重定向、UA=dougong-panel-health、响应体 io.LimitReader 4KiB 读后丢弃；返回 appx.HealthResult{StatusCode,LatencyMs,Err}——状态码比较归 service，适配层不解释）；service +HealthProbe 接口（接口随消费者）+ SaveHealthConfig（校验链 APP_007 → D-21 地址约束 APP_017 field=url〔net/url 解析：scheme http/https、主机 ∈ 127.0.0.1/localhost/[::1]、端口 1~65535、禁 userinfo、ASCII 可见字符禁空白 # 反引号 引号 尖括号 反斜杠、≤512 字符〕→ 间隔 10~3600 → 状态码 100~599；省略沿用现值/首次缺省 30 与 200；UPDATE 三列与审计同事务，app_health_updated detail={enabled,intervalSeconds,expectedStatus} 不含地址；url 非空同步探测一次结论随响应返回，置空关闭置 unknown 并停止探测）+ RunHealthChecker 后台循环（main wg 编排 G-06；10s 节拍、逐应用按各自间隔到期〔判定即登记防重复〕、并发上限 8、单探测 5s、状态变化 Info 日志、不自动重启不告警不写任务）；AppList 条目 +health HealthView（读内存不触发探测——「不轮询」裁决）；删除任务成功清除该应用内存结论与到期登记；结论不落库（迁移 022 仅配置三列）。
+- 跨模块契约：对外提供 upgrade-check / versions+relation+latest / save 响应 apply / profile sizeBytes·tooLarge / POST /app/app/health / list health / /app/log/tail（前端 R7 并行消费——frontend/src/api/app.ts 的 /app/log/tail 与 POST /app/app/health 已对上）；消费 sysd 共享网关（JobResult 语义两侧一致）、envpack 通道；app_health_updated 按字典写出（api-account-auth 释义表既有登记）。
+
+**2. 文件清单**
+
+- 新增：internal/adapter/appx/health.go；internal/adapter/envpack/versions_v07_test.go；internal/service/envmgmt/{upgrade.go,v07_test.go,v07_config_test.go,v07_upgrade_test.go}；internal/service/appmgmt/{health.go,v07_test.go}；internal/store/migrations/022_app_health.sql；internal/store/migrate_022_test.go；internal/api/{envmgmt,appmgmt}/v07_test.go。
+- 修改：internal/adapter/envpack/versions.go（--cacheonly/UpgradeCheck/CompareVersions）；internal/api/envmgmt/module.go（+upgrade-check 路由与 handler、保存接口 MaxBytesReader）；internal/api/appmgmt/module.go（log/tail 路由、+health 路由与 handler）；internal/api/appmgmt/module_test.go（stubSysd 复刻真实行为、日志路径订正）；internal/errcode/appmgmt.go（+APP_017）；internal/service/envmgmt/{service.go〔SysdGateway 接口化+upgCache〕,dto.go〔ServiceOp JobResult 检查〕,config.go〔D-21/22/25/26 管线重写、apply DTO、captureValue、redis 提示、ListVersions 扩展、移除死代码 reloadAfterConfig/writeConfigFile〕,worker.go〔终态失效缓存〕}；internal/service/appmgmt/{service.go〔ServiceOp 检查+healthProbe/healthState 装配+AppList health〕,consts.go〔健康常量+审计码〕,dto.go〔AppItem.Health〕,worker.go〔删除清结论〕,service_test.go〔fakeSysd 复刻真实行为〕}；internal/store/appmgmt/{models.go,repo.go}；cmd/dougong/main.go（Options.HealthProbe=appx.New() 一处 + RunHealthChecker wg goroutine 一块——共享接线最小增量）。
+
+**3. 测试（新增 41 个测试函数；先红后绿证据）**
+
+- env JobResult（W-05）先红（RED-SIM 临时还原「只看 err」缺陷形态）：TestServiceOpJobFailureReturnsEnv006「期望错误，得到 nil」、TestServiceOpStartStopJobFailure 同、TestServiceOpJobTimeoutReturnsEnv006「data.reason = \"sysd: job wait timeout\", want 提示超时」→ 修复后绿。app JobResult 同法先红：TestServiceOpJobFailureReturnsApp010「期望错误，得到 nil」、超时/起停同 → 绿。
+- envpack：TestUpgradeCheckRpmCacheOnlyArgv（W-04：argv 末位 --cacheonly；0/100 映射）、TestUpgradeCheckRpmCacheStale（缓存过期 → null+CacheStale+note）、TestUpgradeCheckAptPolicyParse、TestCompareVersionsAptDpkg、TestCompareVersionsRpmLuaShape（含白名单外操作数拒绝）、TestListVersionsRpmCacheOnly。
+- envmgmt service：TestApplySkippedWhenServiceNotRunning、TestApplyNginxReloadFailureNoRestartFallback（reload 失败不得回退重启）、TestApplyRestartJobFailureReported、TestApplyRestartApplied、TestSettingsSaveAllOrNothingOnWriteFailure、TestConfigFileGetTooLarge、TestConfigFileSaveContentTooLarge、TestProfileSizeBytesTooLarge、TestCaptureValueCommentedPlaceholder、TestRedisMaxmemoryHint、TestUpgradeCheckAptShapes、TestUpgradeCheckUpToDateAndUninstalled（未装不执行检测命令）、TestUpgradeCheckCacheTTLAndInvalidate、TestVersionsRelation、TestVersionsRelationPinnedCurrentSame、JobResult 四例。
+- appmgmt service：TestValidateHealthURL（12 个非法形态逐一 APP_017 field=url）、TestSaveHealthConfigEnablesAndProbesOnce、TestSaveHealthConfigDisableAndDefaults、TestHealthCheckerDueAndNoOverdue、TestHealthConclusionClearedOnDelete、JobResult 四例。
+- appmgmt api：TestLogTailRouteV1_6（三段式可达/readonly AUTH_008/旧路径不再回日志载荷）、TestHealthSaveRoute（readonly 越界、APP_017 field=url、保存与关闭、list health、审计列表含 app_health_updated 且 detail 无地址）。
+- envmgmt api：TestUpgradeCheckRouteBothRoles（两角色、通道不可用 code=0 全条目 null+note、九环境对位）、TestConfigSaveBodyLimit（AUTH_012 field=body）。
+- store：TestMigrate022PreservesExistingApps（逐字段保留/缺省 NULL·30·200/序号 6 不回落/新 CHECK 约束生效〔间隔 5·4000、状态码 99·600 拒、health_url 可 NULL〕/integrity ok/版本表含 022_app_health）、TestMigrate022KeepsAutoincrementHighWaterMark（全删→6；空库→1）、TestMigrate022Idempotent。
+- **变异检验**：临时移除 022 的 sqlite_sequence 两语句 → 「TestMigrate022KeepsAutoincrementHighWaterMark/项目全部删除后升级：新项目不沿用已删除的 id」「升级后新建项目的 id = 1, want 6（已删除项目的 id 被重新发放）」与 018 同族用例同时变红 → 还原后绿。
+
+**4. 验证命令与结果（2026-12-01 实跑；测试一律走 make 入口）**
+
+- gofmt -l ./internal ./cmd（backend/ 下）→ 空（对 5 个未规整文件 gofmt -w 后复验为空）。
+- go build ./... → OK；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → OK。
+- go vet ./... → 0 命中（退出码 0）。
+- make test（仓库根；= 交叉编译 + WSL 全量）→「结果：全部通过（59 个包）」，退出码 0。
+- 受影响包单跑（make test-linux PKG=…）：./internal/store、./internal/adapter/{envpack,appx}、./internal/service/{envmgmt,appmgmt}、./internal/api/{envmgmt,appmgmt} → 各「全部通过」。
+- make check-noshell → 扫描 345 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07（backend-rules §8，限本轮改动文件）：G-01 exec.Command 0 新增（rpm Lua vercmp 的 --eval 参数为版本串拼接，操作数经 ValidPkgVersion 白名单收窄〔无引号/分号形态可进〕，check-noshell 0 阻断）；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 SQL 仅 store 层（repo.go 两方法）；G-05 panic 0（healthTick 内 recover 为防御）；G-06 go func 1 处=healthTick 有界并发（信号量 8+wg.Wait 每拍回收）+RunHealthChecker 由 main wg 编排；G-07 全绿；G-08 新增用户可见文案 22 条逐条人工读（apply reason 三类、ENV_007/008 上限与还原提示、APP_017 十项、健康 detail 四类、upgrade note 四类、redis 提示）——无内部编号、无感叹号、说清原因与出路。
+- WSL 实机取证（报告口径区分）：apt-cache compare-versions 在 apt 3.2.1（WSL Ubuntu）不存在（E: Invalid operation，exit 100）→ A-ENV2 裁定依据；rpm 6.0.1 Lua rpm.vercmp 实测 -1/0/1 → A-ENV3 依据；dpkg --compare-versions eq/lt/gt rc 0/1 实测。其余 rpm/apt 行为（dnf --cacheonly 过期形态、rpmdev-vercmp 退出码、madison 顺序）为 RHEL/Debian 实机待验证项（替身测试已覆盖解析逻辑）。
+
+**5. 入口可达性（后端侧；前端 R7 并行落码）**
+
+- 环境列表「有新版本可升」标记：env/list 返回后前端异步 GET /env/env/upgrade-check（两角色，GET 免 CSRF；缓存 600s；不产生任何写请求/任务/审计）→ items[envType].upgradeAvailable=true 角标。
+- 设置页版本栏：GET /env/env/versions?envType=（两角色）→ versions[]+relation / latest / upgradeAvailable；「切换版本」确认弹层据 relation 写明新旧关系（older 时数据库类环境额外提示数据格式风险——前端职责）→ POST /env/env/install {envType, version}（admin+CSRF，复用任务通道与互斥）；「升级到最新」同端点无 version。
+- 常用设置「保存」：POST /env/env/save-settings（admin+CSRF，一次点击一个写请求）→ code=0 + apply{outcome,…}；apply.outcome=failed → 警示条 +「重启服务」（NPopconfirm 二次确认 → POST /env/service/restart）/「稍后处理」（仅本地清除，无请求）。
+- 配置文件「保存文件」：POST /env/env/save-config-file → apply；profile configFiles[].tooLarge=true 或 ENV_007 data.sizeBytes/limitBytes → 「文件过大」提示、编辑器不打开（前端）；Docker daemon.json 保存前强确认归前端（W-11），后端行为不变（保存后自动重启 Docker 守护进程，与设计正文一致）。
+- 应用列表「健康」列：GET /app/app/list items[].health（两角色；读内存不触发探测）；运维抽屉「健康检查」页签 → POST /app/app/health（admin+CSRF；「保存并检查」= 一次请求带回结论=写后刷新；「关闭健康检查」二次确认后 url 置空一次请求）。
+- 应用日志抽屉：GET /app/log/tail?appId&lines（admin；readonly AUTH_008；旧 /app/log 不再可用）。
+
+**6. 设计偏差与裁定（A-ENV2 起 / A-APP7 起，接 tasks.md 既有编号）**
+
+- A-ENV2：relation 比较器——api-env-mgmt D-23 写「apt 系经 apt-cache compare-versions」，该子命令在 apt 3.x 不存在（WSL Ubuntu apt 3.2.1 实测 E: Invalid operation compare-versions、apt-cache help 无此项）；实现取 Debian 同族权威工具 dpkg --compare-versions v1 op v2（eq/lt/gt 逐一判定，rc 0=成立、1=不成立、其余=命令失败如实报错）。语义等价（同一 dpkg 版本比较实现），Gate 2 可在 Debian 实机复核。
+- A-ENV3：rpm 系比较优先「rpm.labelCompare 一类」——Go 侧取 rpm 内建比较 rpm --eval "%{lua:print(rpm.vercmp('v1','v2'))}"（与 rpm.labelCompare 同一底层 rpmvercmp；WSL rpm 6.0.1 实测输出 -1/0/1）；rpmdev-vercmp（exit 0/11/12）作回退；两者都不可用 → relation=null（不虚构）。
+- A-ENV4：rpm 系「缓存可能过期」判据为启发式——非 0/100 退出且输出（合并 stdout/stderr）含 expired/cache-only/no cache/metadata 关键词 → CacheStale=true、结论 null、note=「包管理器缓存可能过期，无法判断是否新版本」；dnf/yum --cacheonly 元数据过期的真实退出码与文案需 RHEL 实机验证（W-04 同项）。
+- A-ENV5：upgrade-check 条目级「探测不可用」（installedPkg probeOK=false）→ installed=null + note=「探测不可用」——D-24 note 三类（未安装/通道不可用/检测失败）之外的条目级形态，沿 env/list D-01 三态如实口径。
+- A-ENV6：D-22「reason 注明已恢复」落地为固定文案——写入失败 reason=「写入失败：{label}（已恢复原内容）：{原因}」；还原失败追加「；还原失败，请人工检查：{path 列表}」；校验失败 reason 追加「（已恢复原内容）」。
+- A-ENV7：applyConfig 前置的服务运行态判定——unitFor 解析失败（GetUnit 不可用/单元 not-found）时 ActiveState 为零值 ≠ active → 按「服务未运行」skipped（fail-closed：状态不可知时不重启服务），与 D-25「不因保存而启动服务」一致。
+- A-APP7：HealthProbe.Probe 签名取单返回值 Probe(ctx, url, expectedStatus, timeout) appx.HealthResult——文档 4.4 块示意 (HealthResult, err) 双返回，而 Err 已在 HealthResult 内承载（增量 B 表），双返回会造成同一失败两种表达；契约语义不变，接口随消费者。
+- A-APP8：健康异常 detail 分类判据——errors.Is(ctx.DeadlineExceeded) 或消息含 timeout →「连接超时」；消息含 refused →「连接被拒绝」；其余请求失败 →「连接失败」（不把原始错误串透给界面）；状态码不符 →「返回 {code}」。连接拒绝依赖错误消息关键词（net 包 "connection refused" 两平台同形）。
+- A-APP9：healthTick 到期判定「判定即登记」（healthLastCheck 在判定通过时写入本拍时刻）——探测并发在途时下一拍不重复发起；文档 D-20 未写判定与登记次序，取防重复的解释。
+- A-APP10：范围裁剪——任务消息指定的 JobResult 修复点为 env dto.go 与 app service.go ServiceOp 两处；app worker 链路的 startNow StartUnit / 删除链 StopUnit 仍只看 err（失败已如实记输出环/警告注记，不属本轮范围，留给 Gate 2 评估）。
+- 无与设计文档的其他冲突；未改设计文档。
+
+**7. 未完成项与交接**
+
+- 需实机（RHEL/Debian 服务器）验证清单：①dnf/yum check-update --cacheonly 的元数据过期退出码与输出形态（A-ENV4 判据）；②rpmdev-vercmp 回退路径的退出码 0/11/12；③apt madison 输出「新→旧」顺序假设；④nginx -s reload 失败输出截断后可读性；⑤Redis `# maxmemory <bytes>` 默认配置行在发行版包内的真实形态（读取按未配置）；⑥healthProbe 对真实应用端点（含 3xx 不跟随）的行为。
+- 给前端 R7：契约已全部就绪（见 5 节入口链路）；apply.outcome=failed 时 code=0——前端勿按错误包络丢弃已保存内容；relation=null 时不显示新旧关系文案。
+- 给后续批次：022 迁移已落（D0 终表对齐）；app_health_updated 字典已登记无需新增；env-mgmt SysdGateway 接口化后 *sysd.Gateway 仍可直接传入（构造签名兼容）。
+- 给 Gate 2：①A-ENV2/A-ENV3 比较器选型与实机复核；②迁移 022 升级测试三场景 + 变异检验已备（store 包）；③W-11（daemon.json 保存强确认）归前端 PageSpec 落实，后端行为即自动重启、未做「不自动生效」变体（按设计正文 ③ 执行）；④upgrade-check 缓存单飞的 compute panic 会悬挂同键等待者（后续可加 recover——量级极低，包命令无 panic 面，未做）。
+- 范围外未动：前端文件、设计文档、其他子代理工程化包改动；未 commit。
+
+**8. CHANGELOG 素材**
+
+- 新增：环境管理页会提示哪些环境有新版本可升（依据本机包索引判断，不联网刷新；结论保留 10 分钟，安装/升级/卸载后立即重新判断）；版本列表标明每个版本比当前版本新还是旧，切换确认时写明新旧关系。
+- 新增：环境设置页保存配置后会回报「是否已生效」——已重新加载 / 生效失败（附原因，可一键重启服务）/ 服务未运行无需生效；保存成功与生效失败分开呈现，已保存的内容不会因生效失败而丢失或被回滚。
+- 变更：环境配置保存更稳——多个文件一起修改时要么全部成功、要么全部还原，不再出现改了一半的配置；重新加载 nginx 失败不再自动重启服务（改由管理员确认后重启）；超过 1 MB 的配置文件不再在面板中打开（提示上限），超大提交会被拒绝。
+- 变更：Redis「内存上限」提示修正为「如 256mb；填 0 表示不限制」（填 0 即不限制；此前提示「空表示不限制」与校验不符）；默认配置里被注释的示例占位值（如 `# maxmemory <bytes>`）不再被当作当前值显示。
+- 变更：systemd 服务操作（启动/停止/重启）现在会核实 systemd 的执行结果——任务失败或超时会如实报错并说明原因，不再显示「操作成功」。
+- 新增：应用管理支持健康检查——为每个应用配置本机健康地址、检查间隔与期望状态码后，面板后台自动探活，列表实时显示健康/异常/未知与原因、最近检查时间、耗时；保存后立即检查一次；清空地址即关闭；只检查不处置（不会自动重启应用）。
+- 变更：应用日志的获取地址由 /app/log 调整为 /app/log/tail（前后端同版本发布，旧地址不再保留）。
+- 升级注意：本次升级包含一次应用档案表重建（新增健康检查配置三列，既有应用与其任务历史原样保留、不丢数据）；健康结论不保存，面板重启后从「未知」重新开始；新版本检测只读本机包索引、不自动升级，也不刷新索引。
+
+## v0.7 增量（docker-mgmt + firewall，2026-11-30，api-docker-mgmt.md v1.3 / api-firewall.md v1.1；Gate 1 报告 05-reports/gate1-v07-docker-mgmt-firewall-2026-11-30.md）
+
+- 输入：api-docker-mgmt.md v1.3（C7 容器内终端 D-18~D-23、DK_033/034、ExecPty 适配语义、D-22 归因、增量 v1.3 节 A~H）、api-firewall.md v1.1（C9 D-11~D-20、FW_011~015、增量 v1.1 节 A~H）、api-terminal.md v1.5（§4.1.4 被调用契约与被调用方约定七条）、D0 报告（C7/C9/§8）、Gate 1 报告（W-01 已按订正后口径落码 FW_004；W-02 按 Gate 1 裁定口径落码「无法归因到具体访客地址」）。
+- [x] T01 · dockerx ExecHandle：exec.go（InspectContainer / ProbeShell bash→sh / AttachShell TTY / ExecHandle 五方法 / ErrNoShell / 探测 10s 上限）。
+- [x] T02 · dockermgmt ExecPty 适配（Kill 幂等 / Wait 六情形 / ExitStatus / ErrExitStatusUnavailable）+ ClassifyEnd 闭包（D-22：target_gone / self_close / network_error；相等或取不到从严）。
+- [x] T03 · dockermgmt ContainerTerminalService：TerminalCheck / TerminalConnect（校验链 DK_001→002→003→004→TERM_001→DK_033/034）+ 消费 TerminalSessionHost（合并计数、两段审计 container_terminal_opened/closed）。
+- [x] T04 · DK_033/034 errcode + api 层（GET /docker/container/terminal-check、WS /docker/container/terminal-connect，TerminalHandshakeGuard 复用，握手拒绝沿 wsStatus DK_002→503）+ main 装配 WithTerminalHost。
+- [x] T05 · firewallx v1.1 扩展：富规则动词映射（deny→drop/reject→reject，D-13）、服务规则三通道、名单条目双后端、区域五命令、rich 解析重构、HostInterfaceSource（netlisten.Interfaces）。
+- [x] T06 · firewall 服务层：capabilities（D-19）、supportedActions 扩 deny/reject、backend.zone（D-12）、监听对照并入服务规则（D-20）、FW_005 三维度（hit=panel_port/client_source/zone_switch）、来源地址归因判定（D-16/Gate1 W-02）、service-rule / address-rule / zone 三组接口、FW_011~015、审计 +6。
+- [x] T07 · firewall api 层 9 端点 + ClientSource 组装 + main 装配（trusted_proxies / 网卡源）。
+- [x] T08 · 测试：dockerx 解析与分类、ExecPty 语义表、ClassifyEnd 归因、check/connect 校验链与合并计数、api 可达性；firewallx 解析器、服务/名单/区域服务编排、三维度涉险、api 全栈。
+- [x] T09 · 自验：make test / gofmt / build（win+linux）/ vet / check-noshell / T07 扫描。
+
+### R8 实现报告（2026-12-01，docker-mgmt + firewall 后端；同文为子代理最终报告摘要）
+
+**1. 实现清单（逐模块）**
+
+- docker-mgmt（api-docker-mgmt.md v1.3，C7 容器内终端）：
+  - dockerx（exec.go 新增）：InspectContainer（ID/名称/映射态/默认用户〔空→root〕/StartedAt 与 StartedAtOK——D-22 归因输入）、ProbeShell（bash→sh 固定顺序、探测命令 `[shell, --version]` 编译期字面量、单候选 10s 上限超时归 DK_034、「可用=exec 能创建并启动」不看退出码、可执行文件不存在→ErrNoShell〔启动被拒文案或退出码 127 双路径〕）、AttachShell（exec+TTY+TERM=xterm-256color）、ExecHandle 接口（Read/Write/Resize/Inspect/Close——接口形态便于服务层适配与替身；Close 先半关写侧再整关，幂等）。
+  - 服务层（terminal.go 新增）：ExecPty 适配器（Read/Write/Resize 直通；Kill 幂等〔首次关闭劫持连接+有界复核 5×100ms，exec 已结束空操作 nil，无法确认已终止——暂停态——返回非 nil；其后调用恒 nil〕；Wait 六情形语义表全落〔正常退出 nil+ExitStatus；exec 不可查 ErrExitStatusUnavailable(exec_gone)；容器删除 ErrExitStatusUnavailable(container_not_found) 不伪造 0；暂停持续阻塞直至 Kill/恢复；daemon 不可达 ErrExitStatusUnavailable(daemon_unavailable)；Kill 后立即返回；重复调用结果缓存+串行〕；ExitStatus 适配器自有）；ClassifyEnd 闭包（自持 AttachShell 成功时刻，InspectContainer 复核：不存在→target_gone(container_not_found)、未运行→target_gone(container_not_running)、StartedAt 晚于建立→target_gone(container_restarted)、相等或取不到→从严 target_gone(started_at_unavailable)、早于→self_close(shell_exit)、复核失败→network_error(daemon_unavailable)）；TerminalCheck/TerminalConnect 共用校验链 DK_001→DK_002→DK_003→DK_004(data.action=terminal)→TERM_001（CountByUser 合并计数）→DK_033(data={containerId,candidates:[bash,sh]})/DK_034(data.reason)；TerminalConnect 经 WithTerminalHost 注入的 TerminalSessionHost.AdmitExternal 登记（AuditProfile=container_terminal_opened/closed、object_type=container_terminal_session；登记失败 Kill 回收通道——I-13；TERM_006 由 AdmitExternal 回收）；api 层装配（TerminalCheck=AuthRequired→RoleRequired(admin)→DaemonGuard；TerminalConnect=middleware.TerminalHandshakeGuard 复用→升级→terminalapi.NewGorillaConn Attach；握手拒绝 DK_002→503、其余沿 wsStatus）。ErrNotFound→DK_003 映射在终端校验链内补齐（InspectContainer 路径）。
+  - 无迁移 / 无配置键（docker 侧零 DDL）。
+- firewall（api-firewall.md v1.1，C9）：
+  - firewallx：rich.go 新增（parseRichFields 三分派共享解析 / actionToVerb·verbToAction 动词映射 allow→accept deny→drop reject→reject / buildPortRichRule·buildServiceRichRule·buildAddressRichRule 服务端模板拼装 / RichRulePortShape 导出三元组）；firewalld.go（addFirewalld D-13：allow∧无来源→--add-port 不变，deny/reject/带来源→富规则；parseRichRule 迁移到共享解析器）；v11.go 新增（ListServices〔原生 service:<name> + 服务类富规则〕/AvailableServices〔--get-services 字典序〕/ServicePorts〔--info-service ports 行，区分 source-ports〕/AddService·DeleteService〔service: 前缀分派，双写〕/ListAddresses〔ufw To=Anywhere 来源行 + firewalld 仅 source 富规则〕/AddAddress〔ufw `<action> from <addr>`；firewalld 富规则双写〕/DeleteAddress/ListZones〔[--permanent] --list-all-zones 块解析，(active) 后缀剥离，active=绑定派生〕/DefaultZone/SetDefaultZone·BindInterface〔permanent 先写 runtime 后应用，DualResult=DelResult 别名〕）；ufw.go +parseUFWAddressRules（From=Anywhere 不投影、OUT/接口绑定不投影、ruleKey 去重）；firewallx 动作常量 ActionAllow/Deny/Reject/Limit 落位。
+  - 服务层：consts（Capabilities()/hasCapability、supportedActions firewalld→[allow,deny,reject]——FW_004 收窄至 limit；FW_005 三维度 hint 四条〔含 client_source 未知地址文案〕；hit 三值；审计 +6 码与三对象类型；namePattern 白名单）；ports（Gateway 接口扩 12 方法 + HostInterfaceSource.ListNames）；source.go 新增（ClientSource{ClientIP,PeerIP}；sourceAttributable——client==peer 回退分支 ∧ 对端∈可信代理/回环/未指定/链路本地/不可解析 → 不可归因，Gate 1 W-02 裁定口径，与 D-P25 同源〔WithTrustedProxies 注入 cfg.trusted_proxies〕；addressCoversAddress 统一覆盖判定；isClientSource 不可归因从严 true；clientSourceDanger）；service_rule.go（ServiceRuleList〔能力面 FW_013 不返回空清单、isPanelPort null=无法判定、availableServices〕/CreateServiceRule〔FW_012 形态+存在性、FW_001 三值、deny/reject 覆盖面板端口或无法判定→FW_005 hit=panel_port〕/DeleteServiceRule〔FW_003 实况复核→FW_005→分派删除〕；服务端口集按请求缓存）；address_rule.go（AddressRuleList〔筛选/排序/标注〕/CreateAddressRule〔FW_011、来源维度涉险 hit=client_source+clientIp 可空〕/DeleteAddressRule〔allow 族涉险〕）；zone.go（ZoneList〔默认区域排首、interfaces 归属、allowsPanelPort D-17 判定：ACCEPT→true/DROP·%%DROP%%→false/端口∪服务端口集∪放行类端口富规则/解析失败 null〕/SetDefaultZone〔FW_014→能力面→存在性→changed:false 幂等不审计→双层评估涉险 hit=zone_switch→双写→permanent 失败 FW_008·runtime 失败 FW_007→审计 detail={from,to,confirmDanger}〕/BindInterface〔FW_015 形态+主机网卡清单、已属目标区域幂等、审计 detail={interface,from,to}〕）；service.go（BackendStatus +capabilities；backendSummary 三清单随行 zone〔ufw null〕；PortList D-20 服务规则并入 allow 索引〔deny 类不并入、解析失败不计入〕；guardCreate/DeleteDanger +hit=panel_port；auditMutationObj 对象类型参数化）。
+  - api 层（handler_v11.go + routes）：9 端点（GET service-rule/list、address-rule/list、zone/list；POST service-rule/{create,delete}、address-rule/{create,delete}、zone/{set-default,bind-interface}）——读=admin+readonly、写=admin+CSRF；clientSource(c)=c.ClientIP()+c.RemoteIP()；FW_011~015 errcode。无迁移（024 留空）、无新配置键、无新枚举（复用 firewall_rule_action）。
+- 跨模块契约：消费 terminal.TerminalSessionHost（CountByUser/AdmitExternal/Attach/Abort——R2 已就绪，main 注入 termSvc）；复用 api/terminal 导出（NewGorillaConn/NewUpgrader/FailHandshake 形态——握手拒绝经本地 terminalFail 沿 wsStatus 加 DK_002→503 覆写）；firewall 消费 netlisten 同源网卡通道（新增 ListNames）；来源归因与 D-P25 同源（main 注入 cfg.TrustedProxies）。
+
+**2. 文件清单**
+
+- 新增：internal/adapter/dockerx/exec.go；internal/adapter/firewallx/{rich.go,v11.go,v11_test.go}；internal/service/dockermgmt/terminal.go + v07_terminal_test.go；internal/service/firewall/{source.go,service_rule.go,address_rule.go,zone.go,v11_fake_test.go,v11_test.go}；internal/api/dockermgmt/handler_terminal.go + v07_terminal_test.go；internal/api/firewall/handler_v11.go + v11_fake_test.go + v11_test.go。
+- 修改：internal/adapter/firewallx/{firewallx.go〔动作常量〕,firewalld.go〔D-13+解析迁移〕,ufw.go〔来源行解析〕}；internal/adapter/netlisten/source.go（+ListNames）；internal/errcode/{dockermgmt.go〔DK_033/034〕,firewall.go〔FW_011~015、FW_004/FW_005 注记与文案〕}；internal/service/dockermgmt/{ports.go〔TerminalExecGateway〕,service.go〔exec/termHost 字段+Options〕,consts.go〔审计 +2〕}；internal/service/firewall/{ports.go〔Gateway 扩展+HostInterfaceSource〕,service.go〔Options/auditMutationObj/backendSummary/capabilities/zone/D-20〕,consts.go〔能力面/审计/hit/hint〕,dto.go〔capabilities/zone/三组 DTO/DangerData 三维度〕}；internal/api/dockermgmt/{routes.go〔terminal-check/terminal-connect〕,handler.go〔upgrader 复用 terminalapi.NewUpgrader〕}；internal/api/firewall/routes.go〔9 端点〕；cmd/dougong/main.go〔dockersvc.WithTerminalExec+WithTerminalHost、firewallsvc.WithInterfaces+WithTrustedProxies——共享接线最小增量〕；backend/tasks.md。
+- 共享接线文件改动点：main.go 两处 Option 追加（既有构造调用行内补参，无重排）；errcode 两文件只追加号段；两处既有测试 fake 补 v1.1 方法（firewall_test.go fakeGateway +v11 字段、api/firewall module_test.go 同）与三处断言随契约订正（supportedActions 三值 / FW_004 用 limit / DangerData.RulePort 指针化）。
+
+**3. 测试（新增 56 个测试函数）**
+
+- dockermgmt 服务层（v07_terminal_test.go，21）：ExecPty 语义表（TestExecPtyWaitNormalExit/NonZeroExit/ContainerDeleted 不伪造 0/ExecGone/DaemonUnavailable/PausedBlocks 阻塞至 Kill/KillIdempotent/KillCannotConfirm/WaitCaches）；ClassifyEnd 归因（Stopped/NotFound→target_gone、Restarted→target_gone、StartedBefore→self_close、EqualOrUnavailable→从严 target_gone、NetworkError）；校验链（TestTerminalCheckValidationChain DK_001/003/004 data.action=terminal/DK_033 candidates/DK_034/成功载荷；TestTerminalCheckConcurrentLimit 合并计数 TERM_001 {limit:5,current:5}）；TerminalConnect（Success identity.source=container_exec+审计码+object_type+CountByUser、ReclaimOnQuotaFull 校验链先于通道建立不触容器、AuditFailRejects TERM_006 回收、AttachChannelFailure DK_034）。
+- dockermgmt api（v07_terminal_test.go，4）：TestTerminalCheckRoute（DK_001/003/004 data/DK_033 candidates/成功七字段）；TestTerminalCheckReadonlyBoundary（AUTH_008）；TestTerminalConnectHandshake（readonly 403 AUTH_008、缺 Origin 403 AUTH_003、非 running 400 DK_004、成功 ready 帧 identity/limits 五字段/target、container_terminal_opened 审计、input 帧透传、客户端关闭 self_close 收敛）；TestTerminalConnectNoShell（400 DK_033）。
+- firewallx（v11_test.go，8）：三分派互斥/高级形态跳过、动词映射、deny 富规则模板、服务/名单模板、parseServicePorts、parseAllZones、parseUFWAddressRules。
+- firewall 服务层（v11_test.go，17）：capabilities/supportedActions 矩阵、status+zone 随行、服务规则（能力面 FW_013/FW_009 先后、清单投影 isPanelPort true/false/null、校验链 FW_012/FW_001、deny 涉险 hit=panel_port+service、从严无法判定、删除 FW_003/FW_005）；名单（投影 family/listType/isClientSource 覆盖与从严、筛选、create FW_011/FW_001/FW_005 clientIp 携带与 null、确认放行、allow 不涉险、delete FW_003/FW_005/黑名单删除不涉险）；sourceAttributable 九情形表；addressCoversAddress 六情形；zone（清单投影默认排首/allowsPanelPort/interfaces 归属 null、纯函数判定表 ACCEPT/DROP/服务集/失败 null/富规则 drop 不放行、set-default FW_014/幂等 changed:false 零审计/FW_005 hit=zone_switch/确认双写/双层从严、bind FW_015/幂等/涉险 data.interface/确认）、PortList D-20 并入。
+- firewall api（v11_test.go，6）：9 端点可达性+readonly AUTH_008+无 CSRF AUTH_003；capabilities 响应；服务规则全流程（zone 随行/availableServices/FW_012/FW_001/FW_005 hit=panel_port/确认/审计/FW_003）；名单全流程（isClientSource 从严、FW_011、FW_005 clientIp=null、FW_006、FW_003、审计）；区域全流程（清单载荷/ufw FW_013/FW_014/changed:false/FW_005 hit=zone_switch/确认 changed:true/FW_015/绑定审计）；rule/list zone 双后端（firewalld public / ufw null）。
+- 既有测试订正（契约随 v1.1 变更，先红后绿）：TestSupportedActions firewalld [allow]→[allow,deny,reject]（红：supportedActions = [allow deny reject]（仅 allow）→绿）；TestCreateValidationChain action_not_supported deny→limit（红：err = FW_007 …, want FW_004→绿）；TestCreateFlowOverHTTP FW_005 断言 RulePort 指针化+hit（红→绿）。
+
+**4. 验证命令与结果（2026-12-01 实跑；测试一律走 make 入口）**
+
+- gofmt -l ./internal ./cmd（backend/ 下）→ 空（3 个新测试文件 gofmt -w 后复验为空）。
+- go build ./... → OK；GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... → OK。
+- go vet ./... → 0 命中（退出码 0）。
+- make test（仓库根；交叉编译+WSL 全量）→「结果：全部通过（59 个包）」，退出码 0。
+- make check-noshell → 扫描 355 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07（backend-rules §8，限本轮改动文件）：G-01 exec.Command 0 新增（firewalld/ufw 全部字面量参数数组、富规则串为服务端模板拼装的单参数元素）；G-02 Sprintf SQL 0；G-03 硬编码凭据 0（grep 命中 zoneTargetDropToken 常量名为误报——firewalld target 透传值 %%DROP%%）；G-04 SQL 0（零持久化）；G-05 panic 0；G-06 goroutine 新增 1 处=probeShellOne 排空 goroutine（resp.Conn.Close defer 兜底退出，有界）；G-07 全绿；G-08 新增用户可见文案逐条人工读（DK_033/034、FW_005 四条 hint、FW_011~015 message）——无内部编号、无感叹号、说清原因与出路。
+- WSL/实机边界（替身覆盖 vs 需 Linux 实机验证）：ExecPty 语义表与 dockerx exec SDK 调用形态以 fake ExecHandle/Gateway 覆盖；「关闭劫持连接后容器内 shell 确实退出」与 exec 127 退出码路径、firewalld D-Bus/CLI 真实输出（--info-service ports 行形、--list-all-zones 块形、(active) 后缀）、ufw status 来源行真实形态（v6 复制、on eth0）、区域双写 runtime 层行为——均需 Linux 实机验证（§7 列明）。
+
+**5. 入口可达性（后端侧；前端 R8 并行落码）**
+
+- 容器列表「终端」（admin∧running）→ GET /docker/container/terminal-check?containerId（admin 专属，DaemonGuard 前置；失败原因 HTTP 包络可见：DK_001/002/003/004/TERM_001/DK_033/034）→ WS /docker/container/terminal-connect?containerId（TerminalHandshakeGuard：Origin→Cookie→admin；预检与握手请求各计入全局访问频次一次——panel-core 中间件全局装配自动覆盖）；同页单窗口由前端保证；会话治理（并发 5 合并计数/时限/帧协议/两段审计）由 terminal 承载。
+- 防火墙页（按 capabilities 渲染页签）：服务规则页签→ GET /firewall/service-rule/list + POST create/delete（admin+CSRF，FW_005 两段式）；名单页签→ GET /firewall/address-rule/list（isClientSource 标注驱动「这条名单规则可能把你挡在外面」提示）+ POST create/delete（来源维度涉险：黑名单覆盖请求者或地址不可归因一律二次确认）；区域页签→ GET /firewall/zone/list + POST set-default / bind-interface（区域维度涉险双层评估）；端口规则添加表单在 firewalld 下呈现 allow/deny/reject 三动作（supportedActions 权威面）。
+- 六类写请求均为「确认类按钮只弹确认框、确认回调才发请求」的既定前端约定，后端 FW_005 为「首次提交被拒→携带 confirmDanger 重提交」语义，一次点击一个写请求。
+
+**6. 设计偏差与裁定（A-DK1 起 / A-FW1 起，接 tasks.md 既有编号）**
+
+- A-DK1：ExecHandle 以接口形态落码（dockerx.ExecHandle interface + 内部 execHandle 实现）——文档代码块为结构形态描述；接口化使服务层 ExecPty 适配与测试替身不依赖 SDK 连接内部（Read/Write/Resize/Inspect/Close 五方法与文档逐字一致）。AttachShell/ProbeShell 返回接口，消费方零感知。
+- A-DK2：ExecPty.Kill 的「复核仍在运行」采用有界重试（5 次 ×100ms）——文档要求「经 Inspect 复核已不在运行」但未定重试口径；daemon 收回 exec 会话允许短暂异步，无界等待会在会话清理路径悬挂；超界仍未退出即如实返回非 nil（含暂停态）。
+- A-DK3：探测「可执行文件不存在」判据为双路径——exec 启动同步报错含 "executable file not found" → ErrNoShell；启动成功但退出码 127（旧版 daemon 经 OCI runtime 异步报错）→ 同判。文档 D-19 的「daemon 报可执行文件不存在类错误」覆盖两者。
+- A-DK4：terminal-check 与 terminal-connect 的校验链均含 DK_002 复核（预检路由另有 DaemonGuard 中间件——同一探测做两次，代价为本机 stat+ping；换取 WS 握手路径无中间件下同一链路语义，文档明示「握手内依次复核 daemon 可用」）。
+- A-DK5：配额已满（TERM_001）在校验链内先于交互通道建立——无容器内进程可回收；I-13「登记失败回收通道」的 CAS 竞态窗口由 TERM_006 路径（AdmitExternal 关句柄）+ TerminalConnect 侧 pty.Kill 幂等兜底覆盖（测试 TestTerminalConnectAuditFailRejects 断言句柄回收）。
+- A-FW1：Gateway 接口按文档在消费方整体扩展 12 方法（两个既有测试 fake 同步补齐）——未拆「v1.0 子接口 + v1.1 扩展接口」，与「FirewallGateway 为唯一后端交互出口」（I-03）和既有「接口定义在消费方」形态一致。
+- A-FW2：DualResult 以 `type DualResult = DelResult` 别名落码（文档：与 AddResult/DelResult 同构）；SetDefaultZone/BindInterface 的 permanent 层失败（PermanentOK=false）→ FW_008、runtime 层失败 → FW_007——文档 D-18 只写「runtime 失败 FW_007；permanent 失败 FW_008」，落码按双层结果分派（端口规则路径同口径）。
+- A-FW3：firewalld 原生 --add-service / --remove-service 的 ruleKey 为 `service:<name>`（文档 D-14）；availableServices 字典序在网关层完成。
+- A-FW4：isClientSource「无法归因从严 true」按 §4.3.1 字面全量适用（清单中所有条目标注 true），与涉险判定（仅 deny/reject 创建与 allow 族删除触发）分离——前者是预警线索、后者是操作守卫，口径同 D-16 但触发面不同。
+- A-FW5：netlisten 网卡清单方法名取 ListNames（文档契约名 HostInterfaceSource.List 与既有 ListenPortSource.List 冲突——同一 *netlisten.Source 实现两契约，方法名必须可区分；接口随消费者，main 传同一实例）。
+- A-FW6：FW_005 的 rulePort 字段指针化（来源/区域维度显式 null）——既有端口维度行为不变（序列化仍为 "rulePort":"8443"）；既有测试断言同步订正。
+- 无与设计文档的其他冲突；未改设计文档。
+
+**7. 未完成项与交接**
+
+- 需 Linux 实机验证清单：①docker exec「关闭劫持连接 → 容器内 shell 退出」与 Inspect 复核时序（A-DK2 有界重试窗口）；②bash/sh 缺失镜像（精简镜像）的 ErrNoShell 实测（127 退出码路径与 daemon 报错文案两种形态）；③firewalld：--info-service 的 ports 行形（多端口/端口段）、--list-all-zones 块形与 (active) 后缀、--get-services 输出、set-default / change-interface 双写的 runtime 层真实行为；④ufw：status 来源行（v6 复制形态、on eth0 绑定形态）、delete <action> from <addr> 语法实测；⑤区域切换对面板自身可达性的端到端验证（涉险守卫只警示不阻止）。
+- 给前端 R8：①terminal-check 失败码与 ready 帧契约已就绪（DK_033 data.candidates=[bash,sh]；ready 帧 limits 五字段全量 + target{kind,id,name,shell}）；②FW_005 data 三维度（hit=panel_port/client_source/zone_switch；rulePort 在来源/区域维度为 null；clientIp 仅来源维度且可空——null 时文案走「无法确定你当前的访问地址」，服务端已按维度给 hint，前端可直接展示）；③address-rule 条目 isClientSource=true 仅是预警线索（前端提示），不代表操作被拒；④service-rule 的 isPanelPort=null（无法判定）按「可能命中」呈现；⑤zone/list interfaces[].zone=null=未绑定（跟随默认区域）。
+- 给 Gate 2：①A-DK2 有界复核窗口与暂停态 Kill 返回非 nil 的实机核对；②ExecPty.Wait 暂停阻塞依赖「TTY 流不结束」的 daemon 行为——暂停容器实测；③firewallx 解析器对 firewalld 0.9/1.x 输出差异的兼容性；④ufw `limit from <addr>` 面板外条目呈现（action=limit 如实投影、listType 归 whitelist——allow 族口径）。
+- 范围外未动：前端文件、设计文档、其他子代理工程化包改动；未 commit / push。
+
+**8. CHANGELOG 素材**
+
+- 新增：容器管理支持在浏览器中直接打开运行中容器的命令行终端（与主机终端共用同一套安全策略：同一管理员同时最多 5 个终端、空闲 30 分钟自动断开、单次最长 8 小时、面板登录失效即断开）；自动探测容器内可用的命令行（bash 优先，精简镜像会明确提示无可用命令行而不打开空窗口）；容器被停止/重启/删除后终端会如实告知断开原因（暂停期间终端暂时无响应、恢复后可继续使用）。
+- 新增：防火墙支持 firewalld 的服务规则（按服务名放行/丢弃/拒绝，可限定来源）与区域管理（查看全部区域配置、切换默认区域、调整网卡所属区域；切换前若目标区域不放行面板端口会要求二次确认）；端口规则在 firewalld 下新增「丢弃/拒绝」动作。
+- 新增：防火墙新增 IP 黑白名单（ufw 与 firewalld 均可用）：按来源地址或网段放行/拒绝、作用于全部端口；添加黑名单或删除白名单时，若该条目可能覆盖你当前访问面板所用的地址（或无法识别你的访问地址），会要求二次确认，防止把自己挡在面板之外。
+- 升级注意：无数据库变更、无新增配置项；防火墙页新增页签按当前防火墙后端能力自动显示（ufw 只有端口规则与黑白名单；未安装防火墙时仍为引导页）；此前 firewalld 下「丢弃/拒绝」不可用的提示不再出现（经富规则支持），但「限速」动作在 firewalld 下仍不支持。
+
+
+## v0.7 收尾（2026-12-01，A-APP10 落实：app-mgmt worker 链 systemd JobResult 检查；后端/前端收尾子代理）
+
+- 背景：R7 A-APP10 范围裁剪项——app worker 链路的 startNow StartUnit / 删除链 StopUnit 只看 err；真实网关对 Job 非 done 终态返回 `Succeeded:false` 且 err=nil，失败被静默当成功（连警告注记都不留）。本小节为收尾批次的落实记录（同日另一收尾批次给前端补跨层断言，见 frontend/tasks.md 同日小节）。
+- 调用点核对（全包 grep StartUnit/StopUnit）：`internal/service/appmgmt/worker.go:115`（runCreate startNow）、`worker.go:171`（runDelete 停止链）两处仍只看 err；ServiceOp 三处（service.go:612/616/620）R7 已修；DisableUnit/RemoveUnit 无 Job 语义不在范围。Node 分支走 PM2（pmx）不经 sysd，无此项。
+- 修法（先红后绿）：`worker.go` 两处改经新helper `jobResultReason`（service.go，紧邻 `jobResultErr`）——同一归一口径（Succeeded=false → reason 取 Reason；ErrJobTimeout → 「服务操作超时（90 秒内未完成）」），返回人读文案不带错误码（任务输出环是用户可见文本，ER-04 内部编号不得出现）。失败处理沿两链路既有语义不变：创建链 warn+照常登记档案（N2-8 服务异常态如实呈现）、删除链 warn+保守继续——即对外的成功路径行为零改动，只是 `Succeeded:false` 现在也进输出环。
+- 测试：v07_test.go 新增 3 个测试函数——TestCreateStartNowJobFailureRecorded（Succeeded=false → 输出环含「[warn] 服务启动失败」+Reason=exit-code，任务仍 succeeded+档案在）、TestCreateStartNowJobTimeoutRecorded（ErrJobTimeout → 输出环含「服务操作超时」，仍 succeeded）、TestDeleteStopJobFailureRecorded（删除链 StopUnit Succeeded=false → 输出环含「[warn] 停止服务失败」+Reason=skipped，仍 succeeded+档案撤除）。
+- RED 证据（修复前实跑 make test-linux PKG=./internal/service/appmgmt）：三条全红——「输出环应记录启动失败注记」（输出环无任何 warn——失败被静默吞）、「输出环应带可读超时文案」（原样记原始错误串 sysd: job wait timeout，与 ServiceOp 口径不一）、「输出环应记录停止失败注记」。修复后同命令全绿。
+- 验证：gofmt -l 空；go vet 0 命中；GOOS=linux 交叉编译 OK；make test 全量「全部通过（59 个包）」退出码 0；make check-noshell 阻断 0（355 文件，既有豁免 1 不变）。
+- 给 Gate 2：A-APP10 已闭合，可从待评估清单移除；任务输出环 warn 文案沿用 R7 前措辞（无新增用户可见文案）。
+
+
+## v0.7 冒烟修复（2026-12-01，修复子代理：site/list 无 nginx 环境回归 + 取消请求日志噪声 + SITE_016 文案）
+
+- 背景：端到端冒烟抓到 1 个回归 + 2 处小问题。①未装 nginx 的机器（e2e 宿主机）上 `GET /sites/site/list` 返回 INTERNAL，服务端日志 `err="nginxx: no writable config dir under /etc/nginx"`——根因：`service/sitemgmt/projector.go` 的 `coverageData`（list 组装 coverage 时调用 `ManagedWriteDir`）在结论 unknown/partial 且回退探测 `FirstWritableDir` 也无候选时，把该错误沿 `default` 分支上抛 → list 整体失败；D-22/§4.2.4 口径是 list 只读必须正常返回（code=0、items=[]、coverage 状态与原因如实、nginxAvailable=false），只有写操作才报 SITE_020/SITE_012。②客户端断开（页面切走，`context canceled`）被 `api/response.Fail` 按「unhandled error」记 ERROR。③SITE_016 消息含「存量导入」，按既定映射应说「手动导入」。
+- 修法（先红后绿）：①`projector.go` `coverageData` 的 switch `default` 分支改为如实降级——writableDir=null、fallback=false、list 不失败（注释说明 ManagedWriteDir 的错误语义保留给写路径：create → SITE_012、db-tools landingConfPath → DBT_012 均未动）；连带把 `include.go` coverageReason unknown 文案里写死的「写入目录沿用既有固定优先级」尾句删去（无可写目录时该说法失真；前端 unknown 分支本就不消费该文案）。`/sites/cert/list` 核对不经过 ManagedWriteDir、同场景本就正常，测试内加断言锁定。
+- 测试：`service/sitemgmt/v07_test.go` 新增 `TestListDegradesWhenNginxEnvUnavailable`（三情形：无配置目录〔惯例目录整体删除+二进制不可用，e2e 实机形态〕/ 目录存在但不可写〔noWritableGw 包裹替身〕/ 主配置不可读〔nginx.conf 置为目录〕，各自断言 err=nil + nginxAvailable=false + items=[] + coverage.status=unknown + reason 非空 + writableDir=null + fallback=false，情形①附加 cert/list 只读可用）；`api/response/response_test.go` 新增（新建测试文件）`TestFailCanceledByClientDowngraded`（包装/裸 context.Canceled 均不记 ERROR、降 DEBUG）与 `TestFailUnknownErrorStillLogged`（对照组：真未知错误仍记 ERROR、对外 INTERNAL 包络不变）。
+- RED 证据（修复前实跑 make test-linux PKG=./internal/service/sitemgmt）：`--- FAIL: TestListDegradesWhenNginxEnvUnavailable ... 无配置目录时 list 不应失败: no writable dir`。修复后同命令全绿。
+- 文案：`errcode/sitemgmt.go` SITE_016 消息改「面板创建的站点请使用删除，手动导入的站点请使用移出管理」（A-SM22 映射存量导入→手动导入）；`api-site-mgmt.md` §3.4 错误码表 SITE_016 行的消息原文同步（仅此一处，文档其余未动）。
+- 验证：gofmt -l 空；go build ./... 与 GOOS=linux 交叉编译 OK；go vet 0 命中；make test 全量「全部通过（60 个包）」（新增 response 包测试文件使包数 59→60）；make check-noshell 阻断 0；e2e 单测 `DEBUG=pw:webserver E2E_BROWSER_CHANNEL=msedge npx playwright test tests/read-ops.spec.ts -g "site/list"` 1 passed 且 webserver 日志中「unhandled error / no writable config dir」0 命中；e2e 全量 `E2E_BROWSER_CHANNEL=msedge npx playwright test --reporter=line` 21 passed / 0 failed（二进制经 make build-dev 重建）。
+
+
+## v0.7 冒烟修复补充（2026-12-01，A-T16：terminal.paste_confirm_* 环境变量非法值启动失败）
+
+- 背景：第 2 轮 terminal 报告遗留项 A-T16——配置键 terminal.paste_confirm_lines / _chars 的环境变量 DOUGONG_TERMINAL_PASTE_CONFIRM_LINES / _CHARS 存在但值不可解析（如 "abc"）时，`internal/config` `overrideByEnv` 里 `strconv.Atoi` 失败被静默忽略、回退默认值（DOUGONG_COOKIE_SECURE 先例），而配置文件侧负数/非法值是 D-11 启动 fail-fast。主会话裁定收紧为一致：环境变量存在但不可解析或为负数 → 启动校验失败。
+- 修法（先红后绿）：`config.go` `overrideByEnv` 签名改为返回 error（唯一调用方 `Load` 以 `config: invalid: %w` 包装传播，早于 validate），两键 Atoi 失败或 n<0 时返回「env <变量名> has invalid value "<原始值>": must be a non-negative integer」；`validate()` 的非负校验保留（配置文件路径守卫，语义不变）。空串沿本函数全部环境变量键的既有口径视为「未设置」（不覆盖配置文件值），未改。
+- 测试：`terminal_test.go` 新增 `TestTerminalPasteConfirmEnvInvalidFailsFast`（4 子用例：LINES="abc"、LINES="-1"、CHARS="10x"、CHARS="-3"，各自断言 Load 失败且错误含变量名/原始值/non-negative integer；另断言空串=未设置、配置文件值 10/2048 原样生效）。
+- RED 证据（修复前 make test-linux PKG=./internal/config）："abc"/"10x" 两用例 Load 成功（静默回退，cfg 仍是文件值 10/2048）；"-1"/"-3" 虽失败但报错为 terminal.paste_confirm_lines -1 must be...，不含环境变量名——4 子用例全红。修复后同命令全绿。
+- 文档：`api-terminal.md` §3.4 配置项表两行（terminal.paste_confirm_lines / _chars）写明环境变量不可解析或负数启动失败；更新记录最新一行（v1.5）末尾追加「代码对齐订正（不升版本，2026-12-01）」注记。不升版本，其余未动。
+- 验证：gofmt -l 空；go build ./... OK；go vet 0 命中；make test-linux PKG=./internal/config 全绿；make test 全量「全部通过（60 个包）」。

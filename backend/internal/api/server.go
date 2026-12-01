@@ -313,5 +313,31 @@ func (s *Server) RegisterModules(mods ...Module) {
 	}
 }
 
+// Prefixes 返回已注册模块的路由前缀（main 装配：限流中间件的「模块前缀下
+// 一切请求计入 global、非模块前缀 GET/HEAD 页面导航豁免」判定依据，D-P24③）。
+// 须在 RegisterModules 之后调用。
+func (s *Server) Prefixes() []string {
+	out := make([]string, 0, len(s.modules))
+	for _, mod := range s.modules {
+		out = append(out, mod.Prefix())
+	}
+	return out
+}
+
+// SetTrustedProxies 可信代理装配（panel-core v0.7 D-P25）：gin 引擎侧信任
+// 列表与 RemoteIPHeaders 单头收紧——仅保留 X-Forwarded-For（移除 gin 默认
+// 一并采信的 X-Real-IP；TrustedPlatform/CF-Connecting-IP 等其余头一律不设），
+// 与限流中间件分桶键同算法同源（c.ClientIP()）。列表可为空（不信任任何转发
+// 头，ClientIP 退回 TCP 对端地址）。非法项由 config.Load 启动校验兜底，此处
+// 错误如实上抛（main 启动失败）。
+func (s *Server) SetTrustedProxies(trusted []string) error {
+	if err := s.engine.SetTrustedProxies(trusted); err != nil {
+		return err
+	}
+	s.engine.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	s.engine.TrustedPlatform = "" // 不采信任何平台头（D-P25③）
+	return nil
+}
+
 // Handler 返回 http.Handler（供 http.Server 使用）。
 func (s *Server) Handler() http.Handler { return s.engine }

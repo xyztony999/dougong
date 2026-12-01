@@ -97,7 +97,7 @@ func (s *Service) landingTLSPort(ctx context.Context, pa PanelAccess) int {
 // allowNew=true)。探针通过不保证 nginx 绑定成功，nginx -t/reload 失败仍沿
 // R-06 回滚+DBT_012 reason 兜底。
 func (s *Service) autoCreateLanding(ctx context.Context, pa PanelAccess) (siteRef, error) {
-	file, err := s.landingConfPath()
+	file, err := s.landingConfPath(ctx)
 	if err != nil {
 		return siteRef{}, err
 	}
@@ -155,10 +155,13 @@ func (s *Service) autoCreateLanding(ctx context.Context, pa PanelAccess) (siteRe
 	return landingRef(file, pa.BindDomain), nil
 }
 
-// landingConfPath 自动落地块文件路径：已存在文件（任一惯例目录）→其实际
-// 路径（幂等复用寻址）；否则 nginxx FirstWritableDir（PriorityDirs 首个实存
-// 可写目录）+常量文件名。全部目录不可用→DBT_012 reason（D-19①）。
-func (s *Service) landingConfPath() (string, error) {
+// landingConfPath 自动落地块文件路径（v1.8 D-19① 修订）：已存在文件（任一
+// 惯例目录）→其实际路径（幂等复用寻址，不因目录结论搬移文件）；否则经
+// site-mgmt 写入目录选择供给 ManagedWriteDir 取「已被 nginx 加载且可写」的
+// 惯例目录+常量文件名——err（结论 ok 且无候选 ErrNoWritableLoadedDir，或目录
+// 探测失败）→ DBT_012 reason「nginx 配置目录不可用: {原因}」（reason 含加载
+// 结论给出的原因）。
+func (s *Service) landingConfPath(ctx context.Context) (string, error) {
 	files, err := s.nginx.ScanConfDirs()
 	if err != nil {
 		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
@@ -169,7 +172,7 @@ func (s *Service) landingConfPath() (string, error) {
 			return f.Path, nil
 		}
 	}
-	dir, err := s.nginx.FirstWritableDir()
+	dir, _, err := s.pipeline.ManagedWriteDir(ctx)
 	if err != nil {
 		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
 			"reason": "nginx 配置目录不可用: " + err.Error()})
@@ -291,6 +294,15 @@ func landingTLSLines(tls landingTLS) []string {
 // 仅改上述行 span——工具 location 注入字节不动（R-06 其余字节恒不变）。
 // 旧版本所建 http-only 块升级后经本函数补齐 TLS 行（升级自愈主通道）。
 func (s *Service) refreshLandingBlock(ctx context.Context, file, content, bindDomain string, tls landingTLS) (bool, error) {
+	// nginx 文件刷新互斥（v0.7 D-27⑦ 并行保护）：与 gate 标记 span 重写
+	// （rebakeGateSpan）共用 s.refreshMu——钩子/惰性/启动自愈/域名联动串行。
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	return s.refreshLandingBlockLocked(ctx, file, content, bindDomain, tls)
+}
+
+// refreshLandingBlockLocked 已持互斥的块形态对账刷新（调用方勿再加锁）。
+func (s *Service) refreshLandingBlockLocked(ctx context.Context, file, content, bindDomain string, tls landingTLS) (bool, error) {
 	tree := nginxx.Parse(content)
 	var blk *nginxx.ServerBlock
 	for _, b := range nginxx.ExtractServers(tree) {
@@ -518,6 +530,31 @@ func (s *Service) lazyRefreshLanding(ctx context.Context, ref siteRef, pa PanelA
 			"file", ref.File, "err", rerr)
 	}
 	return s.landingTLSPortFromConf(ref.File)
+}
+
+// landingLoadedPtr tool/list landingLoaded 投影（v1.9 D-19⑨）：未装、落点
+// 为既有面板域块（autoCreated=false）或加载结论 partial/unknown=null（不下
+// 结论）；自动落地块且结论 ok=其所在文件是否在 nginx 已加载文件集合内——
+// 沿用 site-mgmt 配置加载检测（IncludeDetector/FileLoaded，与其站点列表
+// coverage 同源，不另设检测）。false 时页面提示「工具配置所在目录未被
+// nginx 加载，工具当前不可达」并引导检查 nginx 主配置的 include 设置——
+// 只提示、不搬移、无迁移动作（与站点一致）。
+func (s *Service) landingLoadedPtr(ref *siteRef) *bool {
+	if ref == nil || !ref.AutoCreated {
+		return nil
+	}
+	mainConf := filepath.Join(s.nginx.ConfRoot(), "nginx.conf")
+	report, err := nginxx.ResolveIncludes(nginxx.OSConfFS{}, mainConf, nginxx.DefaultResolveOptions())
+	if err != nil {
+		// ResolveIncludes 契约上不返回业务失败（主配置不可读=unknown 结论）；
+		// 此分支为防御，按 unknown 保守处理（null 不下结论）。
+		return nil
+	}
+	if report.Status != nginxx.CoverageOK {
+		return nil // partial/unknown 不下结论（null）
+	}
+	loaded := nginxx.FileLoaded(&report, ref.File)
+	return &loaded
 }
 
 // landingTLSPortFromConf 落盘实况判定：自动落地块是否已具 listen 2087 ssl

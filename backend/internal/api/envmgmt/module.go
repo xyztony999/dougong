@@ -3,6 +3,9 @@
 package envmgmt
 
 import (
+	"errors"
+	"net/http"
+
 	"github.com/dougong/dougong/internal/api"
 	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
@@ -26,8 +29,9 @@ func NewModule(auth *authsvc.Service, svc *envsvc.Service) *Module {
 // Prefix 挂载前缀 /env。
 func (m *Module) Prefix() string { return "/env" }
 
-// Register 注册 10 接口（§3.3 权限矩阵：env/list·task/list·task/detail 两角色
-// （ADR-018 全可看）；install/uninstall/service 全家 admin+CSRF）。
+// Register 注册 16 接口（§3.3 权限矩阵：env/list·profile·config-file·versions·
+// upgrade-check·task/list·task/detail 两角色（ADR-018 全可看）；install/uninstall/
+// save-config-file/save-settings/service 全家 admin+CSRF）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -37,6 +41,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	readBoth.GET("/env/profile", m.profile)
 	readBoth.GET("/env/config-file", m.configFileGet)
 	readBoth.GET("/env/versions", m.versions)
+	readBoth.GET("/env/upgrade-check", m.upgradeCheck)
 
 	write := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
@@ -131,6 +136,11 @@ func (m *Module) versions(c *gin.Context) {
 	respond(c, data, err)
 }
 
+func (m *Module) upgradeCheck(c *gin.Context) {
+	data, err := m.svc.UpgradeCheck(c.Request.Context())
+	respond(c, data, err)
+}
+
 type configFileSaveRequest struct {
 	EnvType string `json:"envType"`
 	FileID  string `json:"fileId"`
@@ -139,7 +149,14 @@ type configFileSaveRequest struct {
 
 func (m *Module) configFileSave(c *gin.Context) {
 	var req configFileSaveRequest
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, envsvc.ConfigFileBodyMaxBytes)
 	if err := c.ShouldBindJSON(&req); err != nil {
+		var mb *http.MaxBytesError
+		if errors.As(err, &mb) {
+			response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
+				Field: "body", Message: "请求体超过大小上限"}))
+			return
+		}
 		response.Fail(c, bindError(err))
 		return
 	}
@@ -154,7 +171,14 @@ type settingsSaveRequest struct {
 
 func (m *Module) settingsSave(c *gin.Context) {
 	var req settingsSaveRequest
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, envsvc.ConfigFileBodyMaxBytes)
 	if err := c.ShouldBindJSON(&req); err != nil {
+		var mb *http.MaxBytesError
+		if errors.As(err, &mb) {
+			response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
+				Field: "body", Message: "请求体超过大小上限"}))
+			return
+		}
 		response.Fail(c, bindError(err))
 		return
 	}

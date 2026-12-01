@@ -1,8 +1,8 @@
 package errcode
 
-// site-mgmt（网站管理）模块错误码（api-site-mgmt.md §3.4，SITE_001~014 +
-// CERT_001~007 共 21 个新增；鉴权/CSRF/越界/参数绑定复用 AUTH 码族）。
-// symbol 即契约 code 列原值，经响应包络 code 字段上线符号串。
+// site-mgmt（网站管理）模块错误码（api-site-mgmt.md §3.4，SITE_001~020 +
+// CERT_001~010 共 30 个；v0.7 +SITE_015~020；鉴权/CSRF/越界/参数绑定复用
+// AUTH 码族）。symbol 即契约 code 列原值，经响应包络 code 字段上线符号串。
 var (
 	// ErrSiteInvalidID SITE_001 siteId 形态非法（非「文件路径#序号」结构，R-14/D-02）。
 	ErrSiteInvalidID = New("SITE_001", "siteId 形态非法（须为 文件路径#序号）")
@@ -32,6 +32,24 @@ var (
 	ErrSiteBackupFailed = New("SITE_013", "写前备份失败，本次写入未执行")
 	// ErrSiteInvalidSource SITE_014 源码内容非法：超 1MiB 上限或非 UTF-8（R-14）。
 	ErrSiteInvalidSource = New("SITE_014", "源码内容非法（超 1MiB 或非 UTF-8）")
+	// ErrSiteNotHTTPS SITE_015 站点未启用 HTTPS，不能开启安全响应头（v0.7 D-27）；
+	// data.reason=no_https。
+	ErrSiteNotHTTPS = New("SITE_015", "该站点未启用 HTTPS，无法开启安全响应头")
+	// ErrSiteOriginMismatch SITE_016 站点来源与动作不符（v0.7 D-24：存量导入
+	// 站点调用 delete / 面板创建站点调用 unmanage）；data.origin/expected/action。
+	ErrSiteOriginMismatch = New("SITE_016", "面板创建的站点请使用删除，手动导入的站点请使用移出管理")
+	// ErrSiteFileShared SITE_017 站点配置文件内还含其他站点的 server 块，不能
+	// 整文件删除（v0.7 D-25）；data.otherSites[]。
+	ErrSiteFileShared = New("SITE_017", "该配置文件内还包含其他站点，不能整文件删除；请先在源码编辑中拆分")
+	// ErrSiteRootNotTrashable SITE_018 网站根目录不满足移入回收站的条件（v0.7
+	// D-25，2026-11-30 用户裁决修订语义）；data.reason/cause/message。
+	ErrSiteRootNotTrashable = New("SITE_018", "网站根目录不满足移入回收站的条件，已保留在原位置")
+	// ErrSiteCertDeployed SITE_019 站点仍部署着面板证书，移出管理前须先解除
+	// 部署（v0.7 D-26）；data.certs[]。
+	ErrSiteCertDeployed = New("SITE_019", "该站点仍部署着面板证书，请先解除部署再移出管理")
+	// ErrNginxNoWritableLoadedDir SITE_020 nginx 主配置已确认未加载任何可写的
+	// 面板站点目录，无法新建站点或面板自有配置块（v0.7 D-22）；data.mainConf/dirs[]。
+	ErrNginxNoWritableLoadedDir = New("SITE_020", "nginx 没有加载任何可用于写入站点配置的目录，请在 nginx 主配置的 http 段加入对应目录的 include 后刷新")
 	// ErrCertNotFound CERT_001 证书不存在（certificate 表实况）。
 	ErrCertNotFound = New("CERT_001", "证书不存在")
 	// ErrCertInvalidState CERT_002 证书状态不允许该操作；data.currentStatus。

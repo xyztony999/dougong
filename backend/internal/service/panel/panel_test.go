@@ -164,14 +164,14 @@ func TestUpdateConfigValidationMatrix(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, db := newTestService(t)
-			before, err := svc.Detail(context.Background())
+			before, err := svc.Detail(context.Background(), "")
 			if err != nil {
 				t.Fatalf("detail before: %v", err)
 			}
 			_, err = svc.UpdateConfig(context.Background(), adminActor(), tt.req)
 			wantSymbol(t, err, tt.wantSym)
 			// 失败保持原值（I-P07：不允许半写）。
-			after, err := svc.Detail(context.Background())
+			after, err := svc.Detail(context.Background(), "")
 			if err != nil {
 				t.Fatalf("detail after: %v", err)
 			}
@@ -192,7 +192,7 @@ func TestUpdateConfigHappyPaths(t *testing.T) {
 	svc, db := newTestService(t)
 	actor := adminActor()
 
-	detail, err := svc.Detail(ctx)
+	detail, err := svc.Detail(ctx, "")
 	if err != nil {
 		t.Fatalf("detail: %v", err)
 	}
@@ -391,7 +391,7 @@ func TestUploadCertificate(t *testing.T) {
 	}
 	// 导入即启用（v0.5.2 拍板）：https_mode 自动切到 imported，模式标签与实际
 	// serve 的证书一致（此前导入不改模式，自签标签谎报）。
-	detail, err := svc.Detail(ctx)
+	detail, err := svc.Detail(ctx, "")
 	if err != nil {
 		t.Fatalf("detail: %v", err)
 	}
@@ -604,7 +604,7 @@ func TestDetailSessionPassthrough(t *testing.T) {
 	if _, err := svc.Bootstrap(context.Background()); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
-	d, err := svc.Detail(context.Background())
+	d, err := svc.Detail(context.Background(), "")
 	if err != nil {
 		t.Fatalf("detail: %v", err)
 	}
@@ -615,7 +615,7 @@ func TestDetailSessionPassthrough(t *testing.T) {
 
 func TestDetailCertNullWhenAbsent(t *testing.T) {
 	svc, _ := newTestService(t)
-	d, err := svc.Detail(context.Background())
+	d, err := svc.Detail(context.Background(), "")
 	if err != nil {
 		t.Fatalf("detail: %v", err)
 	}

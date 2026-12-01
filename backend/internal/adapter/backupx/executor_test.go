@@ -10,18 +10,40 @@ import (
 	"time"
 )
 
-// fakeDump 是 DumpSource 替身（dbmgmt OHS 语义）。
+// fakeDump 是 DumpSource 替身（dbmgmt OHS 语义；v2.0 +MongoDumpTarget）。
 type fakeDump struct {
-	dbs   []string
-	sqlOf func(db string) string
+	dbs           []string
+	sqlOf         func(db string) string
+	mongoErr      error
+	mongoSeen     []MongoDumpTarget
+	mongoOverride *MongoDumpTarget // 固定返回值（mongo 测试：真实临时密码文件 + Release 记录）
 }
 
-func (f fakeDump) DumpStream(_ context.Context, _ int64, database string) (io.ReadCloser, error) {
+func (f *fakeDump) DumpStream(_ context.Context, _ int64, database string) (io.ReadCloser, error) {
 	return io.NopCloser(strings.NewReader(f.sqlOf(database))), nil
 }
 
-func (f fakeDump) DatabaseNames(context.Context, int64) ([]string, error) {
+func (f *fakeDump) DatabaseNames(context.Context, int64) ([]string, error) {
 	return f.dbs, nil
+}
+
+func (f *fakeDump) MongoDumpTarget(_ context.Context, _ int64) (MongoDumpTarget, error) {
+	if f.mongoErr != nil {
+		return MongoDumpTarget{}, f.mongoErr
+	}
+	if f.mongoOverride != nil {
+		t := *f.mongoOverride
+		f.mongoSeen = append(f.mongoSeen, t)
+		return t, nil
+	}
+	pf := filepath.Join(os.TempDir(), "backupx-fake-mongo-pw.conf")
+	t := MongoDumpTarget{
+		Engine: "mongodb", Host: "127.0.0.1", Port: 27017,
+		Username: "dg", AuthDatabase: "admin", InstanceName: "localhost-27017",
+		PasswordFile: pf, Release: func() {},
+	}
+	f.mongoSeen = append(f.mongoSeen, t)
+	return t, nil
 }
 
 // buildSiteDir 建样本站点目录（含子目录、文件、symlink——Windows 无符号链接
@@ -48,7 +70,7 @@ func TestExecuteLocalTarget(t *testing.T) {
 		dbs:   []string{"shop", "cms"},
 		sqlOf: func(db string) string { return "-- dump of " + db + "\nCREATE TABLE t;" },
 	}
-	e := NewExecutor("", dump)
+	e := NewExecutor("", "dougong-no-such-mongodump", &dump)
 	spec := JobSpec{
 		JobID: 1, Name: "nightly",
 		Sources: []SourceSpec{
@@ -133,7 +155,7 @@ func TestExecuteSourceFailureWholeFailure(t *testing.T) {
 	root := t.TempDir()
 	siteDir := buildSiteDir(t)
 	// 缺失源目录 → 任一源失败整体 failure（I-04），错误列明失败源。
-	e := NewExecutor("", fakeDump{})
+	e := NewExecutor("", "", &fakeDump{})
 	spec := JobSpec{
 		JobID: 2, Name: "j",
 		Sources: []SourceSpec{
@@ -163,7 +185,7 @@ func TestPullAndRemoveLocal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "site-1.tar.gz"), []byte("payload"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	e := NewExecutor("", nil)
+	e := NewExecutor("", "", nil)
 	local, cleanup, err := e.PullFile(context.Background(), dir, "site-1.tar.gz", 0)
 	if err != nil {
 		t.Fatalf("pull: %v", err)
@@ -205,7 +227,7 @@ func TestClassifyArtifact(t *testing.T) {
 }
 
 func TestReadManifestPathRemoteNotFetched(t *testing.T) {
-	e := NewExecutor("", nil)
+	e := NewExecutor("", "", nil)
 	if _, err := e.ReadManifestPath(context.Background(), "host:/bk/1", 0); err != ErrRemoteManifest {
 		t.Fatalf("remote manifest err = %v, want ErrRemoteManifest", err)
 	}

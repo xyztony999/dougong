@@ -52,6 +52,9 @@ type fakeGateway struct {
 	addErr   error
 	addCalls []firewallx.RuleSpec
 	delCalls []string
+
+	// v1.1（C9）状态：字段与实现见 v11_fake_test.go。
+	v11 apiFakeV11
 }
 
 func (f *fakeGateway) Detect(context.Context) (firewallx.BackendInfo, error) {
@@ -131,7 +134,7 @@ func activeUFWInfo() firewallx.BackendInfo {
 	return firewallx.BackendInfo{Type: firewallx.BackendUFW, Active: true, Version: &v}
 }
 
-func newTestApp(t *testing.T) *testApp {
+func newTestApp(t *testing.T, opts ...fwsvc.Option) *testApp {
 	t.Helper()
 	db, err := store.Open(":memory:")
 	if err != nil {
@@ -160,7 +163,7 @@ func newTestApp(t *testing.T) *testApp {
 	gw := &fakeGateway{detect: activeUFWInfo()}
 	listen := &fakeListen{}
 	rec := &countingRecorder{inner: auditSvc}
-	svc := fwsvc.New(gw, listen, fwsvc.StaticPanelListen(8443), rec)
+	svc := fwsvc.New(gw, listen, fwsvc.StaticPanelListen(8443), rec, opts...)
 	server := api.NewServer()
 	server.RegisterModules(
 		authapi.NewModule(authSvcObj, auditSvc, false),

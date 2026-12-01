@@ -34,4 +34,8 @@ var (
 	ErrFileTrashNotFound = New("FILE_014", "回收站条目不存在或已不在站内")
 	// ErrFileInvalidPermission FILE_015 chmod 权限位非法（非 0~0777 八进制）/chown 候选不存在（D-14）。
 	ErrFileInvalidPermission = New("FILE_015", "权限位或属主候选非法")
+	// ErrFileDirNotTrashable FILE_016 目录不满足移入回收站的条件（v1.2 D-18，
+	// 仅进程内契约 TrashIntake 返回、不经 HTTP 产生；data.reason 区分
+	// protected/mount_point/cross_device/symlink；拒绝时零变更）。
+	ErrFileDirNotTrashable = New("FILE_016", "该目录不能移入回收站")
 )

@@ -213,13 +213,16 @@ func (h *Handler) Delete(c *gin.Context) {
 	response.OK(c, data)
 }
 
-// chmodRequest 是 entry/chmod 请求体（八进制串，如 0644）。
+// chmodRequest 是 entry/chmod 请求体（八进制串，如 0644；recursive 为可选
+// 布尔，v1.1 D-17，缺省 false——仅目标自身）。
 type chmodRequest struct {
-	Path string `json:"path"`
-	Mode string `json:"mode"`
+	Path      string `json:"path"`
+	Mode      string `json:"mode"`
+	Recursive bool   `json:"recursive"`
 }
 
-// Chmod POST /files/entry/chmod（admin+CSRF）：权限位修改（不递归，D-06）。
+// Chmod POST /files/entry/chmod（admin+CSRF）：权限位修改（可选递归到目录
+// 内全部内容，缺省不递归；v1.1 D-17）。
 func (h *Handler) Chmod(c *gin.Context) {
 	var req chmodRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -231,7 +234,7 @@ func (h *Handler) Chmod(c *gin.Context) {
 		response.FailWith(c, errcode.ErrUnauthenticated)
 		return
 	}
-	data, err := h.svc.Chmod(c.Request.Context(), actor, req.Path, req.Mode)
+	data, err := h.svc.Chmod(c.Request.Context(), actor, req.Path, req.Mode, req.Recursive)
 	if err != nil {
 		response.Fail(c, err)
 		return

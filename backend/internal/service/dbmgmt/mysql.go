@@ -109,6 +109,9 @@ func (s *Service) changePassword(ctx context.Context, actor *authsvc.Identity,
 		return nil, errcode.ErrDBMCredSyncFailed.WithData(map[string]string{
 			"recoverHint": "credentials"})
 	}
+	// 登录信息变更通知（I-13/D-30：提交成功之后、HTTP 响应写出之前；DBM_019
+	// 分支面板侧登录信息未变——不通知、cred_updated_at 也不推进）。
+	s.notifyCredentialsChanged(ctx, inst.ID)
 	return &PasswordChangeData{InstanceID: inst.ID, Synced: true}, nil
 }
 

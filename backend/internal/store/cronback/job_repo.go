@@ -18,7 +18,7 @@ type JobRepo struct {
 }
 
 const jobColumns = `id, name, source_items, target_type, target_config,
-	retention_count, schedule_cron, created_at, updated_at`
+	retention_count, schedule_cron, enabled, created_at, updated_at`
 
 // List 全量任务清单（id 升序；任务个位数~十余，无分页，§4.1.4）。
 func (r *JobRepo) List(ctx context.Context) ([]Job, error) {
@@ -67,7 +67,8 @@ func (r *JobRepo) GetByName(ctx context.Context, name string) (*Job, error) {
 	return j, nil
 }
 
-// Create 创建任务（SQL #1）；name 唯一冲突返回 ErrJobNameTaken。
+// Create 创建任务（SQL #1；v2.0：INSERT 恒写 enabled=1——创建即启用，缺省
+// 启用语义 §4.1.4）；name 唯一冲突返回 ErrJobNameTaken。
 func (r *JobRepo) Create(ctx context.Context, j *Job, now time.Time) (int64, error) {
 	sources, err := marshalSourceItems(j.SourceItems)
 	if err != nil {
@@ -79,8 +80,8 @@ func (r *JobRepo) Create(ctx context.Context, j *Job, now time.Time) (int64, err
 	}
 	res, err := r.x.ExecContext(ctx,
 		`INSERT INTO backup_job
-			(name, source_items, target_type, target_config, retention_count, schedule_cron, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			(name, source_items, target_type, target_config, retention_count, schedule_cron, enabled, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 		j.Name, sources, j.TargetType, target, j.RetentionCount, j.ScheduleCron,
 		formatTime(now), formatTime(now))
 	if err != nil {
@@ -149,20 +150,44 @@ func (r *JobRepo) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
+// SetEnabled 启用/停用标记翻转（SQL #10，v2.0/D-16；幂等无操作由 service 层
+// 判定后不进入本方法——标记已一致=不写库不写审计）；updated_at 同写。
+func (r *JobRepo) SetEnabled(ctx context.Context, id int64, enabled bool, now time.Time) error {
+	v := 0
+	if enabled {
+		v = 1
+	}
+	res, err := r.x.ExecContext(ctx,
+		`UPDATE backup_job SET enabled = ?, updated_at = ? WHERE id = ?`,
+		v, formatTime(now), id)
+	if err != nil {
+		return fmt.Errorf("cronback: set job %d enabled: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("cronback: set job %d enabled rows: %w", id, err)
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 // scanner 是 *sql.Row 与 *sql.Rows 共同满足的扫描接口。
 type scanner interface{ Scan(dest ...any) error }
 
-// scanJob 逐列扫描 backup_job 行并反序列化 JSON 值列。
+// scanJob 逐列扫描 backup_job 行并反序列化 JSON 值列（enabled 列 v2.0 迁移 021）。
 func scanJob(row scanner) (*Job, error) {
 	var (
 		j          Job
 		sourcesRaw string
 		targetRaw  string
+		enabledRaw int
 		createdRaw string
 		updatedRaw string
 	)
 	if err := row.Scan(&j.ID, &j.Name, &sourcesRaw, &j.TargetType, &targetRaw,
-		&j.RetentionCount, &j.ScheduleCron, &createdRaw, &updatedRaw); err != nil {
+		&j.RetentionCount, &j.ScheduleCron, &enabledRaw, &createdRaw, &updatedRaw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -184,8 +209,8 @@ func scanJob(row scanner) (*Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cronback: parse job updated_at %q: %w", updatedRaw, err)
 	}
-	j.SourceItems, j.TargetConfig, j.CreatedAt, j.UpdatedAt =
-		items, target, createdAt, updatedAt
+	j.SourceItems, j.TargetConfig, j.Enabled, j.CreatedAt, j.UpdatedAt =
+		items, target, enabledRaw == 1, createdAt, updatedAt
 	return &j, nil
 }
 

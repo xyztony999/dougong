@@ -23,16 +23,29 @@ import (
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
 )
 
+// SysdGateway 是 systemd 通道契约（service-mgmt SysdGateway 共享适配层，D-09；
+// 接口随消费者——*sysd.Gateway 实现，接口化供测试注入替身，沿 app-mgmt 先例）。
+type SysdGateway interface {
+	GetUnit(ctx context.Context, name string) (sysd.UnitDetail, error)
+	ListUnits(ctx context.Context) ([]sysd.UnitSnapshot, error)
+	StartUnit(ctx context.Context, name string) (sysd.JobResult, error)
+	StopUnit(ctx context.Context, name string) (sysd.JobResult, error)
+	RestartUnit(ctx context.Context, name string) (sysd.JobResult, error)
+	EnableUnit(ctx context.Context, name string) error
+	DisableUnit(ctx context.Context, name string) error
+}
+
 // Service 是环境管理门面（10 接口业务承载）。
 type Service struct {
 	pack       *envpack.Gateway
-	sysd       *sysd.Gateway
+	sysd       SysdGateway
 	store      *storeenv.Store
 	clock      func() time.Time
 	taskOutput *outputRing      // 采集回调（worker 内存态 ring 挂钩，D-08）
 	bootstrap  BootstrapGateway // db-mgmt 安装后配置就绪 OHS（v1.2，D-15；nil=未装配）
 	cfs        configFS         // 配置文件 IO（测试注入；生产 os/exec）
 	pinVersion sync.Map         // taskID → 指定版本（面板重启时在途任务会标 failed，不必落库）
+	upgCache   *upgradeCache    // C5 新版本检测结论缓存（D-24：TTL 600s + 单飞合并）
 }
 
 // Options 构造选项（taskOutput 为测试注入钩子，生产用默认内存 ring；Bootstrap
@@ -45,8 +58,9 @@ type Options struct {
 }
 
 // New 构造服务。
-func New(pack *envpack.Gateway, sysdGw *sysd.Gateway, store *storeenv.Store, opts Options) *Service {
-	s := &Service{pack: pack, sysd: sysdGw, store: store, clock: time.Now, taskOutput: opts.TaskOutput, bootstrap: opts.Bootstrap}
+func New(pack *envpack.Gateway, sysdGw SysdGateway, store *storeenv.Store, opts Options) *Service {
+	s := &Service{pack: pack, sysd: sysdGw, store: store, clock: time.Now, taskOutput: opts.TaskOutput, bootstrap: opts.Bootstrap,
+		upgCache: newUpgradeCache()}
 	if s.clock == nil {
 		s.clock = time.Now
 	}

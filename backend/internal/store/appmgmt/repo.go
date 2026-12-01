@@ -13,7 +13,8 @@ import (
 // ---- app（应用档案仓储，api §5.2 SQL #8/#9 + 查询通道）----
 
 const appCols = `id, name, dir, entry, runtime, start_mode, start_spec, listen_port,
-	unit_name, created_by, created_at, updated_at`
+	unit_name, health_url, health_interval_seconds, health_expected_status,
+	created_by, created_at, updated_at`
 
 // AppRepo 实现 app 表访问（全参数化；SQL 仅本包）。
 type AppRepo struct{ x Executor }
@@ -90,15 +91,57 @@ func (r *AppRepo) UpdateStartSpec(ctx context.Context, id int64, spec string) er
 	return wrapErr("app update start spec", err)
 }
 
+// UpdateHealthConfig 健康检查配置保存或关闭（SQL #14，v1.3；与审计同事务——
+// 调用方经 TxStore 使用；url=nil=关闭（health_url 写 NULL），存量间隔/状态码
+// 预填语义由 service 层把现值一并提交）。
+func (r *AppRepo) UpdateHealthConfig(ctx context.Context, id int64, url *string, interval, expected int) error {
+	_, err := r.x.ExecContext(ctx,
+		`UPDATE app SET health_url = ?, health_interval_seconds = ?, health_expected_status = ?,
+		 updated_at = ? WHERE id = ?`,
+		strPtrArg(url), interval, expected, formatTime(time.Now().UTC()), id)
+	return wrapErr("app update health config", err)
+}
+
+// ListHealthConfigs 后台探测循环每拍读取待检应用（SQL #15，v1.3）。
+func (r *AppRepo) ListHealthConfigs(ctx context.Context) ([]HealthConfig, error) {
+	rows, err := r.x.QueryContext(ctx,
+		`SELECT id, health_url, health_interval_seconds, health_expected_status FROM app
+		 WHERE health_url IS NOT NULL AND health_url <> ''`)
+	if err != nil {
+		return nil, wrapErr("app list health configs", err)
+	}
+	defer rows.Close()
+	var out []HealthConfig
+	for rows.Next() {
+		var c HealthConfig
+		var url sql.NullString
+		if err := rows.Scan(&c.AppID, &url, &c.Interval, &c.Expected); err != nil {
+			return nil, fmt.Errorf("store/appmgmt: health config scan: %w", err)
+		}
+		if !url.Valid || url.String == "" {
+			continue
+		}
+		c.URL = url.String
+		out = append(out, c)
+	}
+	return out, wrapErr("app list health configs rows", rows.Err())
+}
+
 func scanApp(row interface{ Scan(...any) error }) (App, error) {
 	var a App
 	var createdAt, updatedAt any
+	var healthURL sql.NullString
 	if err := row.Scan(&a.ID, &a.Name, &a.Dir, &a.Entry, &a.Runtime, &a.StartMode, &a.StartSpec,
-		&a.ListenPort, &a.UnitName, &a.CreatedBy, &createdAt, &updatedAt); err != nil {
+		&a.ListenPort, &a.UnitName, &healthURL, &a.HealthIntervalSeconds, &a.HealthExpectedStatus,
+		&a.CreatedBy, &createdAt, &updatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return App{}, ErrAppNotFound
 		}
 		return App{}, err
+	}
+	if healthURL.Valid && healthURL.String != "" {
+		v := healthURL.String
+		a.HealthURL = &v
 	}
 	var err error
 	if a.CreatedAt, err = scanTime(createdAt); err != nil {

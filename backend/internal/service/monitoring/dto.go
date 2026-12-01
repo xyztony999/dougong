@@ -39,10 +39,13 @@ type DiskSnapshot struct {
 	IOWriteBps *int64             `json:"ioWriteBps"`
 }
 
-// NetSnapshot 网络组（全设备合计上下行速率）。
+// NetSnapshot 网络组（v1.1 D-09：合计=所列物理网卡有值项之和，I-09；
+// interfaces 逐网卡速率——null=整轮网络采集失败，[]=没有可列示的网卡，
+// 按接口名稳定排序；仅实时层承载，分钟聚合与历史序列不含分网卡数据）。
 type NetSnapshot struct {
-	UpBps   *int64 `json:"upBps"`
-	DownBps *int64 `json:"downBps"`
+	UpBps      *int64             `json:"upBps"`
+	DownBps    *int64             `json:"downBps"`
+	Interfaces []NetInterfaceRate `json:"interfaces"`
 }
 
 // LoadSnapshot 负载组（原值 2 位小数）。

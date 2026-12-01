@@ -18,6 +18,15 @@ type ProcessInfo struct {
 	MemBytes   *uint64  `json:"memBytes"`
 }
 
+// NetInterfaceRate 是逐网卡上下行速率（v1.1 C4/D-09：仅实时层条目携带，分钟
+// 聚合条目不含——分网卡历史不做；name=系统接口名；upBps/downBps null=该网卡
+// 新出现或计数回绕当轮无值，D-08 不虚构）。
+type NetInterfaceRate struct {
+	Name    string `json:"name"`
+	UpBps   *int64 `json:"upBps"`
+	DownBps *int64 `json:"downBps"`
+}
+
 // Sample 是一轮 3s 采样的完整条目（实时层槽位数据源；指针/slice nil = 该指标
 // 本轮采集失败，D-08）。TS 为 UTC 秒精度。
 type Sample struct {
@@ -33,8 +42,13 @@ type Sample struct {
 	DiskIOReadBps  *int64             // 全设备合计 IO 速率（⚠️A13；首轮无基线 → nil）
 	DiskIOWriteBps *int64
 
-	NetUpBps   *int64 // 全设备合计上下行速率（⚠️A13）
-	NetDownBps *int64
+	NetUpBps   *int64 // 所列网卡合计上行速率（⚠️A13 v1.1：= NetInterfaces 有值项之和，I-09）
+	NetDownBps *int64 // 所列网卡合计下行速率（同上）
+
+	// NetInterfaces 逐网卡速率（v1.1 C4，D-09；仅实时层）。nil = 整轮网络采集
+	// 失败（degraded=true）；空切片 = 没有可列示的网卡（非失败）；按接口名
+	// 字典序升序。不进分钟聚合条目（MinuteEntry 无此字段——分网卡历史不做）。
+	NetInterfaces []NetInterfaceRate
 
 	Load1  *float64 // 系统负载（2 位小数）
 	Load5  *float64

@@ -24,11 +24,15 @@ func NewModule(svc *authsvc.Service, audits *auditsvc.Service, cookieSecure bool
 // Prefix 挂载前缀 /auth。
 func (m *Module) Prefix() string { return "/auth" }
 
-// Register 注册 18 接口（§3.3 权限矩阵）：
-// 公开 4（init/check、init/wizard、session/login、session/totp-verify）；
-// 会话 5 GET（current、session/list、user/list、audit-log/list、audit-log/export[admin]）；
-// 会话+CSRF 9 POST（logout、revoke[admin]、password-change、totp-setup/enable/disable、
-// user/create|delete|reset-password[admin]）。
+// Register 注册 29 接口（§3.3 权限矩阵）：
+// 公开 8（init/check、init/wizard、session/login、session/totp-verify；
+// 登录安全增量：webauthn/login-begin、webauthn/login-finish、session/passkey-verify、
+// session/recovery-login）；
+// 会话 8 GET（current、session/list、user/list、user/check[admin v0.7]、
+// audit-log/list、audit-log/export[admin]、webauthn/list、recovery-codes/count）；
+// 会话+CSRF 13 POST（logout、revoke[admin]、password-change、totp-setup/enable/disable、
+// user/create|delete|reset-password[admin]；登录安全增量：webauthn/register-begin、
+// register-finish、webauthn/delete、recovery-codes/generate）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.svc))
 
@@ -49,12 +53,17 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	sess.GET("/session/current", m.h.CurrentSession)
 	sess.GET("/session/list", m.h.ListSessions)
 	sess.GET("/user/list", m.h.ListUsers)
+	// admin 专属 GET：用户名可用性只读探测（v0.7 B5①/D-11；只读角色不可用——
+	// 新增用户为管理员专属操作；不落审计）。
+	sess.GET("/user/check", middleware.RequireRole(authsvc.RoleAdmin), m.h.CheckUsername)
 	sess.GET("/audit-log/list", m.h.AuditList)
 	// admin 专属 GET：审计导出（解释性决策，ADR-018）。
 	sess.GET("/audit-log/export", middleware.RequireRole(authsvc.RoleAdmin), m.h.AuditExport)
 	// 登录安全增量：passkey/恢复码 查询（会话）。
 	sess.GET("/webauthn/list", m.h.WebAuthnList)
-	sess.GET("/recovery-codes", m.h.RecoveryCount)
+	// 恢复码剩余数量（v2.2 订正：两段式 → 三段式 /recovery-codes/count，
+	// 旧路径不留——前后端同版本发布）。
+	sess.GET("/recovery-codes/count", m.h.RecoveryCount)
 
 	// 变更组（CsrfGuard：POST 一律 CSRF 校验，R-02）。
 	write := sess.Group("", middleware.CsrfGuard())

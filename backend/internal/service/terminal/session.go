@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"time"
 )
 
@@ -20,7 +18,8 @@ func (s *Session) serve() {
 	})
 	_ = s.Conn.SetReadDeadline(s.svc.clock().Add(s.svc.limits.PongWait))
 	s.readLoop()
-	// 读循环退出：客户端 close/读错误已触发 close；兜底再触发一次（幂等）。
+	// 读循环退出：客户端 close/读错误已触发 close；兜底再触发一次（幂等，
+	// closing 闸门保证真实原因不被覆盖）。
 	s.close(ReasonSelfClose, "read loop exited")
 }
 
@@ -29,6 +28,9 @@ func (s *Session) readLoop() {
 	for {
 		raw, err := s.Conn.ReadFrame()
 		if err != nil {
+			if s.closing.Load() {
+				return // 清理中（Kill/Conn.Close 所致）：真实断开原因已定，抑制覆盖
+			}
 			if wsReadTimeout(err) {
 				s.close(ReasonNetworkError, "read deadline exceeded")
 			} else {
@@ -62,8 +64,13 @@ func (s *Session) handleFrame(raw []byte) bool {
 			return true
 		}
 		if err := s.PTY.Write(data); err != nil {
-			// PTY 已死（shell 退出）= self_close 语义。
-			s.close(ReasonSelfClose, "pty write: "+err.Error())
+			if s.closing.Load() {
+				return true // 清理中：无需再触发（真实原因已定）
+			}
+			// 通道自行结束（v1.4 被调用方约定 6）：主机终端=PTY 已死
+			//（shell 退出）self_close 语义；托管会话必须改经 ClassifyEnd
+			// 归因——不得沿用 self_close 短路（容器被停止会误记为用户退出）。
+			s.closeChannelEnded(err, "pty write")
 			return true
 		}
 		s.touch(s.svc.clock())
@@ -85,7 +92,8 @@ func (s *Session) handleFrame(raw []byte) bool {
 }
 
 // ptyPump 读 PTY 输出写入环形缓冲（永不阻塞：溢出丢最旧，D-04）。
-// 退出路径：Kill() 关闭 master → Read 返回错误。
+// 退出路径：Kill() 关闭 master → Read 返回错误（清理中抑制，Gate 1 I-08）
+// 或通道自行结束（归因后统一清理）。
 func (s *Session) ptyPump() {
 	buf := make([]byte, 8192)
 	for {
@@ -94,12 +102,41 @@ func (s *Session) ptyPump() {
 			s.ring.write(buf[:n])
 		}
 		if err != nil {
-			// 子进程退出（exit）或 master 关闭：触发统一清理（shell 内 exit
-			// 视作操作者主动结束，self_close 语义）。
-			s.close(ReasonSelfClose, fmt.Sprintf("pty read: %v", err))
+			if s.closing.Load() {
+				// 清理路径（时限到期/面板会话失效/协议违规/self_close）
+				// Kill 关闭流造成的 EOF：会话关闭标记抑制——避免真实断开
+				// 原因被 self_close 覆盖（Gate 1 I-08/v1.4 约定 6）。
+				return
+			}
+			s.closeChannelEnded(err, "pty read")
 			return
 		}
 	}
+}
+
+// closeChannelEnded 通道自行结束（Read 得 EOF/错误，或其后 Write 报错）：
+// 主机终端=self_close（shell 退出语义）；托管会话经承载方 ClassifyEnd 归因
+// （仅此路径调用一次，classifyOnce；清理路径不调用）。归因返回值取值域外按
+// network_error 兜底并记运行日志（v1.5 归因框架 3）；cause 只记运行日志。
+func (s *Session) closeChannelEnded(chErr error, where string) {
+	if s.Hosted == nil || s.Hosted.ClassifyEnd == nil {
+		s.close(ReasonSelfClose, fmt.Sprintf("%s: %v", where, chErr))
+		return
+	}
+	reason, cause := ReasonNetworkError, ""
+	s.classifyOnce.Do(func() {
+		r, c := s.Hosted.ClassifyEnd(chErr)
+		if classifyEndReasons[r] {
+			reason = r
+		} else {
+			// 取值域外：按 network_error 兜底并记日志（v1.5 归因框架 3）。
+			slog.Warn("terminal hosted classify end out of domain, fallback network_error",
+				"session", s.ID, "reason", r)
+			reason = ReasonNetworkError
+		}
+		cause = c
+	})
+	s.close(reason, cause)
 }
 
 // wsPump 排空环形缓冲输出到 WS（D-04：truncated 标记随恢复批次上线）。
@@ -127,74 +164,77 @@ func (s *Session) wsPump() {
 	}
 }
 
-// close 是统一清理单点（I-02/I-07；幂等——closeOnce 保证恰好一次完整清理）：
-// closed 帧 → Kill PTY 进程组 → 注销会话（释放配额）→ closed 审计。
+// close 是统一清理单点（I-02/I-07；幂等——closing 闸门保证恰好一次完整
+// 清理，且为「清理路径 Kill 造成的 EOF 抑制」的会话关闭标记）：
+// closed 帧 → Kill PTY 进程组（先 Kill 后 Wait，v1.4 约定 4）→ 注销会话
+// （释放配额）→ closed 审计（动作码取会话 auditProfile）。
 func (s *Session) close(reason, cause string) {
-	s.closeOnce.Do(func() {
-		now := s.svc.clock()
-		svc := s.svc
-		slog.Info("terminal session closed", "session", s.ID, "reason", reason,
-			"userId", s.UserID, "duration", now.Sub(s.CreatedAt).String(), "cause", cause)
+	if !s.closing.CompareAndSwap(false, true) {
+		return // 已在清理：后续触发（含 Kill 所致 EOF）一律抑制
+	}
+	now := s.svc.clock()
+	svc := s.svc
+	slog.Info("terminal session closed", "session", s.ID, "reason", reason,
+		"userId", s.UserID, "duration", now.Sub(s.CreatedAt).String(), "cause", cause)
 
-		// 1) 停输出泵（环形缓冲置停，写泵即刻退出，避免与 closed 帧竞争写序）。
-		s.ring.stop()
+	// 1) 停输出泵（环形缓冲置停，写泵即刻退出，避免与 closed 帧竞争写序）。
+	s.ring.stop()
 
-		// 2) closed 帧（一次性完整反馈：reason/closedAt/durationSeconds，D-05）。
-		if s.Conn != nil {
-			payload, err := json.Marshal(wsServerFrame{Type: FrameClosed, Data: ClosedPayload{
-				Reason:          reason,
-				ClosedAt:        formatTS(now),
-				DurationSeconds: int64(now.Sub(s.CreatedAt).Seconds()),
-			}})
-			if err == nil {
-				if werr := s.Conn.WriteFrame(payload); werr != nil {
-					slog.Warn("terminal closed frame write", "session", s.ID, "err", werr)
-				}
-			}
-			// 3) 关闭 WS 通道。
-			if cerr := s.Conn.Close(); cerr != nil {
-				slog.Debug("terminal ws close", "session", s.ID, "err", cerr)
+	// 2) closed 帧（一次性完整反馈：reason/closedAt/durationSeconds，D-05）。
+	if s.Conn != nil {
+		payload, err := json.Marshal(wsServerFrame{Type: FrameClosed, Data: ClosedPayload{
+			Reason:          reason,
+			ClosedAt:        formatTS(now),
+			DurationSeconds: int64(now.Sub(s.CreatedAt).Seconds()),
+		}})
+		if err == nil {
+			if werr := s.Conn.WriteFrame(payload); werr != nil {
+				slog.Warn("terminal closed frame write", "session", s.ID, "err", werr)
 			}
 		}
+		// 3) 关闭 WS 通道。
+		if cerr := s.Conn.Close(); cerr != nil {
+			slog.Debug("terminal ws close", "session", s.ID, "err", cerr)
+		}
+	}
 
-		// 4) Kill PTY 进程组 + Wait 收割（孤儿进程回收随清理即时，D-03/I-02）；
-		//    会话作用域 ctx 一并取消（exec.CommandContext 双保险）。
-		if s.cancelCtx != nil {
-			s.cancelCtx()
-		}
-		if err := s.PTY.Kill(); err != nil && !errors.Is(err, os.ErrClosed) && !errors.Is(err, ErrUnsupportedPlatform) {
-			slog.Warn("terminal pty kill", "session", s.ID, "err", err)
-		}
-		if err := s.PTY.Wait(); err != nil {
-			slog.Debug("terminal pty wait", "session", s.ID, "err", err)
-		}
+	// 4) Kill PTY 进程组 + Wait 收割（先 Kill 后 Wait，v1.4 被调用方约定 4；
+	//    孤儿进程回收随清理即时，D-03/I-02）；会话作用域 ctx 一并取消
+	//   （exec.CommandContext 双保险）。Kill / Wait 返回非 nil 只记运行日志、
+	//    不中断清理（约定 5；Wait 返回值不参与归因与审计——约定 3）。
+	if s.cancelCtx != nil {
+		s.cancelCtx()
+	}
+	svc.closeHandle(s.PTY)
 
-		// 5) 注销会话（释放并发配额，I-05；幂等）。
-		svc.registry.Remove(s.ID)
+	// 5) 注销会话（释放并发配额，I-05；幂等）。
+	svc.registry.Remove(s.ID)
 
-		// 6) closed 审计（恰好一条，I-07；失败=既成事实不可回滚 → 运行日志
-		//    兜底不阻断清理，D-06）。source 映射：self_close=web、其余=system。
-		source := SourceWeb
-		if reason != ReasonSelfClose {
-			source = SourceSystem
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := svc.audit.Record(ctx, AuditEntry{
-			ActorID:    &s.UserID,
-			ActorName:  s.Username,
-			Category:   CategorySecurity,
-			Action:     ActionSessionClosed,
-			ObjectType: ObjectTypeTerminalSession,
-			ObjectID:   s.ID,
-			Detail: map[string]any{
-				"reason": reason, "durationSeconds": int64(now.Sub(s.CreatedAt).Seconds()),
-			},
-			Result: ResultSuccess,
-			Source: source,
-		}); err != nil {
-			slog.Error("terminal closed audit fallback (session terminal_session_closed)",
-				"session", s.ID, "reason", reason, "userId", s.UserID, "err", err)
-		}
-	})
+	// 6) closed 审计（恰好一条，I-07；失败=既成事实不可回滚 → 运行日志
+	//    兜底不阻断清理，D-06）。source 映射：self_close=web、其余=system
+	//   （含 target_gone）。动作码与对象类型取会话 auditProfile（缺省本模块
+	//    码；托管会话取 HostedMeta.AuditProfile；零值档位防御性回落缺省）。
+	source := SourceWeb
+	if reason != ReasonSelfClose {
+		source = SourceSystem
+	}
+	profile := s.auditProfile.normalize()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := svc.audit.Record(ctx, AuditEntry{
+		ActorID:    &s.UserID,
+		ActorName:  s.Username,
+		Category:   CategorySecurity,
+		Action:     profile.ActionClosed,
+		ObjectType: profile.ObjectType,
+		ObjectID:   s.ID,
+		Detail: map[string]any{
+			"reason": reason, "durationSeconds": int64(now.Sub(s.CreatedAt).Seconds()),
+		},
+		Result: ResultSuccess,
+		Source: source,
+	}); err != nil {
+		slog.Error("terminal closed audit fallback", "action", profile.ActionClosed,
+			"session", s.ID, "reason", reason, "userId", s.UserID, "err", err)
+	}
 }

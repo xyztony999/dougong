@@ -43,6 +43,12 @@ var CronDirs = []string{
 // 不静默）。
 var ErrJobNotFound = errors.New("cronx: cron job not found in crontab")
 
+// ErrCrontabUnavailable crontab 通道不可用（二进制未检出 / crontab -l 运行
+// 失败）。只读投影按空列表呈现（Gate 1 W-05 裁定：主机无 crontab 时
+// /cron/job/list 返回空列表、不返回 INTERNAL——「没有 crontab」对操作者
+// 等价于「没有计划任务」）；写路径不消费本哨兵，失败语义不变。
+var ErrCrontabUnavailable = errors.New("cronx: crontab unavailable")
+
 // CronEntry 是 crontab 任务行投影（读取时组装，§4.3.1 运行时字段清单）。
 type CronEntry struct {
 	// JobKey 寻址引用（D-01 规范串：规范化表达式 + \t + 规范化命令原文，

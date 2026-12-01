@@ -46,6 +46,12 @@ func (s *Service) CertList(ctx context.Context, source, status string) (*CertLis
 	if err != nil {
 		return nil, err
 	}
+	// v0.7（D-23/D-26）：引用推导只计「在管的站点」——面板自有配置块与已
+	// 移出管理的站点不计入（历史影子行因此 referencedSites 变空，可删）。
+	managed, err := s.managedView(ctx, scan)
+	if err != nil {
+		return nil, err
+	}
 	now := s.clock()
 	items := make([]CertItem, 0, len(rows))
 	for _, row := range rows {
@@ -68,7 +74,7 @@ func (s *Service) CertList(ctx context.Context, source, status string) (*CertLis
 			NotAfter:        timePtrStr(c.NotAfter),
 			OriginPath:      row.OriginPath,
 			LastError:       row.LastError,
-			ReferencedSites: referencedSites(scan, row),
+			ReferencedSites: referencedSites(managed, row),
 			CreatedAt:       formatTS(row.CreatedAt),
 		})
 	}
@@ -170,7 +176,9 @@ func validateCertDomains(domains []string) *errcode.Error {
 
 // issueForSite 签发/续期共用通道（request 与 4.1.3/retry 统一 AcmeGateway，
 // D-09）：http-01 临时 location 注入 → Issue → 恢复 → 托管文件写 → 终态落库
-// +审计同事务。resultAction/auditSource 随调用方（web/system）。
+// +审计同事务。resultAction/auditSource 随调用方（web/system）。v0.7：注入
+// 前置失败〔结论 ok 且相关块全部未被加载〕按签发失败处理——终态落库
+// failStatus + data.reason 说明（D-19 v3.0 修订）。
 func (s *Service) issueForSite(ctx context.Context, actor *authsvc.Identity, entry *SiteEntry,
 	certID int64, domains []string, challenge, resultAction, auditSource string,
 	dnsOpts *dnsIssueOpts, failStatus string) (*CertRequestData, error) {
@@ -186,6 +194,15 @@ func (s *Service) issueForSite(ctx context.Context, actor *authsvc.Identity, ent
 	if challenge == storesitemgmt.ChallengeHTTP01 && entry != nil {
 		c, err := s.prepareHTTP01(ctx, entry)
 		if err != nil {
+			if isSiteConfNotLoaded(err) {
+				reason := err.Error()
+				if ferr := s.finalizeRenewal(ctx, certID, failStatus, &reason,
+					nil, nil, "", "", resultAction, auditSource, actorName, actorID,
+					map[string]any{"challenge": challenge, "reason": reason}); ferr != nil {
+					return nil, ferr
+				}
+				return nil, errcode.ErrAcmeFailed.WithData(ReasonData{Reason: reason, Status: failStatus})
+			}
 			return nil, err
 		}
 		cleanup = c
@@ -320,8 +337,29 @@ func (s *Service) prepareHTTP01(ctx context.Context, entry *SiteEntry) (func(), 
 	if err != nil {
 		return nil, fmt.Errorf("site-mgmt: scan for challenge: %w", err)
 	}
-	for i := range scan.Entries { // 复用判定：全扫描相关块
+	// v0.7（D-19 v3.0 / D-22，Gate 1 W-01）：加载结论 Status=ok 时把注入候选
+	// 限定为被 nginx 实际加载的站点配置文件；partial / unknown 不限定、沿既有
+	// 择一规则（unknown 时 IncludedFiles 为空，限定会使全部签发被拒且失败原因
+	// 失真——与 api-panel-core.md D-P15 同口径）。结论 ok 且目标域名相关块
+	// 全部未被加载 → 不注入、签发失败（data.reason 说明并建议 DNS-01）。
+	report := s.includeReport()
+	candidates, limited := s.http01CandidatesLoaded(report, scan.Entries)
+	matchingAny, matchingLoaded := false, false
+	for i := range scan.Entries {
 		e := &scan.Entries[i]
+		if !serverBlockMatches(e.Block.Node, domSet) {
+			continue
+		}
+		matchingAny = true
+		if !limited || nginxx.FileLoaded(report, e.File) {
+			matchingLoaded = true
+		}
+	}
+	if limited && matchingAny && !matchingLoaded {
+		return nil, &errSiteConfNotLoaded{file: entry.File}
+	}
+	for i := range candidates { // 复用判定：全扫描相关块（ok 结论时限已加载文件）
+		e := &candidates[i]
 		if e.Block.Dormant || !serverBlockMatches(e.Block.Node, domSet) {
 			continue
 		}
@@ -336,6 +374,9 @@ func (s *Service) prepareHTTP01(ctx context.Context, entry *SiteEntry) (func(), 
 		return nil, fmt.Errorf("site-mgmt: webroot mkdir: %w", err)
 	}
 	if entry.Block.Dormant { // 注释块：子树单块注入（域未在服务，签发成败由 LE 判定）
+		if limited && !nginxx.FileLoaded(report, entry.File) {
+			return nil, &errSiteConfNotLoaded{file: entry.File}
+		}
 		orig, _, rerr := s.gw.ReadFile(entry.File)
 		if rerr != nil {
 			return nil, fmt.Errorf("site-mgmt: read for challenge: %w", rerr)
@@ -363,7 +404,8 @@ func (s *Service) prepareHTTP01(ctx context.Context, entry *SiteEntry) (func(), 
 		}
 		return s.restoreCleanup(ctx, entry.File, orig), nil
 	}
-	// 跨文件分组：匹配块按文件聚合；无 80 匹配块时补默认兜底块。
+	// 跨文件分组：匹配块按文件聚合；无 80 匹配块时补默认兜底块（ok 结论时
+	// 兜底块同样只在已加载文件中选取）。
 	type fileEdit struct {
 		tree   *nginxx.Tree
 		blocks []*nginxx.Node
@@ -371,8 +413,8 @@ func (s *Service) prepareHTTP01(ctx context.Context, entry *SiteEntry) (func(), 
 	byFile := map[string]*fileEdit{}
 	order := make([]string, 0, 2)
 	has80 := false
-	for i := range scan.Entries {
-		e := &scan.Entries[i]
+	for i := range candidates {
+		e := &candidates[i]
 		if e.Block.Dormant || !serverBlockMatches(e.Block.Node, domSet) {
 			continue
 		}
@@ -388,7 +430,7 @@ func (s *Service) prepareHTTP01(ctx context.Context, entry *SiteEntry) (func(), 
 		fe.blocks = append(fe.blocks, e.Block.Node)
 	}
 	if !has80 {
-		if fb := default80Block(scan); fb != nil {
+		if fb := default80Block(&ScanResult{Entries: candidates}); fb != nil {
 			fe, ok := byFile[fb.File]
 			if !ok {
 				fe = &fileEdit{tree: fb.Tree}
@@ -782,7 +824,13 @@ func (s *Service) CertDelete(ctx context.Context, actor *authsvc.Identity, certI
 	if err != nil {
 		return nil, err
 	}
-	if refs := referencedSites(scan, row); len(refs) > 0 {
+	// v0.7（D-23/D-26）：引用守卫只计「在管的站点」——历史由落地块误导入的
+	// imported 行 referencedSites 变空，可直接删除（imported 删除语义不变）。
+	managed, err := s.managedView(ctx, scan)
+	if err != nil {
+		return nil, err
+	}
+	if refs := referencedSites(managed, row); len(refs) > 0 {
 		return nil, errcode.ErrCertReferenced.WithData(CertRefSitesData{Sites: refs})
 	}
 	actorName, actorID := actorIdentity(actor)

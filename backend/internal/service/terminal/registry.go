@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,11 +30,15 @@ type Session struct {
 	svc             *Service
 	sessCtx         context.Context    // 会话作用域 ctx（PTY 子进程生命周期锚点）
 	cancelCtx       context.CancelFunc // 统一清理时取消（子进程 Kill 双保险）
-	closeOnce       sync.Once
-	mu              sync.Mutex // 保护调度字段
-	nextPingAt      time.Time  // 心跳调度（D-03）
-	nextRecheckAt   time.Time  // 面板会话复核调度（D-07）
-	HardDeadlineAt  time.Time  // createdAt+8h（I-03）
+	closing         atomic.Bool        // 会话关闭标记（I-02 幂等闸门；Kill EOF 抑制——Gate 1 I-08）
+	classifyOnce    sync.Once          // 托管会话 ClassifyEnd 仅在通道自行结束时调用一次（v1.5）
+	mu              sync.Mutex         // 保护调度字段与空闲预告标记
+	idleWarned      bool               // 本空闲周期已发 idle_warning（v1.2 D-10 瞬时标记，随 TouchActivity 清零）
+	nextPingAt      time.Time          // 心跳调度（D-03）
+	nextRecheckAt   time.Time          // 面板会话复核调度（D-07）
+	HardDeadlineAt  time.Time          // createdAt+8h（I-03）
+	Hosted          *HostedMeta        // 托管对象元数据（v1.3；仅托管会话非 nil——主机终端为 nil）
+	auditProfile    AuditProfile       // 开合审计动作码档位（缺省本模块码；托管会话取 HostedMeta.AuditProfile）
 }
 
 // hardDeadline 计算硬上限截止（createdAt+8h，I-03）。
@@ -41,11 +46,27 @@ func hardDeadline(createdAt time.Time, limit time.Duration) time.Time {
 	return createdAt.Add(limit)
 }
 
-// touch 刷新 lastActiveAt（I-03：input/resize 时刻）。
+// touch 刷新 lastActiveAt（I-03：input/resize 时刻；v1.2 同时清零 idleWarned
+// ——预告随续期失效，D-10/I-08）。
 func (s *Session) touch(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.LastActiveAt = now
+	s.idleWarned = false
+}
+
+// idleWarnedSnapshot / markIdleWarned 空闲预告去重标记（D-10：每个空闲周期
+// 至多一帧；互斥下读写）。
+func (s *Session) idleWarnedSnapshot() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.idleWarned
+}
+
+func (s *Session) markIdleWarned() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.idleWarned = true
 }
 
 // activityAt 读取最近活跃时刻（扫描判定用）。

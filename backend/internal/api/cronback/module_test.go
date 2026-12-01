@@ -125,21 +125,37 @@ func (f *fakeExec) RemoveArtifactPath(context.Context, string, int) error { retu
 
 type fakeInst struct{}
 
-func (fakeInst) InstanceArchive(_ context.Context, id int64) (bool, string, string, error) {
-	return id == 7, "mysql", "local", nil
+func (fakeInst) InstanceArchive(_ context.Context, id int64) (cronbacksvc.InstanceArchiveInfo, error) {
+	if id != 7 {
+		return cronbacksvc.InstanceArchiveInfo{}, nil
+	}
+	return cronbacksvc.InstanceArchiveInfo{Found: true, Engine: "mysql", ConnMode: "tcp", InstanceName: "local"}, nil
 }
 
 // ---- 装置 ----
 
 type testApp struct {
 	ts   *httptest.Server
-	tab  *fakeTab
 	exec *fakeExec
 	svc  *cronbacksvc.Service
 	st   *storecron.Store
 }
 
 func newTestApp(t *testing.T) *testApp {
+	t.Helper()
+	sysDirs := make([]cronx.CronDir, 0, 4)
+	for _, d := range []string{"/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly"} {
+		sysDirs = append(sysDirs, cronx.CronDir{Dir: d, Scripts: []string{}})
+	}
+	tab := &fakeTab{
+		content: "0 2 * * * /legacy/nightly.sh\n",
+		sys:     cronx.SystemEntries{CronDFiles: []cronx.CronDFile{}, CronDirs: sysDirs},
+	}
+	return newTestAppWithTab(t, tab)
+}
+
+// newTestAppWithTab 可指定 crontab 网关替身（通道不可用用例注入 brokenTab）。
+func newTestAppWithTab(t *testing.T, tab cronbacksvc.CronTabGateway) *testApp {
 	t.Helper()
 	db, err := store.Open(":memory:")
 	if err != nil {
@@ -161,14 +177,6 @@ func newTestApp(t *testing.T) *testApp {
 	authSvcObj := authsvc.New(repo, hasher, authsvc.NewTotpService(nil), authsvc.DefaultSessionPolicy())
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
 
-	sysDirs := make([]cronx.CronDir, 0, 4)
-	for _, d := range []string{"/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly"} {
-		sysDirs = append(sysDirs, cronx.CronDir{Dir: d, Scripts: []string{}})
-	}
-	tab := &fakeTab{
-		content: "0 2 * * * /legacy/nightly.sh\n",
-		sys:     cronx.SystemEntries{CronDFiles: []cronx.CronDFile{}, CronDirs: sysDirs},
-	}
 	exec := &fakeExec{}
 	st := storecron.New(db)
 	svc := cronbacksvc.New(tab, fakeLogs{text: "CRON[1]: (root) CMD (/legacy/nightly.sh)"},
@@ -182,7 +190,7 @@ func newTestApp(t *testing.T) *testApp {
 	)
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &testApp{ts: ts, tab: tab, exec: exec, svc: svc, st: st}
+	return &testApp{ts: ts, exec: exec, svc: svc, st: st}
 }
 
 type session struct{ cookie, csrf string }
@@ -624,5 +632,165 @@ func TestBackupFlowOverHTTP(t *testing.T) {
 	}
 	// CB_004。
 	env = doReq(t, app, "POST", "/cron/backup-job/run", &admin, map[string]any{"jobId": created.ID}, true)
+	wantCode(t, env, "CB_004")
+}
+
+// ---- v0.7 增量（detail / 启停 / 空 crontab 空列表）----
+
+// brokenTab 经网关返回 crontab 通道不可用错误（镜像 cronx lookupErr 链路）。
+type brokenTab struct{ *fakeTab }
+
+func (brokenTab) List(context.Context) (*cronx.TabProjection, error) {
+	return nil, fmt.Errorf("%w: locate crontab binary %q: exec: not found",
+		cronx.ErrCrontabUnavailable, "crontab")
+}
+
+// TestJobListUnavailableCrontabEmptyList 缺陷修复回归（Gate 1 W-05）：主机
+// 无 crontab / 不可读 → HTTP 200、code 0、items=[]、systemEntries 空分区；
+// 不返回 INTERNAL、无新增错误码。
+func TestJobListUnavailableCrontabEmptyList(t *testing.T) {
+	app := newTestAppWithTab(t, brokenTab{&fakeTab{}})
+	admin := initWizardAndLogin(t, app)
+	env := doReq(t, app, "GET", "/cron/job/list", &admin, nil, false)
+	wantCode(t, env, "0")
+	var data struct {
+		Items         []json.RawMessage `json:"items"`
+		SystemEntries struct {
+			CronDFiles []json.RawMessage `json:"cronDFiles"`
+			CronDirs   []json.RawMessage `json:"cronDirs"`
+		} `json:"systemEntries"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		t.Fatalf("decode: %v (data=%s)", err, string(env.Data))
+	}
+	if len(data.Items) != 0 {
+		t.Fatalf("items = %s, want []", string(env.Data))
+	}
+	if data.SystemEntries.CronDFiles == nil || data.SystemEntries.CronDirs == nil {
+		t.Fatalf("systemEntries partitions null, want [] (data=%s)", string(env.Data))
+	}
+}
+
+// TestBackupJobDetailEnableDisableChain v2.0 端到端：detail 回填（两角色）→
+// disable（admin+CSRF）→ detail/list enabled=false、nextFireAt=null → 幂等
+// disable → enable → readonly 越界 AUTH_008 → jobId 形态 CB_001 / 不存在 CB_004。
+func TestBackupJobDetailEnableDisableChain(t *testing.T) {
+	app := newTestApp(t)
+	admin := initWizardAndLogin(t, app)
+	doReq(t, app, "POST", "/auth/user/create", &admin,
+		map[string]any{"username": "watcher", "password": testCred, "role": "readonly"}, true)
+	ro := loginAs(t, app, "watcher")
+
+	created := doReq(t, app, "POST", "/cron/backup-job/create", &admin, map[string]any{
+		"name": "nightly",
+		"sourceItems": []map[string]any{
+			{"type": "site_dir", "path": "/var/www/site"},
+			{"type": "database", "instanceId": 7, "database": "shop"},
+		},
+		"targetType":     "rsync",
+		"targetConfig":   map[string]any{"host": "bk.example.com", "user": "root", "path": "/vol/bk"},
+		"retentionCount": 3,
+		"scheduleCron":   "0 3 * * *",
+	}, true)
+	wantCode(t, created, "0")
+	var idData struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.Unmarshal(created.Data, &idData)
+
+	// detail（admin）：结构化回填——rsync 端口 0→22、engine=mysql、enabled=true。
+	env := doReq(t, app, "GET", fmt.Sprintf("/cron/backup-job/detail?jobId=%d", idData.ID), &admin, nil, false)
+	wantCode(t, env, "0")
+	var detail struct {
+		ID           int64   `json:"id"`
+		Enabled      bool    `json:"enabled"`
+		NextFireAt   *string `json:"nextFireAt"`
+		TargetConfig struct {
+			Path *string `json:"path"`
+			Host *string `json:"host"`
+			User *string `json:"user"`
+			Port *int    `json:"port"`
+		} `json:"targetConfig"`
+		SourceItems []struct {
+			Type       string  `json:"type"`
+			Path       *string `json:"path"`
+			InstanceID *int64  `json:"instanceId"`
+			Database   *string `json:"database"`
+			Engine     *string `json:"engine"`
+		} `json:"sourceItems"`
+	}
+	if err := json.Unmarshal(env.Data, &detail); err != nil {
+		t.Fatalf("decode detail: %v (data=%s)", err, string(env.Data))
+	}
+	if !detail.Enabled || detail.NextFireAt == nil {
+		t.Fatalf("detail enabled/nextFireAt wrong: %+v", detail)
+	}
+	if detail.TargetConfig.Port == nil || *detail.TargetConfig.Port != 22 {
+		t.Fatalf("rsync port = %v, want 22", detail.TargetConfig.Port)
+	}
+	if len(detail.SourceItems) != 2 || detail.SourceItems[1].Engine == nil || *detail.SourceItems[1].Engine != "mysql" {
+		t.Fatalf("sourceItems = %+v", detail.SourceItems)
+	}
+	// detail（readonly 两角色可达）。
+	env = doReq(t, app, "GET", fmt.Sprintf("/cron/backup-job/detail?jobId=%d", idData.ID), &ro, nil, false)
+	wantCode(t, env, "0")
+
+	// disable（admin+CSRF）。
+	env = doReq(t, app, "POST", "/cron/backup-job/disable", &admin, map[string]any{"jobId": idData.ID}, true)
+	wantCode(t, env, "0")
+	var enData struct {
+		JobID   int64 `json:"jobId"`
+		Enabled bool  `json:"enabled"`
+	}
+	if err := json.Unmarshal(env.Data, &enData); err != nil || enData.Enabled || enData.JobID != idData.ID {
+		t.Fatalf("disable data = %s", string(env.Data))
+	}
+	// detail/list：enabled=false、nextFireAt=null。
+	env = doReq(t, app, "GET", fmt.Sprintf("/cron/backup-job/detail?jobId=%d", idData.ID), &admin, nil, false)
+	var d2 struct {
+		Enabled    bool    `json:"enabled"`
+		NextFireAt *string `json:"nextFireAt"`
+	}
+	_ = json.Unmarshal(env.Data, &d2)
+	if d2.Enabled || d2.NextFireAt != nil {
+		t.Fatalf("disabled detail = enabled:%v next:%v", d2.Enabled, d2.NextFireAt)
+	}
+	env = doReq(t, app, "GET", "/cron/backup-job/list", &admin, nil, false)
+	var list struct {
+		Items []struct {
+			ID            int64   `json:"id"`
+			Enabled       bool    `json:"enabled"`
+			NextFireAt    *string `json:"nextFireAt"`
+			SourceSummary []struct {
+				Engine *string `json:"engine"`
+			} `json:"sourceSummary"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(env.Data, &list)
+	if len(list.Items) != 1 || list.Items[0].Enabled || list.Items[0].NextFireAt != nil {
+		t.Fatalf("list item = %+v", list.Items)
+	}
+	if list.Items[0].SourceSummary[1].Engine == nil || *list.Items[0].SourceSummary[1].Engine != "mysql" {
+		t.Fatalf("list sourceSummary engine = %+v", list.Items[0].SourceSummary)
+	}
+
+	// 幂等 disable（无操作返回 0）。
+	env = doReq(t, app, "POST", "/cron/backup-job/disable", &admin, map[string]any{"jobId": idData.ID}, true)
+	wantCode(t, env, "0")
+	// enable。
+	env = doReq(t, app, "POST", "/cron/backup-job/enable", &admin, map[string]any{"jobId": idData.ID}, true)
+	wantCode(t, env, "0")
+
+	// readonly 越界：enable/disable/detail 写通道 → AUTH_008。
+	for _, p := range []string{"/cron/backup-job/enable", "/cron/backup-job/disable"} {
+		env := doReq(t, app, "POST", p, &ro, map[string]any{"jobId": idData.ID}, true)
+		wantCode(t, env, "AUTH_008")
+	}
+	// 形态与不存在错误。
+	env = doReq(t, app, "GET", "/cron/backup-job/detail?jobId=abc", &admin, nil, false)
+	wantCode(t, env, "CB_001")
+	env = doReq(t, app, "GET", "/cron/backup-job/detail?jobId=404", &admin, nil, false)
+	wantCode(t, env, "CB_004")
+	env = doReq(t, app, "POST", "/cron/backup-job/enable", &admin, map[string]any{"jobId": 404}, true)
 	wantCode(t, env, "CB_004")
 }

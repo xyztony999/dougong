@@ -19,7 +19,8 @@ import (
 // 历史检索（D-11/D-12）/详情/产物下载（D-10/D-16）/启动恢复（D-08）。
 
 // ListBackupJobs GET /cron/backup-job/list（含最近执行结论读时派生 D-11 与
-// nextFireAt 调度器推算）。
+// nextFireAt 调度器推算；v2.0：+enabled，停用任务 nextFireAt 恒 null——I-11；
+// +sourceSummary[].engine，实例已移除时 null）。
 func (s *Service) ListBackupJobs(ctx context.Context) (*BackupJobListData, error) {
 	jobs, err := s.store.Job().List(ctx)
 	if err != nil {
@@ -32,9 +33,12 @@ func (s *Service) ListBackupJobs(ctx context.Context) (*BackupJobListData, error
 			ID: j.ID, Name: j.Name, SourceSummary: s.toSourceDTOs(ctx, j.SourceItems),
 			TargetType: j.TargetType, TargetBrief: targetBrief(j),
 			RetentionCount: j.RetentionCount, ScheduleCron: j.ScheduleCron,
+			Enabled: j.Enabled,
 		}
-		if next := NextFireStr(j.ScheduleCron, now); next != "" {
-			item.NextFireAt = &next
+		if j.Enabled { // 停用任务不解析、不推算下次触发点（D-13 v2.0/D-16）
+			if next := NextFireStr(j.ScheduleCron, now); next != "" {
+				item.NextFireAt = &next
+			}
 		}
 		last, err := s.store.Run().LatestByJob(ctx, j.ID)
 		if err != nil {
@@ -49,6 +53,126 @@ func (s *Service) ListBackupJobs(ctx context.Context) (*BackupJobListData, error
 		items = append(items, item)
 	}
 	return &BackupJobListData{Items: items}, nil
+}
+
+// BackupJobDetail GET /cron/backup-job/detail（v2.0/D-15：编辑回填的唯一来源
+// ——结构化 sourceItems/targetConfig + enabled + 读时派生 nextFireAt/lastRun；
+// 读时派生零写副作用；悬空实例 engine=null 如实）。
+func (s *Service) BackupJobDetail(ctx context.Context, jobID int64) (*BackupJobDetailData, error) {
+	job, err := s.store.Job().GetByID(ctx, jobID)
+	if err != nil {
+		return nil, fmt.Errorf("cronback: load job: %w", err)
+	}
+	if job == nil {
+		return nil, errcode.ErrBackupJobNotFound
+	}
+	detail := &BackupJobDetailData{
+		ID: job.ID, Name: job.Name,
+		SourceItems:    s.toDetailSourceDTOs(ctx, job.SourceItems),
+		TargetType:     job.TargetType,
+		TargetConfig:   detailTargetConfig(job),
+		RetentionCount: job.RetentionCount, ScheduleCron: job.ScheduleCron,
+		Enabled:   job.Enabled,
+		CreatedAt: fmtTime(job.CreatedAt), UpdatedAt: fmtTime(job.UpdatedAt),
+	}
+	if job.Enabled {
+		if next := NextFireStr(job.ScheduleCron, s.clock()); next != "" {
+			detail.NextFireAt = &next
+		}
+	}
+	last, err := s.store.Run().LatestByJob(ctx, job.ID)
+	if err != nil {
+		return nil, fmt.Errorf("cronback: latest run of job %d: %w", job.ID, err)
+	}
+	if last != nil {
+		detail.LastRun = &LastRunSummary{
+			ID: last.ID, Status: last.Status, Trigger: last.Trigger,
+			StartedAt: fmtTime(last.StartedAt), FinishedAt: fmtTimePtr(last.FinishedAt),
+		}
+	}
+	return detail, nil
+}
+
+// toDetailSourceDTOs 源清单 → detail 结构化形态（D-15：{type, path?}|
+// {type, instanceId, database?, engine}——database 仅指定库时下发；engine 读时
+// 经档案 OHS 解析，悬空/异常 null）。
+func (s *Service) toDetailSourceDTOs(ctx context.Context, items []storecron.SourceItem) []SourceDetailDTO {
+	out := make([]SourceDetailDTO, 0, len(items))
+	for _, it := range items {
+		dto := SourceDetailDTO{Type: it.Type}
+		switch it.Type {
+		case storecron.SourceSiteDir:
+			dto.Path = strPtrOf(it.Path)
+		case storecron.SourceDatabase:
+			id := it.InstanceID
+			dto.InstanceID = &id
+			if it.Database != "" { // 整实例项无该键（与 create 请求形态一致）
+				dto.Database = strPtrOf(it.Database)
+			}
+			if s.instArchive != nil {
+				if arch, err := s.instArchive.InstanceArchive(ctx, it.InstanceID); err == nil && arch.Found {
+					dto.Engine = strPtrOf(arch.Engine)
+				}
+			}
+		}
+		out = append(out, dto)
+	}
+	return out
+}
+
+// detailTargetConfig 目标值对象 → detail 形态（rsync 形态恒含 port——存储值
+// 0〔缺省〕回填为 22；local 形态仅 path）。
+func detailTargetConfig(j *storecron.Job) TargetConfigDetail {
+	tc := TargetConfigDetail{}
+	if j.TargetType == storecron.TargetRsync {
+		host, user, path := j.TargetConfig.Host, j.TargetConfig.User, j.TargetConfig.Path
+		port := j.TargetConfig.Port
+		if port == 0 {
+			port = 22
+		}
+		tc.Host, tc.User, tc.Path, tc.Port = &host, &user, &path, &port
+		return tc
+	}
+	path := j.TargetConfig.Path
+	tc.Path = &path
+	return tc
+}
+
+// SetBackupJobEnabled 启用/停用编排（D-16：幂等——标记已一致=无操作返回，
+// 不写库不写审计；否则与审计同事务 UPDATE，R-03；在途 run 不受影响；停用
+// 任务自下一 tick 起不再触发、启用自当时刻重算下次触发——调度器逐 tick 读表）。
+func (s *Service) SetBackupJobEnabled(ctx context.Context, actor *authsvc.Identity, jobID int64, enable bool) (*BackupJobEnabledData, error) {
+	job, err := s.store.Job().GetByID(ctx, jobID)
+	if err != nil {
+		return nil, fmt.Errorf("cronback: load job: %w", err)
+	}
+	if job == nil {
+		return nil, errcode.ErrBackupJobNotFound
+	}
+	if job.Enabled != enable {
+		now := s.clock()
+		tx, err := s.store.BeginTx(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("cronback: begin tx: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := tx.Job().SetEnabled(ctx, job.ID, enable, now); err != nil {
+			return nil, translateJobErr(err)
+		}
+		action := ActionBackupJobDisabled
+		if enable {
+			action = ActionBackupJobEnabled
+		}
+		if err := tx.Audit().Append(ctx, auditEntry(actor, action,
+			ObjectTypeBackupJob, fmt.Sprintf("%d", job.ID),
+			map[string]any{"name": job.Name, "enabled": enable}, true), now); err != nil {
+			return nil, fmt.Errorf("cronback: audit %s: %w", action, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, fmt.Errorf("cronback: commit: %w", err)
+		}
+	}
+	return &BackupJobEnabledData{JobID: job.ID, Enabled: enable}, nil
 }
 
 // RunBackupJob POST /cron/backup-job/run：互斥（I-01 由部分唯一索引承载——
@@ -401,8 +525,9 @@ func (s *Service) jobSpecOf(j *storecron.Job) backupx.JobSpec {
 		case storecron.SourceDatabase:
 			name := "#" + strconv.FormatInt(it.InstanceID, 10)
 			if s.instArchive != nil {
-				if found, _, n, err := s.instArchive.InstanceArchive(ctx, it.InstanceID); err == nil && found {
-					name = n
+				if arch, err := s.instArchive.InstanceArchive(ctx, it.InstanceID); err == nil && arch.Found {
+					name = arch.InstanceName
+					ss.Engine = arch.Engine // v2.0：执行期引擎分流（mysql 族导出流 / mongodb mongodump 归档）
 				}
 			}
 			ss.InstanceName, ss.Ref = name, backupx.DBRef(name, it.Database)
@@ -412,21 +537,25 @@ func (s *Service) jobSpecOf(j *storecron.Job) backupx.JobSpec {
 	return spec
 }
 
-// toSourceDTOs 源清单值集合 → 传输形态（含契约 ref 投影，E1）：site_dir→
-// 目录路径；database→「实例名·库名」——实例名经档案 OHS 解析（hostPortLabel
-// 显示名）；悬空（已删实例，D-12 弱引用合法态）→「#<id>」前缀如实可辨。
-func (s *Service) toSourceDTOs(ctx context.Context, items []storecron.SourceItem) []SourceItemDTO {
-	out := make([]SourceItemDTO, 0, len(items))
+// toSourceDTOs 源清单值集合 → list 概要形态（契约 {type, ref, engine}，v2.0
+// +engine）：site_dir→目录路径；database→「实例名·库名」——实例名经档案 OHS
+// 解析（hostPortLabel 显示名）；悬空（已删实例，D-12 弱引用合法态）→
+// 「#<id>」前缀如实可辨且 engine=null。D-15：path/instanceId/database 不入
+// list 契约（编辑回填一律走 detail）。
+func (s *Service) toSourceDTOs(ctx context.Context, items []storecron.SourceItem) []SourceSummaryDTO {
+	out := make([]SourceSummaryDTO, 0, len(items))
 	for _, it := range items {
-		dto := SourceItemDTO{
-			Type: it.Type, Path: it.Path,
-			InstanceID: it.InstanceID, Database: it.Database,
-		}
+		dto := SourceSummaryDTO{Type: it.Type}
 		switch it.Type {
 		case storecron.SourceSiteDir:
 			dto.Ref = backupx.SourceRef(it.Path)
 		case storecron.SourceDatabase:
 			dto.Ref = backupx.DBRef(s.instanceLabel(ctx, it.InstanceID), it.Database)
+			if s.instArchive != nil {
+				if arch, err := s.instArchive.InstanceArchive(ctx, it.InstanceID); err == nil && arch.Found {
+					dto.Engine = strPtrOf(arch.Engine)
+				}
+			}
 		}
 		out = append(out, dto)
 	}
@@ -436,8 +565,8 @@ func (s *Service) toSourceDTOs(ctx context.Context, items []storecron.SourceItem
 // instanceLabel 解析实例显示名（档案 OHS；悬空/异常→#<id>，E1）。
 func (s *Service) instanceLabel(ctx context.Context, instanceID int64) string {
 	if s.instArchive != nil {
-		if found, _, name, err := s.instArchive.InstanceArchive(ctx, instanceID); err == nil && found {
-			return name
+		if arch, err := s.instArchive.InstanceArchive(ctx, instanceID); err == nil && arch.Found {
+			return arch.InstanceName
 		}
 	}
 	return "#" + strconv.FormatInt(instanceID, 10)
@@ -494,4 +623,12 @@ func victimIDs(victims []storecron.RotateVictim) []int64 {
 		ids = append(ids, v.ID)
 	}
 	return ids
+}
+
+// strPtrOf 非空串 → 指针（空串 → nil，detail 可空字段显式 null）。
+func strPtrOf(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

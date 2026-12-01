@@ -75,6 +75,17 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	ws.GET("/container/logs-follow", m.h.ContainerLogsFollow)
 	ws.GET("/compose/logs-follow", m.h.ComposeLogsFollow)
 
+	// v1.3 容器内终端（C7，admin 专属）：预检走 HTTP 包络（AuthRequired →
+	// RoleRequired(admin) → DaemonGuard，§3.1 中间件链）；通道复用终端模块
+	// 握手守卫（Origin → Cookie 会话 VerifyWs → 角色 admin，D-23），daemon
+	// 可用 / 运行态 / 并发 / shell 探测在握手校验链内复核（terminalValidate）。
+	// 两端点请求均计入 panel-core 全局访问频次（D-P24，全局中间件自动覆盖）。
+	termRead := rg.Group("", middleware.AuthRequired(m.auth),
+		middleware.RequireRole(authsvc.RoleAdmin), DaemonGuard(m.svc))
+	termRead.GET("/container/terminal-check", m.h.TerminalCheck)
+	termWS := rg.Group("", middleware.TerminalHandshakeGuard(m.auth))
+	termWS.GET("/container/terminal-connect", m.h.TerminalConnect)
+
 	// 写组（POST 全部 admin 专属 + CSRF 双重校验，R-02；DaemonGuard 前置）。
 	write := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin),

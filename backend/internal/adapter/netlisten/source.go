@@ -79,3 +79,18 @@ func protoOf(c gnet.ConnectionStat) string {
 	}
 	return base
 }
+
+// ListNames 主机网卡名清单（v0.7 firewall 区域管理 D-16 的 HostInterfaceSource
+// 数据源——与监听端口取数同源 gopsutil 纯库直读，单一只读通道；含回环在内
+// 全部接口，绑定可行性由调用方判定）。取数失败如实报错、不返回虚构清单。
+func (s *Source) ListNames(ctx context.Context) ([]string, error) {
+	ifaces, err := gnet.InterfacesWithContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("netlisten: list interfaces: %w", err)
+	}
+	names := make([]string, 0, len(ifaces))
+	for _, ifc := range ifaces {
+		names = append(names, ifc.Name)
+	}
+	return names, nil
+}

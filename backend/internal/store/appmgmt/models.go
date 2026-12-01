@@ -47,7 +47,8 @@ var (
 	ErrTaskNotFound = errors.New("store/appmgmt: task not found")
 )
 
-// App 对应 app 表一行（聚合根：运行时项目档案，api §4.1.1；ADR-033 扩 runtime）。
+// App 对应 app 表一行（聚合根：运行时项目档案，api §4.1.1；ADR-033 扩 runtime；
+// v1.3 扩健康检查三列——迁移 022）。
 type App struct {
 	ID         int64
 	Name       string
@@ -58,9 +59,21 @@ type App struct {
 	StartSpec  string // 启动方式值对象 JSON（D-06/D-16；整列替换式更新）
 	ListenPort int
 	UnitName   string // Python：systemd 单元名；Node：PM2 进程名（dougong-app-{名称}）
-	CreatedBy  string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// 健康检查配置（v1.3 C6，迁移 022；结论不落库——D-19）。
+	HealthURL             *string // NULL=未配置/关闭健康检查
+	HealthIntervalSeconds int
+	HealthExpectedStatus  int
+	CreatedBy             string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+// HealthConfig 后台探测循环每拍读取的待检应用行（SQL #15 投影）。
+type HealthConfig struct {
+	AppID    int64
+	URL      string
+	Interval int // 秒（10~3600）
+	Expected int // 期望状态码（100~599）
 }
 
 // AppTask 对应 app_task 表一行（聚合根：应用变更任务，api §4.2.1）。

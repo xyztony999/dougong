@@ -10,6 +10,7 @@ package backupx
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -18,10 +19,14 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
 )
 
 // 源/目标类型（backup_source_type / backup_target_type 枚举）。
@@ -36,7 +41,10 @@ const (
 var ErrArtifactMissing = errors.New("backupx: artifact missing")
 
 // SourceSpec 是执行期源项（service 从 job 定义+实例档案组装；整实例全库项
-// Database 为空，执行期经 DumpSource.DatabaseNames 展开，A-C6）。
+// Database 为空，执行期经 DumpSource.DatabaseNames 展开，A-C6；v2.0：Engine
+// 驱动 database 项执行分流——mysql/mariadb=mysqldump 流、mongodb=mongodump
+// 归档〔整实例单归档不逐库展开，D-17〕；存量 manifest 无 engine 字段读为
+// null——空值 omitempty）。
 // Ref 是契约引用字段（§4.1.4 sourceSummary/§4.2.4 detail sources 共用形状
 // {type, ref}，Gate 2 E1 修复）：site_dir→目录路径 / database→「实例名·库名」
 // ——manifest 快照落盘，detail.sources 经 manifest 语义外发（A-C5）。
@@ -47,6 +55,7 @@ type SourceSpec struct {
 	InstanceID   int64  `json:"instanceId,omitempty"`
 	InstanceName string `json:"instanceName,omitempty"` // 档案显示名（产物命名用）
 	Database     string `json:"database,omitempty"`
+	Engine       string `json:"engine,omitempty"` // db_engine（v2.0；mysql|mariadb|mongodb）
 }
 
 // SourceRef 组装 site_dir 项引用串（目录路径原样，E1）。
@@ -107,27 +116,49 @@ type ExecResult struct {
 }
 
 // DumpSource 是 database-mgmt OHS 消费契约（§3.2 DbGateway.DumpDatabase 消费
-// 登记：导出流 + 实况库清单；实现=service/dbmgmt.Service，main 装配注入）。
+// 登记：导出流 + 实况库清单；v2.0 扩 MongoDumpTarget——MongoDB 连接信息与
+// 0600 临时密码文件，§4.10 OHS；实现=service/dbmgmt.Service，main 装配注入）。
 type DumpSource interface {
 	// DumpStream 单库导出流（凭据解密在 database-mgmt 域内完成）。
 	DumpStream(ctx context.Context, instanceID int64, database string) (io.ReadCloser, error)
 	// DatabaseNames 实况库清单（整实例全库展开，已滤系统库）。
 	DatabaseNames(ctx context.Context, instanceID int64) ([]string, error)
+	// MongoDumpTarget MongoDB 连接信息与登录信息（临时密码文件形态：路径跨
+	// 边界、内容不跨边界——调用方把 PasswordFile 传给 mongodump --config，
+	// 进程退出后必须调用 Release，D-17）。
+	MongoDumpTarget(ctx context.Context, instanceID int64) (MongoDumpTarget, error)
 }
+
+// MongoDumpTarget 别名引用提供方定义（单一定义在 dbmgmt——§4.10 OHS 契约块；
+// dbtools ReadyInfo 先例）。
+type MongoDumpTarget = dbmgmtsvc.MongoDumpTarget
 
 // Executor 是 BackupExecutor 实现。
 type Executor struct {
-	rsyncBin string
-	dump     DumpSource
-	clock    func() time.Time
+	rsyncBin       string
+	mongodumpBin   string // mongodump 二进制（配置键 cron.mongodump_bin；LookPath 预解析）
+	mongoLookupErr error  // mongodump 未检出原因（MongoDB 源执行时如实失败，不预阻断）
+	dump           DumpSource
+	clock          func() time.Time
 }
 
-// NewExecutor 构造（rsyncBin 默认 "rsync"；dump 为 database-mgmt OHS 视图）。
-func NewExecutor(rsyncBin string, dump DumpSource) *Executor {
+// NewExecutor 构造（rsyncBin 默认 "rsync"；mongodumpBin 默认 "mongodump"，
+// 经 exec.LookPath 预解析——缺失不阻断非 MongoDB 源备份，D-17；dump 为
+// database-mgmt OHS 视图）。
+func NewExecutor(rsyncBin, mongodumpBin string, dump DumpSource) *Executor {
 	if rsyncBin == "" {
 		rsyncBin = "rsync"
 	}
-	return &Executor{rsyncBin: rsyncBin, dump: dump, clock: time.Now}
+	if mongodumpBin == "" {
+		mongodumpBin = "mongodump"
+	}
+	e := &Executor{rsyncBin: rsyncBin, mongodumpBin: mongodumpBin, dump: dump, clock: time.Now}
+	if p, err := exec.LookPath(mongodumpBin); err != nil {
+		e.mongoLookupErr = err
+	} else {
+		e.mongodumpBin = p
+	}
+	return e
 }
 
 // Execute 执行一次备份（2.3 执行编排的逐源执行段）：产物目录
@@ -193,6 +224,25 @@ func (e *Executor) executeStaging(ctx context.Context, spec JobSpec, staging str
 			files = append(files, FileEntry{Name: name, Size: size})
 			sources = append(sources, src)
 		case KindDatabase:
+			// v2.0（D-17）：MongoDB 源执行分流——mongodump 归档，指定库项
+			// mongo-{实例名}-{库名}.archive.gz、整实例项单归档（不逐库展开）；
+			// 其余引擎沿既有逐库导出流（DatabaseNames 执行期展开 A-C6）。
+			if src.Engine == "mongodb" {
+				db := src.Database
+				name := fmt.Sprintf("mongo-%s.archive.gz", sanitizeLabel(src.InstanceName))
+				if db != "" {
+					name = fmt.Sprintf("mongo-%s-%s.archive.gz", sanitizeLabel(src.InstanceName), sanitizeLabel(db))
+				}
+				size, err := e.mongoDumpOne(ctx, staging, name, src.InstanceID, db)
+				if err != nil {
+					return ExecResult{}, fmt.Errorf("database %s: %w", src.InstanceName, err)
+				}
+				files = append(files, FileEntry{Name: name, Size: size})
+				executed := src
+				executed.Ref = DBRef(src.InstanceName, db) // 整实例 ref={实例名}·*（D-10）
+				sources = append(sources, executed)
+				continue
+			}
 			dbs := []string{src.Database}
 			if src.Database == "" { // 整实例全库：执行期展开（A-C6）
 				names, err := e.dump.DatabaseNames(ctx, src.InstanceID)
@@ -239,6 +289,68 @@ func (e *Executor) executeStaging(ctx context.Context, spec JobSpec, staging str
 		return ExecResult{}, fmt.Errorf("stat manifest: %w", err)
 	}
 	return ExecResult{Files: files, ArtifactSize: total + mStat.Size()}, nil
+}
+
+// mongoDumpOne MongoDB 归档（v2.0/D-17）：取 MongoDumpTarget（登录信息在
+// database-mgmt 域内解密并落 0600 临时密码文件）→ mongodump 参数数组执行
+// （密码仅经 --config，不进 argv/env）→ 进程退出（含失败）后 Release 删除
+// 临时文件。失败原因可辨：未找到 mongodump / 版本过旧（不支持 --config，需
+// database tools 100.3 及以上）/ 实例未就绪（提供方 DBM 语义）/ stderr 首行。
+func (e *Executor) mongoDumpOne(ctx context.Context, staging, name string, instanceID int64, database string) (int64, error) {
+	if e.mongoLookupErr != nil {
+		return 0, fmt.Errorf("mongodump 不可用（未在 PATH 检出 %q，请安装 MongoDB Database Tools 100.3 及以上）: %v",
+			e.mongodumpBin, e.mongoLookupErr)
+	}
+	t, err := e.dump.MongoDumpTarget(ctx, instanceID)
+	if err != nil {
+		return 0, fmt.Errorf("获取 MongoDB 连接信息: %w", err)
+	}
+	if t.Release != nil {
+		defer t.Release() // 进程退出（含失败）后删除临时密码文件（D-17 边界义务）
+	}
+	out := filepath.Join(staging, name)
+	args := []string{
+		"--host", t.Host,
+		"--port", strconv.Itoa(t.Port),
+		"--username", t.Username,
+		"--authenticationDatabase", t.AuthDatabase,
+		"--config", t.PasswordFile,
+	}
+	if database != "" {
+		args = append(args, "--db", database)
+	}
+	args = append(args, "--archive", out, "--gzip")
+	cmd := exec.CommandContext(ctx, e.mongodumpBin, args...) // 字面量参数数组（R-08）
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return 0, classifyMongoDumpFailure(err, stderr.String())
+	}
+	st, err := os.Stat(out)
+	if err != nil {
+		return 0, fmt.Errorf("stat archive: %w", err)
+	}
+	return st.Size(), nil
+}
+
+// classifyMongoDumpFailure mongodump 退出码/stderr 归一为可读失败原因
+// （MongoDumper 领域服务语义，§4.2.1；--config 不被识别=database tools 过旧）。
+func classifyMongoDumpFailure(runErr error, stderr string) error {
+	line := stderr
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line = line[:i]
+	}
+	line = strings.TrimSpace(line)
+	if line != "" {
+		low := strings.ToLower(line)
+		if strings.Contains(low, "config") && (strings.Contains(low, "unknown") ||
+			strings.Contains(low, "unrecognized") || strings.Contains(low, "parse") ||
+			strings.Contains(low, "not supported") || strings.Contains(low, "invalid option")) {
+			return fmt.Errorf("mongodump 版本过旧（不支持 --config），需 MongoDB Database Tools 100.3 及以上: %s", line)
+		}
+		return fmt.Errorf("mongodump 失败: %s", line)
+	}
+	return fmt.Errorf("mongodump 失败: %v", runErr)
 }
 
 // cleanupPartial 失败清理（best-effort）：暂存目录连同其 job 级父目录（local；

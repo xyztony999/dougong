@@ -28,7 +28,15 @@ const (
 	EntryTypeDirectory = "directory"
 )
 
-// TrashEntry 对应 trash_entry 行（聚合根，I-01~I-05 不变量见 §4.1.1）。
+// trash_entry.source 取值域（api-file-manager.md v1.2 §3.4 TRASH_ENTRY_SOURCES，
+// 模块常量非枚举池条目）：file_manager=本模块 HTTP 删除入站（缺省值，进程内
+// 调用方不得传）；site_mgmt=站点管理删除站点时的根目录入站；新调用方须先登记。
+const (
+	TrashSourceFileManager = "file_manager"
+	TrashSourceSiteMgmt    = "site_mgmt"
+)
+
+// TrashEntry 对应 trash_entry 行（聚合根，I-01~I-05/I-12 不变量见 §4.1.1）。
 type TrashEntry struct {
 	ID           int64
 	OriginalPath string
@@ -40,6 +48,8 @@ type TrashEntry struct {
 	Status       string // in_trash | restored | purged
 	DeletedAt    time.Time
 	ResolvedAt   *time.Time
+	Source       string  // 来源标记（v1.2 D-19；TRASH_ENTRY_SOURCES 取值域）
+	SourceRef    *string // 来源补充标识（v1.2 D-19；可空，如站点主域名）
 }
 
 // PathScope 对应 fs_path_scope 单行（id=1，D-02）。

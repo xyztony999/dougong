@@ -46,24 +46,39 @@ type LoginOutcome struct {
 }
 
 // SessionItem 会话清单行（脱敏：不含 token 哈希与 csrf_token）。
+// UserAgent 为登录签发时记录的请求头原值（D-12，v0.7 下发；旧会话无值为 null）。
 type SessionItem struct {
 	ID           string    `json:"id"` // token_hash 前 8 位摘要
 	Username     string    `json:"username"`
 	CreatedAt    time.Time `json:"createdAt"`
 	LastActiveAt time.Time `json:"lastActiveAt"`
 	SourceIP     string    `json:"sourceIp"`
+	UserAgent    *string   `json:"userAgent"`
 	Current      bool      `json:"current"`
 }
 
 // UserInfo 用户清单行（脱敏：不含 password_hash/TOTP secret）。
+// TotpConfirmedAt 为首次动态码验证通过时间（D-12，v0.7 下发；未启用或无行为 null）。
 type UserInfo struct {
-	ID          int64      `json:"id"`
-	Username    string     `json:"username"`
-	Role        string     `json:"role"`
-	Status      string     `json:"status"`
-	TotpEnabled bool       `json:"totpEnabled"`
-	LockedUntil *time.Time `json:"lockedUntil"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	ID              int64      `json:"id"`
+	Username        string     `json:"username"`
+	Role            string     `json:"role"`
+	Status          string     `json:"status"`
+	TotpEnabled     bool       `json:"totpEnabled"`
+	TotpConfirmedAt *time.Time `json:"totpConfirmedAt"`
+	LockedUntil     *time.Time `json:"lockedUntil"`
+	CreatedAt       time.Time  `json:"createdAt"`
+}
+
+// UsernameCheckRequest GET /auth/user/check 入参（query，D-11）。
+type UsernameCheckRequest struct {
+	Username string `json:"username"`
+}
+
+// UsernameCheckResponse GET /auth/user/check 响应：格式合法时的可用性结论
+// （只读探测，不落审计；提交时 create 的唯一性校验仍为权威）。
+type UsernameCheckResponse struct {
+	Available bool `json:"available"`
 }
 
 // CreateUserRequest POST /auth/user/create 入参。

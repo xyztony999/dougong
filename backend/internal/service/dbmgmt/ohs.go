@@ -63,18 +63,31 @@ func (s *Service) DatabaseNames(ctx context.Context, instanceID int64) ([]string
 	return names, nil
 }
 
-// InstanceArchive db_instance 档案存在性与显示名（cron-backup
-// InstanceRefChecker 数据源：创建/编辑时悬空拒绝 CB_001——只读档案校验，
-// 不要求可达；执行期悬空→run.failure 不级联，api-cron-backup §4.1.1）。
-// instanceName 为产物命名标签（socket→"local"、tcp→"host-port"，hostPortLabel
-// 既有口径，D-10 db-{实例名}-{库名}.sql.gz）。
-func (s *Service) InstanceArchive(ctx context.Context, instanceID int64) (found bool, engine, instanceName string, err error) {
+// InstanceArchiveInfo 是实例档案只读结论（§4.10 OHS 签名块；v2.5 扩返回
+// ConnMode——可备份性判定 D-18 的数据源，消费方 cron-backup 按 D-18 实现规则）。
+type InstanceArchiveInfo struct {
+	Found        bool   // 实例档案是否存在（false 时其余字段为零值）
+	Engine       string // db_engine：mysql / mariadb / redis / mongodb
+	ConnMode     string // db_conn_mode：socket / tcp（v2.5 扩返回）
+	InstanceName string // 显示名（socket→"local"；tcp→"host-port"，hostPortLabel 既有口径）
+}
+
+// InstanceArchive db_instance 档案只读读取（cron-backup 消费：创建/编辑时
+// 悬空拒绝 CB_001 与可备份引擎门槛 I-12/D-18 的数据源——只读档案校验，
+// 不要求可达；执行期悬空/变为不可备份→run.failure 不级联）。本方法只如实
+// 返回事实，可备份规则由消费方实现。
+func (s *Service) InstanceArchive(ctx context.Context, instanceID int64) (InstanceArchiveInfo, error) {
 	inst, err := s.store.Instance().GetByID(ctx, instanceID)
 	if err != nil {
-		return false, "", "", err
+		return InstanceArchiveInfo{}, err
 	}
 	if inst == nil {
-		return false, "", "", nil
+		return InstanceArchiveInfo{}, nil
 	}
-	return true, inst.Engine, hostPortLabel(targetOf(inst)), nil
+	return InstanceArchiveInfo{
+		Found:        true,
+		Engine:       inst.Engine,
+		ConnMode:     inst.ConnMode,
+		InstanceName: hostPortLabel(targetOf(inst)),
+	}, nil
 }

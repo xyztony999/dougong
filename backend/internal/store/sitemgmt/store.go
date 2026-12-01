@@ -24,6 +24,9 @@ func (s *Store) Cert() *CertRepo { return &CertRepo{x: s.db} }
 // DnsCred 返回 dns_credential 仓储（v2.0，A20）。
 func (s *Store) DnsCred() *DnsCredentialRepo { return &DnsCredentialRepo{x: s.db} }
 
+// Exclusion 返回 site_exclusion 移出管理登记仓储（v0.7 D-26，迁移 023）。
+func (s *Store) Exclusion() *SiteExclusionRepo { return &SiteExclusionRepo{x: s.db} }
+
 // Audit 返回 audit_log 仓储（跨模块复用，store/auth 实现）。
 func (s *Store) Audit() *storeauth.AuditRepo { return storeauth.NewAuditRepo(s.db) }
 

@@ -197,8 +197,10 @@ func (s *Service) recordRepoAudit(ctx context.Context, task storeenv.Task, famil
 }
 
 // finishTask 终态落库与终态审计同事务（I-03；succeeded/failed 均记；引导结果
-// bootstrap_status/note 同事务定格，v1.2 I-09）。
+// bootstrap_status/note 同事务定格，v1.2 I-09）。任务终态同时使该环境的
+// 新版本检测缓存失效（v1.6 C5 D-24/I-11——装态或版本可能已变化）。
 func (s *Service) finishTask(ctx context.Context, taskID int64, status string, taskErr, bootstrapStatus, bootstrapNote *string, task storeenv.Task) error {
+	s.invalidateUpgradeCache(task.EnvType)
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {
 		return fmt.Errorf("envmgmt: finish tx: %w", err)

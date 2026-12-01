@@ -1,4 +1,4 @@
-// Package servicemgmt 是 systemd 服务管理模块 HTTP 传输层（7 接口薄壳：
+// Package servicemgmt 是 systemd 服务管理模块 HTTP 传输层（8 接口薄壳：
 // 绑定 → service → 包络响应；业务逻辑一律在 service，api-service-mgmt.md
 // §3.1/§4.1.4）。
 package servicemgmt
@@ -28,16 +28,20 @@ func NewModule(auth *authsvc.Service, svc *svcsvc.Service) *Module {
 // Prefix 挂载前缀 /services（api §3.1 域段）。
 func (m *Module) Prefix() string { return "/services" }
 
-// Register 注册 7 接口（§3.3 权限矩阵：读两角色同等；写 admin 专属 + CSRF；
-// readonly 越界由 RoleRequired 拦截返回 AUTH_008，接口层不自建权限分支）。
+// Register 注册 8 接口（§3.3 权限矩阵：读两角色同等——其中日志接口的面板
+// 托管应用单元（dougong-app-*）由服务层 LogReadGuard 拒绝 readonly（v1.2
+// D-12，中间件不解析业务参数的单元级例外）；写 admin 专属 + CSRF；readonly
+// 越界由 RoleRequired 拦截返回 AUTH_008，接口层不自建权限分支）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
-	// 读组（GET 豁免 CSRF；两角色全可看，ADR-018）。
+	// 读组（GET 豁免 CSRF；两角色全可看，ADR-018；日志跟随为前端 2s 轮询、
+	// 计入全局访问频次——api-service-mgmt.md §3.1 访问频次行）。
 	read := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
 	read.GET("/unit/list", m.h.List)
 	read.GET("/unit/detail", m.h.Detail)
+	read.GET("/unit/logs", m.h.Logs)
 
 	// 写组（POST 全部 admin 专属 + CSRF 双重校验，R-02）。
 	write := rg.Group("", middleware.AuthRequired(m.auth),

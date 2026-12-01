@@ -24,7 +24,8 @@ func New(crontabBin string) *Gateway {
 	}
 	g := &Gateway{crontabBin: crontabBin}
 	if _, err := exec.LookPath(crontabBin); err != nil {
-		g.lookupErr = fmt.Errorf("cronx: locate crontab binary %q: %w", crontabBin, err)
+		g.lookupErr = fmt.Errorf("%w: locate crontab binary %q: %v",
+			ErrCrontabUnavailable, crontabBin, err)
 	}
 	return g
 }
@@ -33,7 +34,9 @@ func New(crontabBin string) *Gateway {
 func (g *Gateway) Available() error { return g.lookupErr }
 
 // ReadRaw 读取 root crontab 原文（crontab -l）；「no crontab for <user>」
-// 视为合法空表（首建前状态，如实归零）。
+// 视为合法空表（首建前状态，如实归零）。通道不可用（二进制缺失 / -l 运行
+// 失败）错误携带 ErrCrontabUnavailable 哨兵——只读投影据此按空列表呈现
+// （Gate 1 W-05）；写路径不消费哨兵、失败语义不变。
 func (g *Gateway) ReadRaw(ctx context.Context) (string, error) {
 	if g.lookupErr != nil {
 		return "", g.lookupErr
@@ -46,7 +49,8 @@ func (g *Gateway) ReadRaw(ctx context.Context) (string, error) {
 		if strings.Contains(strings.ToLower(stderr.String()), "no crontab for") {
 			return "", nil
 		}
-		return "", fmt.Errorf("cronx: crontab -l: %w: %s", err, firstLine(stderr.String()))
+		return "", fmt.Errorf("%w: crontab -l: %v: %s",
+			ErrCrontabUnavailable, err, firstLine(stderr.String()))
 	}
 	return stdout.String(), nil
 }

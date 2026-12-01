@@ -56,6 +56,11 @@ func (s *Service) scheduleTick(ctx context.Context, state *schedulerState) {
 	defer state.mu.Unlock()
 	nextState := make(map[int64]time.Time, len(jobs))
 	for _, j := range jobs {
+		if !j.Enabled {
+			// v2.0（D-13/D-16）：停用任务不解析、不推算下次触发点；重新启用
+			// 后自当时刻重算（下一 tick 重算语义「错过不补跑」不变）。
+			continue
+		}
 		expr, errs := ParseCronExpr(j.ScheduleCron)
 		if len(errs) > 0 {
 			// 定义落库前已校验（I-07）——防御性跳过并留运行日志。

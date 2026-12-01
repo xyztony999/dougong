@@ -3,6 +3,7 @@ package servicemgmt
 import (
 	"context"
 
+	"github.com/dougong/dougong/internal/adapter/journalx"
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/service/audit"
 )
@@ -29,4 +30,17 @@ type Gateway interface {
 // D-06 降级语义见 auditAction）。实现为 internal/service/audit.Service。
 type AuditRecorder interface {
 	Record(ctx context.Context, e audit.Entry) error
+}
+
+// JournalGateway 是系统日志只读网关契约（api §4.1.5 v1.1；接口定义在消费方，
+// 实现为 internal/adapter/journalx.Gateway，main 装配注入——backend-01 §1）。
+// unit/cursor 由调用方（LogReader）校验后才传入；命令为字面量参数数组
+// （D-10/R-08）；适配层不缓存、不解析正文、无写路径（I-08）。
+type JournalGateway interface {
+	// Read 读取 unit 日志条目（时间升序；afterCursor 空=尾部读取〔最新 limit
+	// 条〕，非空=游标续读〔游标之后的全部新增条目，调用方截尾取最新 limit 条
+	// 并判 truncated——D-11；实测 journalctl 的 -n 在 --after-cursor 下取最前
+	// N 条、--reverse 忽略游标，故续读不带 -n〕）。哨兵错误：ErrBinNotFound/
+	// ErrDenied/ErrCursorInvalid/ErrTimeout/其他非 0 退出。
+	Read(ctx context.Context, unit, afterCursor string, limit int) ([]journalx.Entry, error)
 }

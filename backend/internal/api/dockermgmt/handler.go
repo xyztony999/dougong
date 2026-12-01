@@ -3,10 +3,9 @@
 package dockermgmt
 
 import (
-	"net/http"
-
 	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
+	terminalapi "github.com/dougong/dougong/internal/api/terminal"
 	"github.com/dougong/dougong/internal/errcode"
 	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
 	"github.com/gin-gonic/gin"
@@ -19,14 +18,13 @@ type Handler struct {
 	upgrader websocket.Upgrader
 }
 
-// NewHandler 构造 handler。upgrader.CheckOrigin 恒真——Origin 同源校验在
-// dockerWsGuard（D-03），此处不重复判定（terminal 同判）。
+// NewHandler 构造 handler。upgrader 复用终端模块导出构造（CheckOrigin 恒真
+// ——Origin 同源校验在 dockerWsGuard / TerminalHandshakeGuard，升级器不重复
+// 判定；v1.3 D-23 传输层复用，§4.1.5 实现约定①）。
 func NewHandler(svc *dockersvc.Service) *Handler {
 	return &Handler{
-		svc: svc,
-		upgrader: websocket.Upgrader{
-			CheckOrigin: func(*http.Request) bool { return true },
-		},
+		svc:      svc,
+		upgrader: terminalapi.NewUpgrader(),
 	}
 }
 

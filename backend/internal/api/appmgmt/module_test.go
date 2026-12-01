@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -106,13 +108,15 @@ func (s *stubSysd) GetUnit(_ context.Context, _ string) (sysd.UnitDetail, error)
 	return sysd.UnitDetail{LoadState: "loaded", ActiveState: "active", EnabledState: "enabled"}, nil
 }
 func (s *stubSysd) StartUnit(_ context.Context, _ string) (sysd.JobResult, error) {
-	return sysd.JobResult{}, nil
+	// 复刻真实网关：Job 正常终态 done → Succeeded:true（非 done 终态返回
+	// Succeeded:false 且 err=nil——服务操作必须检查该字段，W-05）。
+	return sysd.JobResult{Succeeded: true, Reason: "done"}, nil
 }
 func (s *stubSysd) StopUnit(_ context.Context, _ string) (sysd.JobResult, error) {
-	return sysd.JobResult{}, nil
+	return sysd.JobResult{Succeeded: true, Reason: "done"}, nil
 }
 func (s *stubSysd) RestartUnit(_ context.Context, _ string) (sysd.JobResult, error) {
-	return sysd.JobResult{}, nil
+	return sysd.JobResult{Succeeded: true, Reason: "done"}, nil
 }
 func (s *stubSysd) EnableUnit(_ context.Context, _ string) error  { return nil }
 func (s *stubSysd) DisableUnit(_ context.Context, _ string) error { return nil }
@@ -228,7 +232,7 @@ func TestAppPermissionMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	createBody := `{"name":"nim-proxy","dir":"` + filepath.ToSlash(dir) + `","entry":"app.py",
-		"startMode":"preset_fastapi","startSpec":{"module":"app","app":"app"},"listenPort":8100,"startNow":true}`
+		"startMode":"preset_fastapi","startSpec":{"module":"app","app":"app"},"listenPort":` + strconv.Itoa(freeListenPort(t)) + `,"startNow":true}`
 	out := post(t, app, admin, "/app/app/create", createBody)
 	if !strings.Contains(out, `"code":0`) || !strings.Contains(out, "taskId") {
 		t.Fatalf("create: %s", out)
@@ -245,13 +249,13 @@ func TestAppPermissionMatrix(t *testing.T) {
 	}
 
 	// ⚠️A8：日志/参数 admin 专属——readonly 越界 AUTH_008；admin 可达。
-	if r := get(t, app, readonly, "/app/log?appId=1"); !strings.Contains(r, "AUTH_008") {
+	if r := get(t, app, readonly, "/app/log/tail?appId=1"); !strings.Contains(r, "AUTH_008") {
 		t.Fatalf("readonly log want AUTH_008: %s", r)
 	}
 	if r := get(t, app, readonly, "/app/app/env?appId=1"); !strings.Contains(r, "AUTH_008") {
 		t.Fatalf("readonly env want AUTH_008: %s", r)
 	}
-	if r := get(t, app, admin, "/app/log?appId=1&lines=500"); !strings.Contains(r, `"content":"line1\nline2"`) {
+	if r := get(t, app, admin, "/app/log/tail?appId=1&lines=500"); !strings.Contains(r, `"content":"line1\nline2"`) {
 		t.Fatalf("admin log: %s", r)
 	}
 	if r := get(t, app, admin, "/app/app/env?appId=1"); !strings.Contains(r, `"appId":1`) {
@@ -301,4 +305,17 @@ func TestAppPermissionMatrix(t *testing.T) {
 	if strings.Contains(lo, `"name":"nim-proxy"`) {
 		t.Fatalf("post-delete list: %s", lo)
 	}
+}
+
+// freeListenPort 取一个当前空闲的监听端口：测试不再硬编码端口，避免被本机其它进程
+// （如代理软件的出站连接）偶发占用同一本地端口而误报「端口已被占用」。
+func freeListenPort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("freeListenPort: %v", err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	return port
 }

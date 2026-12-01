@@ -204,6 +204,10 @@ func (s *Service) SetCredentials(ctx context.Context, actor *authsvc.Identity, r
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	// 登录信息变更通知（I-13/D-30：提交成功之后、HTTP 响应写出之前；尽力而为
+	// ——失败仅记运行日志，不回滚不阻断已提交的变更；连接目标纠正分支同为
+	// 登录信息写点，一并通知）。
+	s.notifyCredentialsChanged(ctx, inst.ID)
 	return &CredentialsData{InstanceID: inst.ID, ConnState: storedb.ConnStateReachable, Version: version}, nil
 }
 

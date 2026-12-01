@@ -228,14 +228,14 @@ func TestOHSDumpStreamDatabaseNamesArchive(t *testing.T) {
 	}
 	e.mysql.queryErr = nil
 
-	// InstanceArchive：命中（engine + hostPortLabel）与未命中（found=false 不报错）。
-	found, engine, label, err := e.svc.InstanceArchive(ctx, inst.ID)
-	if err != nil || !found || engine != storedb.EngineMySQL || label != "localhost-3306" {
-		t.Fatalf("archive hit: %v %s %s %v", found, engine, label, err)
+	// InstanceArchive：命中（engine + connMode + hostPortLabel）与未命中（found=false 不报错）。
+	arch, err := e.svc.InstanceArchive(ctx, inst.ID)
+	if err != nil || !arch.Found || arch.Engine != storedb.EngineMySQL || arch.ConnMode != "tcp" || arch.InstanceName != "localhost-3306" {
+		t.Fatalf("archive hit: %+v %v", arch, err)
 	}
-	found, _, _, err = e.svc.InstanceArchive(ctx, 9999)
-	if err != nil || found {
-		t.Fatalf("archive miss must be (false, nil err), got %v %v", found, err)
+	arch, err = e.svc.InstanceArchive(ctx, 9999)
+	if err != nil || arch.Found {
+		t.Fatalf("archive miss must be (Found=false, nil err), got %+v %v", arch, err)
 	}
 }
 

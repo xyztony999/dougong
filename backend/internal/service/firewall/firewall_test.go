@@ -29,6 +29,9 @@ type fakeGateway struct {
 	delRes    firewallx.DelResult
 	delErr    error
 	delCalls  []string
+
+	// v1.1（C9）状态：字段与实现见 v11_fake_test.go。
+	v11 fakeV11
 }
 
 func (f *fakeGateway) Detect(context.Context) (firewallx.BackendInfo, error) {
@@ -138,8 +141,10 @@ func TestSupportedActions(t *testing.T) {
 	if got := SupportedActions(firewallx.BackendUFW); !reflect.DeepEqual(got, []string{"allow", "deny", "reject", "limit"}) {
 		t.Fatalf("ufw supportedActions = %v（D1 口径-2 全四值）", got)
 	}
-	if got := SupportedActions(firewallx.BackendFirewalld); !reflect.DeepEqual(got, []string{"allow"}) {
-		t.Fatalf("firewalld supportedActions = %v（仅 allow）", got)
+	// v1.1 D-01/D-13 修订：firewalld 动作面 allow、deny、reject（deny/reject
+	// 经富规则表达；limit 不支持 → FW_004）。
+	if got := SupportedActions(firewallx.BackendFirewalld); !reflect.DeepEqual(got, []string{"allow", "deny", "reject"}) {
+		t.Fatalf("firewalld supportedActions = %v（v1.1：deny/reject 经富规则，limit 不支持）", got)
 	}
 	if got := SupportedActions(firewallx.BackendNone); len(got) != 0 {
 		t.Fatalf("none supportedActions = %v, want []", got)
@@ -377,7 +382,8 @@ func TestCreateValidationChain(t *testing.T) {
 		{"bad source", activeUFW(), CreateParams{Port: "80", Protocol: "tcp", Action: "allow", Source: "10.0.0.5"}, "FW_002"},
 		{"no backend", firewallx.BackendInfo{Type: firewallx.BackendNone}, CreateParams{Port: "80", Protocol: "tcp", Action: "allow"}, "FW_009"},
 		{"not active", firewallx.BackendInfo{Type: firewallx.BackendUFW, Active: false}, CreateParams{Port: "80", Protocol: "tcp", Action: "allow"}, "FW_010"},
-		{"action not supported", activeFirewalld(), CreateParams{Port: "80", Protocol: "tcp", Action: "deny"}, "FW_004"},
+		// v1.1：firewalld deny 经富规则支持（FW_004 收窄至 limit）。
+		{"action not supported", activeFirewalld(), CreateParams{Port: "80", Protocol: "tcp", Action: "limit"}, "FW_004"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -410,7 +416,8 @@ func TestCreatePanelPortGuardAndSuccess(t *testing.T) {
 	wantErr(t, err, "FW_005")
 	var ec *errcode.Error
 	errors.As(err, &ec)
-	if d, ok := ec.Data().(DangerData); !ok || d.PanelPort != 8443 || d.RulePort != "8443" ||
+	if d, ok := ec.Data().(DangerData); !ok || d.PanelPort != 8443 || d.Hit != HitPanelPort ||
+		d.RulePort == nil || *d.RulePort != "8443" ||
 		d.Action != "deny" || d.Hint == "" {
 		t.Fatalf("FW_005 data 命中详情错位: %+v", ec.Data())
 	}

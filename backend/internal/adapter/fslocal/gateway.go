@@ -267,14 +267,115 @@ func (g *Gateway) RemoveTree(ctx context.Context, realPath string) error {
 
 // Chmod 权限位修改（mode 为服务层已校验的 0~0777 八进制串）。
 func (g *Gateway) Chmod(ctx context.Context, realPath string, mode string) error {
-	v, err := strconv.ParseUint(strings.TrimSpace(mode), 8, 32)
+	v, err := parseModeOctal(mode)
 	if err != nil {
-		return fmt.Errorf("fslocal chmod parse %q: %w", mode, err)
+		return err
 	}
 	if err := os.Chmod(realPath, fs.FileMode(v)); err != nil {
 		return mapStatErr(err)
 	}
 	return nil
+}
+
+// CountTree 递归 chmod 前置清点（v1.1 D-17：WalkDir 不跟随符号链接——
+// 链接条目计入清点但不改；不含目标自身；不可读子目录按错误上抛）。
+func (g *Gateway) CountTree(ctx context.Context, realPath string) (int, error) {
+	count := 0
+	err := filepath.WalkDir(realPath, func(path string, d fs.DirEntry, werr error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if werr != nil {
+			return fmt.Errorf("fslocal count tree %s: %w", path, werr)
+		}
+		if path == realPath {
+			return nil // 目标自身不计（D-17 常量口径）
+		}
+		count++
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// ChmodTree 递归 chmod（v1.1 D-17）：先目标目录自身（失败返回错误、零子项
+// 变更），再按清点顺序逐项 chmod——文件与子目录同一 mode 值（与
+// `chmod -R mode dir` 语义一致）；符号链接条目一律跳过并计入 Skipped（不改
+// 其指向目标——防经符号链接改到受管根之外）；子项失败不中断、如实汇总；
+// 遍历遇不可读子目录 → 该子目录本身照常 chmod、其内容无法枚举计入 failures
+// （reason=无法读取目录内容）。
+func (g *Gateway) ChmodTree(ctx context.Context, realPath string, mode string) (filemansvc.ChmodTreeResult, error) {
+	v, err := parseModeOctal(mode)
+	if err != nil {
+		return filemansvc.ChmodTreeResult{}, err
+	}
+	// 目标自身先行（D-17④：最常见失败发生在任何子项变更之前）。
+	if err := os.Chmod(realPath, fs.FileMode(v)); err != nil {
+		return filemansvc.ChmodTreeResult{}, mapStatErr(err)
+	}
+	res := filemansvc.ChmodTreeResult{Applied: 1}
+	walkErr := filepath.WalkDir(realPath, func(path string, d fs.DirEntry, werr error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if werr != nil {
+			// 不可读子目录（含目标自身枚举失败——如 mode 去掉读位）：内容无法
+			// 枚举计入 failures（D-17⑤），遍历继续（其余子树照常处理）；
+			// 目标自身枚举失败时子树无从展开，停止遍历（如实汇总）。
+			res.Failed++
+			res.Failures = append(res.Failures, filemansvc.ChmodFailure{
+				Path: path, Reason: "无法读取目录内容"})
+			if path == realPath {
+				return filepath.SkipAll
+			}
+			return nil
+		}
+		if path == realPath {
+			return nil // 目标自身已先行 chmod（步骤④）
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			res.Skipped++ // 符号链接条目跳过不改（I-11 安全边界）
+			return nil
+		}
+		if err := os.Chmod(path, fs.FileMode(v)); err != nil {
+			res.Failed++
+			res.Failures = append(res.Failures, filemansvc.ChmodFailure{
+				Path: path, Reason: chmodFailReason(err)})
+			return nil
+		}
+		res.Applied++
+		return nil
+	})
+	if walkErr != nil {
+		return res, walkErr
+	}
+	if len(res.Failures) > filemansvc.ChmodFailuresListMax { // 明细截断（failedCount 为总数）
+		res.Failures = res.Failures[:filemansvc.ChmodFailuresListMax]
+	}
+	return res, nil
+}
+
+// chmodFailReason 子项 chmod 失败的粗分原因（可呈现；全量细节进日志）。
+func chmodFailReason(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "权限不足"
+	case errors.Is(err, fs.ErrNotExist):
+		return "条目已不存在"
+	default:
+		return "系统不允许修改该条目"
+	}
+}
+
+// parseModeOctal 八进制权限位串解析（服务层已校验形态；防御性再校验）。
+func parseModeOctal(mode string) (uint64, error) {
+	v, err := strconv.ParseUint(strings.TrimSpace(mode), 8, 32)
+	if err != nil {
+		return 0, fmt.Errorf("fslocal chmod parse %q: %w", mode, err)
+	}
+	return v, nil
 }
 
 // OpenReadStream 打开只读流（下载：校验后开流，D-16）。

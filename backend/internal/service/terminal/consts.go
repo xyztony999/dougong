@@ -11,13 +11,16 @@ import (
 	"time"
 )
 
-// 终端会话运行身份来源（terminal_identity_source 枚举）。
+// 终端会话运行身份来源（terminal_identity_source 枚举；container_exec 为
+// v1.3 增补——仅托管会话经 HostedMeta 给定，本模块握手端点不接受）。
 const (
-	IdentitySourcePanel     = "panel_run_user"
-	IdentitySourceSpecified = "specified_system_user"
+	IdentitySourcePanel         = "panel_run_user"
+	IdentitySourceSpecified     = "specified_system_user"
+	IdentitySourceContainerExec = "container_exec"
 )
 
-// 断开原因（terminal_end_reason 枚举，D3 增补 protocol_error）。
+// 断开原因（terminal_end_reason 枚举；protocol_error 为 D3 增补，
+// target_gone 为 v1.3 增补——仅托管会话，归因由承载方 ClassifyEnd 给出）。
 const (
 	ReasonSelfClose           = "self_close"
 	ReasonIdleTimeout         = "idle_timeout"
@@ -25,15 +28,26 @@ const (
 	ReasonPanelSessionInvalid = "panel_session_invalid"
 	ReasonNetworkError        = "network_error"
 	ReasonProtocolError       = "protocol_error"
+	ReasonTargetGone          = "target_gone"
 )
 
-// WS 帧类型（D-01 帧协议常量，非枚举池条目——纯传输协议）。
+// ClassifyEnd 返回值取值域（v1.5 归因框架：托管会话通道自行结束时承载方
+// 须返回三者之一；域外按 network_error 兜底并记运行日志）。
+var classifyEndReasons = map[string]bool{
+	ReasonTargetGone:   true,
+	ReasonSelfClose:    true,
+	ReasonNetworkError: true,
+}
+
+// WS 帧类型（D-01 帧协议常量，非枚举池条目——纯传输协议；idle_warning 为
+// v1.2 增补：空闲临期预告，服务端单向推送）。
 const (
-	FrameReady  = "ready"
-	FrameInput  = "input"
-	FrameResize = "resize"
-	FrameOutput = "output"
-	FrameClosed = "closed"
+	FrameReady       = "ready"
+	FrameInput       = "input"
+	FrameResize      = "resize"
+	FrameOutput      = "output"
+	FrameClosed      = "closed"
+	FrameIdleWarning = "idle_warning"
 )
 
 // 审计动作码（api-terminal.md §3.4 业务常量；category=security，
@@ -71,6 +85,17 @@ const (
 	// DefaultCols / DefaultRows 初始 PTY 尺寸（前端 ready 后首个 resize 帧校正）。
 	DefaultCols = 80
 	DefaultRows = 24
+	// IdleWarnThreshold 空闲临期预告阈值（v1.2 D-10：剩余 ≤ 该值时发一帧
+	// idle_warning；=IdleTimeout/6 即 5 分钟；编译期常量不入配置）。
+	IdleWarnThreshold = IdleTimeout / 6
+	// PasteConfirmLinesDefault / PasteConfirmCharsDefault 粘贴确认阈值默认值
+	//（v1.2 D-11：配置键 terminal.paste_confirm_lines / terminal.paste_confirm_chars
+	// 未配置时的缺省；经 ready 帧 limits.pasteConfirm 下发，判定在前端）。
+	PasteConfirmLinesDefault = 30
+	PasteConfirmCharsDefault = 4096
+	// TargetKindContainer 托管会话 ready 帧 target.kind 业务常量（当前仅
+	// "container"；本模块不解释其语义）。
+	TargetKindContainer = "container"
 )
 
 // nonInteractiveShells 非交互 shell 排除集（§3.4 常量：nologin、false、halt、

@@ -20,9 +20,10 @@ func NewHandler(svc *panelsvc.Service) *Handler { return &Handler{svc: svc} }
 // ---- 配置（4） ----
 
 // ConfigDetail GET /panel/config/detail（admin+readonly）：配置单例全量读取
-// （含生效状态与会话透传）。
+// （含生效状态、会话时长与访问频次只读透传）。clientIp=本次请求识别出的来源
+// 地址（D-P25：gin c.ClientIP()，供管理员核对反向代理/CDN 部署下的来源识别）。
 func (h *Handler) ConfigDetail(c *gin.Context) {
-	view, err := h.svc.Detail(c.Request.Context())
+	view, err := h.svc.Detail(c.Request.Context(), c.ClientIP())
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -49,6 +50,28 @@ func (h *Handler) ConfigUpdate(c *gin.Context) {
 		return
 	}
 	response.OK(c, view)
+}
+
+// ConfigUpdateSession POST /panel/config/update-session（admin，v0.7 D-P23/B6）：
+// 会话时长设置（写配置文件、重启生效；环境变量接管态 PANEL_013、写失败
+// PANEL_014；响应含运行值与待生效值并呈）。
+func (h *Handler) ConfigUpdateSession(c *gin.Context) {
+	var req panelsvc.UpdateSessionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	res, err := h.svc.UpdateSession(c.Request.Context(), id, req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, res)
 }
 
 // RegenerateEntryPath POST /panel/config/regenerate-entry-path（admin）：

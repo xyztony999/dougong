@@ -14,21 +14,30 @@ type TrashRepo struct{ x Executor }
 // NewTrashRepo 构造绑定给定执行器的回收站仓储。
 func NewTrashRepo(x Executor) *TrashRepo { return &TrashRepo{x: x} }
 
-const trashCols = `id, original_path, trash_name, entry_type, size, operator_id, operator_name, status, deleted_at, resolved_at`
+const trashCols = `id, original_path, trash_name, entry_type, size, operator_id, operator_name, status, deleted_at, resolved_at, source, source_ref`
 
-// Insert 入站登记（SQL #4：与文件系统 rename 配对同一事务，I-01/D-15）。
-// id 自增回填 e.ID。
+// Insert 入站登记（SQL #4：与文件系统 rename 配对同一事务，I-01/D-15；
+// v1.2：+source/+source_ref 两列，D-19——Source 空值按缺省来源 file_manager
+// 落库，SourceRef 空串落 NULL）。id 自增回填 e.ID。
 func (r *TrashRepo) Insert(ctx context.Context, e *TrashEntry, at time.Time) error {
 	var operatorID any
 	if e.OperatorID != nil {
 		operatorID = *e.OperatorID
 	}
+	source := e.Source
+	if source == "" {
+		source = TrashSourceFileManager // 缺省来源（HTTP 删除路径；D-19）
+	}
+	var sourceRef any
+	if e.SourceRef != nil && *e.SourceRef != "" {
+		sourceRef = *e.SourceRef
+	}
 	res, err := r.x.ExecContext(ctx,
 		`INSERT INTO trash_entry
-		   (original_path, trash_name, entry_type, size, operator_id, operator_name, status, deleted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		   (original_path, trash_name, entry_type, size, operator_id, operator_name, status, deleted_at, source, source_ref)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.OriginalPath, e.TrashName, e.EntryType, e.Size, operatorID,
-		e.OperatorName, TrashStatusInTrash, formatTime(at))
+		e.OperatorName, TrashStatusInTrash, formatTime(at), source, sourceRef)
 	if err != nil {
 		return wrapErr("trash insert", err)
 	}
@@ -39,6 +48,7 @@ func (r *TrashRepo) Insert(ctx context.Context, e *TrashEntry, at time.Time) err
 	e.ID = id
 	e.Status = TrashStatusInTrash
 	e.DeletedAt = at
+	e.Source = source
 	return nil
 }
 
@@ -107,9 +117,10 @@ func (r *TrashRepo) Delete(ctx context.Context, id int64) error {
 
 func scanTrash(row interface{ Scan(...any) error }) (TrashEntry, error) {
 	var e TrashEntry
-	var operatorID, deletedAt, resolvedAt any
+	var operatorID, deletedAt, resolvedAt, sourceRef any
 	if err := row.Scan(&e.ID, &e.OriginalPath, &e.TrashName, &e.EntryType, &e.Size,
-		&operatorID, &e.OperatorName, &e.Status, &deletedAt, &resolvedAt); err != nil {
+		&operatorID, &e.OperatorName, &e.Status, &deletedAt, &resolvedAt,
+		&e.Source, &sourceRef); err != nil {
 		return TrashEntry{}, wrapErr("trash scan", err)
 	}
 	if operatorID != nil {
@@ -130,6 +141,13 @@ func scanTrash(row interface{ Scan(...any) error }) (TrashEntry, error) {
 			return TrashEntry{}, fmt.Errorf("store/fileman: trash scan resolved_at: %w", err)
 		}
 		e.ResolvedAt = rt
+	}
+	if sourceRef != nil {
+		if v, ok := sourceRef.(string); ok {
+			e.SourceRef = &v
+		} else {
+			return TrashEntry{}, fmt.Errorf("store/fileman: trash source_ref type %T", sourceRef)
+		}
 	}
 	return e, nil
 }

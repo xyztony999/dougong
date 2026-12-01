@@ -43,3 +43,14 @@ var (
 	// ErrDkComposeBusy DK_018 同项目 up/down/restart 进行中（进程内 per-project 串行互斥，data.busy=true，D-06/I-08）。
 	ErrDkComposeBusy = New("DK_018", "该项目已有 Compose 操作进行中")
 )
+
+// v1.3 容器内终端错误码（api-docker-mgmt.md v1.3 §3.4；DK_028~032 见
+// dockermgmt_create.go——DK_033/034 接 DK_032 号段接力）。
+var (
+	// ErrDkContainerNoShell DK_033 容器内未找到可用的 shell（bash / sh 均不存在，
+	// 如精简镜像）；不建立会话、不打开空终端（data={containerId, candidates}，D-19）。
+	ErrDkContainerNoShell = New("DK_033", "容器内未找到可用的命令行程序（bash 与 sh 均不存在）")
+	// ErrDkContainerExecFailed DK_034 容器内执行通道建立失败（探测或交互通道的
+	// exec 创建 / 启动被 daemon 拒绝或超时；data.reason 透传 daemon 原文，D-19/I-13）。
+	ErrDkContainerExecFailed = New("DK_034", "容器内执行通道建立失败")
+)

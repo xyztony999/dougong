@@ -206,6 +206,11 @@ type fakePipeline struct {
 	applies   []string // file 序列
 	applyErr  error
 	removeErr error
+	// v0.7 D-19①：ManagedWriteDir 注入（空=回退 nginxFirstWritableDir）。
+	writeDirs             []string
+	writeDirFallback      bool
+	writeDirErr           error
+	nginxFirstWritableDir string
 }
 
 func (f *fakePipeline) ConfigApply(_ context.Context, file, newContent string, _ bool) error {
@@ -224,6 +229,17 @@ func (f *fakePipeline) ConfigRemove(_ context.Context, file string) error {
 	}
 	delete(f.files, file) // 原态=不存在语义（自动块清块，D-19⑥）
 	return nil
+}
+
+// ManagedWriteDir 写入目录选择供给替身（v0.7 D-19①）：可注入结论/回退/错误。
+func (f *fakePipeline) ManagedWriteDir(_ context.Context) (string, bool, error) {
+	if f.writeDirErr != nil {
+		return "", false, f.writeDirErr
+	}
+	if len(f.writeDirs) == 0 {
+		return f.nginxFirstWritableDir, false, nil
+	}
+	return f.writeDirs[0], f.writeDirFallback, nil
 }
 
 type fakeEnv struct{ status map[string][3]any } // installed bool, version string, ok bool
@@ -298,8 +314,9 @@ func (f *fakePhpFpm) ListPools(_ context.Context) ([]phpfpm.Pool, error) {
 }
 
 type fakeNginx struct {
-	files map[string]string
-	dirs  []string // PriorityDirs 替身（FirstWritableDir 取首个；空=全不可用）
+	files    map[string]string
+	dirs     []string // PriorityDirs 替身（FirstWritableDir 取首个；空=全不可用）
+	confRoot string   // v0.7：landingLoaded include 解析基点（空=unknown 结论）
 }
 
 func (f *fakeNginx) ScanConfDirs() ([]nginxx.FileSnapshot, error) {
@@ -321,6 +338,10 @@ func (f *fakeNginx) FirstWritableDir() (string, error) {
 	}
 	return f.dirs[0], nil
 }
+
+// ConfRoot nginx 配置根（v0.7 D-19⑨：landingLoaded include 链解析基点；测试
+// 置空使 ResolveIncludes 走 unknown 结论——投影 null 不下结论，专项用例注入）。
+func (f *fakeNginx) ConfRoot() string { return f.confRoot }
 
 func (f *fakeNginx) ReadFile(path string) (string, time.Time, error) {
 	if c, ok := f.files[path]; ok {
@@ -412,7 +433,7 @@ func defaultFakes() *testFakes {
 				9: {Username: "root", Password: "mysql-pass", Host: "127.0.0.1", Port: 3306, Engine: "mysql"},
 			},
 		},
-		pipeline: &fakePipeline{files: confFiles},
+		pipeline: &fakePipeline{files: confFiles, nginxFirstWritableDir: "/etc/nginx/conf.d"},
 		env: &fakeEnv{status: map[string][3]any{
 			"nginx": {true, "1.24.0", true}, "php_fpm": {true, "8.1", true}, "node": {true, "22.11.0", true},
 		}},

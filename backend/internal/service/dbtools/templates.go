@@ -22,7 +22,7 @@ func gateLocationInsert(indent string, pa PanelAccess, secret string) string {
 	if pa.BindDomain != "" {
 		host = pa.BindDomain
 	}
-	loopback := panelLoopbackBase(pa) + "/dbtool/gate/verify"
+	loopback := panelLoopbackBase(pa) + GateVerifyPath
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s    %s%s\n", indent, markerBeginPrefix, markerKeyGate)
 	fmt.Fprintf(&b, "%s    location = %s {\n", indent, GateLocationPath)
@@ -93,16 +93,24 @@ func mongoExpressLocationInsert(indent, toolDir string) string {
 }
 
 // panelLoopbackBase 面板后端 loopback 基址（内部端点 URL 构造：gate 子请求
-// /signon 回调共用；entryPath 安装时烘焙，A-DBT6）。scheme 跟随面板 TLS 态
-// （v0.6.9 实机修复：TLS 面板的 Go 监听只讲 TLS，明文回环请求被 Go 以 400
-// 拒答——gate/signon 须 https，配合 gate proxy_ssl_verify off 与 signon
-// curl 校验豁免，安全由回环地址+秘密头承载不变）。
+// /signon 回调共用）。scheme 跟随面板 TLS 态（v0.6.9 实机修复：TLS 面板的
+// Go 监听只讲 TLS，明文回环请求被 Go 以 400 拒答——gate/signon 须 https，
+// 配合 gate proxy_ssl_verify off 与 signon curl 校验豁免，安全由回环地址+
+// 秘密头承载不变）。
+//
+// v1.9（D-27 收窄，用户裁定）：不再拼接 EntryPath——回环地址改用不带入口
+// 前缀的规范路径（{scheme}://127.0.0.1:{ListenPort}/dbtool/gate/verify、
+// …/dbtool/signon/verify）。两路径位于 panel-core 内部端点豁免集合
+// INTERNAL_EXEMPT_PREFIXES（api-panel-core.md D-P22②：入口开启时未携前缀
+// 直通、关闭时本就直通），入口开启/关闭/重新生成均可达——回环地址不再随
+// 入口路径变化；带旧入口前缀的旧形态仅见于未迁移装机（staleCheck 判不一致
+// → rebake 重写为规范路径）。随入口重写的只剩浏览器可见的 SignonURL。
 func panelLoopbackBase(pa PanelAccess) string {
 	scheme := "http"
 	if pa.HTTPSEnabled {
 		scheme = "https"
 	}
-	return scheme + "://127.0.0.1:" + strconv.Itoa(pa.ListenPort) + pa.EntryPath
+	return scheme + "://127.0.0.1:" + strconv.Itoa(pa.ListenPort)
 }
 
 // ---- phpMyAdmin 配置模板（D-06/D-09；R-09 零遥测 VersionCheck=false）----

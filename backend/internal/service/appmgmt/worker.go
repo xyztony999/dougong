@@ -112,9 +112,11 @@ func (s *Service) runCreate(ctx context.Context, task storeapp.AppTask, planJSON
 		return
 	}
 	if plan.StartNow {
-		if _, err := s.sysd.StartUnit(ctx, unitNameFor(task.AppName)); err != nil {
+		// A-APP10 收尾：与 ServiceOp 同口径检查 JobResult（Job 非 done 终态时
+		// 网关返回 Succeeded=false 且 err=nil，只看 err 会把失败静默当成功）。
+		if r := jobResultReason(s.sysd.StartUnit(ctx, unitNameFor(task.AppName))); r != "" {
 			// 单元已就绪但启动失败：档案照常登记（服务异常态如实呈现，N2-8）。
-			ring.append("[warn] 服务启动失败（档案照常登记，可在列表查看服务异常）：" + err.Error())
+			ring.append("[warn] 服务启动失败（档案照常登记，可在列表查看服务异常）：" + r)
 		}
 	}
 	archive := func(ctx context.Context, tx *storeapp.TxStore) error {
@@ -168,8 +170,10 @@ func (s *Service) runDelete(ctx context.Context, task storeapp.AppTask, ring *ou
 		return
 	}
 	ring.append("[service] 停止服务 " + app.UnitName)
-	if _, err := s.sysd.StopUnit(ctx, app.UnitName); err != nil {
-		ring.append("[warn] 停止服务失败（保守继续，单元撤除不依赖运行态）：" + err.Error())
+	// A-APP10 收尾：JobResult 检查同 ServiceOp 口径；失败仍保守继续（单元撤除
+	// 不依赖运行态），但必须记进输出环，不得静默当成功。
+	if r := jobResultReason(s.sysd.StopUnit(ctx, app.UnitName)); r != "" {
+		ring.append("[warn] 停止服务失败（保守继续，单元撤除不依赖运行态）：" + r)
 	}
 	if err := s.sysd.DisableUnit(ctx, app.UnitName); err != nil {
 		ring.append("[warn] 撤销自启失败（保守继续）：" + err.Error())
@@ -194,6 +198,8 @@ func (s *Service) runDelete(ctx context.Context, task storeapp.AppTask, ring *ou
 		return tx.App().Delete(ctx, app.ID)
 	}
 	s.finish(ctx, task.ID, task, storeapp.TaskSucceeded, nil, ring, archive)
+	// 删除成功同时清除健康结论与到期登记（配置随档案行删除——增量 v1.3 A 表）。
+	s.clearHealthState(app.ID)
 }
 
 // finish 终态落库+档案协作+终态审计同事务（I-C01/C03；succeeded/failed 均记；

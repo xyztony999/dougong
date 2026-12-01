@@ -1,8 +1,8 @@
 package errcode
 
-// firewall 模块错误码（api-firewall.md §3.4，FW_001~010；FW_ 前缀为本模块
-// 新增 10 个，鉴权/CSRF/越界/参数绑定复用 AUTH 码族）。symbol 即契约 code
-// 列原值，经响应包络 code 字段上线符号串。
+// firewall 模块错误码（api-firewall.md §3.4，FW_001~015——v1.0 10 个 + v1.1
+// 五个〔FW_011~015〕；鉴权/CSRF/越界/参数绑定复用 AUTH 码族）。symbol 即契约
+// code 列原值，经响应包络 code 字段上线符号串。
 var (
 	// ErrFwInvalidRuleParam FW_001 端口/端口段/协议/动作取值非法（1-65535、N≤M、枚举值域；R-14/D-05）。
 	ErrFwInvalidRuleParam = New("FW_001", "端口/端口段/协议/动作取值非法")
@@ -10,11 +10,13 @@ var (
 	ErrFwInvalidSource = New("FW_002", "来源限制 CIDR 非法（须为 IPv4/IPv6 网段格式）")
 	// ErrFwRuleNotFound FW_003 删除目标不存在（面板外已删，D-07；不静默成功）。
 	ErrFwRuleNotFound = New("FW_003", "删除目标规则不存在（可能已在面板外被删除）")
-	// ErrFwActionNotSupported FW_004 动作不在当前后端支持面（firewalld×deny/reject/limit，I-04/D-01）。
+	// ErrFwActionNotSupported FW_004 动作不在当前后端支持面（firewalld×limit——
+	// deny/reject 经富规则支持〔D-13〕；none 后端全部动作；I-04/D-01）。
 	ErrFwActionNotSupported = New("FW_004", "该动作不在当前防火墙后端支持面内")
 	// ErrFwPanelPortAtRisk FW_005 面板端口涉险且未确认（I-05/D-06；data 携带命中详情，
-	// confirmDanger=true 后重提交放行——保护不阻止操作本身）。
-	ErrFwPanelPortAtRisk = New("FW_005", "操作命中面板监听端口，需二次确认")
+	// confirmDanger=true 后重提交放行——保护不阻止操作本身；v1.1 三维度共用——
+	// data.hit ∈ panel_port / client_source / zone_switch，D-16）。
+	ErrFwPanelPortAtRisk = New("FW_005", "操作可能使面板失去访问入口，需二次确认")
 	// ErrFwRuleAlreadyExists FW_006 等价规则已存在（ufw skipping/firewalld already enabled 语义透传，D-07）。
 	ErrFwRuleAlreadyExists = New("FW_006", "等价规则已存在")
 	// ErrFwRuntimeApplyFailed FW_007 firewalld permanent 已写入、runtime 应用失败（D-08 两层状态；不回滚）。
@@ -25,4 +27,21 @@ var (
 	ErrFwNoBackend = New("FW_009", "未检测到防火墙后端（ufw/firewalld）")
 	// ErrFwBackendNotActive FW_010 后端已识别但不可用（如 firewalld 服务停止）；不返回过期数据（I-01）。
 	ErrFwBackendNotActive = New("FW_010", "防火墙后端已识别但当前不可用（未运行）")
+)
+
+// v1.1 错误码（api-firewall.md v1.1 §3.4；FW_011~015 接 FW_010 号段接力）。
+var (
+	// ErrFwInvalidAddress FW_011 名单条目的来源地址非法（须为单个 IPv4 / IPv6
+	// 地址或 CIDR 网段；D-15）。
+	ErrFwInvalidAddress = New("FW_011", "来源地址非法（须为单个 IP 地址或 IP 网段）")
+	// ErrFwInvalidService FW_012 服务名非法或不存在于候选清单（形态白名单 +
+	// --get-services 存在性；D-14）。
+	ErrFwInvalidService = New("FW_012", "服务名非法或当前系统中不存在该服务")
+	// ErrFwFeatureNotSupported FW_013 当前后端不具备该能力面（如 ufw 访问服务
+	// 规则 / 区域接口；不返回空清单——后端不支持 ≠ 无规则，D-19）。
+	ErrFwFeatureNotSupported = New("FW_013", "当前防火墙后端不支持此能力")
+	// ErrFwZoneNotFound FW_014 区域名非法或不存在（区域清单实况复核；D-18）。
+	ErrFwZoneNotFound = New("FW_014", "区域名非法或不存在")
+	// ErrFwInterfaceNotFound FW_015 网卡名非法或不存在于主机网卡清单（D-18）。
+	ErrFwInterfaceNotFound = New("FW_015", "网卡名非法或主机上不存在该网卡")
 )

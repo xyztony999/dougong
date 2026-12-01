@@ -73,6 +73,7 @@ type AppItem struct {
 	PortListening  *bool      `json:"portListening"`
 	RunningTaskID  *int64     `json:"runningTaskId"`
 	HasSite        *bool      `json:"hasSite"`
+	Health         HealthView `json:"health"` // v1.3 C6：健康结论（两角色可见；未配置=unknown）
 	UnitFailed     bool       `json:"unitFailed"`
 	Pm2Status      *string    `json:"pm2Status"`
 	Restarts       *int       `json:"restarts"`

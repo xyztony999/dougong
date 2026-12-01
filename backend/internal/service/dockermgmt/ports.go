@@ -63,6 +63,22 @@ type DockerGateway interface {
 	CreateNetwork(ctx context.Context, name, driver, subnet, gateway string) error
 }
 
+// TerminalExecGateway 是容器内执行通道契约（v1.3 C7，api §4.4.5 dockerx 扩展；
+// 实现为 internal/adapter/dockerx.Gateway 同实例，main 装配注入）。exec 命令
+// 一律编译期字面量参数数组（R-08——候选 shell 与固定探测命令，无任意命令执行
+// 面，I-11）；测试以 fake 实现注入。
+type TerminalExecGateway interface {
+	// InspectContainer 实况复核（存在性 / 运行态 / 默认用户 / 启动时间——
+	// D-22 断开归因比对输入）。
+	InspectContainer(ctx context.Context, id string) (dockerx.ContainerDetail, error)
+	// ProbeShell shell 探测（bash → sh 固定顺序；均不可用 dockerx.ErrNoShell
+	// → DK_033；通道失败 dockerx.ExecError → DK_034 reason 透传）。
+	ProbeShell(ctx context.Context, id string) (shell string, err error)
+	// AttachShell 建立交互通道（exec + TTY + TERM=xterm-256color；返回 dockerx
+	// 原生 ExecHandle——须经 ExecPty 适配后才交给 TerminalSessionHost）。
+	AttachShell(ctx context.Context, id, shell string) (dockerx.ExecHandle, error)
+}
+
 // ComposeRunner 是 Compose CLI 通道契约（api §4.3.5；实现为
 // internal/adapter/dockerx.ComposeRunner——docker compose 参数数组 R-08、
 // per-project 串行互斥 I-08、≤300s）。

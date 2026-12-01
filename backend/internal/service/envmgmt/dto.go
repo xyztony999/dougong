@@ -2,10 +2,12 @@ package envmgmt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
@@ -156,6 +158,9 @@ func taskItemOf(r storeenv.Task) TaskItem {
 // ServiceOp service/{start,stop,restart,enable,disable}（D-09：目录单元限定、
 // 已装前置、SysdGateway 复用；结果如实 ENV_006）。单元经 unitFor 解析（php-fpm
 // apt 版本化单元 D-02；规范全名 ⚠️A8/D-13——EnableUnitFiles 无后缀补全）。
+// v1.8（W-05）：start/stop/restart 必须检查 JobResult——网关对 Job 非 done 终态
+// 返回 Succeeded=false 且 err 为 nil，只看 err 会把 systemd 侧失败当成功
+// （Succeeded=false → ENV_006，data.reason 取 Reason；ErrJobTimeout 超时同码）。
 func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envType, op string) (*ServiceOpData, error) {
 	entry := CatalogByType(envType)
 	if entry == nil {
@@ -177,28 +182,55 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 	if unit == "" {
 		return nil, errcodeNotInstalled()
 	}
-	var opErr error
 	switch op {
 	case "start":
-		_, opErr = s.sysd.StartUnit(ctx, unit)
+		if err := jobResultErr(s.sysd.StartUnit(ctx, unit)); err != nil {
+			return nil, err
+		}
 	case "stop":
-		_, opErr = s.sysd.StopUnit(ctx, unit)
+		if err := jobResultErr(s.sysd.StopUnit(ctx, unit)); err != nil {
+			return nil, err
+		}
 	case "restart":
-		_, opErr = s.sysd.RestartUnit(ctx, unit)
+		if err := jobResultErr(s.sysd.RestartUnit(ctx, unit)); err != nil {
+			return nil, err
+		}
 	case "enable":
-		opErr = s.sysd.EnableUnit(ctx, unit)
+		if err := s.sysd.EnableUnit(ctx, unit); err != nil {
+			return nil, errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": err.Error()})
+		}
 	case "disable":
-		opErr = s.sysd.DisableUnit(ctx, unit)
+		if err := s.sysd.DisableUnit(ctx, unit); err != nil {
+			return nil, errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": err.Error()})
+		}
 	default:
 		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
 			Field: "op", Message: "服务动作非法"})
 	}
-	if opErr != nil {
-		return nil, errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": opErr.Error()})
-	}
 	s.recordAudit(ctx, actor, serviceAuditAction(op), ObjectTypeEnv, envType,
 		map[string]any{"envType": envType, "unit": unit})
 	return &ServiceOpData{EnvType: envType, Unit: unit}, nil
+}
+
+// jobResultErr 归一 systemd Job 结果（v1.8 W-05，D-09）：err 为 nil 但
+// Succeeded=false → ENV_006（reason 取 systemd 的 Reason，如 exit-code/timeout）；
+// ErrJobTimeout 等待超时 → 同码，reason 固定可读文案；其余 err 原样透传原因。
+func jobResultErr(jr sysd.JobResult, err error) error {
+	if err != nil {
+		if errors.Is(err, sysd.ErrJobTimeout) {
+			return errcode.ErrEnvUnitOpFailed.WithData(map[string]any{
+				"reason": "服务操作超时（90 秒内未完成）"})
+		}
+		return errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": err.Error()})
+	}
+	if !jr.Succeeded {
+		reason := jr.Reason
+		if reason == "" {
+			reason = "systemd 任务未成功完成"
+		}
+		return errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": reason})
+	}
+	return nil
 }
 
 func serviceAuditAction(op string) string {

@@ -22,27 +22,29 @@ const (
 // Limits 是会话限流与调度参数（ADR-023 编译期常量为默认值；生产零配置——
 // PRD OUT-6，字段化仅为同包测试注入，不透出配置面）。
 type Limits struct {
-	MaxConcurrent   int
-	IdleTimeout     time.Duration
-	HardLimit       time.Duration
-	PingInterval    time.Duration
-	PongWait        time.Duration
-	RecheckInterval time.Duration
+	MaxConcurrent     int
+	IdleTimeout       time.Duration
+	HardLimit         time.Duration
+	PingInterval      time.Duration
+	PongWait          time.Duration
+	RecheckInterval   time.Duration
+	IdleWarnThreshold time.Duration // v1.2 D-10（=IdleTimeout/6；测试注入小粒度）
 }
 
 func defaultLimits() Limits {
 	return Limits{
-		MaxConcurrent:   MaxConcurrentPerUser,
-		IdleTimeout:     IdleTimeout,
-		HardLimit:       HardLimit,
-		PingInterval:    PingInterval,
-		PongWait:        PongWait,
-		RecheckInterval: PanelRecheckInterval,
+		MaxConcurrent:     MaxConcurrentPerUser,
+		IdleTimeout:       IdleTimeout,
+		HardLimit:         HardLimit,
+		PingInterval:      PingInterval,
+		PongWait:          PongWait,
+		RecheckInterval:   PanelRecheckInterval,
+		IdleWarnThreshold: IdleWarnThreshold,
 	}
 }
 
-// WsActor 是 WS 握手身份（TerminalHandshakeGuard 产出、Admit 消费；
-// RawToken=panelSessionRef 复核凭据，D-07）。
+// WsActor 是 WS 握手身份（TerminalHandshakeGuard 产出、Admit/AdmitExternal
+// 消费；RawToken=panelSessionRef 复核凭据，D-07）。
 type WsActor struct {
 	UserID   int64
 	Username string // 空时经 PanelDirectory 解析（A-T6）
@@ -51,7 +53,8 @@ type WsActor struct {
 }
 
 // Service 是终端门面：候选清单查询、握手准入编排（TerminalAdmissionService，
-// I-01）、附着交互与统一清理（TerminalCleanupService 单点，I-02/I-07）。
+// I-01）、附着交互与统一清理（TerminalCleanupService 单点，I-02/I-07）、
+// 托管会话登记（TerminalSessionHost 被依赖契约，D-12——hosted.go）。
 type Service struct {
 	pty      PtyGateway
 	users    SysUserDirectory
@@ -61,19 +64,44 @@ type Service struct {
 	registry *Registry
 	limits   Limits
 	clock    func() time.Time
+	// pasteMaxLines / pasteMaxChars 粘贴确认阈值（D-11：配置键
+	// terminal.paste_confirm_lines / chars 的启动值，经 ready 帧
+	// limits.pasteConfirm 下发；0=该维度不设限）。
+	pasteMaxLines int
+	pasteMaxChars int
+}
+
+// Option 是终端服务构造选项（main 装配注入配置值；测试按需覆写）。
+type Option func(*Service)
+
+// WithPasteConfirm 注入粘贴确认阈值（v1.2 D-11；未注入用默认值 30/4096）。
+func WithPasteConfirm(maxLines, maxChars int) Option {
+	return func(s *Service) {
+		if maxLines >= 0 {
+			s.pasteMaxLines = maxLines
+		}
+		if maxChars >= 0 {
+			s.pasteMaxChars = maxChars
+		}
+	}
 }
 
 // New 构造终端服务（gateways/adapters 由 main 装配注入；clock 为 nil 用
 // time.Now）。零持久化：无 store 依赖（I-04）。
 func New(pty PtyGateway, users SysUserDirectory, rec AuditRecorder,
-	verifier PanelSessionVerifier, dir PanelDirectory, clock func() time.Time) *Service {
+	verifier PanelSessionVerifier, dir PanelDirectory, clock func() time.Time, opts ...Option) *Service {
 	limits := defaultLimits()
 	reg := NewRegistry(limits.MaxConcurrent)
 	if clock == nil {
 		clock = time.Now
 	}
-	return &Service{pty: pty, users: users, audit: rec, verifier: verifier,
-		dir: dir, registry: reg, limits: limits, clock: clock}
+	s := &Service{pty: pty, users: users, audit: rec, verifier: verifier,
+		dir: dir, registry: reg, limits: limits, clock: clock,
+		pasteMaxLines: PasteConfirmLinesDefault, pasteMaxChars: PasteConfirmCharsDefault}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // ListUserOptions GET /terminal/user/options：系统用户实况直读（D-02）→
@@ -176,14 +204,7 @@ func (s *Service) Admit(ctx context.Context, actor WsActor, identitySource, user
 		_ = handle.Wait()
 		return nil, fmt.Errorf("terminal admit: %w", err)
 	}
-	actorName := actor.Username
-	if actorName == "" && s.dir != nil {
-		if resolved, ok := s.dir.UsernameByID(ctx, actor.UserID); ok {
-			actorName = resolved
-		} else {
-			actorName = fmt.Sprintf("user#%d", actor.UserID) // 审计四要素不落空（A-T6）
-		}
-	}
+	actorName := s.resolveActorName(ctx, actor)
 	now := s.clock()
 	sess := &Session{
 		ID:              sessionID,
@@ -202,7 +223,10 @@ func (s *Service) Admit(ctx context.Context, actor WsActor, identitySource, user
 		sessCtx:         sessCtx,
 		cancelCtx:       cancel,
 		HardDeadlineAt:  hardDeadline(now, s.limits.HardLimit),
+		Hosted:          nil, // 主机终端无托管元数据（D-12）
+		auditProfile:    DefaultAuditProfile(),
 	}
+	sess.initSchedule(now)
 	// ⑧ 建立审计 terminal_session_opened（security/web；失败→回收已 spawn
 	// 的 PTY→TERM_006，D-06——root shell 不容无痕开）。
 	if err := s.audit.Record(ctx, AuditEntry{
@@ -225,26 +249,65 @@ func (s *Service) Admit(ctx context.Context, actor WsActor, identitySource, user
 	return sess, nil
 }
 
-// Attach 完成 ⑨：升级成功后附着 WS 通道——原子登记（配额 CAS，I-05）→
-// ready 首帧（会话元信息权威值）→ 启动 PTY 读泵/WS 写泵（连接作用域，
-// A-T7）→ 读循环（当前 goroutine 阻塞至会话终结，统一清理已收敛单点）。
-func (s *Service) Attach(pending *Session, conn WSConn) error {
-	pending.Conn = conn
-	if !s.registry.Create(pending) { // 配额竞态（预检与登记间的并发窗口）
-		pending.close(ReasonSelfClose, "concurrent limit race on attach")
-		return errcode.ErrConcurrentLimit.WithData(map[string]int{
-			"limit": s.limits.MaxConcurrent, "current": s.limits.MaxConcurrent})
+// resolveActorName 解析审计 ActorName（A-T6：Username 空时经 PanelDirectory
+// 进程内解析；仍不可得回落 user#<id>——审计四要素不落空）。
+func (s *Service) resolveActorName(ctx context.Context, actor WsActor) string {
+	if actor.Username != "" {
+		return actor.Username
 	}
-	// ready 帧：sessionId/identity/limits（前端权威值，D-01）。
-	payload, err := marshalFrame(wsServerFrame{Type: FrameReady, Data: ReadyPayload{
-		SessionID: pending.ID,
-		Identity:  IdentityPayload{Source: pending.Identity.Source, RunUser: pending.RunUser},
+	if s.dir != nil {
+		if resolved, ok := s.dir.UsernameByID(ctx, actor.UserID); ok {
+			return resolved
+		}
+	}
+	return fmt.Sprintf("user#%d", actor.UserID)
+}
+
+// readyPayload 组装 ready 首帧（会话元信息权威值，D-01；v1.2 limits 扩
+// idleWarnSeconds / pasteConfirm；v1.3 托管会话附 target——仅托管会话携带）。
+func (s *Service) readyPayload(sess *Session) ReadyPayload {
+	payload := ReadyPayload{
+		SessionID: sess.ID,
+		Identity:  IdentityPayload{Source: sess.Identity.Source, RunUser: sess.RunUser},
 		Limits: LimitsPayload{
 			MaxConcurrent:      s.limits.MaxConcurrent,
-			IdleTimeoutSeconds: int(s.limits.IdleTimeout.Seconds()),
-			HardLimitSeconds:   int(s.limits.HardLimit.Seconds()),
+			IdleTimeoutSeconds: int(s.limits.IdleTimeout / time.Second),
+			HardLimitSeconds:   int(s.limits.HardLimit / time.Second),
+			IdleWarnSeconds:    int(s.limits.IdleWarnThreshold / time.Second),
+			PasteConfirm: PasteConfirmPayload{
+				MaxLines: s.pasteMaxLines,
+				MaxChars: s.pasteMaxChars,
+			},
 		},
-	}})
+	}
+	if sess.Hosted != nil { // 托管对象（容器内终端标题呈现；本模块不解释语义）
+		payload.Target = &TargetPayload{
+			Kind:  sess.Hosted.Kind,
+			ID:    sess.Hosted.TargetID,
+			Name:  sess.Hosted.TargetName,
+			Shell: sess.Hosted.Shell,
+		}
+	}
+	return payload
+}
+
+// Attach 完成接入：主机终端=⑨ 升级成功后原子登记（配额 CAS，I-05）；
+// 托管会话已在 AdmitExternal 登记（CAS 在彼处）——此处直接接入。随后
+// ready 首帧（会话元信息权威值）→ 启动 PTY 读泵/WS 写泵（连接作用域，
+// A-T7）→ 读循环（当前 goroutine 阻塞至会话终结，统一清理已收敛单点）。
+// ctx 仅用于日志追踪（会话生命周期不锚定请求 ctx——hijack 后请求 ctx
+// 取消时机不定，子进程锚定会话作用域 sessCtx）。
+func (s *Service) Attach(ctx context.Context, pending *Session, conn WSConn) error {
+	pending.Conn = conn
+	if pending.Hosted == nil { // 主机终端：登记即配额 CAS（托管会话已登记，跳过）
+		if !s.registry.Create(pending) { // 配额竞态（预检与登记间的并发窗口）
+			pending.close(ReasonSelfClose, "concurrent limit race on attach")
+			return errcode.ErrConcurrentLimit.WithData(map[string]int{
+				"limit": s.limits.MaxConcurrent, "current": s.limits.MaxConcurrent})
+		}
+	}
+	// ready 帧：sessionId/identity/limits（+托管会话 target）。
+	payload, err := marshalFrame(wsServerFrame{Type: FrameReady, Data: s.readyPayload(pending)})
 	if err != nil {
 		pending.close(ReasonNetworkError, "ready encode")
 		return nil
@@ -259,9 +322,10 @@ func (s *Service) Attach(pending *Session, conn WSConn) error {
 	return nil
 }
 
-// Abort 丢弃未附着的已准入会话（升级失败路径，A-T5）：Kill PTY + closed
-// 审计（I-07 恰好一对开合审计；conn 未附着不发帧）。
-func (s *Service) Abort(pending *Session, reason string) {
+// Abort 幂等回收已准入/已登记会话（升级失败路径的对称回收，A-T5 与
+// TerminalSessionHost.Abort 契约）：关闭句柄 → 注销 → 释放配额 → 断开
+// 审计（conn 未附着不发帧；幂等由 closing 闸门保证）。
+func (s *Service) Abort(ctx context.Context, pending *Session, reason string) {
 	if pending != nil {
 		pending.close(reason, "aborted before attach")
 	}

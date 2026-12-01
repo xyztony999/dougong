@@ -73,20 +73,38 @@ type JobKeyData struct {
 
 // ---- backup_job（§4.1.4）----
 
-// SourceItemDTO 是源清单项传输形态（I-09；database 缺省=整实例全库）。
-// Ref 是契约 §4.1.4 sourceSummary[{type, ref}] 的引用字段（Gate 2 E1 修复）：
-// site_dir→目录路径 / database→「实例名·库名」（库名缺省=*，整实例语义）；
-// path/instanceId/database 保留供编辑回填（契约无 detail 接口，list 为唯一
-// 回填源，超集字段前端宽容消费）。
-type SourceItemDTO struct {
+// SourceItemReq 是 create/update 请求源项（I-09：{type, path?}|
+// {type, instanceId, database?}；database 缺省=整实例全库）。
+type SourceItemReq struct {
 	Type       string `json:"type"`
-	Ref        string `json:"ref"`
 	Path       string `json:"path,omitempty"`
 	InstanceID int64  `json:"instanceId,omitempty"`
 	Database   string `json:"database,omitempty"`
 }
 
-// TargetConfigDTO 是目标值对象传输形态（D-06：无凭据字段）。
+// SourceSummaryDTO 是 list 概要源项（§4.1.4 sourceSummary[{type, ref, engine}]；
+// v2.0 +engine——实例已移除/悬空时 null；D-15：path/instanceId/database 超集
+// 字段不入 list 契约，编辑回填一律走 detail）。ref：site_dir→目录路径 /
+// database→「实例名·库名」（库名缺省=*，整实例语义）。
+type SourceSummaryDTO struct {
+	Type   string  `json:"type"`
+	Ref    string  `json:"ref"`
+	Engine *string `json:"engine"`
+}
+
+// SourceDetailDTO 是 detail 结构化源项（D-15 编辑回填唯一来源：
+// {type, path?}|{type, instanceId, database?, engine:string|null}——database
+// 仅指定库时下发（整实例项无该键，与 create 请求形态一致）；engine 读时经
+// 档案 OHS 解析，悬空/异常 null；其余可空字段显式 null）。
+type SourceDetailDTO struct {
+	Type       string  `json:"type"`
+	Path       *string `json:"path"`
+	InstanceID *int64  `json:"instanceId,omitempty"`
+	Database   *string `json:"database,omitempty"`
+	Engine     *string `json:"engine"`
+}
+
+// TargetConfigDTO 是目标值对象请求形态（D-06：无凭据字段）。
 type TargetConfigDTO struct {
 	Path string `json:"path,omitempty"`
 	Host string `json:"host,omitempty"`
@@ -94,11 +112,21 @@ type TargetConfigDTO struct {
 	Port int    `json:"port,omitempty"`
 }
 
-// BackupJobReq 是 create/update 请求体（update 多 jobId）。
+// TargetConfigDetail 是 detail 目标形态（local→{path}；rsync→{host, user,
+// port, path}——rsync 形态恒含 port，存储值 0〔缺省〕回填为 22，D-15）。
+type TargetConfigDetail struct {
+	Path *string `json:"path"`
+	Host *string `json:"host"`
+	User *string `json:"user"`
+	Port *int    `json:"port"`
+}
+
+// BackupJobReq 是 create/update 请求体（update 多 jobId；不含 enabled——
+// 启停经独立动作 D-16）。
 type BackupJobReq struct {
 	JobID          int64           `json:"jobId"`
 	Name           string          `json:"name" binding:"required"`
-	SourceItems    []SourceItemDTO `json:"sourceItems" binding:"required"`
+	SourceItems    []SourceItemReq `json:"sourceItems" binding:"required"`
 	TargetType     string          `json:"targetType" binding:"required"`
 	TargetConfig   TargetConfigDTO `json:"targetConfig"`
 	RetentionCount int             `json:"retentionCount" binding:"required"`
@@ -119,22 +147,48 @@ type LastRunSummary struct {
 	FinishedAt *string `json:"finishedAt"`
 }
 
-// BackupJobItem 是 /cron/backup-job/list items 元素。
+// BackupJobItem 是 /cron/backup-job/list items 元素（v2.0：+enabled；停用
+// 任务 nextFireAt 恒 null——I-11/D-16）。
 type BackupJobItem struct {
-	ID             int64           `json:"id"`
-	Name           string          `json:"name"`
-	SourceSummary  []SourceItemDTO `json:"sourceSummary"`
-	TargetType     string          `json:"targetType"`
-	TargetBrief    string          `json:"targetBrief"`
-	RetentionCount int             `json:"retentionCount"`
-	ScheduleCron   string          `json:"scheduleCron"`
-	NextFireAt     *string         `json:"nextFireAt"`
-	LastRun        *LastRunSummary `json:"lastRun"`
+	ID             int64              `json:"id"`
+	Name           string             `json:"name"`
+	SourceSummary  []SourceSummaryDTO `json:"sourceSummary"`
+	TargetType     string             `json:"targetType"`
+	TargetBrief    string             `json:"targetBrief"`
+	RetentionCount int                `json:"retentionCount"`
+	ScheduleCron   string             `json:"scheduleCron"`
+	Enabled        bool               `json:"enabled"`
+	NextFireAt     *string            `json:"nextFireAt"`
+	LastRun        *LastRunSummary    `json:"lastRun"`
 }
 
 // BackupJobListData 是 GET /cron/backup-job/list data（无分页，id 升序）。
 type BackupJobListData struct {
 	Items []BackupJobItem `json:"items"`
+}
+
+// BackupJobDetailData 是 GET /cron/backup-job/detail data（v2.0/D-15：任务
+// 完整定义=编辑回填唯一来源；读时派生 nextFireAt〔停用恒 null〕/lastRun；
+// 零写副作用）。
+type BackupJobDetailData struct {
+	ID             int64              `json:"id"`
+	Name           string             `json:"name"`
+	SourceItems    []SourceDetailDTO  `json:"sourceItems"`
+	TargetType     string             `json:"targetType"`
+	TargetConfig   TargetConfigDetail `json:"targetConfig"`
+	RetentionCount int                `json:"retentionCount"`
+	ScheduleCron   string             `json:"scheduleCron"`
+	Enabled        bool               `json:"enabled"`
+	NextFireAt     *string            `json:"nextFireAt"`
+	LastRun        *LastRunSummary    `json:"lastRun"`
+	CreatedAt      string             `json:"createdAt"`
+	UpdatedAt      string             `json:"updatedAt"`
+}
+
+// BackupJobEnabledData 是 enable/disable 成功 data（§4.1.4：{jobId, enabled}）。
+type BackupJobEnabledData struct {
+	JobID   int64 `json:"jobId"`
+	Enabled bool  `json:"enabled"`
 }
 
 // BackupRunIDData 是 create/run 等成功 data。

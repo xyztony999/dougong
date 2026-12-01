@@ -273,6 +273,12 @@ func (g *Gateway) FirstWritableDir() (string, error) {
 	return "", fmt.Errorf("nginxx: no writable config dir under %s", g.confRoot)
 }
 
+// DirWritable 报告目录存在且可写（D-22 ManagedWriteDir 候选判定；v0.7 从
+// 内部探测导出——消费方按目录逐个探测）。
+func (g *Gateway) DirWritable(dir string) bool {
+	return g.DirExists(dir) && g.dirWritable(dir)
+}
+
 // dirWritable 以创建临时文件探测目录可写性（探测文件即建即删）。
 func (g *Gateway) dirWritable(dir string) bool {
 	f, err := os.CreateTemp(dir, ".dougong-probe-*")

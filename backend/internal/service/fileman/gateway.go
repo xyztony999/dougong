@@ -24,6 +24,16 @@ type SystemAccounts struct {
 	Groups []SysAccountGroup
 }
 
+// ChmodTreeResult 是递归 chmod 汇总（v1.1 D-17：Applied 含目标自身；
+// Skipped=跳过的符号链接条目数；Failed=失败子项总数，不中断不回滚；
+// Failures 单项为 ChmodFailure，明细至多 CHMOD_FAILURES_LIST_MAX 条）。
+type ChmodTreeResult struct {
+	Applied  int
+	Skipped  int
+	Failed   int
+	Failures []ChmodFailure
+}
+
 // FSGateway 是文件系统通道网关契约（§4.2.5，进程内适配层非 SQL）。
 // 约束：入参一律为 PathScopeGuard 校验后的真实路径（唯一放行口径，R-04
 // 出口收敛）；错误统一语义化（ErrEntryNotExist / ErrNotADirectory 哨兵 +
@@ -55,6 +65,14 @@ type FSGateway interface {
 	// Chmod 权限位修改（仅目标自身不递归，D-06；mode 为服务层已校验的
 	// 0~0777 八进制串，如 "0644"）。
 	Chmod(ctx context.Context, realPath string, mode string) error
+	// CountTree 递归 chmod 前置清点（v1.1 D-17：不跟随符号链接的子树条目数，
+	// 含符号链接条目、不含目标自身；不可读子目录按错误上抛——服务层归一
+	// FILE_013 后建议分目录操作）。
+	CountTree(ctx context.Context, realPath string) (int, error)
+	// ChmodTree 递归 chmod（v1.1 D-17：先目标自身再子项逐项；文件与子目录
+	// 同一 mode 值；符号链接条目跳过计入 Skipped；子项失败汇总不中断）。
+	// 目标自身失败时返回错误、零子项变更（调用方归一 FILE_013）。
+	ChmodTree(ctx context.Context, realPath string, mode string) (ChmodTreeResult, error)
 	// Chown 属主修改（仅目标自身，D-06；uid/gid 由服务层经候选清单实况
 	// 解析（D-14 单一校验通道），-1 表示该项不变；unix 完整/windows 退化 A-F7）。
 	Chown(ctx context.Context, realPath string, uid, gid int) error

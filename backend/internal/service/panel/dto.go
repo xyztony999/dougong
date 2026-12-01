@@ -18,6 +18,7 @@ type DetailView struct {
 	UpdateCheck    UpdateCheckView `json:"updateCheck"`
 	Lang           LangView        `json:"lang"`
 	Session        SessionView     `json:"session"`
+	RateLimit      RateLimitView   `json:"rateLimit"`
 	PendingRestart bool            `json:"pendingRestart"`
 }
 
@@ -72,11 +73,38 @@ type LangView struct {
 	EffectMode string   `json:"effectMode"`
 }
 
-// SessionView 会话参数只读透传组（D-P08：载体=配置文件，无 API 修改通道；
-// 值为秒数整数——tasks.md 裁定 A-P2）。
+// SessionView 会话时长组（v0.7 D-P23 修订：原「只读透传」扩为可修改——修改
+// 经 POST /panel/config/update-session；运行中生效值与待生效值并呈）。值为
+// 秒数整数——tasks.md 裁定 A-P2；effectMode 恒为 restart_required（配置文件
+// 项）；pending 与运行值一致或文件不存在时为 null；lockedByEnv=会话时长被
+// 服务启动环境变量接管（页面禁用修改）。
 type SessionView struct {
+	AbsoluteTimeout int64           `json:"absoluteTimeout"`
+	IdleTimeout     int64           `json:"idleTimeout"`
+	EffectMode      string          `json:"effectMode"`
+	Pending         *SessionPending `json:"pending"`
+	LockedByEnv     bool            `json:"lockedByEnv"`
+}
+
+// SessionPending 配置文件中的待生效值（P2 派生展示态：与运行值不一致时成立，
+// 重启后消失，不落库，D-P23）。
+type SessionPending struct {
 	AbsoluteTimeout int64 `json:"absoluteTimeout"`
 	IdleTimeout     int64 `json:"idleTimeout"`
+}
+
+// RateLimitView 访问频次与可信代理只读透传组（v0.7 D-P24/D-P25 新增；配置
+// 文件项、无修改接口）。clientIp=本次请求识别出的来源地址（供管理员核对反向
+// 代理/CDN 部署下的来源识别）；trustedProxiesFromEnv=true 表示可信代理列表
+// 来自环境变量 DOUGONG_TRUSTED_PROXIES 覆盖（此时改配置文件不生效）；两阈值
+// 为启动时读入的生效值；effectMode 恒为 restart_required（api v3.3 W-01）。
+type RateLimitView struct {
+	GlobalPerMinute       int      `json:"globalPerMinute"`
+	AuthPerMinute         int      `json:"authPerMinute"`
+	TrustedProxies        []string `json:"trustedProxies"`
+	TrustedProxiesFromEnv bool     `json:"trustedProxiesFromEnv"`
+	ClientIP              string   `json:"clientIp"`
+	EffectMode            string   `json:"effectMode"`
 }
 
 // UpdateConfigRequest POST /panel/config/update 入参：部分字段集（nil/缺省
@@ -109,6 +137,20 @@ func (r *UpdateConfigRequest) AnySet() bool {
 // RegenerateEntryPathResult POST /panel/config/regenerate-entry-path 响应。
 type RegenerateEntryPathResult struct {
 	EntryPath string `json:"entryPath"`
+}
+
+// UpdateSessionRequest POST /panel/config/update-session 入参（v0.7 D-P23）：
+// 两项必填、单位秒、整体替换（跨字段校验须成对）。
+type UpdateSessionRequest struct {
+	AbsoluteTimeout *int64 `json:"absoluteTimeout"`
+	IdleTimeout     *int64 `json:"idleTimeout"`
+}
+
+// UpdateSessionResult POST /panel/config/update-session 响应（v0.7 D-P23）：
+// absoluteTimeout/idleTimeout 仍为运行中生效值，pending 为刚写入的待生效值
+// （与运行值一致时为 null——前端据此显示「已保存，重启服务后生效」与两组值）。
+type UpdateSessionResult struct {
+	Session SessionView `json:"session"`
 }
 
 // UploadCertificateRequest POST /panel/config/upload-certificate 入参

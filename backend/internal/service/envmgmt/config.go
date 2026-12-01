@@ -3,6 +3,7 @@ package envmgmt
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -10,7 +11,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
+	"unicode/utf8"
 
+	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
@@ -24,6 +28,7 @@ type ConfigFS struct {
 	Glob      func(string) ([]string, error)
 	LookPath  func(string) (string, error)
 	Run       func(ctx context.Context, name string, args []string) (string, error)
+	FileSize  func(string) (int64, error)
 }
 
 type configFS struct {
@@ -33,6 +38,7 @@ type configFS struct {
 	glob      func(string) ([]string, error)
 	lookPath  func(string) (string, error)
 	run       func(ctx context.Context, name string, args []string) (string, error)
+	fileSize  func(string) (int64, error)
 }
 
 func (c *ConfigFS) asFS() configFS {
@@ -55,6 +61,9 @@ func (c *ConfigFS) asFS() configFS {
 	if c.Run != nil {
 		out.run = c.Run
 	}
+	if c.FileSize != nil {
+		out.fileSize = c.FileSize
+	}
 	return out
 }
 
@@ -75,17 +84,50 @@ func prodConfigFS() configFS {
 			err := cmd.Run()
 			return buf.String(), err
 		},
+		fileSize: func(p string) (int64, error) {
+			fi, err := os.Stat(p)
+			if err != nil {
+				return 0, err
+			}
+			return fi.Size(), nil
+		},
 	}
 }
 
+// 业务常量（api §3.4 v1.7，D-25/D-26）。
+const (
+	// ConfigFileMaxBytes 环境主配置文件读写大小上限 = 1 MiB（D-26）。
+	ConfigFileMaxBytes = 1 << 20
+	// ConfigFileBodyMaxBytes 保存接口请求体上限 = 上限 + 64 KiB JSON 开销
+	// （D-26 ⑤；MaxBytesReader 双保险，沿 dbmgmt 先例）。
+	ConfigFileBodyMaxBytes = ConfigFileMaxBytes + 64<<10
+	// ConfigApplyTimeout 配置生效时 nginx -s reload 单命令超时（D-25）。
+	ConfigApplyTimeout = 30 * time.Second
+	// ConfigApplyReasonMaxBytes 生效失败原因文本截断上限（D-25）。
+	ConfigApplyReasonMaxBytes = 512
+	// ConfigFileMaxBytesHuman 用户可见上限表述（D-26：文案写「1 MB」）。
+	ConfigFileMaxBytesHuman = "1 MB"
+)
+
 // ---- DTO ----
 
-// ConfigFileView 配置文件条目。
+// ConfigFileView 配置文件条目（sizeBytes/tooLarge 为 v1.7 D-26 additive）。
 type ConfigFileView struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Path   string `json:"path"`
-	Exists bool   `json:"exists"`
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	Path      string `json:"path"`
+	Exists    bool   `json:"exists"`
+	SizeBytes *int64 `json:"sizeBytes"`
+	TooLarge  bool   `json:"tooLarge"`
+}
+
+// ApplyResult 配置生效结果回报（v1.7 D-25；outcome/action 为编译期结果值，
+// 非枚举池条目）：保存成功恒 code=0，生效失败只在本结构表达、不回滚文件。
+type ApplyResult struct {
+	Outcome string  `json:"outcome"` // applied | failed | skipped
+	Action  *string `json:"action"`  // reload | restart | null
+	Reason  *string `json:"reason"`  // failed=可读原因（≤512 字节）；skipped=说明；applied=null
+	Unit    *string `json:"unit"`    // 服务单元名；无单元为 null
 }
 
 // SettingView 常用配置项。
@@ -115,29 +157,38 @@ type ConfigFileContentData struct {
 	Content string `json:"content"`
 }
 
-// ConfigFileSavedData POST /env/env/save-config-file。
+// ConfigFileSavedData POST /env/env/save-config-file（apply=v1.7 D-25 additive）。
 type ConfigFileSavedData struct {
-	FileID string `json:"fileId"`
-	Path   string `json:"path"`
+	FileID string      `json:"fileId"`
+	Path   string      `json:"path"`
+	Apply  ApplyResult `json:"apply"`
 }
 
-// SettingsSavedData POST /env/env/save-settings。
+// SettingsSavedData POST /env/env/save-settings（apply=v1.7 D-25 additive）。
 type SettingsSavedData struct {
-	EnvType string   `json:"envType"`
-	Keys    []string `json:"keys"`
+	EnvType string      `json:"envType"`
+	Keys    []string    `json:"keys"`
+	Apply   ApplyResult `json:"apply"`
 }
 
-// VersionItem 仓库可装版本。
+// VersionItem 仓库可装版本（relation=v1.8 W-10 additive：newer/same/older；
+// null=无法判断或未装）。
 type VersionItem struct {
-	Version string `json:"version"`
-	Current bool   `json:"current"`
+	Version  string  `json:"version"`
+	Current  bool    `json:"current"`
+	Relation *string `json:"relation"`
 }
 
-// VersionListData GET /env/env/versions。
+// VersionListData GET /env/env/versions（latest/upgradeAvailable/note 为 v1.6
+// C5 additive 可空字段——D-24 同一检测逻辑；未装环境 upgradeAvailable=null、
+// note=「未安装」）。
 type VersionListData struct {
-	EnvType  string        `json:"envType"`
-	Current  string        `json:"current"`
-	Versions []VersionItem `json:"versions"`
+	EnvType          string        `json:"envType"`
+	Current          string        `json:"current"`
+	Latest           *string       `json:"latest"`
+	UpgradeAvailable *bool         `json:"upgradeAvailable"`
+	Note             *string       `json:"note"`
+	Versions         []VersionItem `json:"versions"`
 }
 
 // ---- 目录（编译期，按发行版常见路径探测）----
@@ -262,7 +313,7 @@ func envSettingDefs(envType string) []settingDef {
 				Find: sp("port"), Write: func(indent, value string) string { return text(indent, "port %s", value) }},
 			{Key: "bind", Label: "监听地址", Type: "text", FileID: "redis",
 				Find: sp("bind"), Write: func(indent, value string) string { return text(indent, "bind %s", value) }},
-			{Key: "maxmemory", Label: "内存上限", Hint: "如 256mb，空表示不限制", Type: "text", FileID: "redis",
+			{Key: "maxmemory", Label: "内存上限", Hint: "如 256mb；填 0 表示不限制", Type: "text", FileID: "redis",
 				Find: sp("maxmemory"), Write: func(indent, value string) string { return text(indent, "maxmemory %s", value) }},
 			{Key: "timeout", Label: "空闲超时（秒）", Type: "number", FileID: "redis",
 				Find: sp("timeout"), Write: func(indent, value string) string { return text(indent, "timeout %s", value) }},
@@ -295,23 +346,40 @@ func sanitizeSettingValue(v string) (string, error) {
 	return v, nil
 }
 
+// captureValue 按匹配规则在文件内容中捕获当前值。v1.7（D-22 用户裁决）：匹配
+// 到的是被注释的示例行且取值为占位符形态 `<…>`（如 Redis 默认配置
+// `# maxmemory <bytes>`）时按未配置读取（value=""）——不把示例占位符当现值
+// 展示给用户。被注释但取值非占位符（如 php.ini `; memory_limit = 128M`）保持
+// 既有口径原样捕获。
 func captureValue(re *regexp.Regexp, content string) string {
 	m := re.FindStringSubmatch(content)
 	if m == nil {
 		return ""
 	}
-	line := m[0]
-	line = strings.TrimSpace(strings.TrimPrefix(line, m[1]))
+	commented := false
+	trimmedLine := strings.TrimSpace(m[0])
+	if strings.HasPrefix(trimmedLine, "#") || strings.HasPrefix(trimmedLine, ";") {
+		commented = true
+	}
+	line := strings.TrimSpace(strings.TrimPrefix(m[0], m[1]))
 	line = strings.TrimLeft(line, ";#")
 	line = strings.TrimSpace(line)
+	val := ""
 	if i := strings.IndexAny(line, "=:"); i >= 0 {
-		return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line[i+1:]), ";"))
+		val = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line[i+1:]), ";"))
+	} else if fields := strings.Fields(line); len(fields) >= 2 {
+		val = strings.TrimSuffix(fields[len(fields)-1], ";")
 	}
-	fields := strings.Fields(line)
-	if len(fields) >= 2 {
-		return strings.TrimSuffix(fields[len(fields)-1], ";")
+	if commented && isPlaceholderValue(val) {
+		return ""
 	}
-	return ""
+	return val
+}
+
+// isPlaceholderValue 判断取值是否为配置示例占位符形态 `<…>`。
+func isPlaceholderValue(v string) bool {
+	v = strings.TrimSpace(v)
+	return strings.HasPrefix(v, "<") && strings.HasSuffix(v, ">")
 }
 
 func (s *Service) resolveFiles(envType string) []ConfigFileView {
@@ -341,6 +409,13 @@ func (s *Service) resolveFiles(envType string) []ConfigFileView {
 				view.Path = p
 			}
 		}
+		if view.Exists && s.cfs.fileSize != nil {
+			if size, err := s.cfs.fileSize(view.Path); err == nil {
+				sz := size
+				view.SizeBytes = &sz
+				view.TooLarge = size > ConfigFileMaxBytes
+			}
+		}
 		out = append(out, view)
 	}
 	return out
@@ -368,7 +443,8 @@ func (s *Service) listItem(ctx context.Context, envType string) (EnvItem, error)
 	return EnvItem{}, errcodeInvalidEnvType()
 }
 
-// EnvProfile GET /env/env/profile。
+// EnvProfile GET /env/env/profile。v1.7（D-26）：超过 CONFIG_FILE_MAX_BYTES 的
+// 文件不读内容——其常用项当前值为空串，configFiles[] 以 tooLarge=true 标注。
 func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileData, error) {
 	entry := CatalogByType(envType)
 	if entry == nil {
@@ -381,7 +457,7 @@ func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileDa
 	files := s.resolveFiles(envType)
 	fileContent := map[string]string{}
 	for _, f := range files {
-		if !f.Exists {
+		if !f.Exists || f.TooLarge {
 			continue
 		}
 		b, err := s.cfs.readFile(f.Path)
@@ -408,7 +484,15 @@ func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileDa
 	}, nil
 }
 
-// ConfigFileGet GET /env/env/config-file。
+// errConfigTooLarge ENV_007 超读取上限形态（D-26：data={path,sizeBytes,limitBytes,reason}）。
+func errConfigTooLarge(path string, size int64) *errcode.Error {
+	return errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
+		"path": path, "sizeBytes": size, "limitBytes": int64(ConfigFileMaxBytes),
+		"reason": "文件大小超过读取上限 " + ConfigFileMaxBytesHuman + "，无法在面板中打开"})
+}
+
+// ConfigFileGet GET /env/env/config-file。v1.7（D-26）：读取前取文件大小，超限
+// 拒绝（不读取内容），ENV_007 data={path,sizeBytes,limitBytes,reason}。
 func (s *Service) ConfigFileGet(_ context.Context, envType, fileID string) (*ConfigFileContentData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
@@ -420,6 +504,11 @@ func (s *Service) ConfigFileGet(_ context.Context, envType, fileID string) (*Con
 	if !f.Exists {
 		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"path": f.Path, "reason": "文件不存在"})
 	}
+	if s.cfs.fileSize != nil {
+		if size, err := s.cfs.fileSize(f.Path); err == nil && size > ConfigFileMaxBytes {
+			return nil, errConfigTooLarge(f.Path, size)
+		}
+	}
 	b, err := s.cfs.readFile(f.Path)
 	if err != nil {
 		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"path": f.Path, "reason": err.Error()})
@@ -427,24 +516,42 @@ func (s *Service) ConfigFileGet(_ context.Context, envType, fileID string) (*Con
 	return &ConfigFileContentData{FileID: f.ID, Path: f.Path, Content: string(b)}, nil
 }
 
-// ConfigFileSave POST /env/env/save-config-file：备份→写入→校验→失败回滚→重载服务。
+// ConfigFileSave POST /env/env/save-config-file：读取大小前置（D-26）→ 读原
+// 内容留内存 → 写入（0644）→ 配置校验（nginx/Apache）→ 校验失败还原原内容
+// （ENV_008）→ 通过后生效一次并把结果经 apply 回报（v1.7 D-25：生效失败不回滚
+// 文件、保存成功恒 code=0）→ 审计 env_config_updated（detail 含生效结果）。
 func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, envType, fileID, content string) (*ConfigFileSavedData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
+	}
+	if len(content) > ConfigFileMaxBytes {
+		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
+			Field: "content", Message: "内容超过 " + ConfigFileMaxBytesHuman + " 大小上限"})
 	}
 	f, ok := s.fileByID(envType, fileID)
 	if !ok || !f.Exists {
 		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"reason": "配置文件不存在"})
 	}
-	if err := s.writeConfigFile(ctx, envType, f, []byte(content)); err != nil {
-		return nil, err
+	if s.cfs.fileSize != nil {
+		if size, err := s.cfs.fileSize(f.Path); err == nil && size > ConfigFileMaxBytes {
+			return nil, errConfigTooLarge(f.Path, size)
+		}
+	}
+	apply, perr := s.saveConfigPipeline(ctx, envType, []saveItem{{file: f, content: []byte(content)}})
+	if perr != nil {
+		return nil, perr
 	}
 	s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
-		map[string]any{"envType": envType, "fileId": fileID, "path": f.Path})
-	return &ConfigFileSavedData{FileID: f.ID, Path: f.Path}, nil
+		applyAuditDetail(map[string]any{"envType": envType, "fileId": fileID, "path": f.Path}, apply))
+	return &ConfigFileSavedData{FileID: f.ID, Path: f.Path, Apply: apply}, nil
 }
 
-// SettingsSave POST /env/env/save-settings。
+// SettingsSave POST /env/env/save-settings（v1.7 D-22 全有或全无）：未知键
+// AUTH_012、取值白名单 ENV_008 → 按键所属文件分组，**先在内存中对每个涉及
+// 文件完成改写**（涉及文件超限 ENV_007、改写后将超限 ENV_008，均写入前拒绝）
+// → 按清单顺序逐个写入 → 任一文件写入失败：已写入的文件全部还原后才返回
+// ENV_008 → 校验失败：全部还原并返回 ENV_008 → 全部写入且校验通过后生效一次
+// （D-25 apply 回报）→ 审计（不含取值）。
 func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, envType string, values map[string]string) (*SettingsSavedData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
@@ -457,7 +564,7 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 	for _, d := range defs {
 		byKey[d.Key] = d
 	}
-	// 按文件聚合，一次读改写。
+	// 按文件聚合（保清单顺序）；先做键与取值校验。
 	perFile := map[string]map[string]string{}
 	keys := make([]string, 0, len(values))
 	for k, raw := range values {
@@ -475,10 +582,33 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 		perFile[d.FileID][k] = v
 		keys = append(keys, k)
 	}
-	for fileID, kv := range perFile {
+	if len(keys) == 0 {
+		// 空提交：无文件写入、不生效（D-22：apply.outcome=skipped 如实）。
+		skip := applySkipped("没有需要保存的配置项", "")
+		s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
+			applyAuditDetail(map[string]any{"envType": envType, "keys": keys}, skip))
+		return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: skip}, nil
+	}
+	// 涉及文件按清单顺序排列。
+	var fileIDs []string
+	seen := map[string]bool{}
+	for _, d := range defs {
+		if _, ok := perFile[d.FileID]; ok && !seen[d.FileID] {
+			seen[d.FileID] = true
+			fileIDs = append(fileIDs, d.FileID)
+		}
+	}
+	// 先在内存算好全部新内容（读取 + 大小前置校验 + 改写），失败即拒绝写入。
+	items := make([]saveItem, 0, len(fileIDs))
+	for _, fileID := range fileIDs {
 		f, ok := s.fileByID(envType, fileID)
 		if !ok || !f.Exists {
 			return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"reason": "配置文件不存在", "fileId": fileID})
+		}
+		if s.cfs.fileSize != nil {
+			if size, err := s.cfs.fileSize(f.Path); err == nil && size > ConfigFileMaxBytes {
+				return nil, errConfigTooLarge(f.Path, size)
+			}
 		}
 		b, err := s.cfs.readFile(f.Path)
 		if err != nil {
@@ -486,7 +616,7 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 		}
 		content := string(b)
 		for _, d := range defs {
-			v, ok := kv[d.Key]
+			v, ok := perFile[d.FileID][d.Key]
 			if !ok {
 				continue
 			}
@@ -499,29 +629,174 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 				content += d.Write("", v) + "\n"
 			}
 		}
-		if err := s.writeConfigFile(ctx, envType, f, []byte(content)); err != nil {
-			return nil, err
+		if len(content) > ConfigFileMaxBytes {
+			return nil, errcode.ErrEnvConfigInvalid.WithData(map[string]any{
+				"reason": "改写后的 " + f.Label + " 将超过 " + ConfigFileMaxBytesHuman + " 大小上限，无法保存"})
 		}
+		items = append(items, saveItem{file: f, content: []byte(content)})
+	}
+	apply, perr := s.saveConfigPipeline(ctx, envType, items)
+	if perr != nil {
+		return nil, perr
 	}
 	s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
-		map[string]any{"envType": envType, "keys": keys})
-	return &SettingsSavedData{EnvType: envType, Keys: keys}, nil
+		applyAuditDetail(map[string]any{"envType": envType, "keys": keys}, apply))
+	return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: apply}, nil
 }
 
-func (s *Service) writeConfigFile(ctx context.Context, envType string, f ConfigFileView, content []byte) error {
-	orig, err := s.cfs.readFile(f.Path)
-	if err != nil {
-		return errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"path": f.Path, "reason": err.Error()})
+// saveItem 单文件待写入项（原内容留在内存，失败还原用）。
+type saveItem struct {
+	file    ConfigFileView
+	content []byte
+}
+
+// saveConfigPipeline 多文件写回管线（v1.7 D-21/D-22/D-25）：逐个写入 → 任一
+// 写入失败已写入的全部还原（全有或全无）→ 校验一次（nginx/Apache；失败全部
+// 还原）→ 通过后生效一次并回报结果。写入/校验失败返回 ENV_008（保存未成功，
+// 文件已还原）；**生效失败不是错误**——文件已保存，结果经 ApplyResult
+// outcome=failed 回报，保存成功恒 code=0（D-25 ⑤）。原内容仅在管线内存中
+// 保留，不落备份文件。
+func (s *Service) saveConfigPipeline(ctx context.Context, envType string, items []saveItem) (ApplyResult, error) {
+	// 读原内容留内存（还原依据）。
+	origins := make([][]byte, len(items))
+	for i, it := range items {
+		orig, err := s.cfs.readFile(it.file.Path)
+		if err != nil {
+			return ApplyResult{}, errcode.ErrEnvConfigUnavailable.WithData(
+				map[string]any{"path": it.file.Path, "reason": "读取原内容失败：" + err.Error()})
+		}
+		origins[i] = orig
 	}
-	if err := s.cfs.writeFile(f.Path, content, 0o644); err != nil {
-		return errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": "写入失败：" + err.Error()})
+	// 逐个写入；失败 → 已写入的全部还原（ENV_008 reason 注明已恢复）。
+	written := 0
+	for i, it := range items {
+		if err := s.cfs.writeFile(it.file.Path, it.content, 0o644); err != nil {
+			reason := "写入失败：" + it.file.Label + "（已恢复原内容）：" + err.Error()
+			if rerr := s.restoreAll(items[:written], origins[:written]); rerr != nil {
+				reason += "；还原失败，请人工检查：" + strings.Join(rerr, "、")
+			}
+			return ApplyResult{}, errcode.ErrEnvConfigInvalid.WithData(
+				map[string]any{"reason": reason, "fileId": it.file.ID})
+		}
+		written = i + 1
 	}
+	// 校验一次；失败 → 全部还原（I-10：配置保存不写坏文件）。
 	if verr := s.validateConfig(ctx, envType); verr != nil {
-		_ = s.cfs.writeFile(f.Path, orig, 0o644)
-		return errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": verr.Error()})
+		reason := verr.Error()
+		if rerr := s.restoreAll(items, origins); rerr != nil {
+			reason += "；还原失败，请人工检查：" + strings.Join(rerr, "、")
+		} else {
+			reason += "（已恢复原内容）"
+		}
+		return ApplyResult{}, errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": reason})
 	}
-	s.reloadAfterConfig(ctx, envType)
-	return nil
+	return s.applyConfig(ctx, envType), nil
+}
+
+// restoreAll 还原全部已写入文件（返回还原失败的路径清单；逐个尽力还原）。
+func (s *Service) restoreAll(items []saveItem, origins [][]byte) []string {
+	var failed []string
+	for i, it := range items {
+		if err := s.cfs.writeFile(it.file.Path, origins[i], 0o644); err != nil {
+			failed = append(failed, it.file.Path)
+		}
+	}
+	return failed
+}
+
+// applyConfig 配置生效（v1.7 D-25）：①前置——目录条目无服务单元 → 不生效
+// （skipped）；有单元但服务未运行（或运行态不可知，fail-closed）→ 不生效且
+// **不因保存而启动服务**；②nginx 且运行中 → nginx -s reload（失败不再自动
+// 回退重启）；③其余 → RestartUnit（网关等待 Job 终态 ≤90s，与 service-mgmt
+// 同口径），必须检查 JobResult.Succeeded（W-05）；④生效只做一次。
+func (s *Service) applyConfig(ctx context.Context, envType string) ApplyResult {
+	entry := CatalogByType(envType)
+	if entry == nil || (len(entry.UnitByFamily) == 0 && len(entry.UnitPatternByFamily) == 0) {
+		return applySkipped("该环境没有需要重新加载的服务", "")
+	}
+	ch := s.pack.DetectChannel()
+	unit, detail, _ := s.unitFor(ctx, entry, ch.Family)
+	if unit == "" {
+		return applySkipped("该环境没有需要重新加载的服务", "")
+	}
+	if detail.ActiveState != "active" {
+		return applySkipped("服务当前未运行，新配置将在服务下次启动时生效", unit)
+	}
+	if envType == storeenv.EnvNginx {
+		if p, err := s.cfs.lookPath("nginx"); err == nil {
+			rctx, cancel := context.WithTimeout(ctx, ConfigApplyTimeout)
+			defer cancel()
+			if out, rerr := s.cfs.run(rctx, p, []string{"-s", "reload"}); rerr == nil {
+				return applyDone("reload", "")
+			} else {
+				reason := strings.TrimSpace(out)
+				if reason == "" {
+					reason = rerr.Error()
+				}
+				return applyFailed("reload", "重新加载失败："+truncateApplyReason(reason), unit)
+			}
+		}
+		return applyFailed("reload", "重新加载失败：找不到 nginx，无法重新加载配置", unit)
+	}
+	jr, err := s.sysd.RestartUnit(ctx, unit)
+	if err != nil {
+		if errors.Is(err, sysd.ErrJobTimeout) {
+			return applyFailed("restart", "服务重启超时（90 秒内未完成），服务可能仍在启动中", unit)
+		}
+		return applyFailed("restart", "服务重启失败："+truncateApplyReason(err.Error()), unit)
+	}
+	if !jr.Succeeded {
+		reason := jr.Reason
+		if reason == "" {
+			reason = "systemd 任务未成功完成"
+		}
+		return applyFailed("restart", "服务重启失败（"+reason+"）", unit)
+	}
+	return applyDone("restart", "")
+}
+
+// ---- ApplyResult 便捷构造 ----
+
+func strPtrOf(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+func applyDone(action, reason string) ApplyResult {
+	return ApplyResult{Outcome: "applied", Action: strPtrOf(action), Reason: strPtrOf(reason)}
+}
+
+func applyFailed(action, reason, unit string) ApplyResult {
+	return ApplyResult{Outcome: "failed", Action: strPtrOf(action), Reason: strPtrOf(reason), Unit: strPtrOf(unit)}
+}
+
+func applySkipped(reason, unit string) ApplyResult {
+	return ApplyResult{Outcome: "skipped", Action: nil, Reason: strPtrOf(reason), Unit: strPtrOf(unit)}
+}
+
+// applyAuditDetail 审计 detail 增生效结果（v1.7：applyOutcome/applyAction；
+// 不含文件内容与取值）。
+func applyAuditDetail(base map[string]any, apply ApplyResult) map[string]any {
+	base["applyOutcome"] = apply.Outcome
+	if apply.Action != nil {
+		base["applyAction"] = *apply.Action
+	}
+	return base
+}
+
+// truncateApplyReason 生效失败原因截断（≤CONFIG_APPLY_REASON_MAX_BYTES 字节，
+// 回退到完整 rune 边界）。
+func truncateApplyReason(s string) string {
+	if len(s) <= ConfigApplyReasonMaxBytes {
+		return s
+	}
+	cut := s[:ConfigApplyReasonMaxBytes]
+	for len(cut) > 0 && !utf8.ValidString(cut) {
+		cut = cut[:len(cut)-1]
+	}
+	return cut
 }
 
 func (s *Service) validateConfig(ctx context.Context, envType string) error {
@@ -565,27 +840,13 @@ func (s *Service) validateConfig(ctx context.Context, envType string) error {
 	return nil
 }
 
-func (s *Service) reloadAfterConfig(ctx context.Context, envType string) {
-	entry := CatalogByType(envType)
-	if entry == nil {
-		return
-	}
-	ch := s.pack.DetectChannel()
-	unit, _, _ := s.unitFor(ctx, entry, ch.Family)
-	if unit == "" {
-		return
-	}
-	if envType == storeenv.EnvNginx {
-		if p, err := s.cfs.lookPath("nginx"); err == nil {
-			if _, err := s.cfs.run(ctx, p, []string{"-s", "reload"}); err == nil {
-				return
-			}
-		}
-	}
-	_, _ = s.sysd.RestartUnit(ctx, unit)
-}
-
-// ListVersions GET /env/env/versions。
+// ListVersions GET /env/env/versions（v1.6 补登 + C5 扩展 + v1.8 relation）：
+// 候选包名=目录首选；envpack ListVersions（apt madison / rpm 系 list
+// --showduplicates --cacheonly，W-04）解析去重保序；current=已装版本，「当前」
+// 标记=完全相等或任一侧前缀匹配，未命中且 current 非空 → 置顶补入
+// {version: current, current: true, relation: "same"}；**relation 由服务端按
+// 版本比较给出**（v1.8 W-10；current 为空时全为 null）；latest /
+// upgradeAvailable / note 为 C5 同一检测逻辑（经缓存，D-24）。
 func (s *Service) ListVersions(ctx context.Context, envType string) (*VersionListData, error) {
 	entry := CatalogByType(envType)
 	if entry == nil {
@@ -612,17 +873,23 @@ func (s *Service) ListVersions(ctx context.Context, envType string) (*VersionLis
 	if found {
 		current = cur
 	}
-	items := make([]VersionItem, 0, len(vers))
+	items := make([]VersionItem, 0, len(vers)+1)
 	seen := false
 	for _, v := range vers {
 		isCur := current != "" && (v == current || strings.HasPrefix(current, v) || strings.HasPrefix(v, current))
 		if isCur {
 			seen = true
 		}
-		items = append(items, VersionItem{Version: v, Current: isCur})
+		items = append(items, VersionItem{Version: v, Current: isCur,
+			Relation: s.relationFor(ctx, ch.Family, current, v)})
 	}
 	if current != "" && !seen {
-		items = append([]VersionItem{{Version: current, Current: true}}, items...)
+		items = append([]VersionItem{{Version: current, Current: true, Relation: strPtrOf("same")}}, items...)
 	}
-	return &VersionListData{EnvType: envType, Current: current, Versions: items}, nil
+	latest, avail, note := s.versionsVerdict(ctx, envType, ch.Family, pkg, current)
+	return &VersionListData{
+		EnvType: envType, Current: current,
+		Latest: latest, UpgradeAvailable: avail, Note: note,
+		Versions: items,
+	}, nil
 }
