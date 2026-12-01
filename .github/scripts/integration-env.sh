@@ -98,11 +98,19 @@ start_mysql() {
       "$SMOKE_DB_USER" "$host" "$SMOKE_DB_PASS" "$SMOKE_DB_USER" "$host" >> "$init"
   done
   chown mysql:mysql "$init" && chmod 0600 "$init"
-  # systemd 可用时也统一手工拉起：CI 是一次性环境，不需要服务单元，只要进程在、参数对。
   if [ "$SMOKE_SYSTEMD" = 1 ]; then
-    systemctl stop mysql 2>/dev/null || true
+    # 仍交给 systemd 启动（停服务会连带清掉 /var/run/mysqld，手工拉起会因建不了 socket 锁文件而退出）：
+    # 用 drop-in 覆盖 ExecStart 带上 --init-file。
+    local dropin=/etc/systemd/system/mysql.service.d/10-dougong-ci.conf
+    mkdir -p "$(dirname "$dropin")"
+    printf '[Service]\nExecStart=\nExecStart=/usr/sbin/mysqld --init-file=%s\n' "$init" > "$dropin"
+    systemctl daemon-reload
+    systemctl restart mysql
+  else
+    # 没有 systemd：发行版包已初始化好数据目录，直接后台拉起；socket 目录要自己建。
+    mkdir -p /var/run/mysqld && chown mysql:mysql /var/run/mysqld
+    nohup mysqld --user=mysql --init-file="$init" >/var/log/dougong-mysql.log 2>&1 &
   fi
-  nohup mysqld --user=mysql --init-file="$init" >/var/log/dougong-mysql.log 2>&1 &
   wait_for "MySQL 就绪（冒烟账号可登录）" 120 \
     env MYSQL_PWD="$SMOKE_DB_PASS" mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u "$SMOKE_DB_USER" -e 'SELECT 1'
   rm -f "$init"
