@@ -2,25 +2,25 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.4 |
+| 版本 | v2.7 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-19（v2.4 db-tools ToolCredentialGateway OHS 提供方登记，零 HTTP/DDL 变更；v2.3.1 §3.4 补记 DBM_029 沿存） |
-| 输入 | prd-database-mgmt.md v1.2、domain-model.md v1.23、d0-clarification-database-mgmt.md、D1 三文档 v1.2；**v2.3 增量**：d0-clarification-database-mgmt-ux-2026-11-18.md（用户实机反馈 5 项拍板 Q1~Q6）、ADR-031（D-18 修订）、prd-database-mgmt.md v1.2 FR-24~39 与待对齐-11；v2.2 安装后配置就绪联动输入沿旧（d0-clarification-2026-11-17-bootstrap.md、api-env-mgmt.md v1.2、prd-env-mgmt.md v1.2 FR-07） |
-| 接口规约 | 无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计；认证=HttpOnly Cookie 会话 + CSRF token（R-02）；鉴权=RBAC 两角色边界矩阵（ADR-018）；与 api-account-auth.md 同一响应/错误码契约 |
+| 最后更新 | 2026-11-30（v2.7 消费侧定稿同步〔api-db-tools.md v1.9 D-28〕：§4.9 落定提供方两条依赖——①每次成功写入登录信息都推进 cred_updated_at〔CredentialsUpdatedAt 来源；四个写点与不推进情形写明〕、②读取顺序先取 CredentialsUpdatedAt 再取凭据〔反序会在并发改密窗口把旧串标成已同步〕；5.1 消费登记写全（db_tool.cred_synced_at〔迁移 025，已批准〕的比对点与写入点）；文档头「接口规约」按 go-vue3 现状订正；零 HTTP/零 DDL/零错误码变更。v2.6 契约对齐〔主会话裁定〕：「实例登录信息变更」进程内契约与消费方 db-tools 统一为一个口径——订阅方回调 `OnInstanceCredentialsChanged(ctx, instanceID)`〔载荷只含实例标识〕、登记方法 `RegisterCredentialChangeSubscriber` 不变、`ReadyInfo.CredentialsUpdatedAt` 保留；新增 D-30 调用语义〔落库事务提交后、响应写出前、同步、不重试、等待上限 30s〕；零 HTTP/零 DDL/零错误码变更。v2.5 v0.7 迭代增量：备份实例信息 OHS 补登 + MongoDB 连接信息分支〔§4.10 新增〕、工具登录信息变更通知提供方关系〔§4.9 扩展〕、+DBM_030；零 HTTP/零 DDL/零迁移变更；v2.4 db-tools ToolCredentialGateway OHS 提供方登记、v2.3.1 §3.4 补记 DBM_029 沿存） |
+| 输入 | prd-database-mgmt.md v1.4（v1.3：FR-40 实例连接信息供给 / FR-41 登录信息变更通知，待对齐-12；v1.4：通知契约口径与消费方统一）、domain-model.md v1.23、d0-clarification-database-mgmt.md、D1 三文档 v1.3；**v2.5 增量**：d0-clarification-v0.7-iteration-2026-11-30.md（v0.7 迭代 D0 报告批4：C2 为备份提供实例信息 / B7 实例密码修改后数据库工具换用新登录信息）+ api-cron-backup.md v2.0（消费方契约登记 D-15~D-18）；**v2.6 增量**：主会话裁定（提供方 database-mgmt 与消费方 db-tools 的「实例登录信息变更」契约统一口径）+ api-db-tools.md v1.9 D-28（消费方侧登记）；**v2.3 增量**：d0-clarification-database-mgmt-ux-2026-11-18.md（用户实机反馈 5 项拍板 Q1~Q6）、ADR-031（D-18 修订）、prd-database-mgmt.md v1.2 FR-24~39 与待对齐-11；v2.2 安装后配置就绪联动输入沿旧（d0-clarification-2026-11-17-bootstrap.md、api-env-mgmt.md v1.2、prd-env-mgmt.md v1.2 FR-07）；**v2.7 增量**：api-db-tools.md v1.9 D-28 定稿（消费侧持久化 db_tool.cred_synced_at〔迁移 025，已批准〕；比对点 GET /dbtool/tool/list、POST /dbtool/access/open、/access/reopen；写入点 install 终态 / upgrade 终态 / 通知触发的刷新成功 / access/rotate 成功） |
+| 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018）；路径沿项目三段式 `/db/{resource}/{action}`（G1-08）、读 GET / 写 POST；与 api-account-auth.md 同一响应/错误码契约 |
 
 ## 1. 模块设计概述
 
 ### 1.1 业务背景及目标
 
-数据库管理是斗拱面板 M4 里程碑模块：解决「自托管运维者如何用面板接管并治理服务器上已装的 MySQL/MariaDB 与 Redis 实例」的问题——本机探测发现即纳管（R-15，不要求重装）、凭据密文接管（⚠️A18 只进不出）、MySQL 库/用户/库级授权/root 密码治理、双引擎实况观测（状态概览/进程列表/info/慢日志）、mysqldump 备份导出导入（R-08 参数数组）、Redis key 只读浏览（MVP 严格只读）。M4 验收硬项：发现存量 MySQL → 建库/建用户/授权/改密码/备份导出再导入成功；Redis 状态与慢日志展示正确；所有操作可审计（idea.md §6 M4）。服务对象：管理员（admin，全部治理与数据动作）、只读用户（readonly，元数据查看接口）。**v2.3 增量（2026-11-18 用户实机反馈轮 Q1~Q6）**：治理深度下探——MySQL/MariaDB 表级治理（表清单/结构/分页行数据/单列主键行写/删表，D-22）与 MongoDB 库/集合/文档治理（删库/建集合/删集合/文档 CRUD，D-23/D-25 修订 D-18）；探测登记改 TCP 优先两阶段+socket 兜底+rescan 保守清理（D-21）；角色口径细化 Q6（D-24：元数据两角色/数据内容+写操作 admin 专属）；呈现层 F2/F5 归前端与 panel-core（本 API 文档零接口承载，面包屑动态段取 instance/list 既有 DTO）。
+数据库管理是斗拱面板 M4 里程碑模块：解决「自托管运维者如何用面板接管并治理服务器上已装的 MySQL/MariaDB 与 Redis 实例」的问题——本机探测发现即纳管（R-15，不要求重装）、凭据密文接管（⚠️A18 只进不出）、MySQL 库/用户/库级授权/root 密码治理、双引擎实况观测（状态概览/进程列表/info/慢日志）、mysqldump 备份导出导入（R-08 参数数组）、Redis key 只读浏览（MVP 严格只读）。M4 验收硬项：发现存量 MySQL → 建库/建用户/授权/改密码/备份导出再导入成功；Redis 状态与慢日志展示正确；所有操作可审计（idea.md §6 M4）。服务对象：管理员（admin，全部治理与数据动作）、只读用户（readonly，元数据查看接口）。**v2.3 增量（2026-11-18 用户实机反馈轮 Q1~Q6）**：治理深度下探——MySQL/MariaDB 表级治理（表清单/结构/分页行数据/单列主键行写/删表，D-22）与 MongoDB 库/集合/文档治理（删库/建集合/删集合/文档 CRUD，D-23/D-25 修订 D-18）；探测登记改 TCP 优先两阶段+socket 兜底+rescan 保守清理（D-21）；角色口径细化 Q6（D-24：元数据两角色/数据内容+写操作 admin 专属）；呈现层 F2/F5 归前端与 panel-core（本 API 文档零接口承载，面包屑动态段取 instance/list 既有 DTO）。**v2.5 增量（2026-11-30，v0.7 迭代 D0 报告批4 C2/B7）**：本模块作为实例档案与登录信息的唯一持有者，补齐「实例信息」的对外供给关系——①为定时备份（cron-backup）供给实例信息：实例档案读取（可备份性判定）、MySQL/MariaDB 导出流（已落码，本版补登）、MongoDB 连接信息与登录信息（新增，临时密码文件形态，§4.10）；②为数据库工具（db-tools）承担登录信息变更的提供方义务：读取恒为最新 + 变更提交后主动通知 + 最近更新时间可见（§4.9 扩展）。两项均为进程内契约，HTTP 接口/DTO/DDL 零变更，用户可感知面仅限三处登录信息写点成功后的提示文案（D4）。
 
 ### 1.2 边界说明
 
 | 项 | 说明 |
 |----|------|
-| 本模块做 | 实例探测纳管/凭据配置/移除（⚠️A20）、库与用户 CRUD 与库级授权、root/Redis 密码修改、状态概览/进程列表/info/慢日志观测、库级备份导出导入、key 只读浏览；**v2.3 +MySQL 表级治理（表清单/结构/行数据分页/单列主键行写/删表）与 MongoDB 库/集合/文档治理（删库/建集合/删集合/文档分页/插入/编辑/删除）** |
-| 本模块不做（接口边界） | ① PostgreSQL（二期，ADR-007）与 SQL 查询工作台/在线执行 SQL（不做，D0 OUT）；② Redis 数据编辑/删除 key/发布订阅（MVP 只读）；③ 实例进程启停/自启（service-mgmt，systemd 层）；④ 定时备份任务与轮转（cron-backup M8——其数据库备份源拟复用本模块 DbGateway.DumpDatabase，契约由该模块 D2/D3 定义）；⑤ 凭据任何形式的回显/导出（⚠️A18：无任何读取出口）；⑥ dbmysql/dbredis 适配器实现（后端工程，本模块经 DbGateway 网关契约消费，4.1.5）；**⑦ v2.3 新增 OUT：MySQL 插入行/建表/多列主键行写（后续迭代）、MongoDB 聚合管道/索引管理/分片管理（后续迭代）、凭据自动迁移 socket→TCP（不做，D-21 保守口径）、远程实例新增探测目标（探测集仍编译期常量）、mongodump/mongorestore（二期）** |
-| 与存储的关系 | SQLite 单文件（ADR-011）；唯一持久化=实例档案合一表 db_instance（D-01，含凭据密文列 D-02）；database/db_user/key 等引擎内对象零台账不落库（domain-model v1.9 D2 判定）；**v2.3：data_table/table_row/mongo_collection/mongo_document 同为零台账投影实体（domain-model v1.23），DDL 零变更无新表无迁移** |
+| 本模块做 | 实例探测纳管/凭据配置/移除（⚠️A20）、库与用户 CRUD 与库级授权、root/Redis 密码修改、状态概览/进程列表/info/慢日志观测、库级备份导出导入、key 只读浏览；**v2.3 +MySQL 表级治理（表清单/结构/行数据分页/单列主键行写/删表）与 MongoDB 库/集合/文档治理（删库/建集合/删集合/文档分页/插入/编辑/删除）**；**v2.5 +两项进程内协作（无 HTTP、无用户入口）：备份实例信息供给（§4.10——实例档案读取 / MySQL·MariaDB 导出流与库清单 / MongoDB 连接信息与登录信息）与工具登录信息变更通知（§4.9 扩展）** |
+| 本模块不做（接口边界） | ① PostgreSQL（二期，ADR-007）与 SQL 查询工作台/在线执行 SQL（不做，D0 OUT）；② Redis 数据编辑/删除 key/发布订阅（MVP 只读）；③ 实例进程启停/自启（service-mgmt，systemd 层）；④ 定时备份任务与轮转（cron-backup M8——**v2.5 修订**：备份所需的实例档案、导出流与 MongoDB 连接信息/登录信息由本模块进程内提供〔§4.10〕，调度、mongodump 执行与产物管理归 cron-backup〔api-cron-backup.md D-17〕）；⑤ 凭据任何形式的回显/导出（⚠️A18：无任何读取出口——**进程内 OHS 向 db-tools 返回明文、向 cron-backup 提供临时密码文件为服务端内部通道，不构成 HTTP 出口**）；⑥ dbmysql/dbredis 适配器实现（后端工程，本模块经 DbGateway 网关契约消费，4.1.5）；**⑦ v2.3 新增 OUT：MySQL 插入行/建表/多列主键行写（后续迭代）、MongoDB 聚合管道/索引管理/分片管理（后续迭代）、凭据自动迁移 socket→TCP（不做，D-21 保守口径）、远程实例新增探测目标（探测集仍编译期常量）；v2.5 修订：mongodump/mongorestore 的执行不在本模块（定时备份归 cron-backup；面板内手动 MongoDB 导出/导入不做；归档还原不在本轮）**；**⑧ v2.5 新增 OUT：Redis 实例备份（RDB/AOF 持久化文件备份材料未列——本模块在实例档案读取中如实返回引擎，由消费方拒绝）、socket 连接方式 MongoDB 实例的备份（MongoDumpTarget 拒绝 DBM_030；**已裁决不支持**——D0 §8.1，2026-11-30 用户接受，不放宽）、mongodump 二进制的安装与版本管理（部署侧）** |
+| 与存储的关系 | SQLite 单文件（ADR-011）；唯一持久化=实例档案合一表 db_instance（D-01，含凭据密文列 D-02）；database/db_user/key 等引擎内对象零台账不落库（domain-model v1.9 D2 判定）；**v2.3：data_table/table_row/mongo_collection/mongo_document 同为零台账投影实体（domain-model v1.23），DDL 零变更无新表无迁移**；**v2.5：DDL 零变更、零迁移、零新领域对象**（临时密码文件/通知载荷为过程数据，登录信息最近更新时间复用既有 cred_updated_at 列） |
 
 ### 1.3 设计决策
 
@@ -52,7 +52,10 @@
 | D-24 | **角色口径 Q6（v2.3）：元数据两角色 / 数据内容+写操作 admin 专属**——元数据 GET（table/list、table/structure、mcoll/list、mdb/list 既有）admin+readonly；数据内容 GET（row/list、mdoc/list）admin 专属（沿 key/list D0 先例「key 值属数据内容取出」）；全部新增 POST admin+CSRF；readonly 进入浏览页可见元数据，数据区负空间「数据内容仅管理员可见」（前端不请求数据内容接口；越界请求 AUTH_008 全局边界拒绝） | D0 Q6 拍板；ADR-018 全可看口径在数据内容维度的从紧细化，与既有 key 浏览判例一致；权限矩阵见 3.3 |
 | D-25 | **D-18 修订（ADR-031）+ Mongo 系统库删除保护（v2.3）**：库清单由只读投影改为可管理——mdb/list DTO 不变（前端操作列承载），+mdb/dropdb（dropDatabase 不可逆强确认）；**系统库 admin/config/local 拒绝删除**（DBM_028，服务端硬校验——删除 admin 库将摧毁面板纳管凭据语境，config/local 为引擎内部库）；无独立建库接口（隐式建库经 mcoll/create 达成，D-23）；集合/文档治理见 D-23 | ADR-031（kb design-decisions）：D-18 把「隐式建库语义」过度解读为「不可管理」，用户要管理（F4）；系统库保护为本域推导（防自毁纳管根基，R-14 服务端校验不信任前端） |
 | D-26 | **资源段命名与编号裁定（v2.3，关闭待对齐-11）**：新增资源段 table（MySQL 表元数据+删表）/row（MySQL 行数据+行写）/mcoll（Mongo 集合，mc 前缀沿 mdb/muser 先例）/mdoc（Mongo 文档）；删库复用既有资源段 mdb（mdb/dropdb，与 mdb/list 同资源）；全三段式 /db/{resource}/{action}（G1-08/M2）；错误码续编 DBM_022~028（7 个）；审计动作码 +10（table_dropped/row_updated/row_deleted/mongo_database_dropped/mongo_collection_created/mongo_collection_dropped/mongo_document_inserted/mongo_document_updated/mongo_document_deleted/instance_merged）；总接口 30→44（GET 18/POST 26） | 资源段语义自洽（table=元数据面、row=数据内容面，权限分裂自然映射 D-24）；mcoll/mdoc 与 mdb/muser 复合缩写同构保三段式；编号接续既有最大值（DBM_021/动作码 18 个）不复用 |
-| D-27 | **工具凭据 OHS（v2.4，ToolCredentialGateway）**：本模块提供进程内 OHS `ToolCredentialGateway { InstanceCredentialsForTool(ctx, instanceID) → ToolCreds{Username,Password,Host,Port,Engine}; InstanceReadyForTool(ctx, instanceID) → ReadyInfo{Ready,Reason,Engine} }` 供 db-tools 消费（signon 桥接取 MySQL 凭据 / mongo-express 部署取 Mongo 凭据，api-db-tools.md D-10）。编排：InstanceReadyForTool=实例存在+credentialsSet+引擎匹配校验（phpmyadmin→mysql/mariadb；mongo_express→mongodb）；InstanceCredentialsForTool=CredentialVault.Decrypt 仅服务端内存态（**明文用毕即弃，不落库不入日志不入审计，调用方 db-tools 不复制不持久化**）；实例不存在/凭据未配置→错误（db-tools 映射 DBT_006 引导配置）。**无新领域对象/无新表/无 HTTP 接口**——复用 db_instance 聚合与 cred_cipher 密文列、CredentialVault、InstanceRepository（与 D-20 BootstrapAfterInstall 同构） | db-tools D3 消费契约（api-db-tools.md v1.0 D-10/4.1.5，同轮提供方登记沿 v2.2 先例）；I-02 凭据零回显（密文不出本模块，明文仅服务端通道） |
+| D-27 | **工具凭据 OHS（v2.4，ToolCredentialGateway）**：本模块提供进程内 OHS `ToolCredentialGateway { InstanceCredentialsForTool(ctx, instanceID) → ToolCreds{Username,Password,Host,Port,Engine}; InstanceReadyForTool(ctx, instanceID) → ReadyInfo{Ready,Reason,Engine,CredentialsUpdatedAt}（**v2.5 扩字段；ReadyInfo 权威定义见 §4.9 OHS 签名块**） }` 供 db-tools 消费（signon 桥接取 MySQL 凭据 / mongo-express 部署取 Mongo 凭据，api-db-tools.md D-10）。编排：InstanceReadyForTool=实例存在+credentialsSet+引擎匹配校验（phpmyadmin→mysql/mariadb；mongo_express→mongodb）；InstanceCredentialsForTool=CredentialVault.Decrypt 仅服务端内存态（**明文用毕即弃，不落库不入日志不入审计，调用方 db-tools 不复制不持久化**）；实例不存在/凭据未配置→错误（db-tools 映射 DBT_006 引导配置）。**无新领域对象/无新表/无 HTTP 接口**——复用 db_instance 聚合与 cred_cipher 密文列、CredentialVault、InstanceRepository（与 D-20 BootstrapAfterInstall 同构） | db-tools D3 消费契约（api-db-tools.md v1.0 D-10/4.1.5，同轮提供方登记沿 v2.2 先例）；I-02 凭据零回显（密文不出本模块，明文仅服务端通道） |
+| D-28 | **备份实例信息 OHS（v2.5，BackupInstanceGateway）**：本模块提供进程内 OHS `BackupInstanceGateway` 供 cron-backup 消费（api-cron-backup.md D-17/D-18），四个方法分两类——**补登既有**：`InstanceArchive(ctx, instanceID) → InstanceArchiveInfo{Found, Engine, ConnMode, InstanceName}`（任务保存时读取实例档案——可备份性判定的数据源；现行实现 service/dbmgmt/ohs.go:71 返回 found/engine/instanceName，v2.5 扩返回 ConnMode）、`DumpStream(ctx, instanceID, database) → io.ReadCloser`（MySQL/MariaDB 单库导出流，ohs.go:27）与 `DatabaseNames(ctx, instanceID) → []string`（整实例库清单展开、已滤系统库，ohs.go:46）——即 §4.1.5/§5.1 v1.0 所称「DbGateway.DumpDatabase（预期暴露）」的落地形态，凭据在本域解密、明文不出域；**新增**：`MongoDumpTarget(ctx, instanceID) → MongoDumpTarget`——I-05 前置链（档案/引擎=mongodb/可达/已配置登录信息）通过后解密登录信息，**写入 0600 临时密码文件**（内容为 mongodump `--config` 可读的 `password:` 项；目录 0700、位于面板数据目录下专用临时子目录），返回 `{Engine, Host, Port, Username, AuthDatabase:"admin", InstanceName, PasswordFile, Release}`；调用方把 PasswordFile 传给 mongodump 的 `--config`，进程退出后调用 `Release()` 删除文件；conn_mode=socket → DBM_030（备份目标不支持）。可备份判定不写死在本方法内——`InstanceArchive` 只如实返回引擎与连接方式，规则（mysql/mariadb 与 mongodb+tcp 可备份、redis 不可）由消费方按其 D-18 实现，本域仅提供事实 | mongodump 为外部命令须在调用侧进程运行（与 DumpStream「本域出导出流」不同），登录信息必须跨到调用侧——临时密码文件形态使「谁能看到明文」收敛为本域+该文件（0600），调用方仅持有路径、不读取内容；`--config` 使密码不进 argv（G-03 同纪律，MYSQL_PWD env 先例的 Mongo 等价物）；补登三方法消除文档滞后（代码已落、§5.1 仍写「预期暴露」）；socket 方式拒绝与 db-tools mongo-express「须 TCP 模式实例」同口径，**已裁决不放开**（D0 §8.1，2026-11-30 用户接受） |
+| D-29 | **工具登录信息变更的提供方关系（v2.5，D0 报告 B7）**：实机缺陷——实例改密后 mongo-express 仍用部署时注入的旧登录信息，须卸载重装或升级面板才恢复。本模块作为登录信息权威侧承担三项义务：①**读取恒为最新**——`InstanceCredentialsForTool` / `InstanceReadyForTool` 每次调用读 db_instance 现值并即时解密，无进程内缓存（现行实现即如此：service/dbmgmt/toolgateway.go:38/:48 → GetByID → decryptCreds；v2.5 明确为契约 I-14）；②**变更提交后主动通知**——新增进程内通知契约 `CredentialChangeNotifier`：`RegisterCredentialChangeSubscriber(sub CredentialChangeSubscriber)`（main 装配时 db-tools 注册）+ 三处登录信息写点（POST /db/instance/credentials、POST /db/mysql/root-password、POST /db/redis/password）在**变更事务提交之后**同步调用 `sub.OnInstanceCredentialsChanged(ctx, instanceID)`（**v2.6 对齐主会话裁定**：载荷只含实例标识，v2.5 的 `CredentialChange{InstanceID, Engine, ChangedAt}` 载荷废止——引擎与更新时间由订阅方经 `InstanceReadyForTool` 的 `ReadyInfo.Engine / CredentialsUpdatedAt` 取得）；语义=尽力而为（订阅方返回错误仅记运行日志，不回滚、不影响已提交的变更与 HTTP 响应——沿 panel-core 配置变更钩子「失败不阻断+惰性校正兜底」语义）；通知在提交后发出，订阅方随即读取必得新值；**调用次序、同步执行、不重试、等待上限等语义见 D-30（v2.6）**——每个写点成功提交后对每个订阅方恰好调用一次，订阅方处理须幂等；③**最近更新时间可见**——`InstanceReadyForTool` 的 `ReadyInfo` 扩字段 `CredentialsUpdatedAt *string`（= cred_updated_at，RFC3339；未配置为 nil），供工具侧比对「已注入版本」并在打开时惰性校正（兜底：通知丢失或工具进程当时未运行）。**v2.7：消费侧定稿（api-db-tools.md v1.9 D-28）后落定的两条提供方义务**——(a) **每次成功写入登录信息都推进 cred_updated_at**：凡使 cred_username / cred_cipher 落库成功的写点都以该次写入时刻覆盖 cred_updated_at（四个写点与不推进情形见 §4.9「对提供方的依赖」；与变更同一 SQL 语句，不存在「已落库但时间未推进」的窗口）；(b) **读取顺序须先取 CredentialsUpdatedAt、再取凭据**（反序会在并发改密窗口把旧串标成已同步）——两方法各自独立读取现值，顺序由调用方保证，提供方不另设合并读取方法。引擎分工：mongodb（mongo-express 需重写连接设置并重启）为主要受益方；mysql/mariadb（phpMyAdmin signon 每次打开取用）天然为最新，通知到达为无操作；redis 无对应工具。**db-tools 侧的订阅实现、连接设置重写与打开时校正已在消费方文档登记（api-db-tools.md v1.9 D-28：refreshMongoCredentials 单元重写 + cred_synced_at 时间比对惰性校正；本模块不代改其文档）** | 改密两步同步（D-05）只保证「面板侧密文=引擎侧新密码」，未覆盖「工具侧已注入的旧登录信息」——提供方义务须显式建模才能让验收「改密后工具重开即可用新登录信息连接」成立；通知为主通道、时间比对为兜底的双通道设计覆盖通知丢失/进程未运行两类失效；cred_updated_at 为秒级（同一秒两次变更取值相同）故不以时间比对为主通道；不触发通知的写点：实例移除（工具侧打开时经就绪校验如实拒绝并引导，既有语义）、安装后配置就绪（新实例尚无工具绑定） |
+| D-30 | **登录信息变更通知的调用语义（v2.6，主会话裁定对齐 + 提供方裁定）**：**①统一契约**——提供方接口 `CredentialChangeNotifier { RegisterCredentialChangeSubscriber(sub CredentialChangeSubscriber) }`（本模块 Service 实现；main 装配期 db-tools 注册，登记表运行期只读）+ 订阅方接口 `CredentialChangeSubscriber { OnInstanceCredentialsChanged(ctx context.Context, instanceID int64) error }`——载荷只含实例标识（v2.5 的 `CredentialChange{InstanceID, Engine, ChangedAt}` 载荷废止；引擎与更新时间由订阅方经 `InstanceReadyForTool` 的 `ReadyInfo` 取得）；`ReadyInfo.CredentialsUpdatedAt`（RFC3339 UTC 字符串，从未配置过为 null）保留为惰性校正依据。**②调用次序（硬性）**——登录信息落库事务（含该写点自身的审计）**提交成功之后**才调用，提交失败不调用；并在该写点 HTTP 响应写出**之前**执行完全部订阅方调用。**③同步执行**——在写点请求内按登记顺序逐个调用并等待返回，不投递队列、不异步；单个订阅方等待上限 `CREDENTIAL_NOTIFY_TIMEOUT=30s`（编译期常量；提供方须保证订阅方不响应 ctx 时不无限阻塞写点），超时按失败处理。**④不重试**——订阅方返回错误 / panic / 超时仅记运行日志并继续下一个，本模块不重试、不延迟重投；每个写点成功提交后对每个订阅方恰好调用一次。**⑤上下文**——传入的 ctx 不随浏览器断开而取消（由请求上下文派生的独立上下文 + 上述上限）。**⑥幂等要求**——订阅方实现须幂等：同一登录信息重复提交、客户端重试提交、以及 db-tools 惰性校正都会使同一实例被重复处理。**⑦响应**——HTTP 响应体不携带通知结果 | 同步的理由：订阅方处理为有限步骤（重写单元文件 → daemon-reload → 重启 → 有界就绪等待），同步使「响应到达即工具已换用新值或已明确失败」，操作者看到成功提示后立刻打开工具不会遇到半完成状态；无队列即无「队列丢失 / 进程重启丢消息」这类需另加兜底的失效面；与 panel-core 配置变更钩子先例一致。不重试的理由：失败多为环境类（单元文件写入 / daemon-reload / 重启失败），立即重试成功率低且拉长写点请求；惰性校正（db-tools 在 tool/list、access/open、access/reopen 比对 CredentialsUpdatedAt，api-db-tools.md v1.9 D-28）等价于「下次使用时重试」，且彼时有完整回滚与用户可见反馈；通知语义是「告知有变化」而非「保证送达」。上下文独立的理由：登录信息已提交，通知能否完成不应取决于浏览器连接状态（操作者提交后关闭页面不应使工具刷新半途而废）；上限防止个别订阅方长时间阻塞写点响应 |
 
 ### 1.4 领域对象总览
 
@@ -74,9 +77,9 @@
 |--------|------|------|
 | account-auth | 消费方 | 遵奉者：Cookie+CSRF 协议（R-02）、只读边界（ADR-018）；OHS 消费：AuditService.Record（R-03，同事务，凭据脱敏 D-13） |
 | MySQL/MariaDB/Redis 引擎（本机系统组件） | 数据源与动作通道 | dbmysql/dbredis 适配器（idea.md §5.3）承载连接/查询/命令，经 **DbGateway 网关契约**（4.1.5）收敛——引擎协议概念止步于此（非外部业务系统，无 ACL 必要，domain-model v1.9 第六部分） |
-| cron-backup（M8，后续模块） | 被依赖（预期） | 数据库备份源拟复用 DbGateway.DumpDatabase（4.1.5）；契约口径由该模块 D2/D3 定义，本模块不预先建模 |
+| cron-backup（定时备份） | **被依赖（已兑现，v2.5 扩展）** | **本模块提供进程内 OHS BackupInstanceGateway（§4.10/D-28）**：InstanceArchive（任务保存时读取实例档案——可备份性判定的数据源）、DumpStream·DatabaseNames（MySQL/MariaDB 导出流与整实例库清单——v1.0「拟复用 DbGateway.DumpDatabase」的落地形态，本版补登）、**MongoDumpTarget（MongoDB 连接信息 + 临时密码文件，v2.5 新增）**；调度、mongodump 执行与产物管理在 cron-backup（api-cron-backup.md D-17）；定时调度不在本模块内 |
 | **env-mgmt（v2.2 安装后配置就绪）** | **被消费（进程内 OHS 提供）** | **本模块提供 BootstrapAfterInstall OHS（§5.1/§4.6）：env-mgmt worker 数据库类环境安装成功后消费——建管理账户/设随机强密码 + 注册 db_instance 与凭据密文（装完即可管）；单向依赖 env-mgmt→db-mgmt（与 cron-backup 消费 DumpStream 同构）；引导通道（MySQL socket root auth_socket / Redis 免认证 / MongoDB localhost exception）区别于 TCP+密码治理通道；幂等保守不覆盖用户已有配置；引导结果 BootstrapOutcome 回传（不含密码）** |
-| **db-tools（v2.4 工具凭据 OHS）** | **被消费（进程内 OHS 提供）+ 被依赖（读契约）** | **本模块提供 ToolCredentialGateway OHS（§5.1/§4.9/D-27）：db-tools signon 桥接/mongo-express 注入消费 vault 凭据取出（InstanceCredentialsForTool/InstanceReadyForTool，明文仅服务端通道，db-tools 不复制不持久化）；单向依赖 db-tools→db-mgmt（与 env-mgmt 消费 BootstrapAfterInstall 同构）；另 db-tools 提供 ToolStatusForEngine 读契约与打开能力供本模块高级管理入口消费（PageSpec 渲染待同步项，api-db-tools.md 5.1）** |
+| **db-tools（v2.4 工具凭据 OHS）** | **被消费（进程内 OHS 提供）+ 被依赖（读契约）** | **本模块提供 ToolCredentialGateway OHS（§5.1/§4.9/D-27）：db-tools signon 桥接/mongo-express 注入消费 vault 凭据取出（InstanceCredentialsForTool/InstanceReadyForTool，明文仅服务端通道，db-tools 不复制不持久化）；单向依赖 db-tools→db-mgmt（与 env-mgmt 消费 BootstrapAfterInstall 同构）；另 db-tools 提供 ToolStatusForEngine 读契约与打开能力供本模块高级管理入口消费（**渲染已落地：本模块 admin PageSpec 6.8，v1.5 起**；api-db-tools.md 5.1）；**v2.5：本模块另为登录信息变更的提供方——登录信息读取恒为最新（I-14）+ 三处登录信息写点提交后经 CredentialChangeNotifier 主动通知 db-tools（D-29/D-30，§4.9 扩展；回调 OnInstanceCredentialsChanged(instanceID)，v2.6 与 api-db-tools.md v1.9 D-28 统一口径）+ 就绪结论附 CredentialsUpdatedAt；db-tools 侧的订阅实现 / 重写连接设置 / 惰性校正已在其 api v1.9 D-28 登记（消费方文档已定稿，非待同步项）** |
 | service-mgmt | 边界互斥 | 实例进程启停/自启经 systemd 归 service-mgmt；本模块对 unreachable 实例只如实呈现与报错（DBM_003），不操作进程（**安装后配置就绪的服务启动归 env-mgmt 经 SysdGateway，本模块不操作进程**） |
 | **panel-core（v2.3 呈现层消费）** | **消费方（呈现能力，非领域集成）** | **顶栏面包屑返回导航（F5）：本模块多级页面（数据库→治理·identity→库→表/集合）消费 panel-core S-09-01 通用面包屑能力——动态段 identity 取 instance/list 既有 DTO（dbStore 档案缓存）、database/table/collection 取路由 params；本 API 文档零新增接口承载（呈现层变更归 D4 PageSpec 与 panel-core）；能力本体增量归 panel-core（跨模块待同步项，D1 AA 附录B 登记）** |
 
@@ -112,6 +115,9 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 | I-10（v2.3） | 单列主键行写约束：row/update、row/delete 仅对「恰好 1 列 PRIMARY KEY」的表开放（结构键信息服务端判定）；无单列主键 → DBM_023 拒绝（不进入引擎执行）；行定位 WHERE 主键=旧值（参数化，quoteString A-DB3）；主键列值不可编辑 | 服务端校验（D-22，R-14 不信任前端禁用态） |
 | I-11（v2.3） | 数据内容 admin 专属（Q6）：row/list、mdoc/list 与全部新增 POST 仅 admin（readonly AUTH_008）；元数据 GET（table/list、table/structure、mcoll/list）两角色；readonly 负空间由前端呈现（不请求数据内容接口），服务端边界为最终守卫 | 角色中间件 + 前端负空间（D-24） |
 | I-12（v2.3） | Mongo 系统库删除保护：mdb/dropdb 对 admin/config/local 一律 DBM_028 拒绝（服务端硬校验，防自毁纳管凭据语境） | 服务端校验（D-25） |
+| I-13（v2.5） | 登录信息变更通知必发且后置：三处登录信息写点（instance/credentials、mysql/root-password、redis/password）在变更事务提交之后、HTTP 响应写出之前，对全部已登记订阅方各调用一次 OnInstanceCredentialsChanged(instanceID)（同步执行、不重试，D-30）；通知处理失败不回滚、不改变已提交的变更（尽力而为） | 写点编排保证（2.3 登录信息变更通知编排）；失败仅记运行日志 |
+| I-14（v2.5） | 工具凭据读取恒为现值：InstanceCredentialsForTool / InstanceReadyForTool / MongoDumpTarget 每次调用读取 db_instance 现值并即时解密，无进程内缓存——任何登录信息写点提交后，下一次调用必得新值 | 结构保证（无缓存层）；单测锁定「改密后立即读取得新值」 |
+| I-15（v2.5） | 登录信息明文不出服务端进程边界：对 db-tools 经进程内返回值（既有 D-27）、对 cron-backup 经 0600 临时密码文件（仅路径跨边界）；任何形态不进 HTTP 响应、日志与审计（I-02 在进程内协作场景的延伸） | 接口层无对应出口；临时文件 0600 + 启动清扫 |
 
 ### 2.3 跨聚合根编排
 
@@ -124,6 +130,8 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 | 备份导入编排 | POST /db/backup/import（D-06/D-12） | I-05 前置链 + 库存在 + 文件大小校验（DBM_014）→ 标记 busy → 落临时文件（用后即删）→ mysql 客户端参数数组执行 → 解除 busy → 审计；**导入非幂等**（SQL 重放语义，交互层二次确认前置，PRD FR-16） |
 | 表行写编排（v2.3） | POST /db/row/update、/db/row/delete（D-22） | I-05 前置链（mysql/mariadb）+ 库存在（DBM_007）+ 表存在（DBM_022）+ 单列主键判定（I-10，无则 DBM_023）→ WHERE 主键=旧值参数化执行（quoteString A-DB3）→ 匹配 0 行如实反馈（DBM_024，不静默成功）→ 审计 row_updated/row_deleted（同事务脱敏，detail 不含行数据明文） |
 | Mongo 文档写编排（v2.3） | POST /db/mdoc/insert、/db/mdoc/update、/db/mdoc/delete（D-23） | I-05 前置链（mongodb）+ 库/集合存在（DBM_007/025）+ JSON 服务端校验（DBM_026，insert/update）→ InsertOne/ReplaceOne(by _id)/DeleteOne(by _id) → _id 不存在/匹配 0 如实反馈（DBM_027，update/delete）→ 审计 mongo_document_inserted/updated/deleted（同事务脱敏，detail 不含文档内容明文） |
+| 登录信息变更通知编排（v2.5） | POST instance/credentials、mysql/root-password、redis/password 的变更事务提交之后（三写点共用） | 变更事务已提交（新登录信息已落库，I-14 保证后续读取即新值）→ 以不随浏览器断开取消、上限 30s 的上下文按登记顺序遍历订阅方，同步调用 OnInstanceCredentialsChanged(ctx, instanceID)（v2.6：载荷只含实例标识）→ 单个订阅方返回错误/panic/超时仅记运行日志并继续下一个（不回滚、不重试、不影响已提交的变更；HTTP 响应在全部订阅方处理完毕或超时后才写出，I-13/D-30）→ 审计写入不变（变更本身的审计随原事务，通知不单独审计） |
+| MongoDB 备份连接信息供给编排（v2.5） | cron-backup 执行备份调用 MongoDumpTarget（§4.10） | I-05 前置链（familyMongo：档案 DBM_002 → 引擎 DBM_018 → 可达 DBM_003 → 已配置登录信息 DBM_004）→ conn_mode=socket 则 DBM_030（零文件生成）→ 解密登录信息 → 在专用临时子目录创建 0600 密码文件（YAML `password:` 项）→ 返回连接参数与文件路径 → 调用方运行 mongodump 并在退出后调用 Release 删除（Release 幂等；删除失败记运行日志，启动清扫兜底） |
 
 ## 3. 应用/基础设施层设计
 
@@ -148,6 +156,8 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 | AES-256-GCM + 密钥文件 | 凭据保护 | db-cred.key（0600，数据目录，D-02）；首次初始化生成、随数据目录迁移；轮换 MVP 不做 |
 | account-auth | 横切 | 会话/CSRF/角色边界中间件；AuditService.Record（OHS） |
 | 进程内任务表 | 在途互斥 | 导出/导入 busy 标记（内存 map，D-12，P7 过程数据；单机单进程足够） |
+| CredentialChangeNotifier（v2.5；v2.6 对齐裁定） | 进程内通知契约（提供方接口与登记表由本模块 Service 实现，订阅方接口由 db-tools 实现） | 订阅方登记表（切片+互斥锁，main 装配阶段注册完毕、运行期只读；db-tools 经 `dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)` 注册）；三处登录信息写点提交后按登记顺序同步遍历调用 `OnInstanceCredentialsChanged(ctx, instanceID)`；订阅方错误隔离（不影响其它订阅方与主流程，I-13）；不重试、单订阅方等待上限 CREDENTIAL_NOTIFY_TIMEOUT=30s（D-30）；订阅方处理须幂等 |
+| 临时密码文件目录（v2.5） | 敏感临时载体 | 面板数据目录下专用子目录（0700）；MongoDumpTarget 每次生成一个 0600 文件，Release 删除；进程启动清扫遗留文件（PRD N2）；不落库、不入日志 |
 | dbmongo 适配器（mongo-driver v2，v2.0 新增） | MongoDB 数据源与动作通道 | 进程内官方 Go 库 go.mongodb.org/mongo-driver/v2（新直接依赖，D-15：拍板 Q2=A——纯 Go 无外部二进制依赖，无「宿主机客户端缺席」缺陷类；凭据经 options.Credential 结构化传递，无 URI 转义面；R-09 零外呼维持——仅连本机实例；连接超时 5s/命令超时 30s 通道级防御；SCRAM 认证 authSource=admin 固定 D-16） |
 
 ### 3.3 权限模型
@@ -195,39 +205,40 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 
 ### 3.4 公共规范
 
-**错误码**（DBM_ 前缀本模块共 29 个：v2.3 +DBM_022~028，v2.3.1 补记 DBM_029〔A-DB13 编号裁定，后端 errcode 已实现、前端映射已同步〕；鉴权/CSRF/越界/参数校验复用 account-auth 码族 AUTH_001/002/003/008/012）：
+**错误码**（DBM_ 前缀本模块共 30 个：v2.3 +DBM_022~028，v2.3.1 补记 DBM_029〔A-DB13 编号裁定，后端 errcode 已实现、前端映射已同步〕；**v2.5 +DBM_030**〔仅进程内 OHS MongoDumpTarget 返回，无 HTTP 接口直接产生〕；鉴权/CSRF/越界/参数校验复用 account-auth 码族 AUTH_001/002/003/008/012）：
 
 | code | 标识 | HTTP 语义 | 说明 |
 |------|------|----------|------|
 | DBM_001 | INVALID_INSTANCE_ID | 参数错误 | instanceId 非法（R-14） |
 | DBM_002 | INSTANCE_NOT_FOUND | 拒绝 | 实例档案不存在（已移除/从未纳管） |
-| DBM_003 | INSTANCE_UNREACHABLE | 拒绝 | 连接状态 unreachable，治理/观测前置拒绝（data.reason；启停实例归 service-mgmt） |
-| DBM_004 | CREDENTIALS_NOT_SET | 拒绝 | 实例未配置凭据（仅探测到，不可治理；data.hint=credentials） |
-| DBM_005 | CREDENTIALS_INVALID | 拒绝 | 凭据验证失败=认证被拒（账户不存在/host 匹配落空/密码不符等——MySQL 1045 不区分诸因统一拒绝；data.reason=服务器原文；不落库，D-03。v2.1：前端凭据弹窗内联呈现 reason+按引擎族可操作排查指引，文案不再断言「用户名或密码错误」） |
-| DBM_006 | CONN_TEST_FAILED | 操作失败 | 凭据验证失败=网络/socket 层（连不上，区别于 DBM_005；data.reason=服务器原文，v2.1 前端内联呈现；不落库） |
-| DBM_007 | DATABASE_NOT_FOUND | 拒绝 | 目标库不存在（实况校验） |
-| DBM_008 | DATABASE_EXISTS | 参数冲突 | 同名库已存在（实况，PRD N2） |
-| DBM_009 | DBUSER_NOT_FOUND | 拒绝 | 目标用户不存在（实况） |
+| DBM_003 | INSTANCE_UNREACHABLE | 拒绝 | 实例连接不可达——连接状态 unreachable，治理/观测前置拒绝（data.reason；启停实例归 service-mgmt） |
+| DBM_004 | CREDENTIALS_NOT_SET | 拒绝 | 实例未配置账号密码（仅探测到，不可治理；data.hint=credentials） |
+| DBM_005 | CREDENTIALS_INVALID | 拒绝 | 账号密码验证失败：认证被拒（账户不存在/host 匹配落空/密码不符等——MySQL 1045 不区分诸因统一拒绝；data.reason=服务器原文；不落库，D-03。v2.1：前端凭据弹窗内联呈现 reason+按引擎族可操作排查指引，文案不再断言「用户名或密码错误」） |
+| DBM_006 | CONN_TEST_FAILED | 操作失败 | 账号密码验证失败：连接失败——凭据验证失败=网络/socket 层（连不上，区别于 DBM_005；data.reason=服务器原文，v2.1 前端内联呈现；不落库） |
+| DBM_007 | DATABASE_NOT_FOUND | 拒绝 | 目标数据库不存在（实况校验） |
+| DBM_008 | DATABASE_EXISTS | 参数冲突 | 同名数据库已存在（实况，PRD N2） |
+| DBM_009 | DBUSER_NOT_FOUND | 拒绝 | 目标数据库用户不存在（实况） |
 | DBM_010 | DBUSER_EXISTS | 参数冲突 | 同名同 host 用户已存在（实况） |
 | DBM_011 | GRANT_NOT_FOUND | 参数冲突 | revoke 目标授权关系不存在（实况，D-10） |
-| DBM_012 | DUMP_FAILED | 操作失败 | mysqldump 执行失败（磁盘/权限/锁，data.reason；不虚构成功，PRD N2） |
-| DBM_013 | IMPORT_FAILED | 操作失败 | 导入执行失败（非法 SQL/中断，data.reason；不自动回滚，PRD N2） |
-| DBM_014 | DUMP_SIZE_EXCEEDED | 拒绝 | 导入文件超过 DUMP_SIZE_LIMIT=512MiB（D-06） |
+| DBM_012 | DUMP_FAILED | 操作失败 | 数据库导出失败——mysqldump 执行失败（磁盘/权限/锁，data.reason；不虚构成功，PRD N2） |
+| DBM_013 | IMPORT_FAILED | 操作失败 | 数据库导入失败（非法 SQL/中断，data.reason；不自动回滚，PRD N2） |
+| DBM_014 | DUMP_SIZE_EXCEEDED | 拒绝 | 导入文件超过大小上限（512MiB）——导入文件超过 DUMP_SIZE_LIMIT=512MiB（D-06） |
 | DBM_015 | KEY_NOT_FOUND | 拒绝 | TTL 查询的 key 不存在（实况；过期即消失） |
-| DBM_016 | INSTANCE_BUSY | 操作拒绝 | 实例有导出/导入在途（D-12 内存任务表） |
+| DBM_016 | INSTANCE_BUSY | 操作拒绝 | 实例有导出/导入任务正在进行，请稍后重试（D-12 内存任务表） |
 | DBM_017 | INVALID_PATTERN | 参数错误 | key 匹配模式非法（R-14；禁 KEYS 全量语义） |
 | DBM_018 | ENGINE_MISMATCH | 参数错误 | 接口与实例引擎不符（I-05 前置链：mysql 族接口对 redis 实例或反之） |
-| DBM_019 | CRED_SYNC_FAILED | 部分失败 | 引擎侧改密成功、面板密文同步失败（D-05；data.recoverHint=credentials；不回滚引擎侧） |
-| DBM_020 | IDENTITY_CONFLICT | 参数冲突 | 连接目标纠正后 identity_key 与既有档案冲突（I-01，D-03） |
-| DBM_021 | CHANNEL_UNAVAILABLE | 操作失败 | 引擎客户端通道不可用（宿主机未检出 mysql/redis-cli 二进制；data.reason；区别于 DBM_006——实例可能正常，缺的是客户端；v1.2 补齐——此前该哨兵无映射裸落 INTERNAL） |
+| DBM_019 | CRED_SYNC_FAILED | 部分失败 | 密码已修改，但面板保存的账号密码同步失败——引擎侧改密成功、面板密文同步失败（D-05；data.recoverHint=credentials；不回滚引擎侧） |
+| DBM_020 | IDENTITY_CONFLICT | 参数冲突 | 连接目标与既有实例档案冲突——连接目标纠正后 identity_key 与既有档案冲突（I-01，D-03） |
+| DBM_021 | CHANNEL_UNAVAILABLE | 操作失败 | 数据库命令行工具不可用（宿主机未安装 mysql/redis-cli）——引擎客户端通道不可用（宿主机未检出 mysql/redis-cli 二进制；data.reason；区别于 DBM_006——实例可能正常，缺的是客户端；v1.2 补齐——此前该哨兵无映射裸落 INTERNAL） |
 | DBM_022（v2.3） | TABLE_NOT_FOUND | 拒绝 | 目标表不存在（实况校验；table/structure、table/drop、row/* 前置） |
-| DBM_023（v2.3） | NO_SINGLE_PK | 拒绝 | 表无单列主键，行写禁用（I-10/D-22；data.reason 如实提示原因——无主键/复合主键；前端入口禁用态同源判定，服务端为最终守卫） |
-| DBM_024（v2.3） | ROW_NOT_FOUND | 拒绝 | 行定位失败（WHERE 主键=旧值匹配 0 行——行已删除或主键值已被面板外修改；不静默成功，PRD N2 v1.2） |
+| DBM_023（v2.3） | NO_SINGLE_PK | 拒绝 | 该表无单列主键，不支持行级编辑/删除——表无单列主键，行写禁用（I-10/D-22；data.reason 如实提示原因——无主键/复合主键；前端入口禁用态同源判定，服务端为最终守卫） |
+| DBM_024（v2.3） | ROW_NOT_FOUND | 拒绝 | 行已不存在或主键值已被修改——行定位失败（WHERE 主键=旧值匹配 0 行——行已删除或主键值已被面板外修改；不静默成功，PRD N2 v1.2） |
 | DBM_025（v2.3） | COLLECTION_NOT_FOUND | 拒绝 | 目标集合不存在（实况校验；mcoll/drop、mdoc/* 前置） |
 | DBM_026（v2.3） | INVALID_DOCUMENT_JSON | 参数错误 | 文档 JSON 非法（服务端校验 R-14；前端拦截为先，服务端为最终守卫；mdoc/insert、mdoc/update） |
-| DBM_027（v2.3） | DOCUMENT_NOT_FOUND | 拒绝 | 目标文档不存在（_id 定位匹配 0——已删除/从未存在；mdoc/update、mdoc/delete；不静默成功） |
-| DBM_028（v2.3） | SYSTEM_DATABASE_PROTECTED | 拒绝 | Mongo 系统库（admin/config/local）删除保护（I-12/D-25；mdb/dropdb 服务端硬校验） |
-| DBM_029（v2.3.1 补记） | ENGINE_UNAUTHORIZED | 拒绝 | 引擎操作被拒——凭据账户权限不足（身份对但无权执行该命令，区别于 DBM_005 认证被拒〔身份错〕；data.reason=引擎原文，如 MongoDB Unauthorized code 13；触达 mongo/status、muser/*、v2.3 全部 mongo 治理接口〔translateGatewayErr 对 dbmongo.ErrUnauthorized 统一翻译〕。编号沿革 A-DB13：v0.1.4 修复轮原占 DBM_022，v2.3 定稿 DBM_022=TABLE_NOT_FOUND 后续接空号改 DBM_029，符号 ErrDBMEngineUnauthorized/语义不变；本行为设计侧补记——后端已实发、前端 DBM_ERROR_TEXT/两 Mongo 弹窗判定已同步〔Gate 2 E1/AL-005 闭环〕） |
+| DBM_027（v2.3） | DOCUMENT_NOT_FOUND | 拒绝 | 文档已不存在（_id 定位匹配 0——已删除/从未存在；mdoc/update、mdoc/delete；不静默成功） |
+| DBM_028（v2.3） | SYSTEM_DATABASE_PROTECTED | 拒绝 | 系统库（admin/config/local）不可删除——Mongo 系统库（admin/config/local）删除保护（I-12/D-25；mdb/dropdb 服务端硬校验） |
+| DBM_029（v2.3.1 补记） | ENGINE_UNAUTHORIZED | 拒绝 | 引擎操作被拒（当前账号权限不足）——引擎操作被拒——凭据账户权限不足（身份对但无权执行该命令，区别于 DBM_005 认证被拒〔身份错〕；data.reason=引擎原文，如 MongoDB Unauthorized code 13；触达 mongo/status、muser/*、v2.3 全部 mongo 治理接口〔translateGatewayErr 对 dbmongo.ErrUnauthorized 统一翻译〕。编号沿革 A-DB13：v0.1.4 修复轮原占 DBM_022，v2.3 定稿 DBM_022=TABLE_NOT_FOUND 后续接空号改 DBM_029，符号 ErrDBMEngineUnauthorized/语义不变；本行为设计侧补记——后端已实发、前端 DBM_ERROR_TEXT/两 Mongo 弹窗判定已同步〔Gate 2 E1/AL-005 闭环〕） |
+| DBM_030（v2.5） | BACKUP_TARGET_UNSUPPORTED | 拒绝 | 备份目标不支持（D-28）：进程内 OHS MongoDumpTarget 对 socket 连接方式的 mongodb 实例拒绝提供连接信息与登录信息（data.reason="socket_mode"，零文件生成）——mongodump 经 unix socket 建连的参数形态未经实机验证，且与 mongo-express「须 TCP 模式实例」（D-07/api-db-tools）同口径；**仅由进程内 OHS 返回、无 HTTP 接口直接产生**——消费方 cron-backup 在执行期收到后按执行失败如实记录原因（任务保存阶段已按 InstanceArchive 提前以 CB_001 拒绝，本码为执行期防御路径）；本模块前端映射无需新增（DBM_ERROR_TEXT 不消费本码）；**socket 方式备份已裁决不支持**（D0 §8.1，2026-11-30 用户接受；prd-database-mgmt.md 待对齐-12 已回填） |
 
 **枚举**（引用均在 workspace/01-solution/04-business-enum.md 定稿；本模块 D2 定稿 3 项 + D3 新增 grant_level/mongo_role 2 项；**v2.3 零新增枚举**——表存储引擎/排序规则为实例实况开放集合沿字符集先例不入池，审计动作码为常量非池枚举；v2.0 遗漏本表补正：db_engine +mongodb、mongo_role 行补列）：
 
@@ -240,7 +251,7 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 | mongo_role | read \| readWrite \| dbAdmin | MongoDB 库级角色三档（D-19；v2.0 入池，本表 v2.3 补列） |
 | audit_result（复用） | success \| failure | 审计结果（OHS 契约） |
 
-**业务常量**：审计动作码（D-13 基础 13 个 + v2.0 mongo_user_created/deleted/granted/revoked 4 个 + v2.2 instance_bootstrapped + **v2.3 新增 10 个：table_dropped/row_updated/row_deleted/mongo_database_dropped/mongo_collection_created/mongo_collection_dropped/mongo_document_inserted/mongo_document_updated/mongo_document_deleted/instance_merged**，共 28 个，action 列存码、category=change；instance_bootstrapped detail={engine, connMode, status}，**不含密码**，安装后配置就绪注册审计 §4.6；**v2.3 detail 脱敏口径：行写/文档写 detail 仅含对象定位（instanceId/database/table/主键值或 _id）与动作结果，不含行数据/文档内容明文**；instance_merged detail={engine, identityKey, reason:"redundant_socket_tcp_reachable"}，rescan 保守清理专用 D-21）；**v2.3 分页常量：TABLE_PAGE_LIMIT/DOC_PAGE_LIMIT 默认 20 上限 100（D-22/D-23）**；DISCOVERY_PROBE_SET（D-07 探测集）；MYSQL_STATUS_FIELDS / REDIS_INFO_FIELDS（D-08 白名单）；KEY_SCAN_COUNT=200、SLOWLOG_LIMIT 默认 50 上限 200（D-09）；DUMP_SIZE_LIMIT=512MiB、mysqldump 参数模板 `--single-transaction --routines --triggers --hex-blob`（D-06）；grant_level→权限映射表（D-10：readonly→SELECT、write→SELECT,INSERT,UPDATE,DELETE、all→ALL PRIVILEGES，库级 `db.*`）；建库默认 charset=utf8mb4（D-11）。
+**业务常量**：审计动作码（D-13 基础 13 个 + v2.0 mongo_user_created/deleted/granted/revoked 4 个 + v2.2 instance_bootstrapped + **v2.3 新增 10 个：table_dropped/row_updated/row_deleted/mongo_database_dropped/mongo_collection_created/mongo_collection_dropped/mongo_document_inserted/mongo_document_updated/mongo_document_deleted/instance_merged**，共 28 个，action 列存码、category=change；instance_bootstrapped detail={engine, connMode, status}，**不含密码**，安装后配置就绪注册审计 §4.6；**v2.3 detail 脱敏口径：行写/文档写 detail 仅含对象定位（instanceId/database/table/主键值或 _id）与动作结果，不含行数据/文档内容明文**；instance_merged detail={engine, identityKey, reason:"redundant_socket_tcp_reachable"}，rescan 保守清理专用 D-21）；**v2.3 分页常量：TABLE_PAGE_LIMIT/DOC_PAGE_LIMIT 默认 20 上限 100（D-22/D-23）**；DISCOVERY_PROBE_SET（D-07 探测集）；MYSQL_STATUS_FIELDS / REDIS_INFO_FIELDS（D-08 白名单）；KEY_SCAN_COUNT=200、SLOWLOG_LIMIT 默认 50 上限 200（D-09）；DUMP_SIZE_LIMIT=512MiB、mysqldump 参数模板 `--single-transaction --routines --triggers --hex-blob`（D-06）；grant_level→权限映射表（D-10：readonly→SELECT、write→SELECT,INSERT,UPDATE,DELETE、all→ALL PRIVILEGES，库级 `db.*`）；建库默认 charset=utf8mb4（D-11）；**v2.6：CREDENTIAL_NOTIFY_TIMEOUT=30s**（登录信息变更通知对单个订阅方的等待上限，D-30）。
 
 ## 4. 聚合根与领域对象详细设计
 
@@ -310,14 +321,14 @@ db_instance：
 
 - **GET /db/instance/list**：query `{engine?(db_engine)}`。处理：进程内未探测过则先触发自动探测（系统机制不写审计，D-07；**v2.3 两阶段 TCP 优先登记 D-21**）→ 读表按 discovered_at 排序 → engine 筛选。响应 data=`{items:[{id, engine, connMode, socketPath?:string|null, host?:string|null, port?:number|null, version?:string|null, connState, credentialsSet:boolean, credUsername?:string|null, credUpdatedAt?:string|null, discoveredAt, redundantSocket:boolean（v2.3 新增，D-21：conn_mode=socket 且同 engine 本机 TCP 档案存在且可达时派生 true，其余 false——已配凭据冗余 socket 行保留+标注口径）}], generatedAt}`（cred_cipher/密钥零下发，I-02；**可空字段 JSON null≠TS undefined，前端类型须显式 | null——children:null 先例同口径**）。审计：—（查看类）。**v2.3 呈现注（F1/F2，D4 承载）**：TCP 优先登记下常见情况天然一行 TCP；清单说明文案与状态/凭据 Tag 语义 tooltip+图例归前端（绿=可达/橙=不可达，仅连通性不代表凭据正确），本接口 DTO 除 redundantSocket 外零变更。
 - **POST /db/instance/rescan**：无 req。处理：探测编排（2.3，**v2.3 两阶段 D-21**）：TCP 目标探测登记/更新 → socket 目标按引擎 TCP 可达性跳过登记或兜底 → **保守清理：同 engine 本机 TCP 可达且 !credentialsSet 的 socket 档案 DELETE（审计 instance_merged 同事务）；已配凭据 socket 行保留（redundantSocket 标注经 list 呈现）**。响应 data=`{discovered:n, updated:n, merged:n（v2.3 新增：本轮保守清理的冗余 socket 行数，additive 字段）}`。审计：instance_rescanned（change，detail={discovered,updated,merged}）+ 每清理行 instance_merged（change，同事务）。
-- **POST /db/instance/credentials**：req `{instanceId, connMode?, socketPath?, host?, port?, username, password}`（连接目标纠正字段可选，D-03）。校验：instanceId（DBM_001/002）；纠正字段 I-07/I-08（AUTH_012）；identity 重算冲突 DBM_020。执行：凭据接管编排（2.3）——DbGateway 连接验证：认证失败 DBM_005（不落库）、网络层失败 DBM_006（不落库，含未分类引擎失败归并）、客户端通道不可用 DBM_021（不落库）；成功：CredentialVault 加密 UPSERT + conn_state=reachable + version 实况刷新。响应 data=`{instanceId, connState:"reachable", version}`。审计：instance_credentials_set（change，detail={engine, connMode}，**不含密码**）。
+- **POST /db/instance/credentials**：req `{instanceId, connMode?, socketPath?, host?, port?, username, password}`（连接目标纠正字段可选，D-03）。校验：instanceId（DBM_001/002）；纠正字段 I-07/I-08（AUTH_012）；identity 重算冲突 DBM_020。执行：凭据接管编排（2.3）——DbGateway 连接验证：认证失败 DBM_005（不落库）、网络层失败 DBM_006（不落库，含未分类引擎失败归并）、客户端通道不可用 DBM_021（不落库）；成功：CredentialVault 加密 UPSERT + conn_state=reachable + version 实况刷新。响应 data=`{instanceId, connState:"reachable", version}`。审计：instance_credentials_set（change，detail={engine, connMode}，**不含密码**）。**v2.5：变更事务提交后触发登录信息变更通知（§4.9/D-29，D0 报告 B7）**。
 - **POST /db/instance/remove**：req `{instanceId}`。校验：DBM_001/002；在途检查 DBM_016（D-12）。执行：DELETE 档案行（连带凭据密文；不卸载实例/不停进程/不删数据，⚠️A20；交互层二次确认文案明示「不删除数据」）。响应 data=`{instanceId}`。审计：instance_removed（change，detail={engine, identityKey}）。
 - **GET /db/mysql/status**：query `{instanceId}`。I-05 前置（engine∈mysql/mariadb）。响应 data=`{version, variables:{...MYSQL_STATUS_FIELDS 白名单 ≤10 项}}`（实时读取，不落库不缓存，D-04/D-08）。审计：—。
 - **GET /db/mysql/processlist**：query `{instanceId}`。I-05 前置。响应 data=`{items:[{id, user, host, db, command, timeSec, state, info}], generatedAt}`。审计：—。
-- **POST /db/mysql/root-password**：req `{instanceId, newPassword}`。I-05 前置。执行：改密同步编排（2.3，D-05）。响应：成功 data=`{instanceId, synced:true}`；同步失败 DBM_019（data.recoverHint="credentials"）。审计：instance_root_password_changed（change，detail 不含新旧密码）。
+- **POST /db/mysql/root-password**：req `{instanceId, newPassword}`。I-05 前置。执行：改密同步编排（2.3，D-05）。响应：成功 data=`{instanceId, synced:true}`；同步失败 DBM_019（data.recoverHint="credentials"）。审计：instance_root_password_changed（change，detail 不含新旧密码）。**v2.5：面板侧登录信息同步提交后触发登录信息变更通知（§4.9/D-29）；DBM_019 分支不通知**。
 - **GET /db/redis/info**：query `{instanceId}`。I-05 前置（engine=redis）。响应 data=`{sections:{server:{version,...}, clients:{connectedClients,...}, memory:{usedMemoryHuman, maxMemoryHuman}, stats:{totalConnectionsReceived, keyspaceHits, keyspaceMisses}}}`（REDIS_INFO_FIELDS 白名单，D-08）。审计：—。
 - **GET /db/redis/slowlog**：query `{instanceId, limit?(默认 50，上限 200)}`。I-05 前置。响应 data=`{items:[{id, timestamp, durationUs, command}], generatedAt}`。审计：—。
-- **POST /db/redis/password**：req `{instanceId, newPassword}`。I-05 前置。执行：SetRequirepass（面板建连即旧密码验证——修改场景天然满足验证语义，D-05）→ 同请求同步密文。响应/DBM_019 同 root-password。审计：redis_password_set（change，脱敏）。
+- **POST /db/redis/password**：req `{instanceId, newPassword}`。I-05 前置。执行：SetRequirepass（面板建连即旧密码验证——修改场景天然满足验证语义，D-05）→ 同请求同步密文。响应/DBM_019 同 root-password。审计：redis_password_set（change，脱敏）。**v2.5：面板侧登录信息同步提交后同样触发登录信息变更通知（§4.9/D-29；Redis 无对应集成工具，订阅方收到后无动作）**。
 - **POST /db/backup/export**：req `{instanceId, database}`（JSON）。I-05 前置（mysql/mariadb）+ 库实况存在（DBM_007）+ 在途 DBM_016。执行：备份导出编排（2.3，D-06）——mysqldump 参数数组执行（--single-transaction --routines --triggers --hex-blob + charset 按库实况组装）。响应：成功=SQL 文件流（octet-stream + Content-Disposition，D-06 命名规则）；失败=DBM_012（data.reason）JSON 体。审计：database_exported（change，detail={database, sizeBytes}）。
 - **POST /db/backup/import**：multipart `{instanceId, database, file}`。校验：I-05 前置 + 库存在（DBM_007）+ 文件非空且 ≤512MiB（DBM_014）+ 在途 DBM_016；**非幂等**（SQL 重放，交互层二次确认前置，PRD FR-16）。执行：临时文件落盘（执行后即删，D-06）→ mysql 客户端参数数组导入。响应 data=`{instanceId, database, sizeBytes}`；失败 DBM_013（data.reason，不自动回滚）。审计：database_imported（change）。
 
@@ -371,7 +382,7 @@ DbGateway（MySQL/MariaDB 由 dbmysql 承载、Redis 由 dbredis 承载）{
 InstanceProber 组合 DISCOVERY_PROBE_SET 两阶段探测（TCP 优先/socket 兜底，D-21）+ InstanceRepository 归并登记（D-07）+ rescan 保守清理（D-21）
 ```
 
-约束：全部引擎命令/查询经 dbmysql/dbredis 适配器执行，外部命令一律参数数组（R-08，D-06）；凭据明文仅在网关内解密后建连使用，不外泄任何调用方（⚠️A18，D-02）；引擎方言（SQL 转义/协议错误）翻译为 DBM_ 错误语义，不渗透接口层。
+约束：全部引擎命令/查询经 dbmysql/dbredis 适配器执行，外部命令一律参数数组（R-08，D-06）；凭据明文仅在网关内解密后建连使用，不外泄任何调用方（⚠️A18，D-02）；引擎方言（SQL 转义/协议错误）翻译为 DBM_ 错误语义，不渗透接口层。**v2.5 补记**：DumpDatabase 的进程外消费方为 cron-backup（经 BackupInstanceGateway.DumpStream 转调，§4.10——导出接口 backup/export 与定时备份共用同一网关方法与 D-06 参数模板，v1.0 §5.1「预期暴露」至此兑现）。
 
 ### 4.2 database（域内对象-实体，引擎实况投影）
 
@@ -650,17 +661,126 @@ ToolCredentialGateway {
   InstanceReadyForTool(ctx context.Context, instanceID int64) (ReadyInfo, error)
 }
 ToolCreds { Username, Password, Host string; Port int; Engine string }
-ReadyInfo { Ready bool; Reason string; Engine string }
+ReadyInfo { Ready bool; Reason string; Engine string; CredentialsUpdatedAt *string }   // ← ReadyInfo 权威定义（4 字段；CredentialsUpdatedAt=cred_updated_at，RFC3339 UTC，从未配置过为 null）
+```
+
+> **ReadyInfo 单一权威定义（Gate 1 I-03 订正，2026-11-30）**：以本节 OHS 签名块为准——4 字段 `{ Ready, Reason, Engine, CredentialsUpdatedAt *string }`（CredentialsUpdatedAt 为 v2.5 additive 扩字段，= cred_updated_at，RFC3339 UTC，从未配置过为 null）。本节原 3 字段写法为 v2.4 遗留、已订正；下文「通知契约签名」块末的 ReadyInfo 行随该块**与 api-db-tools.md 逐字一致**（不得单方面改写），字段与本权威定义相同，仅作契约块自足展示、不构成第二个定义。消费方（db-tools）按本权威定义实现。
+
+**编排**：
+
+| 方法 | 步骤 | 失败语义 |
+|------|------|---------|
+| InstanceReadyForTool | GetByID(instanceID) → 存在性 + credentialsSet（cred_cipher 非空）+ 引擎匹配（调用方工具类型→引擎族：phpmyadmin→mysql/mariadb；mongo_express→mongodb）→ **v2.5：结论附带 CredentialsUpdatedAt（= cred_updated_at，未配置为 nil）** | 不存在/未配凭据/引擎不匹配 → Ready=false + Reason（db-tools 映射 DBT_006 引导到本模块配置凭据） |
+| InstanceCredentialsForTool | GetByID → CredentialVault.Decrypt(cred_cipher)（仅服务端内存态）→ 组装 ToolCreds（host/port 取档案 identity） | 解密失败/不存在 → error（db-tools 映射 DBT_006/DBT_012）；**明文用毕即弃，不落库不入日志不入审计** |
+
+**安全口径（I-02）**：凭据明文仅经进程内 OHS 返回给 db-tools 服务端（db-tools 经 loopback/systemd env 通道注入工具，永不进浏览器）；本模块侧无审计动作（凭据取出为读操作，R-03 语义为变更留痕；db-tools 侧打开动作审计 dbt_tool_accessed 脱敏）；密钥 db-cred.key 0600 不经任何接口下发（既有口径不变）。
+
+**v2.5 扩展：登录信息变更的提供方关系（D-29，D0 报告 B7）**
+
+实机缺陷：实例改密后，部署时已注入工具的旧登录信息不会被更新（mongo-express 须卸载重装或升级面板才恢复）。本模块作为登录信息权威侧承担三项义务（详见 D-29）：
+
+| 义务 | 契约落法 | 消费方配合（db-tools 侧已登记：api-db-tools.md v1.9 D-28） |
+|------|---------|--------------------------------------------|
+| ①读取恒为最新（I-14） | 上表两方法每次调用读 db_instance 现值并即时解密，无缓存——契约化（现行实现 toolgateway.go:38/:48 即如此） | phpMyAdmin signon 每次打开取用 → 天然最新；mongo-express 仅在部署时注入一次 → 需②③ |
+| ②变更提交后主动通知（I-13） | 进程内通知契约（签名见下；v2.6 按主会话裁定对齐）：三处登录信息写点在变更事务提交之后、HTTP 响应写出之前，按登记顺序同步调用全部已登记订阅方 `OnInstanceCredentialsChanged(ctx, instanceID)`；尽力而为（订阅方错误仅记运行日志，不回滚不阻断不重试；单订阅方等待上限 30s——D-30） | db-tools 注册订阅（api-db-tools.md v1.9 D-28）：mongodb 实例 → 重写 mongo-express 连接设置（ME_CONFIG_MONGODB_URL）并重启服务；mysql/mariadb → 无操作；处理须幂等（同一登录信息重复提交与惰性校正都会重复触发） |
+| ③最近更新时间可见 | ReadyInfo 扩字段 `CredentialsUpdatedAt *string`（additive；来源=cred_updated_at，提供方义务见下表） | db-tools（api-db-tools.md v1.9 D-28）把「最近一次注入时的 CredentialsUpdatedAt」持久化为 db_tool.cred_synced_at（迁移 025），在三处比对——GET /dbtool/tool/list 只读投影 `credentialStale`（不刷新、不解密凭据）、POST /dbtool/access/open 与 /access/reopen 不一致则先刷新连接设置再返回地址并回写 cred_synced_at（惰性校正，兜底通知丢失/工具进程当时未运行）；读取顺序固定为先取 CredentialsUpdatedAt、再取凭据；秒级精度仅作兜底，不作主通道 |
+
+**对提供方的依赖（v2.7；消费侧定稿 api-db-tools.md v1.9 D-28，提供方义务在此落定）**：
+
+| # | 提供方义务 | 写点 / 口径 | 与消费侧的对齐 |
+|---|-----------|------------|---------------|
+| (a) | 每次成功写入登录信息都推进 `cred_updated_at`（= `CredentialsUpdatedAt` 的来源） | **推进的写点（四个）**：①POST /db/instance/credentials（含连接目标纠正分支——同一 SQL 语句写 cred_updated_at）；②POST /db/mysql/root-password；③POST /db/redis/password；④安装后配置就绪 BootstrapAfterInstall 的首次写入（仅新实例——已配置凭据的实例按 D-20 幂等前置跳过，不覆盖）。**重复提交相同登录信息同样推进**（现行实现 `InstanceRepo.UpdateCredentials` / `UpdateTargetAndCredentials` 每次执行都写 now，无「值未变则不写」分支）。**不推进**：DBM_019 分支（引擎侧改密成功、面板落库失败——面板侧登录信息未变）、探测 / rescan / remove（不改登录信息） | 消费方 cred_synced_at 的四个写入点（install 终态、upgrade 终态、通知触发的刷新成功、access/rotate 成功）每处登记「同一次流程内、先于取凭据读到的 CredentialsUpdatedAt」，其值恒来自上述推进后的现值。重复提交使更新时间前进并触发一次幂等刷新（消费方 D-28 已记，无害重启）；DBM_019 不推进 ⇒ 时间戳不变 ⇒ 消费方不刷新，与「工具继续使用面板侧仍记录的旧值」一致（引擎侧真实口令已变，由 credentials 接口的 recoverHint 引导重新配置后再推进） |
+| (b) | 读取顺序：先取 `CredentialsUpdatedAt`，再取凭据 | 消费方每次登记「已注入版本」须先调 `InstanceReadyForTool` 取 CredentialsUpdatedAt、后调 `InstanceCredentialsForTool` 取凭据，登记值即该次读到的更新时间；**反序会在并发改密窗口把旧串标成已同步**（先取到旧凭据、随后取到新时间戳）。提供方两方法各自独立读取现值（I-14 无缓存），**顺序只能由调用方保证**，提供方不另设合并读取方法（不扩接口面；如后续出现第二个消费方再评估） | 消费方 D-28 已写明「读取顺序固定」；本表把它登记为提供方契约的一部分——提供方的保证是「任一写点提交后下一次读取必得新值」（I-14），消费方的保证是「按固定顺序读」 |
+
+> 精度说明：cred_updated_at 为秒级（应用服务器时钟、RFC3339 UTC）——同一秒内两次推进取值相同，惰性比对无法区分，由通知主通道覆盖该窗口（D-29 理由段）。旧工具档案 cred_synced_at 为 NULL 时消费方视为未同步，首次打开补登记。
+
+**通知契约签名（v2.5 新增；v2.6 按主会话裁定对齐——提供方 database-mgmt 与消费方 db-tools 用同一口径〔api-db-tools.md v1.9 D-28〕；提供方接口定义在本模块，订阅方实现由 db-tools 注入——main 装配时注册）**：
+
+```
+// CredentialChangeSubscriber 由订阅方实现（当前为 db-tools；进程内单向依赖 db-tools→db-mgmt 不变）。
+type CredentialChangeSubscriber interface {
+    // OnInstanceCredentialsChanged 在实例登录信息落库事务提交成功之后被同步调用（D-30）。
+    // instanceID=db_instance.id；载荷不含登录信息——订阅方经 InstanceCredentialsForTool 自行取新值（I-14）。
+    // 返回错误只被记入运行日志：不回滚、不阻断已提交的登录信息变更，提供方不重试；
+    // 单个订阅方的等待上限 CREDENTIAL_NOTIFY_TIMEOUT=30s（订阅方须尊重 ctx，超时前自行回滚并返回错误）。
+    // 同一实例可能被重复调用（重复提交同一登录信息、客户端重试、db-tools 惰性校正路径），实现须幂等。
+    OnInstanceCredentialsChanged(ctx context.Context, instanceID int64) error
+}
+
+// CredentialChangeNotifier 由本模块 Service 实现；main 装配期由 db-tools 注册
+// （dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)）。
+type CredentialChangeNotifier interface {
+    // RegisterCredentialChangeSubscriber 装配阶段调用（启动前登记完毕，运行期只读）。
+    RegisterCredentialChangeSubscriber(sub CredentialChangeSubscriber)
+}
+
+ReadyInfo struct { Ready bool; Reason string; Engine string; CredentialsUpdatedAt *string /* v2.5 新增，additive：RFC3339 UTC；从未配置过为 null */ }
+```
+
+**触发写点与不触发写点**：触发=POST /db/instance/credentials（FR-02）、POST /db/mysql/root-password（FR-12）、POST /db/redis/password（FR-19）——含 DBM_019 分支（引擎侧改密成功、面板密文同步失败时**不**通知：面板侧登录信息未变，不产生「已变更」事实）；不触发=POST /db/instance/remove（工具侧打开时经就绪校验如实拒绝并引导，既有语义）、BootstrapAfterInstall（新实例尚无工具绑定）、rescan（不改登录信息）。
+
+**安全口径补充**：通知载荷只含实例标识（v2.6；引擎与更新时间不随通知下发，订阅方按需经 InstanceReadyForTool 读取），**不含登录信息明文或密文**——订阅方收到后经 InstanceCredentialsForTool 自行取新值（读取恒为最新），明文仍只经既有进程内通道流转。
+
+**调用语义（D-30，v2.6）**：落库事务提交成功之后才调用、HTTP 响应写出之前执行完；同步执行（按登记顺序等待返回，不投递队列）；不重试（错误 / panic / 超时仅记运行日志）；传入 ctx 不随浏览器断开取消、单订阅方等待上限 CREDENTIAL_NOTIFY_TIMEOUT=30s；响应体不携带通知结果。
+
+### 4.10 备份实例信息 OHS（v2.5 新增登记，BackupInstanceGateway）
+
+**定位**：本模块对 cron-backup（计划任务与备份）提供的进程内 OHS（非 HTTP 接口，无权限矩阵/CSRF——调用方 cron-backup 已在 admin 发起的保存任务/调度执行上下文内）。本模块是实例档案与登录信息的唯一持有者；定时备份的数据库源所需信息一律经本 OHS 取得。**无新领域对象/无新表/无 DDL 变更**——复用 db_instance 聚合与 cred_cipher 密文列、CredentialVault、InstanceRepository。
+
+**沿革**：v1.0 §4.1.5/§5.1 以「DbGateway.DumpDatabase（预期暴露）——待 cron-backup D2/D3 定义」登记方向；cron-backup D3（api-cron-backup.md v1.0 §3.2）以「DbGateway.DumpDatabase 消费登记」对接，落码形态为 service/dbmgmt/ohs.go 的 DumpStream / DatabaseNames / InstanceArchive 三方法（文档滞后未登记）。**v2.5 补登三方法并扩展 MongoDB 分支**（D0 报告 C2），同时把 §5.1 的「预期暴露」行更正为已兑现。
+
+**OHS 签名**：
+
+```
+BackupInstanceGateway {
+  // ①实例档案读取（补登；v2.5 扩返回 ConnMode）——任务保存时「可备份性判定」的数据源。
+  //   只读档案校验，不要求可达；本方法只如实返回事实，可备份规则由消费方实现（api-cron-backup.md D-18）。
+  InstanceArchive(ctx context.Context, instanceID int64) (InstanceArchiveInfo, error)
+
+  // ②MySQL/MariaDB 导出（补登）——I-05 前置链（familyMySQL）→ mysqldump 流 / 实况库清单（已滤系统库、按名字典序）。
+  DumpStream(ctx context.Context, instanceID int64, database string) (io.ReadCloser, error)
+  DatabaseNames(ctx context.Context, instanceID int64) ([]string, error)
+
+  // ③MongoDB 连接信息与登录信息（v2.5 新增）——I-05 前置链（familyMongo）→ 解密 → 0600 临时密码文件 → 返回连接参数与文件路径。
+  MongoDumpTarget(ctx context.Context, instanceID int64) (MongoDumpTarget, error)
+}
+
+InstanceArchiveInfo struct {
+    Found        bool   // 实例档案是否存在（false 时其余字段为零值）
+    Engine       string // db_engine：mysql / mariadb / redis / mongodb
+    ConnMode     string // db_conn_mode：socket / tcp（v2.5 扩返回）
+    InstanceName string // 显示名（socket→"local"；tcp→"host-port"，hostPortLabel 既有口径）
+}
+
+MongoDumpTarget struct {
+    Engine         string        // 恒 "mongodb"
+    Host           string        // TCP 主机（档案 host）
+    Port           int           // TCP 端口（档案 port）
+    Username       string        // 登录账户名
+    AuthDatabase   string        // 恒 "admin"（D-16：authSource=admin 固定）
+    InstanceName   string        // 显示名（产物命名标签）
+    PasswordFile   string        // 0600 临时密码文件绝对路径（内容为 mongodump --config 可读的 YAML `password:` 项）；
+                                 //   路径跨边界、内容不跨边界——调用方不得读取、复制或记录其内容
+    Release        func()        // 删除临时密码文件（幂等；mongodump 退出后必须调用，失败路径同样调用）
+}
 ```
 
 **编排**：
 
 | 方法 | 步骤 | 失败语义 |
 |------|------|---------|
-| InstanceReadyForTool | GetByID(instanceID) → 存在性 + credentialsSet（cred_cipher 非空）+ 引擎匹配（调用方工具类型→引擎族：phpmyadmin→mysql/mariadb；mongo_express→mongodb） | 不存在/未配凭据/引擎不匹配 → Ready=false + Reason（db-tools 映射 DBT_006 引导到本模块配置凭据） |
-| InstanceCredentialsForTool | GetByID → CredentialVault.Decrypt(cred_cipher)（仅服务端内存态）→ 组装 ToolCreds（host/port 取档案 identity） | 解密失败/不存在 → error（db-tools 映射 DBT_006/DBT_012）；**明文用毕即弃，不落库不入日志不入审计** |
+| InstanceArchive | GetByID(instanceID) → Found=inst!=nil → 映射 Engine / ConnMode / InstanceName | 存储异常 → error；实例不存在 → Found=false（非错误，由消费方按 CB_001 字段错误呈现） |
+| DumpStream | governTargetByID(familyMySQL)（档案 DBM_002 → 引擎 DBM_018 → 可达 DBM_003 → 已配置登录信息 DBM_004 → 解密）→ charset 按库实况尽力解析 → dbmysql.DumpDatabase（mysqldump 参数数组，D-06 模板） | 前置链任一失败返回对应 DBM 码；调用方按执行失败如实记录 |
+| DatabaseNames | 同前置链 → dbmysql.ListDatabases → 滤 information_schema/performance_schema/sys → 字典序 | 同上 |
+| MongoDumpTarget | governTargetByID(familyMongo)（同前置链，引擎须 mongodb）→ **conn_mode=socket → DBM_030**（零文件生成）→ 解密登录信息 → 在专用临时子目录（面板数据目录下，0700）创建随机名 0600 文件并写入 YAML `password: "<已 YAML 转义的密码>"` → 组装 MongoDumpTarget 返回 | 前置链失败返回对应 DBM 码（不生成文件）；文件创建/写入失败 → error（已创建即清理）；Release 删除失败仅记运行日志（启动清扫兜底） |
 
-**安全口径（I-02）**：凭据明文仅经进程内 OHS 返回给 db-tools 服务端（db-tools 经 loopback/systemd env 通道注入工具，永不进浏览器）；本模块侧无审计动作（凭据取出为读操作，R-03 语义为变更留痕；db-tools 侧打开动作审计 dbt_tool_accessed 脱敏）；密钥 db-cred.key 0600 不经任何接口下发（既有口径不变）。
+**调用方使用约定（登记于 api-cron-backup.md D-17，此处仅列边界义务）**：`mongodump --host --port --username --authenticationDatabase --config <PasswordFile> [--db] --archive --gzip` 全部参数数组（R-08）；**密码不进 argv、不进环境变量、不进日志**；mongodump 进程退出（含失败）后调用 Release；不得缓存或复用 PasswordFile；不得把 PasswordFile 内容复制到别处。
+
+**安全口径（I-02 / I-15）**：登录信息明文在本场景唯一的存在形态是本模块生成的 0600 临时文件（目录 0700、随机文件名、用毕删除、启动清扫）；消费方仅持有路径。与 §4.9 ToolCredentialGateway 返回明文的差异：db-tools 须把登录信息拼进连接串/环境变量，故只能取值；cron-backup 的 mongodump 原生支持 `--config` 文件，故可做到「取路径不取值」。两者共同点：明文均不出服务端进程边界，均不进 HTTP 响应/日志/审计。
+
+**不触发审计**：四个方法均为读操作（R-03 语义为变更留痕），本模块侧无审计动作；备份执行与产物下载的审计由 cron-backup 承载（backup_run_triggered / backup_artifact_downloaded）。
+
+**不提供**：mongodump 二进制的查找、安装与版本管理（消费方经其配置键 cron.mongodump_bin 解析；缺失/版本过旧由消费方按执行失败如实记录）；MongoDB 归档的还原（不在本轮）；Redis 实例的备份信息（引擎为 redis 的实例在 InstanceArchive 中如实返回，由消费方拒绝）。
 
 ## 5. 模块清单汇总
 
@@ -669,11 +789,12 @@ ReadyInfo { Ready bool; Reason string; Engine string }
 | 服务方法 | 消费方 | 契约要点 |
 |---------|--------|---------|
 | AuditService.Record(entry)（account-auth OHS，消费） | 本模块 → account-auth | R-03 四要素；同事务；凭据脱敏（D-13）；见 api-account-auth.md 4.3.4 |
-| DbGateway.DumpDatabase（预期暴露） | cron-backup（M8，待其 D2/D3 定义） | 数据库备份源复用方向（1.5）；本模块内为唯一实例——导出接口与未来备份任务共用同一网关方法与参数模板（D-06），届时按其模块契约正式登记 |
+| ~~DbGateway.DumpDatabase（预期暴露）~~ → **BackupInstanceGateway（v2.5 补登+扩展，已兑现）** | cron-backup（定时备份；消费方登记见 api-cron-backup.md §3.2/§5.1 v2.0） | **进程内 OHS（§4.10/D-28）**：InstanceArchive（实例档案读取——可备份性判定数据源，v2.5 扩返回 ConnMode）/ DumpStream·DatabaseNames（MySQL/MariaDB 导出流与整实例库清单，即原「预期暴露」的落地形态）/ **MongoDumpTarget（MongoDB 连接信息 + 0600 临时密码文件，v2.5 新增；socket 方式 → DBM_030）**；登录信息明文不出本模块（I-15）；调度/mongodump 执行/产物管理归 cron-backup |
 | InstanceProber / CredentialVault / BackupService | 本模块内部 | 4.1.1 领域服务；busy 任务表 D-12；**v2.3 InstanceProber 两阶段 TCP 优先探测 + rescan 保守清理（D-21）** |
 | **TableGovernanceService / MongoGovernanceService（v2.3 新增）** | **本模块内部** | **4.7.1/4.8.1 领域服务：表级治理（单列主键判定 I-10 + JSON_OBJECT 行分页 D-22）与集合文档治理（_id 定位 + JSON 校验 D-23 + 系统库保护 I-12）；审计同事务脱敏（行/文档内容不入 detail）** |
 | **BootstrapAfterInstall(ctx, engine, actorName) → BootstrapOutcome（v2.2 提供）** | **env-mgmt（安装后配置就绪 worker 消费）** | **进程内 OHS（§4.6/D-20）：建管理账户/设随机强密码 + 注册 db_instance 与凭据密文（装完即可管）；幂等保守（已配置/已存在跳过不覆盖）；治理通道 TCP 验证后落库（D-03 哲学）；BootstrapOutcome{Status,Note,InstanceID} 回传（Note 不含密码）；审计 instance_bootstrapped 同事务脱敏；引擎引导窄接口注入（零 runner 实况依赖）** |
-| **ToolCredentialGateway.InstanceCredentialsForTool/InstanceReadyForTool（v2.4 提供）** | **db-tools（signon 桥接/mongo-express 注入消费）** | **进程内 OHS（§4.9/D-27）：vault 凭据取出仅服务端内存态（ToolCreds{Username,Password,Host,Port,Engine}，明文用毕即弃不落库不入日志不入审计）；InstanceReadyForTool 存在性+credentialsSet+引擎匹配校验；复用 db_instance/CredentialVault/InstanceRepository（无新表无 HTTP）；db-tools 侧映射 DBT_006 引导配置** |
+| **ToolCredentialGateway.InstanceCredentialsForTool/InstanceReadyForTool（v2.4 提供；v2.5 扩展）** | **db-tools（signon 桥接/mongo-express 注入消费）** | **进程内 OHS（§4.9/D-27）：vault 凭据取出仅服务端内存态（ToolCreds{Username,Password,Host,Port,Engine}，明文用毕即弃不落库不入日志不入审计）；InstanceReadyForTool 存在性+credentialsSet+引擎匹配校验；复用 db_instance/CredentialVault/InstanceRepository（无新表无 HTTP）；db-tools 侧映射 DBT_006 引导配置。v2.5：ReadyInfo +CredentialsUpdatedAt（additive）；读取恒为现值契约化（I-14）；**v2.7 消费登记（消费侧定稿 api-db-tools.md v1.9 D-28）**：db-tools 把比对基准持久化为 **db_tool 新列 `cred_synced_at`**（迁移 025，已批准；明文、不含凭据——不进 cred_cipher，正为比对时不解密）；**比对点三处**——GET /dbtool/tool/list（只读投影 `credentialStale`：档案 cred_synced_at ≠ 当前 CredentialsUpdatedAt；不刷新、不解密）、POST /dbtool/access/open 与 /access/reopen（不一致则先刷新连接设置再返回地址，成功后同事务回写 cred_synced_at；reopen 为 phpmyadmin 专属、比对为空操作）；**cred_synced_at 写入点四处**——install 终态落档、upgrade 终态、通知触发的刷新成功（trigger=hook）、access/rotate 成功，每处取「同一次流程内先于凭据读到的 CredentialsUpdatedAt」；**读取顺序固定**为先 InstanceReadyForTool 取 CredentialsUpdatedAt、再 InstanceCredentialsForTool 取凭据；提供方两条义务（每次成功写入推进 cred_updated_at / 读取顺序由调用方保证）见 §4.9「对提供方的依赖」** |
+| **CredentialChangeNotifier.RegisterCredentialChangeSubscriber（v2.5 提供；v2.6 对齐裁定）** | **db-tools（订阅方，main 装配注册：dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)）** | **进程内通知契约（§4.9/D-29/D-30，D0 报告 B7）**：三处登录信息写点（instance/credentials、mysql/root-password、redis/password）变更事务提交之后、HTTP 响应写出之前，按登记顺序同步调用全部订阅方 `OnInstanceCredentialsChanged(ctx, instanceID)`（载荷只含实例标识，v2.6 与 api-db-tools.md v1.9 D-28 统一）；尽力而为（订阅方错误/panic/超时仅记运行日志，不回滚不阻断不重试，单订阅方等待上限 30s，I-13/D-30）；订阅方处理须幂等；载荷不含登录信息——订阅方经 InstanceCredentialsForTool 自行取新值；DBM_019 分支不通知；db-tools 侧订阅实现与惰性校正见其 api v1.9 D-28（已登记） |
 | 中间件 AuthRequired / CsrfGuard / RoleRequired | 复用 account-auth | 顺序见 3.1 |
 
 ### 5.2 SQL 清单（SQLite 侧，全部参数绑定，D-13）
@@ -691,7 +812,7 @@ ReadyInfo { Ready bool; Reason string; Engine string }
 
 ### 5.3 DDL
 
-**v2.3 声明：DDL 零变更**——表/行/集合/文档为零台账投影（domain-model v1.23），无新表、无列变更、无迁移；db_instance 合一档案表与迁移 011 维持 v2.0 定稿如下。
+**v2.3 声明：DDL 零变更**——表/行/集合/文档为零台账投影（domain-model v1.23），无新表、无列变更、无迁移；db_instance 合一档案表与迁移 011 维持 v2.0 定稿如下。**v2.5 声明：DDL 零变更、零迁移**——v2.5 增量（§4.9 扩展/§4.10）均为进程内 OHS，无新表、无列变更；cred_updated_at 复用既有列作为登录信息最近更新时间；临时密码文件为文件系统载体非数据库对象。
 
 ```sql
 CREATE TABLE IF NOT EXISTS db_instance (
@@ -749,16 +870,18 @@ CREATE INDEX IF NOT EXISTS idx_dbinst_engine ON db_instance(engine);
 
 | 版本 | 日期 | 变更类型 | 变更摘要 | 目标节号 |
 |------|------|---------|---------|---------|
-| v1.0 | 2026-11-12 | initial | 首次生成：23 个 HTTP 接口（/db/{instance,mysql,database,dbuser,backup,redis,key}/*：GET 10——其中 readonly 可用 7、admin 专属 GET 3（charsets/key×2）；POST 13=admin+CSRF）+ 1 个进程内 DbGateway 网关契约（dbmysql/dbredis 承载，R-08 参数数组）+ 1 表 DDL（db_instance 合一档案表，D-01）+ 20 错误码（DBM_001~020，复用 AUTH_001/002/003/008/012）+ 4 枚举引用（db_engine/db_conn_mode/instance_conn_state 池中已定稿 + grant_level 本次入池）+ 13 审计动作码；D-01~D-14 设计决策逐项关闭 prd-database-mgmt.md 待对齐-1~-10；无旧版对比 | — |
+| v1.0 | 2026-11-12 | initial | 首次生成：23 个 HTTP 接口（/db/{instance,mysql,database,dbuser,backup,redis,key}/*：GET 10——其中 readonly 可用 7、admin 专属 GET 3（charsets/key×2）；POST 13=admin+CSRF）+ 1 个进程内 DbGateway 网关契约（dbmysql/dbredis 承载，R-08 参数数组）+ 1 表 DDL（db_instance 合一档案表，D-01）+ 20 错误码（DBM_001~020，复用 AUTH_001/002/003/008/012）+ 4 枚举引用（db_engine/db_conn_mode/instance_conn_state 池中已定稿 + grant_level 本次入池）+ 13 审计动作码；D-01~D-14 设计决策逐项关闭 prd-database-mgmt.md 待对齐-1~-10；无旧版对比 | — **代码对齐订正（不升版本，2026-12-01）**：错误码表「说明」列的用户可见文案逐字对齐 backend/internal/errcode 现行消息（提交 c9312a3 文案净化 + v0.7 新增码；语义注记、data 字段与行为约定全部保留）；契约与行为零变化|
 | v1.1 | 2026-11-12 | interface_changed | Gate 1 F-1 修正（G1-08/M2/GL-009）：key 浏览 2 接口由四段式 `/db/redis/key/{list,ttl}` 改名为三段式 `/db/key/{list,ttl}`，并删除 3.1 中失实的「双级资源/site-mgmt 先例」例外声明（实跑 site-mgmt 20 路径全三段）；接口数 23 不变、方法/权限/语义均不变；同步 admin PageSpec 与 INDEX api note | 3.1 / 3.3 / 4.4.4 / 6.1 |
-
-| v2.0 | 2026-11-17 | interface_added / enum_value_added / table_changed | v0.1.4 用户反馈第 3 项 MongoDB 管理增量（拍板 Q1=A 范围/Q2=A 通道）：+7 接口（mongo/status、mdb/list、muser/{list,create,delete,grant,revoke}——三段式 G1-08；GET 3 两角色+POST 4 admin+CSRF，总 30）；db_engine +mongodb（迁移 011 表重建）；新枚举 mongo_role{read,readWrite,dbAdmin} 入池；D-15~D-19（driver 通道/authSource=admin/探测集 +2/库清单只读/用户三档角色）；复用 DBM_001~021 错误族与既有审计结构（+mongo_user_* 4 动作码）；+dbmongo 适配器（mongo-driver v2 新直接依赖，3.2 登记） | 1.3 / 3.1 / 3.2 / 3.3 / 4.5 / 5.3 / 6.1 |
 | v1.2 | 2026-11-17 | rule_added | v0.1.4 用户反馈 bug 修复轮（凭据验证返回裸 INTERNAL）：①错误映射补齐——ErrUnavailable（客户端二进制未检出）新增 DBM_021 承载；credentials Ping 语境未分类引擎失败（ErrQueryFailed/ErrCommandFailed）归 DBM_006（D-03 契约「连接类失败一律业务码」落实）；②tcp 模式连接参数显式 --protocol=TCP（mysql 客户端对 -h localhost 特例走 Unix socket 忽略 -P，tcp 语义被静默改道）；接口无增删改 | 3.4 / 4.1 / 6.1 |
+| v2.0 | 2026-11-17 | interface_added / enum_value_added / table_changed | v0.1.4 用户反馈第 3 项 MongoDB 管理增量（拍板 Q1=A 范围/Q2=A 通道）：+7 接口（mongo/status、mdb/list、muser/{list,create,delete,grant,revoke}——三段式 G1-08；GET 3 两角色+POST 4 admin+CSRF，总 30）；db_engine +mongodb（迁移 011 表重建）；新枚举 mongo_role{read,readWrite,dbAdmin} 入池；D-15~D-19（driver 通道/authSource=admin/探测集 +2/库清单只读/用户三档角色）；复用 DBM_001~021 错误族与既有审计结构（+mongo_user_* 4 动作码）；+dbmongo 适配器（mongo-driver v2 新直接依赖，3.2 登记） | 1.3 / 3.1 / 3.2 / 3.3 / 4.5 / 5.3 / 6.1 |
 | v2.1 | 2026-11-17 | rule_changed | v0.1.6 后实测反馈 DBM_005 诊断轮（d0-clarification-2026-11-17-dbm005.md）：读码复核确认面板验证链路无缺陷（传参/MYSQL_PWD env 注入/错误映射逐环核验），DBM_005 为服务器真实 1045 拒绝的如实呈现；UX 规则增强——①DBM_005/006 凭据弹窗内联追加 data.reason 服务器原文（此前固定文案丢弃 reason）；②DBM_005 按引擎族呈现可操作排查指引（MySQL 族：账户存在性/host 形态覆盖连接来源/密码一致三则；redis：requirepass/ACL；mongodb：admin 库 authSource）；③DBM_005 文案订正——不再断言「用户名或密码错误」（1045 不区分账户不存在/host 落空/密码不符）；④dbmErrorText toast 路径 DBM_005/006 追加 reason。接口/DTO/错误码语义零变更（D-03 先验证后落库不动）；根因归属待服务器取证裁决 | 3.4 / 6.1 |
 | v2.2 | 2026-11-17 | rule_added + event_added（OHS） | 安装后配置就绪联动增量（env-mgmt 主导轮，d0-clarification-2026-11-17-bootstrap.md 拍板 Q1~Q4，api-env-mgmt.md v1.2 消费方）：**新增进程内 OHS BootstrapAfterInstall（§4.6/D-20）供 env-mgmt worker 消费**——建管理账户/设随机强密码 + 注册 db_instance 与凭据密文（装完即可管）；①D-20 引导编排（幂等前置 credentialsSet→skipped / 引导通道建账户〔MySQL socket root auth_socket→dougong@localhost ALL WITH GRANT OPTION、Redis CONFIG SET requirepass+REWRITE、MongoDB localhost exception admin root〕/ 治理通道 TCP 验证 / 加密 UPSERT+审计）；②引擎引导窄接口 MySQLBootstrap/RedisBootstrap/MongoBootstrap（与治理接口分离，注入替身零 runner 实况依赖）；③审计动作码 +instance_bootstrapped（脱敏）；④1.5 上下文映射 +env-mgmt 被消费行；⑤5.1 OHS 清单 +BootstrapAfterInstall。**HTTP 接口/DTO/错误码/DDL 零变更**（复用 db_instance 聚合与 cred_cipher 密文列、CredentialVault、InstanceRepository；无新表无新聚合根）；服务就绪归 env-mgmt（本模块不操作进程）；密码零回显（I-02） | 1.3（D-20）/ 1.5 / 3.4（审计动作码）/ 4.6（新增）/ 5.1 / 6.1 |
 | v2.3 | 2026-11-18 | interface_added / rule_changed / rule_added | database-mgmt v1.4 用户实机反馈轮（d0-clarification-database-mgmt-ux-2026-11-18.md 拍板 Q1~Q6，prd v1.2 FR-24~39/domain-model v1.23，关闭待对齐-11）：**①interface_added +14 接口（总 30→44，GET 18/POST 26）**——MySQL 6：table/{list,structure,drop} + row/{list,update,delete}（4.7 新增；行写单列主键约束 I-10，JSON_OBJECT 逐行聚合 D-22，分页默认 20 上限 100）；Mongo 8：mcoll/{list,create,drop} + mdb/dropdb + mdoc/{list,insert,update,delete}（4.8 新增；ReplaceOne/DeleteOne by _id，JSON 双层校验，系统库保护 I-12）；资源段 table/row/mcoll/mdoc 裁定 D-26 全三段式；GET 元数据两角色/数据内容 GET admin 专属/POST admin+CSRF（D-24/I-11，Q6 沿 redis key 先例）；**②rule_changed**——D-18 修订（ADR-031/D-25：mdb/list 只读投影→可管理清单，DTO 零变更）、探测登记策略 TCP 优先两阶段+socket 兜底+rescan 保守清理无凭据冗余 socket 行（D-21：instance/list +redundantSocket:boolean、rescan +merged:n 均 additive，identity_key 语义不变，已配凭据 socket 行保留+标注不做凭据自动迁移）；**③rule_added**——错误码 +DBM_022~028（TABLE_NOT_FOUND/NO_SINGLE_PK/ROW_NOT_FOUND/COLLECTION_NOT_FOUND/INVALID_DOCUMENT_JSON/DOCUMENT_NOT_FOUND/SYSTEM_DATABASE_PROTECTED）、审计动作码 +10（table_dropped/row_updated/row_deleted/mongo_database_dropped/mongo_collection_created/mongo_collection_dropped/mongo_document_inserted/mongo_document_updated/mongo_document_deleted/instance_merged，共 28；行/文档内容不入 detail）、不变量 +I-10~I-12、DbGateway/MongoGateway 扩展方法（4.1.5/4.5.1）、分页常量 TABLE_PAGE_LIMIT/DOC_PAGE_LIMIT；**④DDL 零变更/零迁移/零新表**（4 投影实体零台账）；**⑤零新增枚举**（存储引擎/排序规则实况开放集合沿字符集先例）；3.4 枚举表补正 v2.0 遗漏（db_engine +mongodb/mongo_role 行）；1.5 +panel-core 面包屑呈现层消费（F5 零接口承载，归 D4/panel-core）；F2 tooltip/图例归前端呈现（D4） | 1.1 / 1.2 / 1.3（D-18 修订+D-21~D-26）/ 1.4 / 1.5 / 2.1 / 2.2 / 2.3 / 3.1 / 3.3 / 3.4 / 4.1.4 / 4.1.5 / 4.5.1 / 4.5.2 / 4.7（新增）/ 4.8（新增）/ 5.1 / 5.2 / 5.3 / 6.1 |
 | v2.3.1 | 2026-11-18 | rule_added（补记） | Gate 2 E1/AL-005 闭环（A-DB13「统一门控前须同步」项）：§3.4 错误码表补记 DBM_029 ENGINE_UNAUTHORIZED 行——引擎操作被拒（凭据账户权限不足，身份对但无权执行；data.reason=引擎原文；区别 DBM_005 认证被拒）。编号沿革：v0.1.4 修复轮 ErrDBMEngineUnauthorized 原占 DBM_022，与 v2.3 定稿 DBM_022=TABLE_NOT_FOUND 冲突，后端增量轮按 A-DB13 裁定改编号 DBM_029（续接空号不复用，符号/语义不变，errcode/dbmgmt.go + service.go translateGatewayErr 对 dbmongo.ErrUnauthorized code 13 翻译上线，触达 mongo/status、muser/*、v2.3 全部 mongo 治理接口）；本行为设计侧补记（此前 §3.4 缺行致机械 diff BE=29/FE=28）。跨层同步已闭环：前端 types/database.ts DBM_ERROR_TEXT +DBM_029（dbmErrorText 不再 null 静默吞错，reason 追加分支 +029）、MongoCreateUserModal/MongoRoleManageModal 旧 DBM_022 判定/语义映射改判 DBM_029、vitest +4 用例（含 DBM_001~029 全覆盖锚点）。**HTTP 接口/DTO/DDL/枚举零变更**（错误码补记非新码——后端已实发） | 3.4 / 6.1 |
 | v2.4 | 2026-11-19 | rule_added + event_added（OHS） | db-tools 集成联动登记（api-db-tools.md v1.0 D-10 消费方，同轮提供方登记沿 v2.2 先例）：**新增进程内 OHS ToolCredentialGateway（§4.9/D-27）供 db-tools signon 桥接/mongo-express 注入消费**——InstanceCredentialsForTool（vault 解密仅服务端内存态，ToolCreds 明文用毕即弃不落库不入日志不入审计）+ InstanceReadyForTool（存在性+credentialsSet+引擎匹配校验）；①D-27 决策行；②§4.9 OHS 签名+编排+安全口径（I-02）；③1.5 +db-tools 被消费行（含 ToolStatusForEngine 读契约被依赖登记）；④5.1 OHS 清单 +ToolCredentialGateway 行。**HTTP 接口/DTO/错误码/DDL/枚举零变更**（复用 db_instance 聚合与 cred_cipher 密文列、CredentialVault、InstanceRepository；无新表无新聚合根）；db-tools 高级管理入口 PageSpec 渲染为跨模块待同步项 | 1.3（D-27）/ 1.5 / 4.9（新增）/ 5.1 / 6.1 |
+| v2.5 | 2026-11-30 | rule_added + event_added（OHS）/ rule_changed | v0.7 迭代增量（d0-clarification-v0.7-iteration-2026-11-30.md 批4：C2 为备份提供实例信息 / B7 实例密码修改后数据库工具换用新登录信息；prd-database-mgmt.md v1.3 FR-40/FR-41；消费方契约 api-cron-backup.md v2.0 D-15~D-18）：**①新增进程内 OHS BackupInstanceGateway（§4.10/D-28）**——补登既有 InstanceArchive（v2.5 扩返回 ConnMode）/ DumpStream·DatabaseNames（service/dbmgmt/ohs.go 已落码，消除「预期暴露」文档滞后）+ 新增 MongoDumpTarget（MongoDB 连接信息 + 0600 临时密码文件 + Release；socket 方式 → DBM_030；明文不出本模块 I-15）；**②§4.9 扩展登录信息变更的提供方关系（D-29，D0 报告 B7）**——读取恒为现值契约化（I-14）、新增进程内通知契约 CredentialChangeNotifier（三处登录信息写点事务提交后同步通知订阅方，尽力而为 I-13；签名与触发/不触发写点登记）、ReadyInfo +CredentialsUpdatedAt（additive）；**③rule_changed**——1.2 边界④⑦修订（定时备份所需实例信息由本模块提供、mongodump 执行归 cron-backup）+ 新增 OUT⑧（Redis 实例备份/socket 方式 MongoDB 备份/mongodump 安装与版本管理）、1.5 cron-backup 行由「被依赖（预期）」改为已兑现并扩展、db-tools 行 +提供方关系、4.1.4 三处登录信息写点补「提交后触发通知」、4.1.5 补记 DumpDatabase 消费方、5.1「预期暴露」行更正为已兑现；**④错误码** +DBM_030 BACKUP_TARGET_UNSUPPORTED（仅进程内 OHS 返回，总 29→30；前端映射无需新增）；**⑤不变量** +I-13/I-14/I-15；编排 +登录信息变更通知编排/+MongoDB 备份连接信息供给编排；依赖 +CredentialChangeNotifier/临时密码文件目录。**HTTP 接口（44 个）/DTO（仅 ReadyInfo additive）/DDL/枚举/审计动作码/迁移零变更**；设计决策 +D-28/D-29。db-tools 侧订阅实现与惰性校正为跨模块待同步项（本批不代改 api-db-tools.md） | 1.1 / 1.2 / 1.3（D-28/D-29）/ 1.5 / 2.2 / 2.3 / 3.2 / 3.4 / 4.1.4 / 4.1.5 / 4.9（扩展）/ 4.10（新增）/ 5.1 / 5.3 / 6.1 |
+| v2.6 | 2026-11-30 | rule_changed（契约对齐）/ rule_added | 主会话裁定：「实例登录信息变更」进程内契约此前由提供方（本模块 v2.5）与消费方（db-tools）各设计一版，统一为一个口径——**①rule_changed（§4.9 通知契约签名）**——订阅方回调由 `OnCredentialsChanged(ctx, CredentialChange{InstanceID, Engine, ChangedAt})` 改为 `OnInstanceCredentialsChanged(ctx context.Context, instanceID int64) error`（载荷只含实例标识，CredentialChange 载荷结构废止）；提供方接口 `CredentialChangeNotifier.RegisterCredentialChangeSubscriber(sub)` 名称不变（本模块 Service 实现，db-tools 于 main 装配期注册）；`ReadyInfo.CredentialsUpdatedAt`（RFC3339 UTC，从未配置过为 null）保留为惰性校正依据；D-29 ②、1.5 db-tools 行、I-13、2.3 通知编排、3.2 依赖行、5.1 清单行同步；**②rule_added**——D-30 调用语义（落库事务提交后才调用、响应写出前执行完；同步执行；不重试；ctx 不随浏览器断开取消、单订阅方等待上限 CREDENTIAL_NOTIFY_TIMEOUT=30s；订阅方幂等要求；响应体不携带通知结果），3.4 业务常量 +1。**HTTP 接口（44 个）/ DTO / 错误码 / 枚举 / DDL / 配置键零变更** | 1.3（D-29 修订、D-30 新增）/ 1.5 / 2.2（I-13）/ 2.3 / 3.2 / 3.4 / 4.9 / 5.1 / 6.1 |
+| v2.7 | 2026-11-30 | rule_added（提供方义务登记）/ rule_changed（消费登记写全、文档头订正） | 消费侧定稿同步（api-db-tools.md v1.8 D-28：惰性校正经主会话裁定改为「登录信息更新时间比对」，消费侧持久化 db_tool 新列 cred_synced_at〔迁移 025，已批准〕）：**①rule_added**——§4.9 +「对提供方的依赖」表：(a) 每次成功写入登录信息都推进 cred_updated_at（CredentialsUpdatedAt 来源；四个写点 instance/credentials〔含连接目标纠正〕/ mysql/root-password / redis/password / 安装后配置就绪首次写入，重复提交同样推进；DBM_019 与探测/rescan/remove 不推进）；(b) 读取顺序先取 CredentialsUpdatedAt 再取凭据（反序会在并发改密窗口把旧串标成已同步；顺序由调用方保证，提供方不设合并读取方法）；D-29 ③ 同步；**②rule_changed**——5.1 ToolCredentialGateway 行消费登记写全（比对点 tool/list / access/open / access/reopen；cred_synced_at 写入点 install / upgrade / 通知刷新成功 / rotate 成功；读取顺序）；§4.9 义务表第 ③ 行同步；**③文档头订正**——「接口规约」由「无激活技术栈」改为 go-vue3 栈规约现状口径（沿 api-docker-mgmt.md / api-firewall.md 先例）。**HTTP 接口 / DTO / 错误码 / 枚举 / DDL / 配置键零变更**；**Gate 1 订正（不升版本，2026-11-30）**：W-01——「输入」行 prd 指针 v1.3→v1.4、api-db-tools 指针 v1.8→v1.9（活文本全量，更新记录行保留历史锚点）；W-03——1.2 边界⑧ / D-28 理由 / DBM_030 说明中「socket 方式 MongoDB 备份是否放开待裁决」改为**已裁决不支持**（D0 §8.1）；W-04——D-29 末句、1.5 db-tools 行、§4.9 义务表表头由「db-tools 侧归其自身设计 / 跨模块待同步 / 本轮不代改」改为**已在 api-db-tools.md v1.9 D-28 登记**（并把 1.5 中「PageSpec 渲染待同步项」订正为已落地于本模块 admin PageSpec 6.8）；I-03——§4.9 OHS 签名块的 ReadyInfo 补 CredentialsUpdatedAt 成为**单一权威定义**（原 3 字段为 v2.4 遗留），D-27 摘要同步，并加注：通知契约块末的 ReadyInfo 行随该块与 api-db-tools.md 逐字一致、不构成第二个定义；I-06——6.1 变更记录表内的空行去除（恢复为单表）并把误排在 v2.0 之后的 v1.2 行按版本升序理顺（历史遗留，非本轮引入；12 行内容未改） | 1.3（D-29 ③）/ 4.9 / 5.1 / 6.1 |
 
 ### 6.2 变更类型词汇表
 

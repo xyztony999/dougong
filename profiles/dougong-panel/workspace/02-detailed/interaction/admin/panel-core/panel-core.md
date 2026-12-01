@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.4 |
+| 版本 | v1.7 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-24 |
-| 用户类型 | admin（框架级行为：菜单渲染/首访 HTTPS 提示/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击/安全入口前缀寻址在本节定义，readonly 文档引用本文） |
-| 唯一数据源 | 02-detailed/api/api-panel-core.md v2.4 |
-| 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；无激活栈 profile，不使用 vue3-engine 栈 Scm* 组件） |
-| 确认方式 | headless run：7 项交互确认依据 D3 契约 + R-09/R-10 + ADR-018 + FL v1.1 + ADR-028/029 推导，标注于各节 |
+| 最后更新 | 2026-11-30（v1.7 用户裁决落实：Card 9 可信代理呈现——默认值（本机回环地址 127.0.0.1、::1）如实展示、「由启动环境变量指定」标注、手工登记与不内置 CDN 地址段的说明；修改方式说明同步配置键位置；Action/字典/路由零变化；数据源 api v3.2） |
+| 用户类型 | admin（框架级行为：菜单渲染/首访 HTTPS 提示/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击/安全入口前缀寻址/访问频次超限的全局提示在本节定义，readonly 文档引用本文） |
+| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.3 |
+| 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI） |
+| 确认方式 | headless run：7 项交互确认依据 D3 契约 + R-09/R-10 + ADR-018 + FL v1.6 + ADR-028/029 + v0.7 D0（A3/B6/E1）推导，标注于各节 |
 
 ## 第 1 节 模块元信息
 
@@ -19,14 +19,15 @@
 | 页面类型 | 全部 config（无 Tab 切换/左树右表/拖拽画布场景；设置页多 Card 内联表单沿用 profile-self 惯例） | 分册 2.2；api-account-auth 5.3 先例 |
 | UI 框架 | Naive UI（NForm/NSelect/NSwitch/NInputNumber/NAlert/NTag/NModal/NPopconfirm/NCode） | 栈版本表 |
 | 状态管理 | Pinia：panelStore（configDetail/pendingRestart/menuTree）、枚举常量 store（与 account-auth 共用 enums.ts） | 栈版本表 |
-| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（复用 account-auth 拦截器）、AUTH_008→边界原因提示（ADR-018）、AUTH_012→fields 逐字段提示、PANEL_001→custom 地址必填、PANEL_002→证书解析/配对失败、PANEL_003→需先导入/申请对应来源证书、PANEL_004→"更新检查未开启"、PANEL_005→"版本源不可达"（不自动重试，api D-P09）、PANEL_006→语言取值不支持、PANEL_007→"请先绑定域名再申请证书"、PANEL_008→"nginx 不可用或 80 端口未监听（HTTP-01 挑战通道不可用）"、PANEL_009→ACME 签发/续期失败原因展示（不自动重试，api D-P13）、PANEL_010→证书状态不允许该操作、PANEL_011→"已有有效 ACME 证书，续期请用重试" | api 3.4 |
+| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（复用 account-auth 拦截器）、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）、AUTH_012→fields 逐字段提示、PANEL_001→custom 地址必填、PANEL_002→证书解析/配对失败、PANEL_003→需先导入/申请对应来源证书、PANEL_004→"更新检查未开启"、PANEL_005→"版本源不可达"（不自动重试，api D-P09）、PANEL_006→语言取值不支持、PANEL_007→"请先绑定域名再申请证书"、PANEL_008→"nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）"，另有 data.reason 时在固定文案后追加展示后端原因（v1.6：api v3.1 新增分支「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」）、PANEL_009→ACME 签发/续期失败原因展示（不自动重试，api D-P13）、PANEL_010→证书状态不允许该操作、PANEL_011→"已有有效 ACME 证书，续期请用重试"；**v1.5 新增**：PANEL_013→"会话时长由服务启动环境变量指定，无法在页面修改"（Card 7 页面级，api D-P23）、PANEL_014→"配置文件写入失败：{data.reason}"（Card 7 页面级）；**跨模块公共码 RATE_LIMITED**→拦截器全局提示「请求过于频繁，请 {data.retryAfterSeconds} 秒后再试」（api D-P24；HTTP 状态为 429，包络仍按 code 解析——不触发 404 分支）；scope=auth 时登录页作页面级倒计时处理（PageSpec account-auth 第 5.2 节，本模块不重复提示） | api 3.4 |
 
 ## 第 2 节 Action 定义（与 API 一一对应）
 
 | Action | 方法 | 路径 | 页面 | 权限 | CSRF |
 |--------|------|------|------|------|------|
-| configDetail | GET | /panel/config/detail | settings（+框架 HTTPS 提示派生；含 bindDomain 组） | admin+readonly | — |
+| configDetail | GET | /panel/config/detail | settings（+框架 HTTPS 提示派生；含 bindDomain/session/rateLimit 组） | admin+readonly | — |
 | configUpdate | POST | /panel/config/update | settings（各 Card 分域提交，含域名绑定 Card 的绑定/解绑） | admin | ✓ |
+| sessionUpdate | POST | /panel/config/update-session | settings·会话时长 Card（v1.5 新增） | admin | ✓ |
 | entryPathRegenerate | POST | /panel/config/regenerate-entry-path | settings·安全入口 Card | admin | ✓ |
 | certUpload | POST | /panel/config/upload-certificate | settings·HTTPS Card | admin | ✓ |
 | certStatus | GET | /panel/cert/status | settings·面板证书 Card | admin+readonly | — |
@@ -36,7 +37,7 @@
 | versionGet | GET | /panel/system/version | about | admin+readonly | — |
 | updateCheckRun | POST | /panel/system/update-check | settings·更新检查 Card | admin | ✓ |
 
-> S7 一致性：10 Action 与 api-panel-core.md v2.0 10 接口一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、监听重启 systemctl、HostGuard 拦截）无接口即无 Action，见第 7 节框架行为注记。
+> S7 一致性：11 Action 与 api-panel-core.md v3.3 11 接口一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知）无接口即无 Action，见第 7 节框架行为注记。
 
 ## 第 3 节 字典 Key 清单
 
@@ -46,7 +47,7 @@
 | listen_scope | all / localhost / custom | 监听范围下拉 |
 | panel_cert_source | self_signed / imported / acme | 证书摘要展示（来源 tag；v1.1 增量 +acme，ADR-029） |
 | cert_status | valid / expiring_soon / renew_failed / expired | 面板证书 ACME 状态 tag（v1.1 新增引用；池定义 5 值，本模块呈现 4 值子集——同步终态无 pending，api D-P13） |
-| config_effect_mode | immediate / restart_required | 生效方式标识（effectMode 渲染） |
+| config_effect_mode | immediate / restart_required | 生效方式标识（effectMode 渲染；v1.5：session 组恒为 restart_required，Card 7/9 角标复用） |
 | panel_role | admin / readonly | 菜单/按钮可见性判定（authStore 复用） |
 
 lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语言二期再登记 panel_lang）；布尔项 entry_path_enabled/update_check 用 NSwitch（0/1，公共布尔约定）；面板证书挑战方式固定 http_01（api 3.4 常量，非请求参数无字典项）。
@@ -88,20 +89,21 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 条件 | 展示 |
 |------|------|
 | detail.pendingRestart=true | NAlert type=warning「监听配置已修改，重启服务后生效（systemctl restart dougong）」——关闭横幅不可手动消除，重启后随 pendingRestart=false 自动消失（api D-P02 派生标识） |
+| detail.session.pending !== null（v1.5 新增） | NAlert type=warning「会话时长已修改，重启服务后生效（systemctl restart dougong）」——与监听横幅各自独立判定、可同时出现；重启后随 pending=null 自动消失（api D-P23 派生标识，不落库） |
 | location.protocol==='http:' 且 detail.https.mode==='off' | NAlert type=info「当前使用 HTTP 明文连接，建议启用 HTTPS（设置页下方可配置）」——FR-07「建议但不强制」口径；HTTPS 模式非 off 时不展示 |
 
-**页面分组与顺序（v1.2 重排，v0.1.2 用户反馈第 7 项）**：8 Card 语义编号不变（Card 1~8），**呈现顺序按四分组重排**并加分组标题（NText depth=3 分组小节标题，视觉层级：分组标题—Card 两级）：
+**页面分组与顺序（v1.2 重排，v0.1.2 用户反馈第 7 项；v1.5 +Card 9）**：9 Card 语义编号不变（Card 1~9），**呈现顺序按四分组重排**并加分组标题（NText depth=3 分组小节标题，视觉层级：分组标题—Card 两级）：
 
 | 分组 | 顺序 | Card |
 |------|------|------|
 | 常规 | ① | Card 6 面板参数（lang） |
-| 网络与访问 | ② | Card 1 监听设置（listen）→ Card 2 安全入口（entryPath）→ Card 3 域名绑定（bindDomain） |
-| 安全与证书 | ③ | Card 4 HTTPS 设置（https）→ Card 5 面板证书（cert ACME）→ Card 7 会话参数（session） |
+| 网络与访问 | ② | Card 1 监听设置（listen）→ Card 2 安全入口（entryPath）→ Card 3 域名绑定（bindDomain）→ **Card 9 访问频次（rateLimit，v1.5 新增，只读展示）** |
+| 安全与证书 | ③ | Card 4 HTTPS 设置（https）→ Card 5 面板证书（cert ACME）→ Card 7 会话时长（session） |
 | 关于 | ④ | Card 8 更新检查（updateCheck） |
 
 （原 v1.1 顺序 Card 1→2→3→4→5→6→7→8 的「语言被挤至第 6、会话第 7」跳跃问题就此收敛；HTTPS Card 的 to acme 前置引导锚点仍指向 Card 5（同分组相邻）。）
 
-**提交粒度决策**（确认项 5）：8 个 Card 各自独立提交（同 account-auth profile-self 惯例：无跨 Card 草稿态），每 Card 一个「保存」按钮，仅提交本 Card 字段（api configUpdate 为部分字段集语义）；成功后统一 re-fetch configDetail 刷新 effectMode/pendingRestart（域名绑定 Card 生效无需刷新绑定值以外的状态；面板证书 Card 动作后另行 re-fetch certStatus）。
+**提交粒度决策**（确认项 5）：9 个 Card 各自独立提交（同 account-auth profile-self 惯例：无跨 Card 草稿态），每个可写 Card 一个「保存」按钮，仅提交本 Card 字段（api configUpdate 为部分字段集语义；Card 7 经独立接口 sessionUpdate，Card 9 只读无保存）；成功后统一 re-fetch configDetail 刷新 effectMode/pendingRestart/session.pending（域名绑定 Card 生效无需刷新绑定值以外的状态；面板证书 Card 动作后另行 re-fetch certStatus）。
 
 #### Card 1 监听设置（listen）
 
@@ -125,7 +127,7 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 2. 开关 1→0：NPopconfirm 确认「关闭后任意路径均可访问面板」→ configUpdate {entryPathEnabled:false} → 成功后**整页跳到根地址 `/settings`**。
 3. `重新生成路径`（NButton，enabled=true 时可用）：NPopconfirm 警告「旧路径立即失效，未保存新路径将无法访问」→ entryPathRegenerate → 成功后**整页跳到新路径下的设置页** + 新路径 NModal + 复制；PANEL_* 失败原路径不变、留在当前页（api 4.1.4）。
 
-修改即时生效（EntryPathGuard 下一请求即用新值，api D-P03）；Card 角标 NTag「即时生效」(green)。审计提示：成功 toast 附「变更已记入审计」（api panel_entry_path_regenerated）。
+修改即时生效（EntryPathGuard 下一请求即用新值，api D-P03）；Card 角标 NTag「即时生效」(green)。审计提示：成功 toast 附「变更已记入审计」（api panel_entry_path_regenerated）。**依赖方自动同步说明（v1.5）**：三个动作成功后的提示（新页面的路径 NModal 或成功 toast）追加一句「依赖入口路径的功能（如数据库工具）会自动同步，无需重装」——由后端配置变更通知完成（api D-P21），前端无对应 Action；同步失败不影响入口路径变更，无需向用户呈现失败细节（依赖方自行补齐）。
 
 #### Card 3 域名绑定（bindDomain，v1.1 新增）
 
@@ -171,7 +173,7 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 上次失败原因 | NAlert error（条件渲染） | cert.lastError（renew_failed 时展示，排障口径 FR-18） |
 
 **按钮**：
-- `申请证书`（certRequest，admin；未绑定域名时禁用——PANEL_007 前端预判）：**loading 同步等待态**（api D-P13 同步终态 ≤120s：按钮 loading + 文案「正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面」）；PANEL_008→「nginx 不可用或 80 端口未监听，无法完成域名验证」；PANEL_009→展示 data.reason（不自动重试）；PANEL_011→「已有有效 ACME 证书（{notAfter} 到期），续期请使用下方重试」；成功→摘要刷新 + toast「证书已签发，HTTPS 已切换为 ACME 证书（记入审计）」（https_mode 联动 acme，api D-P14，同时刷新 configDetail）。
+- `申请证书`（certRequest，admin；未绑定域名时禁用——PANEL_007 前端预判）：**loading 同步等待态**（api D-P13 同步终态 ≤120s：按钮 loading + 文案「正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面」）；PANEL_008→固定文案「nginx 不可用或 80 端口未监听，无法完成域名验证」，有 data.reason 时在其后追加展示后端原因（v1.6：api v3.1 起含「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」——引导检查 nginx 主配置，不自动改 include）；PANEL_009→展示 data.reason（不自动重试）；PANEL_011→「已有有效 ACME 证书（{notAfter} 到期），续期请使用下方重试」；成功→摘要刷新 + toast「证书已签发，HTTPS 已切换为 ACME 证书（记入审计）」（https_mode 联动 acme，api D-P14，同时刷新 configDetail）。
 - `手动重试续期`（certRetryRenewal，admin；仅 cert.source=acme 且 status=renew_failed 时可见）：loading 同步等待态同上；成功/失败反馈同申请（PANEL_010 在本可见条件下不会触发，兜底提示「当前状态无需重试」）。
 
 即时生效；Card 角标「即时生效」。
@@ -184,15 +186,44 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 **按钮**：`保存`（configUpdate {lang}）→ 即时生效；Card 角标「即时生效」。
 
-#### Card 7 会话参数（只读透传）
+#### Card 7 会话时长（session，v1.5 由只读透传改为可编辑）
 
-| 元素 | 组件 | 说明 |
-|------|------|------|
-| 绝对过期时长 | 只读文本 | detail.session.absoluteTimeout（默认 12h，ADR-019） |
-| 空闲超时时长 | 只读文本 | detail.session.idleTimeout（默认 2h） |
-| 维护方式说明 | 内联 hint | 「该参数由账户与安全基座（account-auth）管理：修改配置文件后重启生效；本页仅展示（api D-P08）」 |
+**数据源**：detail.session（configDetail；配置文件项，重启生效，api D-P23）。
 
-无保存按钮（只读透传，PRD FR-14；POST session 字段被服务端拒绝）。
+| 字段/元素 | 组件 | 说明 |
+|----------|------|------|
+| 当前生效值 | 只读描述列表 | 绝对过期时长、空闲超时时长，按人类可读单位展示（换算规则：整天→「N 天」、整小时→「N 小时」、整分→「N 分钟」、否则「N 分 M 秒」；默认「12 小时」「2 小时」）——取 detail.session.absoluteTimeout / idleTimeout（运行中生效值） |
+| 绝对过期时长（编辑） | NInputNumber（正整数）+ NSelect 单位（分钟 / 小时 / 天） | 登录后最长保持登录的时间；初值=当前生效值换算为「整数 + 单位」（取能整除的最大单位） |
+| 空闲超时时长（编辑） | 同上 | 无操作多久需重新登录 |
+| 待重启生效值 | NAlert warning（条件渲染） | detail.session.pending !== null →「已保存，重启服务后生效：绝对过期 {易读}，空闲超时 {易读}」；与「当前生效值」并排呈现两组值 |
+| 环境变量锁定态 | NAlert info + 输入禁用 | detail.session.lockedByEnv=true →「会话时长由服务启动环境变量指定，无法在页面修改；请在服务环境中修改后重启面板」；隐藏「保存」按钮（写入口返回 PANEL_013） |
+| 角标 | NTag「需重启」(orange) | effectMode=restart_required（config_effect_mode；会话时长为配置文件项，仅启动时读取） |
+| 修改方式说明 | 内联 hint | 「修改后需重启面板服务生效；**调小时长会让已超出新时长的登录失效，调大不影响已登录的会话**（2026-12-01 Gate 1 W-08 落地，文案契约见 api-account-auth.md v2.3 §4.7）；也可直接编辑面板配置文件中的会话两项后重启」 |
+
+**换算与校验（前端预检，服务端为权威）**：提交值 = 数值 × 单位秒数（分钟 60 / 小时 3600 / 天 86400），两项均为秒数整数。预检规则逐项内联提示，任一不通过时「保存」禁用：① 两项均为正整数；② 均不小于 1 分钟且不超过 30 天；③ 空闲超时时长不大于绝对过期时长。初值不能整分换算时以分钟为单位显示并标注「保存后将按分钟取整」。服务端 AUTH_012 fields 逐字段提示为最终判定；PANEL_013 / PANEL_014 → NAlert error 展示原因（PANEL_014 附 data.reason），输入保留可修正后重试。
+
+**交互流（触发 → 弹窗 → Action → 接口）**：
+
+1. **触发**：修改任一输入后「保存」按钮由禁用变可用；点击「保存」。
+2. **弹窗**：NPopconfirm「保存后需重启面板服务才生效。确认保存？」——弹窗只做说明与确认，**确认前不发起任何请求**（确认类按钮不自带执行）；「取消」关闭弹窗并保留输入。
+3. **Action**：点确认 → `sessionUpdate {absoluteTimeout, idleTimeout}`（秒）→ 接口 `POST /panel/config/update-session`（api D-P23；携带 CSRF）。
+4. **反馈**：成功 → toast「已保存，重启服务后生效（变更已记入审计）」+ re-fetch configDetail（页面级出现「会话时长已修改，重启服务后生效」横幅，Card 内出现待重启生效值）；与配置文件当前值相同（幂等，响应 pending=null）→ toast「会话时长未变化」。
+5. **重启后**：运行值变为新值，pending=null，横幅与待生效值自动消失。
+
+#### Card 9 访问频次（rateLimit，v1.5 新增，只读展示）
+
+**数据源**：detail.rateLimit（configDetail；配置文件项，页面不可修改，api D-P24/D-P25；v1.7：+trustedProxiesFromEnv——可信代理是否来自启动环境变量）。
+
+| 字段/元素 | 组件 | 说明 |
+|----------|------|------|
+| 全部接口上限 | 只读文本 | `{globalPerMinute} 次 / 分钟（每个来源地址）` |
+| 认证入口上限 | 只读文本 | `{authPerMinute} 次 / 分钟（每个来源地址；登录、passkey、恢复码登录）` |
+| 可信代理 | NTag 列表 / 只读文本 | trustedProxies 逐项展示；**默认值 127.0.0.1、::1 展示为「本机回环地址（默认）」**，其余为手工登记的代理/CDN 地址段；空列表 →「未登记（不信任任何转发地址）」；trustedProxiesFromEnv=true 时列表旁加 NTag「由启动环境变量指定」（tooltip：修改配置文件不生效，需调整环境变量后重启面板）（v1.7） |
+| 本次识别的来源地址 | 只读文本 + 内联提示 | `clientIp`；提示恒显：「若面板经反向代理或 CDN 访问，这里应显示你的实际访问地址；显示的是代理地址时，所有访问者会按该地址合并计数，需在配置文件登记可信代理后重启面板（同机反向代理默认已可信；CDN 或其他代理的地址段需手工登记，面板不内置）」 |
+| 角标 | NTag「需重启」(orange) | effectMode=restart_required（配置文件项，修改后重启生效） |
+| 修改方式说明 | 内联 hint | 「访问频次上限写在面板配置文件的访问频次（ratelimit）节，可信代理写在配置文件顶层的 trusted_proxies（也可用启动环境变量 DOUGONG_TRUSTED_PROXIES 指定，逗号分隔）；修改后需重启面板服务生效；本页不可修改」 |
+
+无保存按钮、无任何写入口（prd OUT-9）。被限流时的提示见第 7 节「访问频次超限提示」行。
 
 #### Card 8 更新检查（updateCheck）
 
@@ -216,7 +247,7 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 构建信息 | 只读描述列表 | gitCommit（截短 8 位）/ buildTime（本地时区展示） |
 | 产品标识 | 静态文案 | 「斗拱 Dougong · 嵌入你的服务器，而不是重装它」+ GPL-3.0 标识（idea.md §10/D3） |
 
-无操作按钮；无「检查更新」入口（该动作在设置页 Card 6，避免双入口）。
+无操作按钮；无「检查更新」入口（该动作在设置页 Card 8 更新检查，避免双入口；v1.6 订正：原误记为 Card 6 面板参数）。
 
 ## 第 6 节 详情页
 
@@ -246,35 +277,43 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 页面内的按需模块没下载下来（v1.3，如在线编辑器） | vite:preloadError | 与上面两条同规则；这种情况自动重新加载的是当前页面地址。路由跳转引起的加载失败由 router.onError 处理，同一次失败不重复提示 |
 | 其它导航错误（v1.3） | router.onError | 提示「页面打开出错。请刷新后重试」；不自动重新加载 |
 | 弹窗、抽屉正在关闭时点侧栏（v1.3） | 侧栏框架层（MainLayout，document 捕获阶段） | 弹窗/抽屉关闭后的离场动画约 0.2~0.25 秒，期间全屏层仍盖在侧栏上（主线程忙时更久）。离场期间落在侧栏菜单项上的点击转发给该菜单项——关掉弹窗后立刻点侧栏能点动；落在页面其它位置的点击照旧被拦住（避免连点误触弹窗下面的按钮）；「点遮罩关闭」只关闭一次，不会被转发 |
+| 访问频次超限提示（v1.5） | 统一拦截器（http.ts）对包络 code=RATE_LIMITED 的分流（api D-P24） | 面板接口按来源地址限流（全部接口较宽上限、登录等认证入口更严上限）。超限响应为 HTTP 429 + 包络 `{code:"RATE_LIMITED", data:{retryAfterSeconds, scope}}`：拦截器照常按包络 code 解析（不走 404 分支），全局提示「请求过于频繁，请 {retryAfterSeconds} 秒后再试」；**不自动重试**，等待时间内由用户再次操作；scope=auth（认证入口超限）由登录页作页面级倒计时处理（PageSpec account-auth 第 5.2 节），拦截器不重复提示。阈值与可信代理在设置页 Card 9 只读展示 |
 
 ## 第 8 节 全局一致性
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-panel-core.md 接口一一对应（S7） | ✅ 10/10 接口全映射，无虚构（v1.1：+certStatus/certRequest/certRetryRenewal；域名绑定/解绑并入 configUpdate 无独立接口） |
+| 1 | Action ↔ api-panel-core.md 接口一一对应（S7） | ✅ 11/11 接口全映射，无虚构（v1.1：+certStatus/certRequest/certRetryRenewal；v1.5：+sessionUpdate；域名绑定/解绑并入 configUpdate 无独立接口） |
 | 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 5/5（https_mode/listen_scope/panel_cert_source/cert_status/config_effect_mode）+ panel_role 复用；https_mode 与 panel_cert_source 取值随池扩展 acme；lang/布尔项非枚举已注明 |
 | 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ |
 | 4 | key_pem/私钥材料不回显不持久化（api I-P06）；检查结果过程数据不落本地存储 | ✅ 5.1 Card 4/5 |
 | 5 | ADR-018 边界：readonly 禁用渲染 + 后端 AUTH_008/PANEL_* 双保险 | ✅（负空间明细见 readonly 文档第 2 节） |
-| 6 | PANEL_001~011 + AUTH_008/012 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理行 |
+| 6 | PANEL_001~014 + AUTH_008/012 + 跨模块公共码 RATE_LIMITED 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理行（v1.5：+PANEL_013/014、+RATE_LIMITED） |
 | 7 | 字典数据源偏差（无 dict/batch，前端常量）已声明 | ✅ 第 3 节 |
 | 8 | 无 📎 Scm* 组件（无 vue3-engine 栈 profile，Naive UI 等价映射） | ✅ |
 | 9 | 无列表页/查询区/表格列的诚实性声明（单例配置无台账） | ✅ 第 4 节 |
 | 10 | 时间展示本地时区、提交 ISO UTC（公共约定） | ✅ 5.2 构建信息 |
-| 11 | 生效语义三态呈现完整：即时生效 toast / 需重启横幅+角标 / 只读透传无按钮 | ✅ 5.1 各 Card |
+| 11 | 生效语义呈现完整：即时生效 toast / 需重启横幅+角标（监听项、会话时长）/ 只读展示无按钮（Card 9 访问频次，配置文件项；v1.5 订正原「只读透传无按钮」所指的会话参数 Card 已改为可编辑） | ✅ 5.1 各 Card |
 | 12 | R-09 纪律：外呼仅经「开关开启 + 显式点击」双门控，无自动轮询/预取外呼 | ✅ 5.1 Card 8；面板证书 ACME 为用户显式点击申请/重试（R-09 例外语义，api D-P13），同样无自动触发 |
 | 13 | ADR-028 风险对策：域名绑定强确认 NModal + 解绑 NPopconfirm；绑定后 HostGuard 404 行为已向用户明示 | ✅ 5.1 Card 3 |
 | 14 | ACME 同步等待（≤120s）交互：loading 态 + 防重复点击 + 明示时长；失败原因如实展示不自动重试 | ✅ 5.1 Card 5 |
 | 15 | 页面切换加载反馈与失败恢复的用户可见文案（v1.3，第 7 节）过栈文案规约：无 emoji、无感叹号，说清结果与下一步 | ✅ 「正在加载页面…」+ 4 条提示语 + 1 个提示框逐条核对 |
+| 16 | 会话时长设置完整链路（v1.5）：触发（Card 7「保存」）→ 弹窗（NPopconfirm 仅说明与确认，确认前零请求）→ Action（sessionUpdate）→ 接口（POST /panel/config/update-session）；需重启生效如实标注（页面级横幅 + Card 内待生效值 + 角标「需重启」+ 成功 toast 四处一致）；环境变量锁定态禁用并说明；前端预检与服务端 AUTH_012/PANEL_013/PANEL_014 文案齐备 | ✅ 5.1 Card 7 |
+| 17 | 访问频次只读展示如实（v1.5）：Card 9 无任何写入口（配置文件项）；展示生效阈值、可信代理、本次来源地址并提示反向代理/CDN 部署的核对方法；不虚构可修改能力；v1.7：可信代理默认值（本机回环地址）如实展示、环境变量覆盖态可见、不内置 CDN 地址段如实说明 | ✅ 5.1 Card 9 |
+| 18 | 访问频次超限的全局提示（v1.5）：拦截器按包络 code 分流（HTTP 429 不误入 404 分支）、不自动重试、scope=auth 交登录页页面级处理不重复提示 | ✅ 第 7 节 |
+| 19 | 入口路径变更后的依赖方同步只作一句话说明（v1.5），不新增 Action、不呈现失败细节（后端尽力送达，依赖方自行补齐） | ✅ 5.1 Card 2 |
 
 ## 第 9 节 文档版本与变更记录
 
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
-| v1.0 | 2026-11-12 | initial | 首次生成：2 页面（settings 6 Card + about）、7 Action、4 字典 Key、0 列表页/2 表单页/0 详情路由；框架级职责（菜单渲染/HTTPS 提示/入口前缀透明）并入第 7 节 |
+| v1.0 | 2026-11-12 | initial | 首次生成：2 页面（settings 6 Card + about）、7 Action、4 字典 Key、0 列表页/2 表单页/0 详情路由；框架级职责（菜单渲染/HTTPS 提示/入口前缀透明）并入第 7 节 **代码对齐订正（不升版本，2026-12-01）**：PANEL_008 呈现文案括注改为「无法完成 HTTP-01 验证」（随前端 c9312a3 文案净化）；流程与字段零变化|
 | v1.1 | 2026-11-16 | interface_added / field_added / enum_value_added | 增量 D4（ADR-028/029，数据源 api-panel-core.md v2.0）：**新增 Action 3 个**（certStatus/certRequest/certRetryRenewal，7→10）；settings 新增 Card 3 域名绑定（绑定强确认 NModal/解绑 NPopconfirm，经 configUpdate.bindDomain）与 Card 5 面板证书（申请/状态/手动重试，同步等待 ≤120s loading 态），原 Card 3~6 顺延为 4/6/7/8（6→8）；HTTPS Card 模式下拉扩四态（+acme，to acme 前置引导至面板证书 Card）；字典 +cert_status 引用（4 值子集）、https_mode/panel_cert_source 取值扩 acme；错误处理 +PANEL_007~011 文案；第 8 节自查 12→14 项（ADR-028 风险对策、ACME 同步等待交互）；S7 机械 diff 10/10 通过（见本次自检记录） |
 | v1.2 | 2026-11-16 | copy_revision / structural | 增量 D4（v0.1.2 用户反馈第 5/7 项，数据源 api-panel-core.md v2.2 D-P18）：**设置页四分组重排**（常规/网络与访问/安全与证书/关于——8 Card 语义编号不变、呈现顺序与分组标题落地，Card 6 语言回归常规首卡）；**顶栏标题=当前页面标题**（路由 meta.title 优先、菜单 title 兜底，替换硬编码业务域显示名——框架级职责本节登记）；路由 meta +title 两项；Action/字典/契约零变化（菜单 IA 变更见 api v2.2 与 PageSpec account-auth v1.3） |
 | v1.3 | 2026-11-24 | rule_added | 增量 D4（缺陷反馈「左侧侧栏有时点不动」，数据源 api-panel-core.md v2.3 D-P19，取证见 00-architecture/d0-clarification-panel-core-sidebar-nav-2026-11-24.md 第 7 节）：第 7 节框架级行为 +6 行——页面切换的加载反馈（菜单项立即高亮 + 超过 200ms 顶栏显示「正在加载页面…」）、页面文件没下载下来的四种处理（网络原因提示 / 面板升级后自动重新加载一次、兜底提示框 / 页面内按需模块 / 其它导航错误只提示）、弹窗抽屉正在关闭时把落在侧栏上的点击转发给菜单项；第 8 节自查 14→15 项；Action/字典/路由表/页面结构零变化（无新页面、无新接口） |
 | v1.4 | 2026-11-24 | rule_changed / copy_revision | 增量 D4（缺陷「安全入口开启后面板在浏览器里打不开」，数据源 api-panel-core.md v2.4 D-P20，取证与验收见 00-architecture/d0-clarification-panel-core-entry-path-2026-11-24.md 第 8 节，用户拍板方案 A「完整前缀」）：**第 7 节「安全入口前缀」行修订**——由「前端不感知前缀（透明）」改为实际机制「服务端注入 `<base>` + 前端相对寻址」（构建 `base: './'` + 入口 HTML 注入 `<base href="/{entryPath}/">` + 统一应用基址辅助函数供路由/请求/WebSocket/图标/自动重新加载加前缀；修复前实现从未做到、开启即白屏）；**Card 2 安全入口交互流修订**——开启/重新生成/关闭成功后整页跳转到新地址下的设置页（不在旧基址页面上重读配置），跳转前会话存储记一笔（60s 时效）供新页面补提示与路径展示（prd N2 遗忘风险对策不丢）；Action/字典/路由表/页面结构零变化（无新页面、无新接口） |
+| v1.5 | 2026-11-30 | interface_added / structural / copy_revision | 增量 D4（v0.7 迭代，数据源 api-panel-core.md v3.0 D-P21/D-P23/D-P24/D-P25，输入 prd v1.8、FL v1.4、d0-clarification-v0.7-iteration-2026-11-30.md A3/B6/E1）：**+1 Action（sessionUpdate ↔ POST /panel/config/update-session，S7 10→11）**；**Card 7「会话参数」改为「会话时长」可编辑**（B6：数值 + 单位〔分钟/小时/天〕编辑、人类可读单位展示、前端预检、NPopconfirm 确认链路、需重启生效四处标注、环境变量锁定态禁用；原「只读透传 + 维护方式说明」表述移除——不再出现「account-auth」「D-P08」等内部术语）；**+Card 9 访问频次只读展示**（E1：阈值/可信代理/本次来源地址 + 反向代理与 CDN 核对提示，无写入口）；设置页 Card 8→9（四分组重排不变，「网络与访问」组末尾 +Card 9）；页面级横幅 +「会话时长已修改，重启服务后生效」；Card 2 安全入口三个动作成功提示追加依赖方自动同步一句（A3）；第 7 节 +「访问频次超限提示」框架行为行（拦截器对 RATE_LIMITED 的全局提示，HTTP 429 不误入 404 分支，不自动重试）；第 1 节错误处理 +PANEL_013/PANEL_014/RATE_LIMITED；第 3 节 config_effect_mode 用途注（session 组）；第 8 节自查 15→19 项（第 11 项「只读透传」表述订正为「只读展示无按钮」）；readonly v1.5 同步（+sessionUpdate 负空间、Card 7/9 只读差异） |
+| v1.6 | 2026-11-30 | copy_revision / rule_changed | 订正与登记（数据源 api-panel-core.md v3.1）：**5.2 关于页**「检查更新」入口所在卡片编号订正为 Card 8 更新检查（原误记 Card 6 面板参数；Card 8 既有「检查更新」按钮定义不变，无双入口）；**5.1 Card 5 申请证书 / 手动重试续期** PANEL_008 呈现补充——api v3.1 D-P15 起 HTTP-01 验证入口只注入已被 nginx 加载的配置文件，无已加载候选时新增失败原因「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」，前端在固定文案后追加展示后端原因、不自动改 include；第 1 节错误处理同步；Action/字典/路由/负空间零变化（S7 11↔11）；readonly v1.6 同步数据源指针；依据指针同步 FL v1.5 |
+| v1.7 | 2026-11-30 | field_added / copy_revision | 用户裁决落实（数据源 api-panel-core.md v3.2 D-P25）：**Card 9 访问频次**——可信代理默认值改为本机回环地址（127.0.0.1、::1，展示为「本机回环地址（默认）」），其余为手工登记的代理/CDN 地址段；+trustedProxiesFromEnv 呈现（true 时 NTag「由启动环境变量指定」+ tooltip 说明改配置文件不生效）；「本次识别的来源地址」提示补充「同机反向代理默认已可信，CDN 或其他代理需手工登记、面板不内置」；「修改方式说明」改为上限在访问频次（ratelimit）节、可信代理在配置文件顶层 trusted_proxies（环境变量 DOUGONG_TRUSTED_PROXIES 逗号分隔亦可）；第 8 节自查第 17 项同步；Action/字典/路由/负空间零变化（S7 11↔11）；readonly v1.7 同步；2026-11-30 订正（不升版）：头部「组件体系」由「无激活栈 profile」改为 go-vue3 现状口径（沿 PageSpec docker-mgmt 写法）；2026-12-01 Gate 1 订正（不升版本）：W-08 Card 7 修改方式说明补「调小时长会让已超出新时长的登录失效，调大不影响已登录的会话」（文案契约 api-account-auth.md v2.3 §4.7、规则 api-panel-core.md v3.3 D-P23）；W-03 确认方式行 FL 指针 v1.6、数据源指针随 api v3.3 |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（本次 find 复核：payload 下无 design/front-spec checklist，frontend-specs 仅存在于未激活的栈 profile vue3-engine/react-vite 下），本节按分册 9 节结构逐节落实，并以第 8 节 12 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
