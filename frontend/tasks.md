@@ -1319,3 +1319,34 @@ W1/W2 维持报告原判（WARN 非本轮 FAIL 修复项）：views/monitoring �
 - 首次运行结果：typecheck 过；`npm run test` 首跑 1 失败——sessionActions.test.ts 的 ENOENT（BACKEND_API 相对深度按 views/<m>/__tests__ 写成 5 级，本文件在 settings/__tests__ 实际需 6 级）＝测试写错，非缺路由；修正深度后 60 文件 971 用例全绿（既有 951 + 新增 20）。未改任何后端路由、未删断言。
 - 验证：`npm run typecheck` 0 错误；`npm run test` 60 files / 971 tests passed；`npm run build` exit 0（30.19s，chunk >500kB 警告为既有）。
 - 给 Gate 2：跨层断言读的是后端源码文件（跨仓相对路径），前端 CI 与后端 checkout 必须同仓同层（monorepo 内成立）；后端未来若把路由搬出 `internal/api/<module>/`（如 dbtools 本就在 module.go），逐文件扫描写法不受影响，搬出目录才需同步路径。
+
+## v0.7.0 补发增量（site-mgmt 详情抽屉块级切换，2026-12-01，api-site-mgmt.md v3.1 / PageSpec admin site-mgmt v1.5「代码对齐补记」）
+
+> 设计输入：site-mgmt.md 4.4「v1.1 聚合条目」+「块级切换边界（2026-12-01 代码对齐补记）」五条边界（当前块初值 / 开关取所选块 enabled / 全部按 siteId 的操作作用于所选块 / 清单区两角色可见 / 写请求期间禁用切换+迟到响应丢弃）
+> + api-site-mgmt.md §4.2.4 GET /sites/site/detail（响应=聚合组级字段 + **当前 siteId 所指块**的 securityHeaders/locations/rawBlocks；blocks[] 每块自带 siteId/listen/enabled/certRef/certId/certStatus）。
+> v1.1 D-17 设计早已定稿过 Gate 1，此前的欠账（抽屉全部操作写死 blocks[0]）本轮补齐；**后端零改动**，设计文档只读。
+
+- [x] F01 · types/site.ts：+呈现层纯函数 `currentBlockOf(detail, siteId)`（按 siteId 取 blocks[] 块级子项，detail 未载入/无该块返回 null）与 `applyToggleResult(detail, r)`（启停响应按**响应 siteId** 回写对应块+重算组级 enabled=任一块生效；不改入参；blocks 无该块原样返回）
+- [x] F02 · SiteDetailDrawer.vue（五条边界全部落地）：①「当前块」状态 `currentSiteId` 初值=打开抽屉传入的 siteId（watch 落值；列表行=组内首块、展开块清单点击=该块）；②顶部启停开关呈现所选块 enabled（`currentBlock` 取 blocks[] 对应项，非组级聚合值）、写操作带所选块 siteId、成功 `applyToggleResult` 按响应 siteId 回写并 `emit('list-changed')`；③全部按 siteId 寻址的操作改为所选块——基本信息编辑 siteUpdate / 反代更新 proxyUpdate / 安全响应头 siteSecurityHeaders / 源码编辑路由 / 终点动作 emit('remove') / 日志 logTail（⚠️A15 链自所选块起）；证书 Card 由组级 `detail.certRef/certId/certStatus` 改为呈现所选块 `currentBlock` 证书引用；④多块条目（blocks>1）在标题/开关之下、Card 之上渲染「server 块清单」区：只读行（序号/siteId/监听/启停 tag/证书引用），当前块高亮+「当前」tag，头部「共 N 个 server 块，当前显示：第 N 块（点击行可切换）」，两角色可见可切换；单块条目不渲染；⑤`writeBusy`（toggling/infoSaving/proxySaving/shToggling）进行中清单行禁用；detail 与 logTail 迟到响应按 siteId 比对丢弃；切换块只重发 detail+logTail（GET 读，零写请求）
+- [x] F03 · index.vue：renderExpand 块行可点击（`block-row--clickable`+role=button+hover）→ `openDetailBySiteId(b.siteId)` 打开抽屉并定位该块（边界①后半句），加一行操作提示；`openDetail`（列表行主域名/日志入口）维持定位组内首块
+- [x] F04 · 测试：`types/__tests__/site.test.ts` 扩（currentBlockOf 两例 / applyToggleResult 四例——按响应 siteId 落块、组级重算、未知 siteId 原样返回、不改入参）；`views/site-mgmt/__tests__/drawer-block-switch.test.ts` 新（22 用例源码断言：清单区渲染条件 / 切换纯读零写 / 初值 / 七个 siteId 寻址函数逐个断言取 currentSiteId / 抽屉全文不再出现 blocks[0] / 证书 Card 不再取组级聚合值 / 开关取 currentBlock 且不再读 detail.enabled / writeBusy 汇总+禁用 / 迟到响应双通道丢弃 / readonly 开关门控+清单区无角色门控 / 展开行点击定位）
+- [x] F05 · 门禁自验实跑（2026-12-01，frontend/ 下）：`npm run typecheck` exit 0（首跑 1 错：测试误从 '@/types/site' 导入未再导出的 SiteEnabled，改从 '@/types/enums' 导入后过）；`npm run test` 61 文件 999 用例全过（既有 60 文件 971 + 本轮 types/site 22→28 与 drawer-block-switch 新 22）；`npm run build` exit 0（30.14s；chunk >500kB 警告为既有 monaco/echarts/history 块）；frontend-rules §6 扫描 F-01~F-05 grep 全 0 命中、无 `any`；F-07 文案逐条人工读+grep（新增用户面字符串无感叹号/emoji/内部编号；「实况」命中为 HTML 注释非用户面；无硬编码 hex 色值）
+- [x] 入口可达性核对（抽屉内每个写操作 → **所选块** siteId；触发 → 弹窗/确认 → Action → 端点）：
+  ①顶部启停开关（admin；呈现所选块 enabled）→ NPopconfirm（多块条目文案明示「当前选中的 server 块」）→ 确认 → onToggle → siteEnable/siteDisable {siteId: 所选块} → POST /sites/site/enable|disable（1 写；toggling 在途禁开关，writeBusy 其间清单禁切换；成功按响应 siteId 回写该块+组级重算+刷新列表）；
+  ②基本信息「编辑」→ 编辑态表单 →「保存并生效」→ submitInfoEdit → siteUpdate {siteId: 所选块} → POST /sites/site/update（1 写；成功关编辑态+刷新列表+重读详情）；
+  ③反向代理「编辑」（仅反代站点）→ 表单 → 保存 → submitProxyEdit → proxyUpdate {siteId: 所选块} → POST /sites/proxy/update（1 写）；
+  ④安全响应头 NSwitch（admin）→ NPopconfirm → onSecurityHeaders → siteSecurityHeaders {siteId: 所选块, enabled} → POST /sites/site/security-headers（1 写；SITE_015 内联提示回弹；成功重读详情）；
+  ⑤Raw 块「源码编辑」→ goSource → 路由 /sites/{所选块 siteId}/source（0 写）；
+  ⑥底部终点动作（admin，按来源一项）→ emit('remove', {siteId: 所选块, primaryDomain}) → 宿主收起抽屉 → SiteRemoveModal（打开即 GET /sites/site/remove-preview 只读预检）→ 确认后 siteDelete/siteUnmanage → POST /sites/site/delete|unmanage（弹窗内 1 写；服务端按同文件同域名全集聚合，任一块 siteId 等价）；
+  ⑦server 块清单行点击 → selectBlock → 仅 GET /sites/site/detail + GET /sites/log/tail（0 写；writeBusy 其间禁用；迟到响应按 siteId 丢弃）；
+  ⑧证书 Card「去证书页部署/管理」→ 路由 /certificates（0 写；部署/解除/更新/重试在证书页按 certId 寻址，api 语义不重复承载）；
+  ⑨日志 Tab/行数/刷新 → logTail {siteId: 所选块}（GET，0 写）；readonly：无开关（只读 tag 呈现所选块状态）、无编辑入口、无终点动作区，清单区可见可切换（查看类）。
+  确认类按钮均为确认层触发器、一次点击一个写请求；抽屉单例挂载 site-list（无多分栏复用问题）。
+- [x] 偏差登记（编号接续 A-F55）：
+  A-F56 切换块时未保存的编辑态直接收起（基本信息/反代表单未保存修改随切块丢弃）——设计未规定「编辑中切块」行为，收起比「带着上一块表单内容把写请求发给新块」安全（fail-closed）；打开抽屉/换行同样收起（既有行为）。
+  A-F57 切换块期间保留上一块 detail 内容待新响应替换（不整屏 spinner）——清单区头部与顶部开关取自 blocks[]（组内数据）即时反映所选块，块级 Card（安全响应头/证书/location/Raw）随新 detail 到达自然重载（边界③「随新 detail 重载」语义）；打开抽屉/换行仍是全新装载（清 detail 显 spinner，既有行为）。
+  A-F58 切换块同时重发 logTail 并清空上一块日志——日志路径 ⚠️A15 解析链自所选块的 server 块指令起（api §4.2.4 log/tail 按块解析），属边界③列举的「日志定位」；迟到 logTail 响应同 detail 一样按 siteId 丢弃（任务消息「迟到响应按 siteId 比对丢弃」落在两条读通道上）。
+  A-F59 终点动作（删除/移出管理）传所选块 siteId——api remove-preview/delete/unmanage 按「同文件同域名全集」聚合寻址，组内任一块 siteId 等价，不新增往返、不改变服务端口径。
+  A-F60 多块条目的启停确认文案与成功 toast 明示「当前选中的 server 块」（单块条目沿用「该站点」既有文案）——PageSpec 未给多块变体，按边界②「开关作用于所选块」语义落实；「server 块」沿用该 Drawer 既有文案与 PageSpec 用词，无内部编号。
+- [x] 未完成项与交接：①backend/web/dist 未同步（归集成轮 `make web`，既有口径）；②无后端改动、无接口契约变化（消费 GET /sites/site/detail 的 blocks[] 与块级 securityHeaders——既有字段）；③本机冒烟建议（Gate 2）：多块聚合站点（同文件 80 + 443 ssl）展开行点第二块 → 抽屉直接定位第二块 → 顶部开关只作用于第二块 → 切换后安全响应头/证书/location/Raw/日志随块变化 → 写请求进行中清单行禁用；④清单区在 640 宽抽屉内 flex-wrap 换行呈现，siteId 全文靠 title/mono 折行呈现（未截断省略）。
+- CHANGELOG 素材：站点详情抽屉支持多配置块（server 块）站点按块查看与操作——多块站点顶部出现「server 块」清单，点击切换查看每一块的监听端口、启停状态、证书引用、安全响应头、路径规则与配置原文；顶部启停开关、站点信息编辑、反向代理、安全响应头、源码编辑、日志均作用于当前选中的块，不再固定作用于第一块。

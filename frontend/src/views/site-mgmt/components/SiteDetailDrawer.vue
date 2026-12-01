@@ -3,11 +3,20 @@
  * 站点详情 Drawer（PageSpec 4.4，hybrid 宿主 site-list；width 640）。
  * 顶部：serverNames 标题 + 来源 tag（v1.4，面板创建/存量导入+旧版建站标注）+ enabled
  * 开关（admin：NSwitch+NPopconfirm；readonly 只读 tag）。
+ * server 块级切换（v0.8，D-17 代码对齐补记五条边界）：多块聚合条目（blocks>1）在
+ * 标题/开关之下、Card 之上渲染「server 块清单」区（只读行：siteId/监听/启停/证书引用，
+ * 当前块高亮；两角色可见可切换）——点击某块只重发 detail 与日志（GET 读操作，不写任何
+ * 配置）；「当前块」初值=打开抽屉时传入的 siteId（列表行=组内首块，展开块清单点击=该块）；
+ * 顶部启停开关呈现所选块的 enabled（取 blocks[] 对应项，非组级聚合值），启停写操作作用
+ * 于所选块 siteId，成功后按响应 siteId 回写该块并刷新列表；抽屉内全部按 siteId 寻址的
+ * 操作（基本信息编辑、反代更新、安全响应头开关、查看配置源文件、终点动作、日志定位）
+ * 一律作用于所选块；写请求进行中禁用切换；迟到响应按 siteId 比对丢弃。
  * Card：基本信息（admin 编辑态 siteUpdate）/ 反向代理（admin 反代站点编辑 proxyUpdate——
- * M3 验收主场景，成功反馈含「其余站点无变化」R-16 语义）/ 证书（未纳管 orange 提示 +
- * 去证书页路由链接）/ 安全响应头（v1.4 D-27：状态 tag + admin NSwitch+NPopconfirm 开关，
- * SITE_015 内联提示并回弹）/ location 只读清单 / Raw 块只读（R-07 原样保留提示 + admin
- * 源码编辑链接）/ 日志（NTabs access/error + 行数 100/500/1000 + 刷新；两角色可看）。
+ * M3 验收主场景，成功反馈含「其余站点无变化」R-16 语义）/ 证书（呈现所选块证书引用，
+ * 未托管 orange 提示 + 去证书页路由链接）/ 安全响应头（v1.4 D-27：状态 tag + admin
+ * NSwitch+NPopconfirm 开关，SITE_015 内联提示并回弹）/ location 只读清单 / Raw 块只读
+ * （R-07 原样保留提示 + admin 源码编辑链接）/ 日志（NTabs access/error + 行数
+ * 100/500/1000 + 刷新；两角色可看）。
  * 底部终点动作区（v1.4，admin only）：按来源一项（panel→删除站点 / existing→移出管理），
  * 点击仅 emit('remove') 由宿主打开弹窗（不自带执行）。
  * SITE_003 → 共用回滚 diff 弹窗；SITE_004 → output 弹窗；SITE_011 → 日志空态如实呈现。
@@ -29,13 +38,19 @@ import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { CERT_STATUS, SITE_ENABLED, SITE_ORIGIN, dictItem } from '@/types/enums'
 import type { SiteLogType } from '@/types/enums'
-import type { LogTailData, SiteDetail, SiteRollbackData } from '@/types/site'
-import { isSiteRollbackData, securityHeadersState, securityHeadersToast } from '@/types/site'
+import type { LogTailData, SiteBlock, SiteDetail, SiteRollbackData } from '@/types/site'
+import {
+  applyToggleResult,
+  currentBlockOf,
+  isSiteRollbackData,
+  securityHeadersState,
+  securityHeadersToast
+} from '@/types/site'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
 const props = defineProps<{
-  /** 目标站点（null=关闭态） */
+  /** 目标站点块（null=关闭态；即「当前块」初值——列表行=组内首块，展开块清单点击=该块） */
   siteId: string | null
   /** 打开即定位日志 Card（operList「日志」便捷入口） */
   initialLog: boolean
@@ -59,20 +74,24 @@ const detail = ref<SiteDetail | null>(null)
 const detailLoading = ref(false)
 /** SITE_002 站点不存在（面板外改动） */
 const detailNotFound = ref(false)
+/**
+ * 当前块 siteId（v0.8 D-17 块级切换）：初值=打开抽屉时传入的 siteId（边界①）；全部
+ * 按 siteId 寻址的读/写操作与块级呈现均取此值。切换块只改它并重发 detail（GET 读操作）。
+ */
+const currentSiteId = ref('')
 
 const rollback = ref<SiteRollbackData | null>(null)
 const toggling = ref(false)
 
 async function loadDetail(): Promise<void> {
-  const siteId = props.siteId
-  if (siteId === null) return
+  const siteId = currentSiteId.value
+  if (siteId === '') return
   detailLoading.value = true
   detailNotFound.value = false
-  detail.value = null
-  shNotHttps.value = false
   try {
     const data = await fetchSiteDetail(siteId)
-    if (!show.value || props.siteId !== siteId) return // 迟到响应不写入已切换/关闭的 Drawer
+    // 迟到响应按 siteId 比对丢弃（不写入已切换/关闭的 Drawer）
+    if (!show.value || currentSiteId.value !== siteId) return
     detail.value = data
     // operList「日志」便捷入口：定位日志 Card（PageSpec 4.1）——一次性滚动锚点
     if (scrollLogOnce) {
@@ -87,21 +106,30 @@ async function loadDetail(): Promise<void> {
   }
 }
 
-/** ---- 顶部启停开关（admin；readonly 只读 tag） ---- */
+/** ---- 顶部启停开关（admin；readonly 只读 tag）----
+ *  呈现与作用对象均为「当前所选块」（边界②）：开关取 blocks[] 对应项的 enabled
+ *  （非组级「任一块生效」），写请求带所选块 siteId，成功后按响应 siteId 回写该块。 */
 
-const enabledDict = computed(() =>
-  detail.value !== null ? dictItem(SITE_ENABLED, detail.value.enabled) : null
+const currentEnabledDict = computed(() =>
+  currentBlock.value !== null ? dictItem(SITE_ENABLED, currentBlock.value.enabled) : null
 )
 
 async function onToggle(target: boolean): Promise<void> {
-  if (detail.value === null) return
-  const siteId = detail.value.blocks[0]?.siteId ?? ''
+  const siteId = currentSiteId.value
+  if (detail.value === null || siteId === '') return
   toggling.value = true
   try {
     const data = target ? await siteEnable(siteId) : await siteDisable(siteId)
-    if (detail.value !== null) detail.value.enabled = data.enabled
+    if (detail.value !== null) detail.value = applyToggleResult(detail.value, data)
+    const multi = isMultiBlock.value
     message.success(
-      data.enabled === 'enabled' ? '站点已启用并生效' : '站点已停用（配置与证书引用已保留，停用≠删除）'
+      data.enabled === 'enabled'
+        ? multi
+          ? '已启用所选 server 块并生效'
+          : '站点已启用并生效'
+        : multi
+          ? '已停用所选 server 块（配置与证书引用已保留，停用≠删除）'
+          : '站点已停用（配置与证书引用已保留，停用≠删除）'
     )
     emit('list-changed')
   } catch (e) {
@@ -187,7 +215,7 @@ async function submitInfoEdit(): Promise<void> {
   const f = infoForm.value
   try {
     await siteUpdate({
-      siteId: detail.value.blocks[0]?.siteId ?? '',
+      siteId: currentSiteId.value, // 作用于当前所选块（边界③）
       serverNames: f.serverNames,
       listen: f.listen.split(',').map((s) => s.trim()).filter((s) => s !== ''),
       root: f.root
@@ -243,7 +271,7 @@ async function submitProxyEdit(): Promise<void> {
   const f = proxyForm.value
   try {
     await proxyUpdate({
-      siteId: detail.value.blocks[0]?.siteId ?? '',
+      siteId: currentSiteId.value, // 作用于当前所选块（边界③）
       upstream: f.upstream,
       hostHeader: f.hostHeader !== '' ? f.hostHeader : undefined,
       websocket: f.websocket
@@ -265,8 +293,8 @@ function goCertificates(): void {
 }
 
 function goSource(): void {
-  if (detail.value === null) return
-  void router.push(`/sites/${encodeURIComponent(detail.value.blocks[0]?.siteId ?? '')}/source`)
+  if (currentSiteId.value === '') return
+  void router.push(`/sites/${encodeURIComponent(currentSiteId.value)}/source`)
 }
 
 /** ---- 安全响应头 Card（v1.4 D-27；作用于当前所选 server 块） ---- */
@@ -281,7 +309,7 @@ const shState = computed(() =>
 
 async function onSecurityHeaders(target: boolean): Promise<void> {
   if (detail.value === null) return
-  const siteId = detail.value.blocks[0]?.siteId ?? ''
+  const siteId = currentSiteId.value // 作用于当前所选块（边界③：securityHeaders 本就是块级状态）
   shToggling.value = true
   shNotHttps.value = false
   try {
@@ -300,12 +328,13 @@ async function onSecurityHeaders(target: boolean): Promise<void> {
   }
 }
 
-/** ---- 底部终点动作区（v1.4；按来源一项，仅通知宿主打开弹窗） ---- */
+/** ---- 底部终点动作区（v1.4；按来源一项，仅通知宿主打开弹窗）---- */
+/**  传所选块 siteId（边界③）——服务端按同文件同域名全集聚合预检（api remove-preview 口径） */
 
 function emitRemove(): void {
-  if (detail.value === null) return
+  if (detail.value === null || currentSiteId.value === '') return
   emit('remove', {
-    siteId: detail.value.blocks[0]?.siteId ?? '',
+    siteId: currentSiteId.value,
     primaryDomain: detail.value.serverNames[0] ?? ''
   })
 }
@@ -329,14 +358,16 @@ const logLoading = ref(false)
 const logMissing = ref(false)
 
 async function loadLog(): Promise<void> {
-  if (props.siteId === null) return
+  const siteId = currentSiteId.value // 日志路径按块解析（⚠️A15 链自所选块的 server 块指令起）
+  if (siteId === '') return
   logLoading.value = true
   logMissing.value = false
   try {
-    const data = await logTail(props.siteId, logType.value, logLinesCount.value)
+    const data = await logTail(siteId, logType.value, logLinesCount.value)
+    if (currentSiteId.value !== siteId) return // 迟到响应按 siteId 比对丢弃
     logData.value = data
   } catch (e) {
-    if (e instanceof ApiError && e.is('SITE_011')) {
+    if (e instanceof ApiError && e.is('SITE_011') && currentSiteId.value === siteId) {
       logMissing.value = true
       logData.value = null
     }
@@ -354,6 +385,50 @@ function onLogLinesChange(): void {
   void loadLog()
 }
 
+/** ---- server 块清单与块级切换（v0.8 D-17；PageSpec 4.4 代码对齐补记五条边界） ---- */
+
+/** 当前块（边界②：开关与证书 Card 取块级字段，非组级聚合值） */
+const currentBlock = computed<SiteBlock | null>(() => currentBlockOf(detail.value, currentSiteId.value))
+/** 当前块序号（1 起；清单区头部的「当前显示：第 N 块」） */
+const currentBlockIndex = computed(() => {
+  if (detail.value === null) return 0
+  return detail.value.blocks.findIndex((b) => b.siteId === currentSiteId.value) + 1
+})
+/** 多块聚合条目（边界④：清单区仅 blocks>1 渲染，单块条目不渲染） */
+const isMultiBlock = computed(() => (detail.value?.blocks.length ?? 0) > 1)
+/** 任一写请求进行中（边界⑤：清单区切换禁用；只读的 detail 重载不禁用——迟到响应按 siteId 丢弃） */
+const writeBusy = computed(
+  () => toggling.value || infoSaving.value || proxySaving.value || shToggling.value
+)
+
+/** 顶部启停确认文案：单块条目沿用「该站点」口径；多块条目明示只作用于当前选中的块 */
+const toggleConfirmText = computed(() => {
+  const on = currentBlock.value?.enabled === 'enabled'
+  if (!isMultiBlock.value) {
+    return on
+      ? '确认停用该站点？将整体注释 server 块并重载 nginx；保留配置与证书引用，停用≠删除。'
+      : '确认启用该站点？将还原 server 块并重载 nginx。'
+  }
+  return on
+    ? '确认停用当前选中的 server 块？将注释该块并重载 nginx；保留配置与证书引用，停用≠删除。'
+    : '确认启用当前选中的 server 块？将还原该块并重载 nginx。'
+})
+
+/** 点击清单行切换当前块：只重发 detail 与日志（GET 读操作，不写任何配置——边界①） */
+function selectBlock(siteId: string): void {
+  if (writeBusy.value) return // 写请求进行中禁用切换（边界⑤）
+  if (siteId === currentSiteId.value || detail.value === null) return
+  currentSiteId.value = siteId
+  // 切换不留跨块残态：编辑态直接收起（未保存的修改随切块丢弃，避免把上一块的表单
+  // 内容写到新块）、SITE_015 内联提示与上一块日志清空；块级 Card 随新 detail 自然重载
+  editingInfo.value = false
+  editingProxy.value = false
+  shNotHttps.value = false
+  logData.value = null
+  void loadDetail()
+  void loadLog()
+}
+
 /** ---- 打开/切换装载 ---- */
 
 /** 日志 Card 滚动锚点（operList「日志」打开即定位，一次性消费） */
@@ -362,6 +437,15 @@ let scrollLogOnce = false
 
 watch([show, () => props.siteId], ([open]) => {
   if (open && props.siteId !== null) {
+    // 边界①：当前块初值=打开抽屉时传入的 siteId（列表行=组内首块；展开块清单点击=该块）
+    currentSiteId.value = props.siteId
+    // 打开/换行是全新装载：清上一份 detail（切换块则保留旧内容待新响应替换）
+    detail.value = null
+    detailNotFound.value = false
+    shNotHttps.value = false
+    editingInfo.value = false
+    editingProxy.value = false
+    logData.value = null
     scrollLogOnce = props.initialLog
     void loadDetail()
     if (props.initialLog) logType.value = 'access'
@@ -375,7 +459,7 @@ watch([show, () => props.siteId], ([open]) => {
     <n-drawer-content closable>
       <template #header>
         <div class="drawer-header">
-          <span class="drawer-header__title" :title="detail?.blocks[0]?.siteId ?? ''">
+          <span class="drawer-header__title" :title="currentSiteId">
             {{ detail?.serverNames.join(', ') ?? '站点详情' }}
           </span>
           <!-- v1.4 来源 tag（两角色；旧版建站并列标注） -->
@@ -387,32 +471,28 @@ watch([show, () => props.siteId], ([open]) => {
               旧版建站
             </n-tag>
           </template>
-          <!-- admin：开关语义即启停动作（确认弹层 + 响应值回写）；readonly 只读 tag -->
+          <!-- admin：开关呈现「当前所选块」的启停（确认弹层 + 响应值回写该块）；readonly 只读 tag -->
           <n-popconfirm
-            v-if="authStore.isAdmin && detail !== null"
-            @positive-click="onToggle(detail.enabled !== 'enabled')"
+            v-if="authStore.isAdmin && currentBlock !== null"
+            @positive-click="onToggle(currentBlock.enabled !== 'enabled')"
           >
             <template #trigger>
               <n-switch
                 size="small"
-                :value="detail.enabled === 'enabled'"
+                :value="currentBlock.enabled === 'enabled'"
                 :loading="toggling"
                 :disabled="toggling"
               />
             </template>
-            {{
-              detail.enabled === 'enabled'
-                ? '确认停用该站点？将整体注释 server 块并重载 nginx；保留配置与证书引用，停用≠删除。'
-                : '确认启用该站点？将还原 server 块并重载 nginx。'
-            }}
+            {{ toggleConfirmText }}
           </n-popconfirm>
           <n-tag
-            v-else-if="enabledDict !== null"
-            :type="enabledDict.tag"
+            v-else-if="currentEnabledDict !== null"
+            :type="currentEnabledDict.tag"
             size="small"
             :bordered="false"
           >
-            {{ enabledDict.label }}
+            {{ currentEnabledDict.label }}
           </n-tag>
         </div>
       </template>
@@ -426,6 +506,42 @@ watch([show, () => props.siteId], ([open]) => {
         />
         <n-spin v-else-if="detailLoading && detail === null" class="state-block" />
         <template v-else-if="detail !== null">
+          <!-- server 块清单区（v0.8 D-17；边界④：仅多块条目渲染，两角色可见可切换——查看类；
+               行呈现 blocks[] 的 siteId/监听/启停/证书引用，当前块高亮；点击切换=重发 detail 读操作） -->
+          <div v-if="detail.blocks.length > 1" class="block-picker">
+            <div class="block-picker__head">
+              共 {{ detail.blocks.length }} 个 server 块，当前显示：第 {{ currentBlockIndex }} 块（点击行可切换）
+            </div>
+            <div
+              v-for="(b, i) in detail.blocks"
+              :key="b.siteId"
+              class="block-picker__row"
+              :class="{
+                'block-picker__row--current': b.siteId === currentSiteId,
+                'block-picker__row--busy': writeBusy
+              }"
+              role="button"
+              :aria-disabled="writeBusy"
+              :title="writeBusy ? '操作进行中，稍后再切换' : '点击查看这一块'"
+              @click="selectBlock(b.siteId)"
+            >
+              <span class="block-picker__index">第 {{ i + 1 }} 块</span>
+              <span class="mono">{{ b.siteId }}</span>
+              <span class="block-picker__listen">监听 {{ b.listen.join(' / ') }}</span>
+              <n-tag
+                :type="dictItem(SITE_ENABLED, b.enabled).tag"
+                size="tiny"
+                :bordered="false"
+              >
+                {{ dictItem(SITE_ENABLED, b.enabled).label }}
+              </n-tag>
+              <span class="block-picker__cert">{{ b.certRef ?? '无证书引用' }}</span>
+              <n-tag v-if="b.siteId === currentSiteId" type="primary" size="tiny" :bordered="false">
+                当前
+              </n-tag>
+            </div>
+          </div>
+
           <!-- Card 1：基本信息 -->
           <n-card size="small" title="基本信息">
             <template #header-extra>
@@ -530,33 +646,49 @@ watch([show, () => props.siteId], ([open]) => {
             </n-form>
           </n-card>
 
-          <!-- Card 3：证书（certRef/certStatus/certId；未纳管 orange 提示） -->
+          <!-- Card 3：证书（呈现当前所选块的证书引用——块级状态，非组内最优聚合值） -->
           <n-card size="small" title="证书">
             <template #header-extra>
               <n-button size="tiny" @click="goCertificates"> 去证书页部署/管理 </n-button>
             </template>
             <n-descriptions :column="1" label-placement="left" bordered size="small">
               <n-descriptions-item label="证书引用">
-                <span v-if="detail.certRef !== null" class="mono">{{ detail.certRef }}</span>
+                <span
+                  v-if="currentBlock !== null && currentBlock.certRef !== null"
+                  class="mono"
+                >
+                  {{ currentBlock.certRef }}
+                </span>
                 <span v-else class="muted">无引用</span>
               </n-descriptions-item>
               <n-descriptions-item label="托管证书">
-                <template v-if="detail.certId !== undefined && detail.certStatus !== undefined">
-                  #{{ detail.certId }} ·
+                <template
+                  v-if="
+                    currentBlock !== null &&
+                    currentBlock.certId !== undefined &&
+                    currentBlock.certStatus !== undefined
+                  "
+                >
+                  #{{ currentBlock.certId }} ·
                   <n-tag
-                    :type="dictItem(CERT_STATUS, detail.certStatus).tag"
+                    :type="dictItem(CERT_STATUS, currentBlock.certStatus).tag"
                     size="small"
                     :bordered="false"
                   >
-                    {{ dictItem(CERT_STATUS, detail.certStatus).label }}
+                    {{ dictItem(CERT_STATUS, currentBlock.certStatus).label }}
                   </n-tag>
                 </template>
-                <span v-else-if="detail.certRef !== null" class="muted">未托管</span>
+                <span
+                  v-else-if="currentBlock !== null && currentBlock.certRef !== null"
+                  class="muted"
+                >
+                  未托管
+                </span>
                 <span v-else class="muted">—</span>
               </n-descriptions-item>
             </n-descriptions>
             <n-alert
-              v-if="detail.certRef !== null && detail.certId === undefined"
+              v-if="currentBlock !== null && currentBlock.certRef !== null && currentBlock.certId === undefined"
               type="warning"
               :show-icon="true"
               class="card-alert"
@@ -712,6 +844,47 @@ watch([show, () => props.siteId], ([open]) => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.block-picker {
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.block-picker__head {
+  font-size: 12px;
+  opacity: 0.6;
+  margin-bottom: 6px;
+}
+.block-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.block-picker__row:hover {
+  background-color: rgba(128, 128, 128, 0.1);
+}
+.block-picker__row--current {
+  background-color: rgba(0, 100, 200, 0.12);
+}
+.block-picker__row--busy {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.block-picker__index {
+  min-width: 44px;
+  opacity: 0.75;
+}
+.block-picker__listen {
+  opacity: 0.85;
+}
+.block-picker__cert {
+  font-size: 12px;
+  opacity: 0.7;
+  word-break: break-all;
 }
 .muted {
   opacity: 0.55;

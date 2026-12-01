@@ -6,13 +6,17 @@
  * - SITE_005 data.unmanaged 收窄与归一（v3.1 W-06；后端并行期缺省 false）
  * - 安全响应头状态与结果文案（D-27）
  * - 新增错误码文案锚点（SITE_015~020）
+ * v0.8 增量：详情抽屉「当前块」纯函数（D-17 块级切换——currentBlockOf / applyToggleResult）
  */
 import { describe, expect, it } from 'vitest'
-import type { SiteCoverage, SiteListItem } from '@/types/site'
+import type { SiteEnabled } from '@/types/enums'
+import type { SiteBlock, SiteCoverage, SiteDetail, SiteListItem, SiteToggleResult } from '@/types/site'
 import {
   SITE_ERROR_TEXT,
+  applyToggleResult,
   coverageAlert,
   coverageSummaryLines,
+  currentBlockOf,
   isSiteDuplicateData,
   loadedTag,
   normalizeSiteDuplicateData,
@@ -237,5 +241,83 @@ describe('新增错误码文案锚点（SITE_015~020，PageSpec 第 1 节）', (
     for (const code of ['SITE_015', 'SITE_016', 'SITE_017', 'SITE_018', 'SITE_019', 'SITE_020']) {
       expect(SITE_ERROR_TEXT[code]).not.toMatch(/纳管|凭据|落点|幂等|终态|透传|回收站入站/)
     }
+  })
+})
+
+/** ---- v0.8：详情抽屉「server 块级切换」纯函数（D-17 代码对齐补记） ---- */
+
+const mkBlock = (siteId: string, enabled: SiteEnabled, certRef: string | null = null): SiteBlock => ({
+  siteId,
+  listen: ['80'],
+  enabled,
+  certRef
+})
+
+const mkDetail = (over: Partial<SiteDetail> = {}): SiteDetail => ({
+  serverNames: ['a.example.com'],
+  listen: ['80', '443 ssl'],
+  root: '/var/www/a',
+  enabled: 'enabled',
+  certRef: null,
+  proxy: null,
+  sourceFile: '/etc/nginx/conf.d/a.conf',
+  origin: 'panel',
+  legacy: false,
+  siteType: null,
+  loaded: true,
+  blocks: [
+    mkBlock('/etc/nginx/conf.d/a.conf#0', 'enabled'),
+    mkBlock('/etc/nginx/conf.d/a.conf#1', 'disabled', 'a.example.com.eu.org')
+  ],
+  locations: [],
+  rawBlocks: [],
+  securityHeaders: { enabled: false, panelManaged: false },
+  ...over
+})
+
+describe('详情抽屉当前块解析 currentBlockOf（v0.8 D-17）', () => {
+  it('按 siteId 取 blocks[] 对应块（块级字段，非组级聚合值）', () => {
+    const d = mkDetail()
+    const b = currentBlockOf(d, '/etc/nginx/conf.d/a.conf#1')
+    expect(b).not.toBeNull()
+    expect(b?.siteId).toBe('/etc/nginx/conf.d/a.conf#1')
+    expect(b?.enabled).toBe('disabled') // 组级 enabled='enabled'（任一块生效），块级如实
+    expect(b?.certRef).toBe('a.example.com.eu.org')
+  })
+
+  it('detail 未载入（null）或 blocks 无该 siteId（切换装载瞬间）返回 null', () => {
+    expect(currentBlockOf(null, '/etc/nginx/conf.d/a.conf#0')).toBeNull()
+    expect(currentBlockOf(mkDetail(), '/etc/nginx/conf.d/other.conf#0')).toBeNull()
+  })
+})
+
+describe('启停写响应按块回写 applyToggleResult（v0.8 边界②）', () => {
+  it('回写落到响应 siteId 所指块，并重算组级 enabled（任一块生效）', () => {
+    const d = mkDetail()
+    const r: SiteToggleResult = { siteId: '/etc/nginx/conf.d/a.conf#1', enabled: 'enabled' }
+    const next = applyToggleResult(d, r)
+    expect(next.blocks[1].enabled).toBe('enabled')
+    expect(next.blocks[0].enabled).toBe('enabled')
+    expect(next.enabled).toBe('enabled')
+  })
+
+  it('组内最后一块停用后组级 enabled 翻为 disabled；其余块不受影响', () => {
+    const d = mkDetail({ blocks: [mkBlock('x#0', 'disabled'), mkBlock('x#1', 'enabled')] })
+    const next = applyToggleResult(d, { siteId: 'x#1', enabled: 'disabled' })
+    expect(next.blocks[0].enabled).toBe('disabled')
+    expect(next.blocks[1].enabled).toBe('disabled')
+    expect(next.enabled).toBe('disabled')
+  })
+
+  it('响应 siteId 不在 blocks[]（抽屉已切换/换站点）原样返回，不虚构写入', () => {
+    const d = mkDetail()
+    expect(applyToggleResult(d, { siteId: '/other.conf#9', enabled: 'disabled' })).toBe(d)
+  })
+
+  it('不改入参（返回新对象），抽屉旧引用不受回写影响', () => {
+    const d = mkDetail()
+    applyToggleResult(d, { siteId: '/etc/nginx/conf.d/a.conf#0', enabled: 'disabled' })
+    expect(d.blocks[0].enabled).toBe('enabled')
+    expect(d.enabled).toBe('enabled')
   })
 })
