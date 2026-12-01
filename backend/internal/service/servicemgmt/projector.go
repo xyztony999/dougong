@@ -11,9 +11,10 @@ import (
 // 名称搜索（D-02/D-03，R-14——过滤搜索在服务端执行）。
 
 // projectList 全量投影 → 过滤（state 多值命中）→ 搜索（名称子串不区分大小写）
-// → 名称字典序升序（D-02）。canOperate/canToggleAutostart 为服务端权威计算
-// 字段（I-07），随条目下发。
-func projectList(units []sysd.UnitSnapshot, states map[string]bool, search string) []UnitListItem {
+// → 名称字典序升序（D-02）。canOperate/canToggleAutostart/canViewLogs 为服务
+// 端权威计算字段（I-07/v1.2 D-12⑥），随条目下发；canViewLogs 按会话角色计算
+// （同一单元两角色取值可不同）。
+func projectList(units []sysd.UnitSnapshot, states map[string]bool, search, role string) []UnitListItem {
 	q := strings.ToLower(search)
 	items := make([]UnitListItem, 0, len(units))
 	for _, u := range units {
@@ -31,6 +32,7 @@ func projectList(units []sysd.UnitSnapshot, states map[string]bool, search strin
 			EnabledState:       u.EnabledState,
 			CanOperate:         canOperate(u.UnitType),
 			CanToggleAutostart: canToggleAutostart(u.UnitType, u.EnabledState),
+			CanViewLogs:        canViewLogs(role, u.Name),
 		})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
@@ -38,8 +40,8 @@ func projectList(units []sysd.UnitSnapshot, states map[string]bool, search strin
 }
 
 // projectDetail 单 unit 属性快照 → detail DTO（description/loadState 空值
-// 落 null，§4.1.4 detail 响应）。
-func projectDetail(d sysd.UnitDetail) *DetailData {
+// 落 null，§4.1.4 detail 响应；canViewLogs v1.2 按会话角色计算）。
+func projectDetail(d sysd.UnitDetail, role string) *DetailData {
 	data := &DetailData{
 		Name:               d.Name,
 		UnitType:           d.UnitType,
@@ -48,6 +50,7 @@ func projectDetail(d sysd.UnitDetail) *DetailData {
 		EnabledState:       d.EnabledState,
 		CanOperate:         canOperate(d.UnitType),
 		CanToggleAutostart: canToggleAutostart(d.UnitType, d.EnabledState),
+		CanViewLogs:        canViewLogs(role, d.Name),
 	}
 	if d.Description != "" {
 		s := d.Description

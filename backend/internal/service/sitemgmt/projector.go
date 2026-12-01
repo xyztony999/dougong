@@ -2,9 +2,11 @@ package sitemgmt
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
+	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
 )
@@ -244,9 +246,10 @@ func nonEmpty(ss []string) []string {
 	return ss
 }
 
-// ListSites GET /sites/site/list（§4.2.4）：即时扫描 → 消重（D-03）→ enabled
-// 筛选 → certRef 匹配。nginx 缺席：空列表 + nginxAvailable:false（I-06 空态
-// 非错误）。
+// ListSites GET /sites/site/list（§4.2.4）：即时扫描 → 在管视图（D-26 I-15）
+// → 消重（D-03）→ enabled 筛选 → certRef 匹配。nginx 缺席：空列表 +
+// nginxAvailable:false（I-06 空态非错误）；coverage 与 unmanagedItems 照常
+// 返回（v0.7 D-22/D-26：恒为对象/空数组）。
 func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteListData, error) {
 	if enabledFilter != "" && enabledFilter != SiteEnabled && enabledFilter != SiteDisabled {
 		return nil, bindFieldError("enabled", "enabled 筛选值非法（enabled|disabled）")
@@ -255,7 +258,19 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 		NginxAvailable: s.gw.Available() == nil,
 		Items:          []SiteItem{},
 		Duplicates:     []Duplicate{},
+		UnmanagedItems: []UnmanagedItem{},
 		GeneratedAt:    "",
+	}
+	// v0.7 D-22：检测结论不依赖 nginx 二进制（nginxAvailable=false 亦计算）。
+	report := s.includeReport()
+	cov, err := s.coverageData(report)
+	if err != nil {
+		return nil, err
+	}
+	data.Coverage = *cov
+	// 已移出清单随列表返回（D-26；两角色可看）。
+	if data.UnmanagedItems, err = s.unmanagedItems(ctx); err != nil {
+		return nil, err
 	}
 	if !data.NginxAvailable {
 		data.GeneratedAt = formatTS(s.clock())
@@ -265,10 +280,15 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 	if err != nil {
 		return nil, err
 	}
-	kept, dups := s.dedupe(scan.Entries)
+	managed, err := s.managedView(ctx, scan)
+	if err != nil {
+		return nil, err
+	}
+	kept, dups := s.dedupe(managed)
 	idx := s.buildCertIndex(ctx)
 	for _, grp := range groupEntries(kept) {
 		item := s.aggregateGroup(grp, idx)
+		s.attachOrigin(&item, grp, report)
 		if enabledFilter != "" && item.Enabled != enabledFilter {
 			continue
 		}
@@ -282,8 +302,85 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 	return data, nil
 }
 
+// attachOrigin 组装条目来源维度（v0.7 D-22/D-24 读时推导：origin/legacy/
+// siteType + loaded——文件 ∈ include 链，unknown 结论时 null 不虚构）。
+func (s *Service) attachOrigin(item *SiteItem, grp []*SiteEntry, report *nginxx.IncludeReport) {
+	o := resolveOrigin(grp[0])
+	item.Origin = o.Origin
+	item.Legacy = o.Legacy
+	item.SiteType = o.SiteType
+	item.Loaded = loadedPtr(report, grp[0].File)
+}
+
+// coverageData 组装 list 顶层检测结论（D-22；writableDir=新建站点将写入的
+// 目录〔无则 null〕，fallback=true 表示未能按加载结论择定）。
+func (s *Service) coverageData(report *nginxx.IncludeReport) (*CoverageData, error) {
+	cov := &CoverageData{
+		Status:          report.Status,
+		MainConf:        report.MainConf,
+		Reason:          coverageReason(report),
+		Dirs:            []CoverageDir{},
+		OtherLoadedDirs: nginxx.OtherLoadedDirs(report, s.gw.PriorityDirs()),
+	}
+	if cov.OtherLoadedDirs == nil {
+		cov.OtherLoadedDirs = []string{}
+	}
+	for _, d := range s.coverageDirs(report) {
+		cov.Dirs = append(cov.Dirs, CoverageDir{
+			Dir: d.Dir, Loaded: d.Loaded, AcceptsNew: d.AcceptsNew,
+			Exists: d.Exists, Writable: d.Writable,
+		})
+	}
+	dir, fallback, err := s.ManagedWriteDir(context.Background())
+	switch {
+	case err == nil:
+		v := dir
+		cov.WritableDir = &v
+		cov.Fallback = fallback
+	case isNoWritableLoadedDir(err):
+		// SITE_020 语义：结论 ok 且无候选——writableDir=null 由界面提示，
+		// list 本身不失败。
+	default:
+		// 回退探测亦无可用目录（nginx 未装 / 惯例目录整体不可写）：只读列表
+		// 如实降级——writableDir=null 交由界面提示，list 不因环境缺项失败
+		//（api-site-mgmt.md §4.2.4：nginx 不可用/无可写目录/主配置不可读时
+		// list 正常返回；ManagedWriteDir 的错误语义保留给建站等写操作）。
+	}
+	return cov, nil
+}
+
+// isNoWritableLoadedDir 报告错误是否为 SITE_020（结论 ok 且无可写已加载目录）。
+func isNoWritableLoadedDir(err error) bool {
+	var ec *errcode.Error
+	return errors.As(err, &ec) && ec.Symbol() == "SITE_020"
+}
+
+// unmanagedItems 已移出清单（D-26；created_at 倒序；server_names 键拆回
+// 域名数组呈现）。
+func (s *Service) unmanagedItems(ctx context.Context) ([]UnmanagedItem, error) {
+	rows, err := s.store.Exclusion().List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]UnmanagedItem, 0, len(rows))
+	for _, r := range rows {
+		names := []string{}
+		if r.ServerNames != "" {
+			names = nonEmpty(strings.Split(r.ServerNames, "\x00"))
+		}
+		out = append(out, UnmanagedItem{
+			ID:          r.ID,
+			SourceFile:  r.SourceFile,
+			ServerNames: names,
+			MovedAt:     formatTS(r.CreatedAt),
+		})
+	}
+	return out, nil
+}
+
 // SiteDetail GET /sites/site/detail（§4.2.4）：寻址前置链 I-08
-// （SITE_001 形态 → SITE_002 实况存在）。
+// （SITE_001 形态 → SITE_002 实况存在；v0.7 I-14/I-15：非站点配置文件内的
+// siteId 与被移出管理的站点视同不存在）。
 func (s *Service) SiteDetail(ctx context.Context, siteID string) (*SiteDetailData, error) {
 	e, err := s.resolveSite(ctx, siteID)
 	if err != nil {
@@ -291,10 +388,13 @@ func (s *Service) SiteDetail(ctx context.Context, siteID string) (*SiteDetailDat
 	}
 	idx := s.buildCertIndex(ctx)
 	d := s.projectDetail(e, idx)
+	s.attachOrigin(&d.SiteItem, []*SiteEntry{e}, s.includeReport())
+	d.SecurityHeaders = readSecurityHeadersState(e.Block.Node)
 	return &d, nil
 }
 
-// resolveSite 寻址前置链（I-08）：SITE_001 → 扫描实况 → SITE_002。
+// resolveSite 寻址前置链（I-08）：SITE_001 → 扫描实况 → SITE_002。v0.7：
+// 定位限在管视图（D-26 I-15——命中的 siteId 视为不存在）。
 func (s *Service) resolveSite(ctx context.Context, siteID string) (*SiteEntry, error) {
 	file, index, err := parseSiteID(siteID)
 	if err != nil {
@@ -304,11 +404,39 @@ func (s *Service) resolveSite(ctx context.Context, siteID string) (*SiteEntry, e
 	if err != nil {
 		return nil, err
 	}
-	e := scan.Find(buildSiteID(file, index))
+	e, err := s.findInManaged(ctx, scan, buildSiteID(file, index))
+	if err != nil {
+		return nil, err
+	}
 	if e == nil {
 		return nil, errcode.ErrSiteNotFound
 	}
 	return e, nil
+}
+
+// groupOf 取 siteId 所属聚合组（D-17 同口径：同文件且 serverNames 全集相同
+// 的全部块，含停用块；D-25/D-26 删除与移出编排共用）。siteId 不在全量扫描
+// 内返回 SITE_002。
+func groupOf(scan *ScanResult, siteID string) ([]*SiteEntry, error) {
+	target := scan.Find(siteID)
+	if target == nil {
+		return nil, errcode.ErrSiteNotFound
+	}
+	key := aggregationKeyOf(target)
+	var grp []*SiteEntry
+	for i := range scan.Entries {
+		if aggregationKeyOf(&scan.Entries[i]) == key {
+			grp = append(grp, &scan.Entries[i])
+		}
+	}
+	return grp, nil
+}
+
+// aggregationKeyOf 聚合键（file + serverNames 全集；groupEntries 同构）。
+func aggregationKeyOf(e *SiteEntry) string {
+	names := append([]string(nil), e.Block.ServerNames...)
+	sort.Strings(names)
+	return e.File + "\x00" + strings.Join(names, "\x00")
 }
 
 // sortCertItems 清单排序（not_after 升序临期在前，NULL 排尾；cert/list 用）。

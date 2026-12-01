@@ -79,6 +79,8 @@ type FileEntry struct {
 }
 
 // Job 是 backup_job 行（源清单/目标在读写边界与 JSON 文本列互转）。
+// Enabled 是调度参与标记（v2.0 迁移 021：1=参与定时调度 0=停用；非状态机
+// D-16——手动执行不读此标记，在途 run 不受影响）。
 type Job struct {
 	ID             int64
 	Name           string
@@ -87,6 +89,7 @@ type Job struct {
 	TargetConfig   TargetConfig
 	RetentionCount int
 	ScheduleCron   string
+	Enabled        bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

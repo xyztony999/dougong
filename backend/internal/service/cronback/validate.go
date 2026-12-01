@@ -56,12 +56,18 @@ func (s *Service) validateJobDef(ctx context.Context, req *BackupJobReq) (*store
 				fields = append(fields, field("database 为非法库名"))
 				continue
 			}
-			found, _, _, err := s.instArchive.InstanceArchive(ctx, it.InstanceID)
+			arch, err := s.instArchive.InstanceArchive(ctx, it.InstanceID)
 			if err != nil {
 				return nil, errcode.ErrInternal
 			}
-			if !found {
+			if !arch.Found {
 				fields = append(fields, field("数据库项实例不存在（instanceId 悬空）"))
+				continue
+			}
+			// 可备份引擎门槛（I-12/D-18，v2.0）：redis 与 socket 方式 mongodb
+			// 保存即拒——把执行期必败前移到保存时（失败尽早暴露 R-14）。
+			if msg := backupEligibilityMessage(arch.Engine, arch.ConnMode); msg != "" {
+				fields = append(fields, field(msg))
 				continue
 			}
 			items = append(items, storecron.SourceItem{
@@ -122,6 +128,33 @@ func (s *Service) validateJobDef(ctx context.Context, req *BackupJobReq) (*store
 
 // isAbsPOSIX POSIX 绝对路径判定（目标环境 Linux；path 包跨平台一致）。
 func isAbsPOSIX(p string) bool { return len(p) > 0 && p[0] == '/' }
+
+// backupEligibilityMessage 可备份引擎门槛（BackupEligibilityRule，I-12/D-18）：
+// 可备份=engine ∈ {mysql, mariadb}，或 engine=mongodb 且 conn_mode=tcp；
+// redis 不可（备份材料未列）；mongodb+socket 拒（已裁决不支持，D0 §8.1）。
+// 返回 CB_001 字段错误文案；""=放行。执行期实例变为不可备份→run.failure
+// 如实记录（不在此拦截）。
+func backupEligibilityMessage(engine, connMode string) string {
+	switch {
+	case storedbEngineMySQLFamily(engine):
+		return ""
+	case engine == "mongodb":
+		if connMode == "tcp" {
+			return ""
+		}
+		return "socket 连接方式的 MongoDB 实例暂不支持备份，请改用 TCP 连接方式的实例档案"
+	case engine == "redis":
+		return "Redis 实例不支持作为备份源"
+	default:
+		return "实例引擎不支持作为备份源"
+	}
+}
+
+// storedbEngineMySQLFamily mysql/mariadb 判定（避免本包直依赖 store/dbmgmt
+// 的窄判定——引擎字面量为 db_engine 枚举池定稿值）。
+func storedbEngineMySQLFamily(engine string) bool {
+	return engine == "mysql" || engine == "mariadb"
+}
 
 // overlapsPanelDataDir 判定目标路径与面板数据目录的重叠（A-C8 四向拒绝：
 // 相同 / 目标含数据目录 / 数据目录含目标——双向包含均引发备份滚雪球或递归

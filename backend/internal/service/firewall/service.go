@@ -16,21 +16,44 @@ import (
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
 
-// Service 是防火墙门面（5 接口的业务承载；handler 薄壳，不感知 HTTP）。
-// 读侧：即时探测/读取（I-01 无缓存）→ 投影/对照；写侧编排（RuleMutationService）：
-// 校验（R-14）→ 后端可用 → 动作面（I-04）→ 面板端口涉险两段式（I-05）→
-// 命令执行（I-03）→ 恰好一条审计（I-07/D-09）。
+// Service 是防火墙门面（v1.0 5 接口 + v1.1 9 接口的业务承载；handler 薄壳，
+// 不感知 HTTP）。读侧：即时探测/读取（I-01 无缓存）→ 投影/对照；写侧编排
+// （RuleMutationService）：校验（R-14）→ 后端可用 → 动作面（I-04）→ 面板端口
+// 涉险两段式（I-05 三维度）→ 命令执行（I-03）→ 恰好一条审计（I-07/D-09）。
 type Service struct {
 	gw     Gateway
 	listen ListenPortSource
 	panel  PanelListenConfig
 	audit  AuditRecorder
 	clock  func() time.Time
+	// ifaces 是主机网卡清单取数通道（v1.1 D-16；netlisten 同源——zone/list 与
+	// bind-interface 消费；nil=未装配，清单接口如实报错）。
+	ifaces HostInterfaceSource
+	// trustedProxies 可信代理列表（v1.1 D-16 来源归因判定，与 D-P25 同源——
+	// main 装配注入配置值）。
+	trustedProxies []string
+}
+
+// Option 是服务可选项（v1.1 装配注入；沿 dockermgmt With* 先例）。
+type Option func(*Service)
+
+// WithInterfaces 注入主机网卡清单取数通道（v1.1；生产为 *netlisten.Source）。
+func WithInterfaces(src HostInterfaceSource) Option {
+	return func(s *Service) { s.ifaces = src }
+}
+
+// WithTrustedProxies 注入可信代理列表（v1.1 D-16 来源归因判定，与 D-P25 同源）。
+func WithTrustedProxies(trusted []string) Option {
+	return func(s *Service) { s.trustedProxies = trusted }
 }
 
 // New 构造服务（panel 为涉险判定基准 A-W9；rec 为审计 OHS R-03）。
-func New(gw Gateway, listen ListenPortSource, panel PanelListenConfig, rec AuditRecorder) *Service {
-	return &Service{gw: gw, listen: listen, panel: panel, audit: rec, clock: time.Now}
+func New(gw Gateway, listen ListenPortSource, panel PanelListenConfig, rec AuditRecorder, opts ...Option) *Service {
+	s := &Service{gw: gw, listen: listen, panel: panel, audit: rec, clock: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // CreateParams 是 create 请求参数（§4.1.4：{port, protocol, source?, action,
@@ -47,7 +70,8 @@ type CreateParams struct {
 func (s *Service) now() string { return s.clock().UTC().Format(time.RFC3339) }
 
 // BackendStatus GET /firewall/backend/status（admin+readonly）：即时探测
-// （D-01）→ 结论+权威动作面（探测结论即使通道不可用也如实返回，I-01）。
+// （D-01）→ 结论+权威动作面+权威能力面（v1.1 D-19 capabilities；探测结论即使
+// 通道不可用也如实返回，I-01）。
 func (s *Service) BackendStatus(ctx context.Context) (*BackendStatusData, error) {
 	info, err := s.gw.Detect(ctx)
 	if err != nil {
@@ -58,8 +82,21 @@ func (s *Service) BackendStatus(ctx context.Context) (*BackendStatusData, error)
 		Active:           info.Active,
 		Version:          info.Version,
 		SupportedActions: SupportedActions(info.Type),
+		Capabilities:     Capabilities(info.Type),
 		GeneratedAt:      s.now(),
 	}, nil
+}
+
+// backendSummary 组装随行后端摘要（v1.1 D-12：firewalld 携默认区域名；ufw 为
+// null——区域读取失败恒 null 不虚构）。
+func (s *Service) backendSummary(ctx context.Context, info firewallx.BackendInfo) BackendSummary {
+	summary := BackendSummary{Backend: info.Type, Active: info.Active}
+	if info.Type == firewallx.BackendFirewalld {
+		if zone, err := s.gw.DefaultZone(ctx); err == nil && zone != "" {
+			summary.Zone = &zone
+		}
+	}
+	return summary
 }
 
 // RuleList GET /firewall/rule/list（admin+readonly）：筛选值域（R-14）→
@@ -92,7 +129,7 @@ func (s *Service) RuleList(ctx context.Context, actionFilter, protocolFilter str
 	items := projectRules(rules, acts, protos, int(panelPort))
 	return &RuleListData{
 		Items: items, Total: len(items),
-		Backend:     BackendSummary{Backend: info.Type, Active: info.Active},
+		Backend:     s.backendSummary(ctx, info), // v1.1 D-12：随行携带 zone（ufw 为 null）
 		GeneratedAt: s.now(),
 	}, nil
 }
@@ -117,6 +154,12 @@ func (s *Service) PortList(ctx context.Context) (*PortListData, error) {
 		return nil, fmt.Errorf("firewall listen ports: %w", err)
 	}
 	idx := buildAllowIndex(rules)
+	if info.Type == firewallx.BackendFirewalld {
+		// v1.1 D-20：放行类服务规则按服务端口集并入 allow 索引（端口+协议族
+		// 匹配同既有口径；解析失败的服务不计入；端口集按请求内缓存）；子通道
+		// 读取失败降级为端口规则对照（一阶提示非精确仿真，D-04 口径不变）。
+		s.mergeServicePortsIntoIndex(ctx, idx)
+	}
 	items := make([]PortItem, 0, len(listeners))
 	for _, lp := range listeners {
 		state := OpenNoAllowRule
@@ -270,8 +313,9 @@ func (s *Service) DeleteRule(ctx context.Context, actor *authsvc.Identity, ruleK
 	return &DeleteData{Deleted: true, RuleKey: ruleKey}, nil
 }
 
-// guardCreateDanger create 涉险判定（I-05：action∈{deny,reject} 且端口数值
-// 直接命中面板监听端口且未确认——D-06 从严口径不分协议）。
+// guardCreateDanger create 涉险判定（I-05 端口维度：action∈{deny,reject} 且
+// 端口数值直接命中面板监听端口且未确认——D-06 从严口径不分协议；v1.1 data.hit
+// =panel_port）。
 func (s *Service) guardCreateDanger(req CreateParams) error {
 	if req.Action != ActionDeny && req.Action != ActionReject {
 		return nil
@@ -286,14 +330,15 @@ func (s *Service) guardCreateDanger(req CreateParams) error {
 	}
 	if port > 0 && spansCover(spans, int(port)) && !req.ConfirmDanger {
 		return errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
-			PanelPort: int(port), RulePort: req.Port, Action: req.Action, Hint: DangerHint,
+			Hit: HitPanelPort, PanelPort: int(port), RulePort: &req.Port,
+			Action: req.Action, Hint: DangerHint,
 		})
 	}
 	return nil
 }
 
-// guardDeleteDanger delete 涉险判定（I-05：目标为 allow 族且命中面板端口——
-// 删除放行规则同样可封锁面板入口）。
+// guardDeleteDanger delete 涉险判定（I-05 端口维度：目标为 allow 族且命中面板
+// 端口——删除放行规则同样可封锁面板入口）。
 func (s *Service) guardDeleteDanger(target *firewallx.BackendRule, confirmDanger bool) error {
 	if !isAllowFamily(target.Action) || confirmDanger {
 		return nil
@@ -308,7 +353,8 @@ func (s *Service) guardDeleteDanger(target *firewallx.BackendRule, confirmDanger
 	}
 	if port > 0 && spansCover(spans, int(port)) {
 		return errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
-			PanelPort: int(port), RulePort: target.Port, Action: target.Action, Hint: DangerHint,
+			Hit: HitPanelPort, PanelPort: int(port), RulePort: &target.Port,
+			Action: target.Action, Hint: DangerHint,
 		})
 	}
 	return nil
@@ -375,6 +421,30 @@ func buildAllowIndex(rules []firewallx.BackendRule) map[string][]portSpan {
 	return idx
 }
 
+// mergeServicePortsIntoIndex v1.1 D-20：放行类服务规则按服务端口集并入 allow
+// 索引（避免「放行了 http 服务却提示 80 端口无放行规则」的误导；解析失败的
+// 服务不计入——如实降级）；端口集按请求内缓存，同一服务只解析一次。
+func (s *Service) mergeServicePortsIntoIndex(ctx context.Context, idx map[string][]portSpan) {
+	services, err := s.gw.ListServices(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "firewall: merge service rules into allow index", "err", err)
+		return
+	}
+	cache := newServicePortCache(s)
+	for _, svc := range services {
+		if !isAllowFamily(svc.Action) {
+			continue
+		}
+		protoList, ok := cache.spans(svc.Service)
+		if !ok {
+			continue // 解析失败的服务不计入（D-20）
+		}
+		for _, ps := range protoList {
+			idx[ps.proto] = append(idx[ps.proto], ps.spans...)
+		}
+	}
+}
+
 // processInfoOf 组装监听进程载荷（取不到整体 null；pid/name 各自可 null——
 // 不虚构，monitoring system_info 同口径）。
 func processInfoOf(lp netlisten.ListenPort) *ProcessInfo {
@@ -394,13 +464,21 @@ func processInfoOf(lp netlisten.ListenPort) *ProcessInfo {
 }
 
 // auditMutation 记录一条操作审计（I-07：每个 create/delete 调用恰好一条；
-// D-09：写入失败重试一次，仍失败记面板运行日志兜底——不影响操作结果返回）。
+// D-09：写入失败重试一次，仍失败记面板运行日志兜底——不影响操作结果返回；
+// object_type=firewall_rule——端口规则）。
 func (s *Service) auditMutation(ctx context.Context, actor *authsvc.Identity,
 	action, objectID, result string, detail any) {
+	s.auditMutationObj(ctx, actor, action, ObjectTypeFirewallRule, objectID, result, detail)
+}
+
+// auditMutationObj auditMutation 的对象类型参数化变体（v1.1：服务规则 / 名单
+// 条目 / 区域各用字典内 object_type）。
+func (s *Service) auditMutationObj(ctx context.Context, actor *authsvc.Identity,
+	action, objectType, objectID, result string, detail any) {
 	entry := audit.Entry{
 		Category:   audit.CategoryChange,
 		Action:     action,
-		ObjectType: ObjectTypeFirewallRule,
+		ObjectType: objectType,
 		ObjectID:   objectID,
 		Detail:     detail,
 		Result:     result,

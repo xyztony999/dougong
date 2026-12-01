@@ -160,9 +160,12 @@ type fakeInstArchive struct {
 	exists map[int64]string // id → instanceName
 }
 
-func (f fakeInstArchive) InstanceArchive(_ context.Context, id int64) (bool, string, string, error) {
+func (f fakeInstArchive) InstanceArchive(_ context.Context, id int64) (InstanceArchiveInfo, error) {
 	name, ok := f.exists[id]
-	return ok, "mysql", name, nil
+	if !ok {
+		return InstanceArchiveInfo{}, nil
+	}
+	return InstanceArchiveInfo{Found: true, Engine: "mysql", ConnMode: "tcp", InstanceName: name}, nil
 }
 
 // ---- 测试装置 ----
@@ -208,7 +211,7 @@ func mustEC(t *testing.T, err error) *errcode.Error {
 func validReq() *BackupJobReq {
 	return &BackupJobReq{
 		Name: "nightly",
-		SourceItems: []SourceItemDTO{
+		SourceItems: []SourceItemReq{
 			{Type: "site_dir", Path: "/var/www/site"},
 			{Type: "database", InstanceID: 7, Database: "shop"},
 		},

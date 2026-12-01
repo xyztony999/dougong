@@ -1,0 +1,12 @@
+-- 025 · db-tools v0.7 增量（api-db-tools.md v1.9 §5.3，B7/D-28 迁移 025，
+-- D0 §4 迁移号终表批准）：db_tool 加列 cred_synced_at——最近一次成功向
+-- mongo-express 服务单元写入连接串时目标实例的登录信息更新时间
+-- （CredentialsUpdatedAt，RFC3339 UTC 字符串）。NULL=从未登记（phpmyadmin
+-- 恒 NULL；v0.7 之前安装的 mongo_express 旧档案升级后为 NULL，首次打开执行
+-- 一次刷新后补登记）。明文列、非凭据（I-02 不适用）——独立成列正是为了
+-- tool/list 比对不解密凭据；v1.7 曾设计的连接串指纹（mongoCredDigest）废止、
+-- 未落码无需回收。
+-- ADD COLUMN 型（无表重建）：可空无默认，存量行自动为 NULL=待首次打开补登记。
+-- 重复执行由 schema_migrations 版本登记挡住（SQLite 重复 ADD COLUMN 会报错，
+-- Migrate 不会二次进入）。
+ALTER TABLE db_tool ADD COLUMN cred_synced_at TEXT;

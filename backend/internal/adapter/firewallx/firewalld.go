@@ -12,7 +12,7 @@ const (
 	fwcNotRunning   = "not running"
 	fwcAlreadyOn    = "ALREADY_ENABLED"
 	fwcNotEnabled   = "NOT_ENABLED"
-	fwcActionAllow  = "allow" // firewalld 支持面唯一动作（D1 口径-2/I-04）
+	fwcActionAllow  = ActionAllow // firewalld 端口原生条目恒为放行（--list-ports）
 )
 
 // detectFirewalld 探测 firewalld：--version 取版本、--state 取运行状态；
@@ -94,62 +94,14 @@ func parseRichRules(out string) []BackendRule {
 	return rules
 }
 
-// parseRichRule 解析单条 rich rule（原生形态如
-// `rule family="ipv4" source address="10.0.0.0/8" port port="80" protocol="tcp" accept`）。
-// ruleKey=rich rule 原文（--remove-rich-rule 原生入参，D-03/A-W7）；
-// 动作映射 accept→allow / drop→deny / reject→reject；无法忠实解析的行跳过
-// （A-W4 同判——不可寻址不投影）。
-func parseRichRule(line string) (BackendRule, bool) {
-	r := BackendRule{RuleKey: line, RawSpec: line, Action: ""}
-	fields := strings.Fields(line)
-	if len(fields) == 0 {
-		return r, false
-	}
-	switch fields[len(fields)-1] {
-	case "accept":
-		r.Action = fwcActionAllow
-	case "drop":
-		r.Action = "deny"
-	case "reject":
-		r.Action = "reject"
-	default:
-		return r, false // 未知/无动作形态（mark 等）
-	}
-	port := quotedValue(line, "port=")
-	proto := quotedValue(line, "protocol=")
-	if port == "" || (proto != "tcp" && proto != "udp") {
-		return r, false
-	}
-	r.Port, r.Protocol = port, proto
-	if addr := quotedValue(line, "address="); addr != "" {
-		r.Source = &addr
-	}
-	return r, true
-}
-
-// quotedValue 提取 `key="value"` 形态的引号值（首个匹配；rich rule 中
-// `port port="80"` 的子串 `port="` 唯一命中第二个词元）。
-func quotedValue(s, key string) string {
-	i := strings.Index(s, key+"\"")
-	if i < 0 {
-		return ""
-	}
-	rest := s[i+len(key)+1:]
-	if j := strings.IndexByte(rest, '"'); j >= 0 {
-		return rest[:j]
-	}
-	return ""
-}
+// parseRichRule / quotedValue / buildRichRule / parseRichFields 迁至 rich.go
+//（v1.1 起端口类 / 服务类 / 来源类富规则共享同一解析与拼装——D-13/D-14/D-15）。
 
 // buildRichRule 组装来源限制规则的原生 rich rule 串（A-W7：--add-port 无
-// source 入参，来源维度走原生 rich rule；family 按 CIDR 地址族推导）。
+// source 入参，来源维度走原生 rich rule；family 按 CIDR 地址族推导；动词按
+// 动作映射——v1.1 D-13）。
 func buildRichRule(spec RuleSpec) string {
-	family := "ipv4"
-	if strings.Contains(spec.Source, ":") {
-		family = "ipv6"
-	}
-	return fmt.Sprintf("rule family=%q source address=%q port port=%q protocol=%q accept",
-		family, spec.Source, spec.Port, spec.Protocol)
+	return buildPortRichRule(spec)
 }
 
 // addFirewalld D-08 双写两步：permanent 先写（--permanent --add-port=/
@@ -158,13 +110,17 @@ func buildRichRule(spec RuleSpec) string {
 // permanent——写入是用户意图，重启后仍生效；service→FW_007）；
 // ALREADY_ENABLED（permanent 层）→ ErrAlreadyExists；runtime 层
 // ALREADY_ENABLED 视为已达成（runtime 已开放）。
+//
+// v1.1 D-13 动作面扩展：allow ∧ 无来源 → 原生 --add-port（不变）；其余
+// （allow ∧ 有来源〔v1.0 既有〕、deny、reject，含带来源）→ 富规则，动作映射
+// allow→accept / deny→drop / reject→reject；limit 不支持（FW_004 服务层前置）。
 func (g *Gateway) addFirewalld(ctx context.Context, spec RuleSpec) (AddResult, error) {
 	var ruleKey, addFlag string
-	if spec.Source == "" {
+	if spec.Action == ActionAllow && spec.Source == "" {
 		ruleKey = spec.Port + "/" + spec.Protocol
 		addFlag = "--add-port=" + ruleKey
 	} else {
-		ruleKey = buildRichRule(spec)
+		ruleKey = buildPortRichRule(spec)
 		addFlag = "--add-rich-rule=" + ruleKey
 	}
 	out, errOut, err := g.run(ctx, fwcmdBin, "--permanent", addFlag)

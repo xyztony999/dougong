@@ -47,8 +47,13 @@ type Tool struct {
 	UnitName         *string
 	InstanceID       *int64
 	CredCipher       string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// CredSyncedAt 最近一次成功写入 mongo-express 服务单元时目标实例的登录
+	// 信息更新时间（CredentialsUpdatedAt 原样保存，RFC3339 UTC；迁移 025，
+	// v0.7 D-28）。NULL=从未登记（phpmyadmin 恒 NULL；旧档案升级后 NULL=待
+	// 首次打开补登记）。明文、非凭据（I-02 不适用）——比对不解密凭据。
+	CredSyncedAt *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // Task 对应 tool_deploy_task 一行（聚合根 tool_deploy_task，api §4.2.1）。

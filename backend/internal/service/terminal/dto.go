@@ -40,11 +40,30 @@ type IdentityPayload struct {
 	RunUser string `json:"runUser"`
 }
 
-// LimitsPayload 是 ready 帧 limits 载荷（前端权威值）。
+// PasteConfirmPayload 是 ready 帧 limits.pasteConfirm 载荷（v1.2 D-11：粘贴
+// 大文本确认阈值，前端以此为唯一事实源；0=该维度不设限）。
+type PasteConfirmPayload struct {
+	MaxLines int `json:"maxLines"`
+	MaxChars int `json:"maxChars"`
+}
+
+// LimitsPayload 是 ready 帧 limits 载荷（前端权威值；v1.2 +idleWarnSeconds
+// +pasteConfirm，additive）。
 type LimitsPayload struct {
-	MaxConcurrent      int `json:"maxConcurrent"`
-	IdleTimeoutSeconds int `json:"idleTimeoutSeconds"`
-	HardLimitSeconds   int `json:"hardLimitSeconds"`
+	MaxConcurrent      int                 `json:"maxConcurrent"`
+	IdleTimeoutSeconds int                 `json:"idleTimeoutSeconds"`
+	HardLimitSeconds   int                 `json:"hardLimitSeconds"`
+	IdleWarnSeconds    int                 `json:"idleWarnSeconds"`
+	PasteConfirm       PasteConfirmPayload `json:"pasteConfirm"`
+}
+
+// TargetPayload 是托管会话 ready 帧 data.target（v1.3 D-12：承载对象，供
+// 前端呈现标题；仅托管会话携带——主机终端无该字段）。
+type TargetPayload struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Shell string `json:"shell"`
 }
 
 // ReadyPayload 是 ready 帧 data（连接后服务端首帧）。
@@ -52,6 +71,15 @@ type ReadyPayload struct {
 	SessionID string          `json:"sessionId"`
 	Identity  IdentityPayload `json:"identity"`
 	Limits    LimitsPayload   `json:"limits"`
+	Target    *TargetPayload  `json:"target,omitempty"`
+}
+
+// IdleWarningPayload 是 idle_warning 帧 data（v1.2 D-10：空闲临期预告，
+// 服务端单向推送，无需客户端回执；remainingSeconds 取发送时刻整数秒）。
+type IdleWarningPayload struct {
+	RemainingSeconds   int `json:"remainingSeconds"`
+	ThresholdSeconds   int `json:"thresholdSeconds"`
+	IdleTimeoutSeconds int `json:"idleTimeoutSeconds"`
 }
 
 // ClosedPayload 是 closed 帧 data（断开通知一次性完整反馈，D-05）。

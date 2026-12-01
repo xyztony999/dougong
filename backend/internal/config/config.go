@@ -5,10 +5,12 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -34,6 +36,43 @@ type Config struct {
 	Tools Tools `json:"tools"`
 	// Docker 容器管理（docker-mgmt）参数（api-docker-mgmt.md D-11）。
 	Docker Docker `json:"docker"`
+	// Terminal Web 终端（terminal）粘贴确认阈值（v1.2 D-11，api-terminal.md
+	// §3.4 配置项：配置文件载体、重启生效；非限流档位）。
+	Terminal Terminal `json:"terminal"`
+	// RateLimit 接口访问频次管控阈值（v0.7 D-P24，api-panel-core.md §3.4：
+	// ratelimit.global_per_minute / ratelimit.auth_per_minute——配置文件载体、
+	// 重启生效、取值 1..1,000,000、非法启动失败；页面只读展示无写接口）。
+	RateLimit RateLimit `json:"ratelimit"`
+	// TrustedProxies 可信代理列表（v0.7 D-P25，配置文件顶层键
+	// trusted_proxies——同时决定限流分桶、登录锁定计数、审计来源与终端来源
+	// 记录的取值，属全站来源地址口径；默认信任本机回环地址；环境变量
+	// DOUGONG_TRUSTED_PROXIES 逗号分隔非空覆盖；非法 CIDR/IP 启动失败）。
+	TrustedProxies []string `json:"trusted_proxies"`
+	// TrustedProxiesFromEnv 报告 TrustedProxies 是否来自环境变量覆盖
+	// （v3.2 detail.rateLimit.trustedProxiesFromEnv 依据；true 时改配置文件
+	// 不生效，页面据此刻意标注。非配置键，不落文件）。
+	TrustedProxiesFromEnv bool `json:"-"`
+}
+
+// Terminal 是 terminal 模块的粘贴确认阈值配置键（terminal.paste_confirm_lines /
+// terminal.paste_confirm_chars，api-terminal.md v1.2 D-11）：行数或字符数任一
+// 严格大于阈值触发前端确认；0=该维度不设限（两键均 0 即完全关闭确认）。
+type Terminal struct {
+	// PasteConfirmLines 粘贴内容行数阈值（默认 30；须为非负整数）。
+	PasteConfirmLines int `json:"paste_confirm_lines"`
+	// PasteConfirmChars 粘贴内容字符数阈值——Unicode 码点数（默认 4096；
+	// 须为非负整数）。
+	PasteConfirmChars int `json:"paste_confirm_chars"`
+}
+
+// RateLimit 是接口访问频次管控阈值（ratelimit.* 配置键，v0.7 D-P24：
+// 全部接口较宽上限 + 认证入口更严上限；阈值不允许为 0——不提供关闭）。
+type RateLimit struct {
+	// GlobalPerMinute 全部面板接口的每来源地址每分钟上限（默认 600）。
+	GlobalPerMinute int `json:"global_per_minute"`
+	// AuthPerMinute 认证入口（登录/动态码/passkey/恢复码登录等六个）的
+	// 每来源地址每分钟上限（默认 20）。
+	AuthPerMinute int `json:"auth_per_minute"`
 }
 
 // Docker 是 docker-mgmt 模块参数。Compose 项目落盘根生产默认 /opt/dougong-compose
@@ -78,8 +117,13 @@ type DB struct {
 type Cron struct {
 	// CrontabBin crontab 二进制（默认 "crontab"；读写 root crontab）。
 	CrontabBin string `json:"crontab_bin"`
-	// JournalctlBin journalctl 二进制（默认 "journalctl"；cron 日志尾部首选源）。
+	// JournalctlBin journalctl 二进制（默认 "journalctl"；cron 日志尾部首选源；
+	// 亦供 service-mgmt 服务日志读取通道（adapter/journalx）使用——跨模块共用键，
+	// api-cron-backup v2.1 登记）。
 	JournalctlBin string `json:"journalctl_bin"`
+	// MongodumpBin mongodump 二进制（默认 "mongodump"；仅 MongoDB 源备份执行时
+	// 调用，需 MongoDB Database Tools 100.3 及以上——v2.0 新增）。
+	MongodumpBin string `json:"mongodump_bin"`
 	// RsyncBin rsync 二进制（默认 "rsync"；远程目标推送/拉回/清理）。
 	RsyncBin string `json:"rsync_bin"`
 	// ShellBin 代执行 shell（默认 "/bin/sh"；D-05 shell 语义）。
@@ -109,9 +153,17 @@ func Defaults() Config {
 		Sites:   Sites{NginxBin: "nginx", ConfRoot: "/etc/nginx"},
 		ACME:    ACME{DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory"},
 		DB:      DB{MySQLBin: "mysql", MysqldumpBin: "mysqldump", RedisCliBin: "redis-cli"},
-		Cron:    Cron{CrontabBin: "crontab", JournalctlBin: "journalctl", RsyncBin: "rsync", ShellBin: "/bin/sh"},
+		Cron:    Cron{CrontabBin: "crontab", JournalctlBin: "journalctl", MongodumpBin: "mongodump", RsyncBin: "rsync", ShellBin: "/bin/sh"},
 		// 与 service/dockermgmt.DefaultComposeRootDir 同值（create_test.go 锁定两处一致）。
 		Docker: Docker{ComposeRoot: "/opt/dougong-compose"},
+		// api-terminal.md v1.2 D-11 粘贴确认阈值默认值（行数 30 / 字符数 4096）。
+		Terminal: Terminal{PasteConfirmLines: 30, PasteConfirmChars: 4096},
+		// api-panel-core.md v3.0 D-P24 访问频次默认阈值（全局 600 / 认证入口 20，
+		// D0 §8.1 用户接受的默认值）。
+		RateLimit: RateLimit{GlobalPerMinute: 600, AuthPerMinute: 20},
+		// api-panel-core.md v3.2 D-P25 可信代理默认值：信任本机回环地址
+		// （同机反向代理形态开箱即用；其余手工登记，不内置 CDN 地址段）。
+		TrustedProxies: []string{"127.0.0.1", "::1"},
 	}
 }
 
@@ -128,7 +180,9 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("config: read %s: %w", path, err)
 		}
 	}
-	overrideByEnv(&cfg)
+	if err := overrideByEnv(&cfg); err != nil {
+		return nil, fmt.Errorf("config: invalid: %w", err)
+	}
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("config: invalid: %w", err)
 	}
@@ -145,7 +199,10 @@ func (c *Config) IdleTimeoutDur() (time.Duration, error) {
 	return parseDuration(c.Session.IdleTimeout)
 }
 
-func overrideByEnv(cfg *Config) {
+// overrideByEnv 环境变量覆盖（默认值/配置文件之后、validate 之前执行）。返回
+// 错误仅来自取值域受约束的键（当前为 terminal.paste_confirm_* 的非负整数校验
+// ——A-T16：存在即须可解析，非法 fail-fast 而非静默回退）。
+func overrideByEnv(cfg *Config) error {
 	if v := os.Getenv("DOUGONG_ADDR"); v != "" {
 		cfg.Addr = v
 	}
@@ -187,6 +244,9 @@ func overrideByEnv(cfg *Config) {
 	if v := os.Getenv("DOUGONG_JOURNALCTL_BIN"); v != "" {
 		cfg.Cron.JournalctlBin = v
 	}
+	if v := os.Getenv("DOUGONG_MONGODUMP_BIN"); v != "" {
+		cfg.Cron.MongodumpBin = v
+	}
 	if v := os.Getenv("DOUGONG_RSYNC_BIN"); v != "" {
 		cfg.Cron.RsyncBin = v
 	}
@@ -202,6 +262,41 @@ func overrideByEnv(cfg *Config) {
 	if v := os.Getenv("DOUGONG_COMPOSE_ROOT"); v != "" {
 		cfg.Docker.ComposeRoot = v
 	}
+	// terminal.paste_confirm_*（A-T16 口径收紧，与配置文件侧 D-11 fail-fast 一致）：
+	// 环境变量存在（非空串——空串沿本函数全部键的既有口径视为未设置）但值不可
+	// 解析或为负数 → 启动校验失败，不再静默回退默认值；错误信息说清变量名、
+	// 原始值与应为非负整数。
+	if v := os.Getenv("DOUGONG_TERMINAL_PASTE_CONFIRM_LINES"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return fmt.Errorf("env DOUGONG_TERMINAL_PASTE_CONFIRM_LINES has invalid value %q: must be a non-negative integer", v)
+		}
+		cfg.Terminal.PasteConfirmLines = n
+	}
+	if v := os.Getenv("DOUGONG_TERMINAL_PASTE_CONFIRM_CHARS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return fmt.Errorf("env DOUGONG_TERMINAL_PASTE_CONFIRM_CHARS has invalid value %q: must be a non-negative integer", v)
+		}
+		cfg.Terminal.PasteConfirmChars = n
+	}
+	// DOUGONG_TRUSTED_PROXIES（v0.7 D-P25）：逗号分隔可信代理列表，非空则整体
+	// 覆盖配置文件顶层 trusted_proxies；FromEnv 标记供 detail 只读展示
+	// （true=改配置文件不生效）。
+	if v := os.Getenv("DOUGONG_TRUSTED_PROXIES"); v != "" {
+		var list []string
+		for _, item := range strings.Split(v, ",") {
+			item = strings.TrimSpace(item)
+			if item != "" {
+				list = append(list, item)
+			}
+		}
+		if len(list) > 0 {
+			cfg.TrustedProxies = list
+			cfg.TrustedProxiesFromEnv = true
+		}
+	}
+	return nil
 }
 
 func (c *Config) validate() error {
@@ -254,9 +349,33 @@ func (c *Config) validate() error {
 		return fmt.Errorf("docker.compose_root %q must be an absolute path other than the filesystem root",
 			root)
 	}
-	if c.Cron.CrontabBin == "" || c.Cron.JournalctlBin == "" ||
+	if c.Cron.CrontabBin == "" || c.Cron.JournalctlBin == "" || c.Cron.MongodumpBin == "" ||
 		c.Cron.RsyncBin == "" || c.Cron.ShellBin == "" {
 		return fmt.Errorf("cron.* binary names must not be empty")
+	}
+	// terminal.paste_confirm_*：非负整数（D-11 启动期一次性校验，非法 fail-fast
+	// ——与 config 包既有校验口径一致；0=该维度不设限）。
+	if c.Terminal.PasteConfirmLines < 0 {
+		return fmt.Errorf("terminal.paste_confirm_lines %d must be a non-negative integer", c.Terminal.PasteConfirmLines)
+	}
+	if c.Terminal.PasteConfirmChars < 0 {
+		return fmt.Errorf("terminal.paste_confirm_chars %d must be a non-negative integer", c.Terminal.PasteConfirmChars)
+	}
+	// ratelimit.*（v0.7 D-P24）：阈值不允许为 0（不提供关闭），上限 1,000,000
+	// （防误填天文数字使限流失效）；非法启动失败（fail-fast，与 config 包既有
+	// 校验口径一致）。
+	if c.RateLimit.GlobalPerMinute < 1 || c.RateLimit.GlobalPerMinute > RateLimitMaxPerMinute {
+		return fmt.Errorf("ratelimit.global_per_minute %d must be in 1..%d", c.RateLimit.GlobalPerMinute, RateLimitMaxPerMinute)
+	}
+	if c.RateLimit.AuthPerMinute < 1 || c.RateLimit.AuthPerMinute > RateLimitMaxPerMinute {
+		return fmt.Errorf("ratelimit.auth_per_minute %d must be in 1..%d", c.RateLimit.AuthPerMinute, RateLimitMaxPerMinute)
+	}
+	// trusted_proxies（v0.7 D-P25）：逐项须为合法 IP 或 CIDR；空列表=不信任
+	// 任何转发头（合法取值，ClientIP 退回 TCP 对端地址）；非法项启动失败。
+	for _, item := range c.TrustedProxies {
+		if _, err := ParseTrustedProxy(item); err != nil {
+			return fmt.Errorf("trusted_proxies %q invalid: %w", item, err)
+		}
 	}
 	return nil
 }
@@ -267,4 +386,45 @@ func parseDuration(v string) (time.Duration, error) {
 		return time.Duration(secs) * time.Second, nil
 	}
 	return time.ParseDuration(v)
+}
+
+// RateLimitMaxPerMinute 访问频次阈值上限（api-panel-core.md §3.4 D-P24：
+// 取值范围 1..1,000,000）。
+const RateLimitMaxPerMinute = 1000000
+
+// ParseTrustedProxy 解析单个可信代理登记项（IP 或 CIDR；D-P25 校验与
+// gin SetTrustedProxies 同值域）。返回其覆盖网段。
+func ParseTrustedProxy(item string) (*net.IPNet, error) {
+	item = strings.TrimSpace(item)
+	if item == "" {
+		return nil, fmt.Errorf("empty entry")
+	}
+	if strings.Contains(item, "/") {
+		_, ipnet, err := net.ParseCIDR(item)
+		if err != nil {
+			return nil, fmt.Errorf("not a valid CIDR")
+		}
+		return ipnet, nil
+	}
+	ip := net.ParseIP(item)
+	if ip == nil {
+		return nil, fmt.Errorf("not a valid IP or CIDR")
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return &net.IPNet{IP: v4, Mask: net.CIDRMask(32, 32)}, nil
+	}
+	return &net.IPNet{IP: ip, Mask: net.CIDRMask(128, 128)}, nil
+}
+
+// TrustedProxyNets 全部登记项解析为网段（启动装配与限流分桶共用同一结论）。
+func (c *Config) TrustedProxyNets() ([]*net.IPNet, error) {
+	out := make([]*net.IPNet, 0, len(c.TrustedProxies))
+	for _, item := range c.TrustedProxies {
+		ipnet, err := ParseTrustedProxy(item)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ipnet)
+	}
+	return out, nil
 }

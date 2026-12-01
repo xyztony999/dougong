@@ -20,15 +20,18 @@ type Handler struct {
 	upgrader websocket.Upgrader
 }
 
-// NewHandler 构造 handler。upgrader.CheckOrigin 恒真——Origin 同源校验在
-// TerminalHandshakeGuard ①（D-09），此处不重复判定。
-func NewHandler(svc *terminalsvc.Service) *Handler {
-	return &Handler{
-		svc: svc,
-		upgrader: websocket.Upgrader{
-			CheckOrigin: func(*http.Request) bool { return true },
-		},
+// NewUpgrader 构造 WS 升级器（api-terminal.md §4.1.5 实现约定①：docker-mgmt
+// 容器内终端通道复用——CheckOrigin 恒真，Origin 同源校验在握手守卫
+// TerminalHandshakeGuard ①（D-09），升级器不重复判定）。
+func NewUpgrader() websocket.Upgrader {
+	return websocket.Upgrader{
+		CheckOrigin: func(*http.Request) bool { return true },
 	}
+}
+
+// NewHandler 构造 handler。
+func NewHandler(svc *terminalsvc.Service) *Handler {
+	return &Handler{svc: svc, upgrader: NewUpgrader()}
 }
 
 // Options GET /terminal/user/options（admin）：候选系统用户清单（D-02）。
@@ -55,26 +58,27 @@ func (h *Handler) Connect(c *gin.Context) {
 		UserID: ident.UserID, Role: ident.Role, RawToken: ident.RawToken,
 	}, c.Query("identitySource"), c.Query("username"), c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		wsFail(c, err)
+		FailHandshake(c, err)
 		return
 	}
 	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		// 升级失败：gorilla 已写 HTTP 错误响应；丢弃已准入会话（Kill PTY +
 		// closed 审计，A-T5/I-07）。
-		h.svc.Abort(pending, terminalsvc.ReasonNetworkError)
+		h.svc.Abort(c.Request.Context(), pending, terminalsvc.ReasonNetworkError)
 		return
 	}
-	if err := h.svc.Attach(pending, wrapConn(conn)); err != nil {
+	if err := h.svc.Attach(c.Request.Context(), pending, NewGorillaConn(conn)); err != nil {
 		// 配额竞态拒绝（升级后帧层反馈已由 Attach 内 closed 帧给出）。
-		wsFail(c, err)
+		FailHandshake(c, err)
 		return
 	}
 }
 
-// wsFail 以 HTTP 状态 + 包络输出 WS 握手拒绝（升级前仍是 HTTP 语义，§3.1；
-// 未知错误脱敏 500）。
-func wsFail(c *gin.Context, err error) {
+// FailHandshake 以 HTTP 状态 + 包络输出 WS 握手拒绝（升级前仍是 HTTP 语义，
+// §3.1；未知错误脱敏 500；导出供 docker-mgmt 容器内终端通道复用同一拒绝
+// 输出形态——§4.1.5 实现约定①）。
+func FailHandshake(c *gin.Context, err error) {
 	var ec *errcode.Error
 	if errors.As(err, &ec) {
 		response.FailWithStatus(c, response.HTTPStatus(ec), ec)

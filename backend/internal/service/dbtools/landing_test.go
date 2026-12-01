@@ -255,6 +255,9 @@ func TestAutoLandingWriteFailureReason(t *testing.T) {
 func TestAutoLandingNoConfDir(t *testing.T) {
 	f := autoLandingFakes()
 	f.nginx.dirs = nil
+	// v1.8 D-19①：目录选择经 site-mgmt ManagedWriteDir 供给——供给方报错
+	//（结论 ok 且无候选/目录探测失败）→ DBT_012「nginx 配置目录不可用」。
+	f.pipeline.writeDirErr = errors.New("SITE_020: nginx 没有加载任何可用于写入站点配置的目录")
 	svc, _ := newTestService(t, f)
 	_, err := svc.selectLanding(context.Background(), f.panel.pa)
 	if symbolOf(err) != "DBT_012" || !strings.Contains(reasonOf(err), "nginx 配置目录不可用") {
@@ -682,8 +685,11 @@ func TestPanelLoopbackBaseScheme(t *testing.T) {
 	if got := panelLoopbackBase(PanelAccess{ListenPort: 8687}); got != "http://127.0.0.1:8687" {
 		t.Fatalf("非 TLS 面板回环 = %q", got)
 	}
-	if got := panelLoopbackBase(PanelAccess{ListenPort: 2083, HTTPSEnabled: true, EntryPath: "/ent"}); got != "https://127.0.0.1:2083/ent" {
-		t.Fatalf("TLS 面板回环 = %q", got)
+	// v1.9 D-27 收窄：回环基址不再拼接入口前缀（gate 子请求/signon 回调走
+	// 不带入口前缀的规范路径，入口开启/关闭均可达）——EntryPath 只影响
+	// SignonURL，不出现在回环地址里。
+	if got := panelLoopbackBase(PanelAccess{ListenPort: 2083, HTTPSEnabled: true, EntryPath: "/ent"}); got != "https://127.0.0.1:2083" {
+		t.Fatalf("TLS 面板回环 = %q, want 规范路径（不带入口前缀）", got)
 	}
 }
 

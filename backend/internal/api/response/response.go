@@ -6,6 +6,7 @@
 package response
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 
@@ -32,6 +33,14 @@ func Fail(c *gin.Context, err error) {
 	var ec *errcode.Error
 	if errors.As(err, &ec) {
 		c.JSON(200, Envelope{Code: ec.Symbol(), Message: ec.Message(), Data: ec.Data()})
+		return
+	}
+	if errors.Is(err, context.Canceled) {
+		// 客户端主动断开（页面切走/请求被浏览器取消）：不是服务端异常，
+		// 不按未处理错误记 ERROR（降 DEBUG 保留排查线索）；对外响应语义不变。
+		slog.DebugContext(c.Request.Context(), "request canceled by client",
+			"path", c.FullPath(), "method", c.Request.Method, "err", err)
+		c.JSON(200, Envelope{Code: errcode.ErrInternal.Symbol(), Message: errcode.ErrInternal.Message(), Data: nil})
 		return
 	}
 	slog.ErrorContext(c.Request.Context(), "unhandled error",

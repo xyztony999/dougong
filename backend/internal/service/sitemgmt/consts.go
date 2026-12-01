@@ -11,7 +11,13 @@
 // certificate 表写与审计同事务（D-12 例外）。
 package sitemgmt
 
-import "time"
+import (
+	"path/filepath"
+	"time"
+
+	"github.com/dougong/dougong/internal/adapter/acme"
+	"github.com/dougong/dougong/internal/adapter/nginxx"
+)
 
 // 业务常量（api-site-mgmt.md §3.4 操作参数与阈值，编译期常量非配置键）。
 const (
@@ -35,11 +41,29 @@ const (
 	// CertPemSizeLimit cert/replace 证书 PEM 大小上限（v1.2，CERT_008；沿
 	// SourceSizeLimit 同值先例）。
 	CertPemSizeLimit = 1 << 20
+	// IncludeMaxDepth/IncludeMaxFiles/IncludeFileSizeLimit include 链展开的
+	// 深度、文件数与单文件大小上限（v0.7 D-22；超限按 partial 结论处理）。
+	IncludeMaxDepth      = nginxx.IncludeMaxDepth
+	IncludeMaxFiles      = nginxx.IncludeMaxFiles
+	IncludeFileSizeLimit = nginxx.IncludeFileSizeLimit
+	// WriteDirProbeName 「目录可放入新站点配置」判定的假想文件名（v0.7 D-22，
+	// 模式基名匹配不落盘）。
+	WriteDirProbeName = nginxx.WriteDirProbeName
 )
 
 // ScanDirNames 惯例目录优先级（D-03 SCAN_DIR_PRIORITY：sites-enabled >
 // conf.d > vhost.d；多目录消重与新建落点同序）。
 var ScanDirNames = []string{"sites-enabled", "conf.d", "vhost.d"}
+
+// NonSiteConfNames 面板自有配置块（非站点配置文件）名单（v0.7 D-23）：扫描
+// 投影层整体排除——不提取站点、不进列表/详情、不参与存量证书识别与引用推导；
+// 与 db-tools ToolLandingConfName 的一致性由测试锁定（api-db-tools.md）。
+var NonSiteConfNames = []string{"dougong-tools.conf"}
+
+// SiteMarkerPrefix 面板创建站点的配置文件首行标记前缀（v0.7 D-24）；模板
+// 形态 `# dougong: site type=<site_type>` + 空行（I-17：标记行后必留空行，
+// 且 nginxx 注释分组遇标记行断组）。
+const SiteMarkerPrefix = nginxx.MarkerCommentPrefix + " site"
 
 // nginx 默认日志路径回退（⚠️A15：server 块无 access_log/error_log 指令时）。
 const (
@@ -48,7 +72,8 @@ const (
 )
 
 // site_type / site_enabled / cert_source / cert_status / acme_challenge /
-// site_log_type 枚举取值（引用池定稿，api §3.4；列值同 store/sitemgmt 常量）。
+// site_log_type / site_origin / include_coverage_status 枚举取值（引用池定稿，
+// api §3.4；列值同 store/sitemgmt 常量）。
 const (
 	SiteTypeStatic      = "static"
 	SiteTypePHPFPM      = "php_fpm"
@@ -59,6 +84,15 @@ const (
 
 	LogTypeAccess = "access"
 	LogTypeError  = "error"
+
+	// SiteOriginPanel / SiteOriginExisting 站点来源（v0.7 D-24 site_origin）。
+	SiteOriginPanel    = "panel"
+	SiteOriginExisting = "existing"
+
+	// 覆盖结论状态（v0.7 D-22 include_coverage_status；取值同 nginxx 常量）。
+	CoverageStatusOK      = nginxx.CoverageOK
+	CoverageStatusPartial = nginxx.CoveragePartial
+	CoverageStatusUnknown = nginxx.CoverageUnknown
 )
 
 // 审计动作码（api §3.4 业务常量：action 列存此码；category=change）。
@@ -70,6 +104,10 @@ const (
 	AuditActionSiteEnabled        = "site_enabled"
 	AuditActionSiteDisabled       = "site_disabled"
 	AuditActionNginxReloaded      = "nginx_reloaded"
+	AuditActionSiteDeleted        = "site_deleted"                  // v0.7（D-25）
+	AuditActionSiteUnmanaged      = "site_unmanaged"                // v0.7（D-26）
+	AuditActionSiteManaged        = "site_managed"                  // v0.7（D-26）
+	AuditActionSecurityHeaders    = "site_security_headers_updated" // v0.7（D-27）
 	AuditActionCertRequested      = "cert_requested"
 	AuditActionCertDeployed       = "cert_deployed"
 	AuditActionCertUndeployed     = "cert_undeployed"
@@ -91,3 +129,48 @@ const (
 
 // defaultHostHeader 反代 Host 头默认值（模板内置默认，api 1.3 D-03）。
 const defaultHostHeader = "$host"
+
+// SecurityHeader 是一条安全响应头预设（v0.7 D-27 SECURITY_HEADERS：四项固定
+// 预设，顺序固定，均带 always；编译期常量不开放自定义——OUT-13）。
+type SecurityHeader struct {
+	Name  string // add_header 首参（响应头名）
+	Value string // 响应头取值（渲染时加引号）
+}
+
+// securityHeaderPresets 预设组（HSTS 不带 includeSubDomains/preload——影响
+// 子域且预加载近乎不可逆，固定预设不冒进，D-27）。
+var securityHeaderPresets = []SecurityHeader{
+	{Name: "Strict-Transport-Security", Value: "max-age=31536000"},
+	{Name: "X-Content-Type-Options", Value: "nosniff"},
+	{Name: "X-Frame-Options", Value: "SAMEORIGIN"},
+	{Name: "Referrer-Policy", Value: "strict-origin-when-cross-origin"},
+}
+
+// hstsHeaderName HSTS 响应头名（enabled 读时推导的锚点头，D-27）。
+const hstsHeaderName = "Strict-Transport-Security"
+
+// securityHeadersAlways 预设固定携带的 always 参数（错误响应同样携带）。
+const securityHeadersAlways = "always"
+
+// AcmeChallengeDir 面板证书验证目录（/var/www/dougong-acme；acme.DefaultWebrootDir
+// 单一事实源——webroot 缺省与 PANEL_OWNED_DIRS 同源）。
+const AcmeChallengeDir = acme.DefaultWebrootDir
+
+// ToolsProgramDir 数据库工具程序目录（/var/www/dougong-tools；与 db-tools
+// ToolWebDirDefault 同值——面板自身目录判定单点登记）。
+const ToolsProgramDir = "/var/www/dougong-tools"
+
+// PanelOwnedDirs 面板自身目录清单（v0.7 D-25 PANEL_OWNED_DIRS）：网站根目录
+// 移入回收站时禁止命中的目录（等值、为其上级或下级均拒绝，reason=protected
+// cause=site_mgmt）。系统关键目录清单归 file-manager（TRASH_PROTECTED_DIRS），
+// 本模块不重复维护。装配期由 main 注入 file-manager TrashIntake 保护集。
+func PanelOwnedDirs(confRoot, dataDir string) []string {
+	return []string{
+		confRoot,                              // nginx 配置根
+		dataDir,                               // 面板数据目录
+		filepath.Join(dataDir, BackupDirName), // conf.backup 快照
+		filepath.Join(dataDir, "certs"),       // 托管证书
+		AcmeChallengeDir,                      // 证书验证目录
+		ToolsProgramDir,                       // 数据库工具程序目录
+	}
+}

@@ -89,6 +89,7 @@ func (s *Service) Delete(ctx context.Context, actor *authsvc.Identity, path stri
 		EntryType:    entryType,
 		Size:         size,
 		OperatorName: "unknown",
+		Source:       storefileman.TrashSourceFileManager, // HTTP 删除缺省来源（D-19）
 	}
 	if actor != nil {
 		uid := actor.UserID
@@ -173,6 +174,8 @@ func (s *Service) TrashList(ctx context.Context) (*TrashListData, error) {
 			Size:         r.Size,
 			OperatorName: r.OperatorName,
 			DeletedAt:    formatTS(r.DeletedAt),
+			Source:       r.Source,    // v1.2 来源标记（D-19）
+			SourceRef:    r.SourceRef, // 可空、无则显式 null
 		})
 	}
 	data := &TrashListData{Items: items, Total: len(items)}
@@ -262,6 +265,9 @@ func (s *Service) TrashRestore(ctx context.Context, actor *authsvc.Identity,
 	detail := map[string]any{}
 	if occupied {
 		detail["overwritten"] = true // 被覆盖事实留痕（§4.1.4）
+	}
+	if row.Source != "" { // v1.2：还原时标明条目来自何处（D-19）
+		detail["source"] = row.Source
 	}
 	s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeTrashEntry,
 		fmt.Sprint(trashID), audit.ResultSuccess, detail) // D-09：restore 审计非同事务

@@ -2,6 +2,7 @@ package fileman
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -11,8 +12,11 @@ import (
 )
 
 // Chmod POST /files/entry/chmod（admin+CSRF）：mode ∈ 0~0777 八进制串
-// （FILE_015）；仅目标自身不递归（D-06）。
-func (s *Service) Chmod(ctx context.Context, actor *authsvc.Identity, path, mode string) (*ChmodData, error) {
+// （FILE_015）；recursive 缺省 false 仅目标自身（D-06 原行为）；true 时
+// 递归作用目录内全部内容（v1.1 D-17：仅目录 FILE_001 field=recursive →
+// 清点上限预检 FILE_011 零变更拒绝 → 先目标自身后子项 → 符号链接跳过 →
+// 部分失败如实汇总不回滚；文件与子目录同一 mode 值）。
+func (s *Service) Chmod(ctx context.Context, actor *authsvc.Identity, path, mode string, recursive bool) (*ChmodData, error) {
 	action := ActionFileChmod
 	fail := func(err error) error {
 		if isScopeReject(err) {
@@ -25,16 +29,53 @@ func (s *Service) Chmod(ctx context.Context, actor *authsvc.Identity, path, mode
 	if !validModeString(mode) {
 		return nil, fail(errcode.ErrFileInvalidPermission)
 	}
+	norm := normalizeMode(mode)
 	real, err := s.guard.Resolve(path)
 	if err != nil {
 		return nil, fail(s.mapResolveErr(err, errcode.ErrFileEntryNotFound))
 	}
-	if err := s.gw.Chmod(ctx, real, normalizeMode(mode)); err != nil {
+	data := &ChmodData{Path: real, Mode: norm, AppliedCount: 1}
+	if !recursive { // 缺省行为与 v1.0 一致（响应形状统一，additive 字段补零值）
+		if err := s.gw.Chmod(ctx, real, norm); err != nil {
+			return nil, fail(s.mapFSErr(err))
+		}
+		s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeFileEntry,
+			real, audit.ResultSuccess, map[string]any{"mode": norm, "recursive": false,
+				"appliedCount": 1, "skippedCount": 0, "failedCount": 0})
+		return data, nil
+	}
+	// ① 仅目录可递归（D-17①：目标真实路径非目录 → FILE_001 field=recursive）。
+	snap, err := s.gw.Stat(ctx, real)
+	if err != nil {
 		return nil, fail(s.mapFSErr(err))
 	}
+	if snap.EntryType != TypeDirectory {
+		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
+			Field: "recursive", Message: "只有目录可以应用到目录内全部内容"}))
+	}
+	// ② 先清点后执行（D-17②：超上限 FILE_011 零变更整体拒绝，建议分目录操作）。
+	count, err := s.gw.CountTree(ctx, real)
+	if err != nil {
+		return nil, fail(s.mapFSErr(err))
+	}
+	if count > s.chmodRecursiveLimit {
+		return nil, fail(errcode.ErrFileTooLarge.WithData(ReasonData{Reason: fmt.Sprintf("目录内条目数 %d 超过单次可应用上限 %d，请分目录操作", count, s.chmodRecursiveLimit)}))
+	}
+	// ③④⑤ 先目标目录自身（失败 FILE_013 零子项变更），再子项逐项汇总。
+	res, err := s.gw.ChmodTree(ctx, real, norm)
+	if err != nil {
+		return nil, fail(s.mapFSErr(err))
+	}
+	data.Recursive = true
+	data.AppliedCount = res.Applied
+	data.SkippedCount = res.Skipped
+	data.FailedCount = res.Failed
+	data.Failures = res.Failures // gateway 已按明细上限截断
+	// ⑥ 审计（D-09 非同事务口径；failedCount>0 仍为成功路径——部分生效如实汇总）。
 	s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeFileEntry,
-		real, audit.ResultSuccess, map[string]any{"mode": normalizeMode(mode)})
-	return &ChmodData{Path: real, Mode: normalizeMode(mode)}, nil
+		real, audit.ResultSuccess, map[string]any{"mode": norm, "recursive": true,
+			"appliedCount": res.Applied, "skippedCount": res.Skipped, "failedCount": res.Failed})
+	return data, nil
 }
 
 // Chown POST /files/entry/chown（admin+CSRF）：ownerUser/ownerGroup 至少一项；

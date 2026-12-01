@@ -104,10 +104,25 @@ type DeleteData struct {
 	TrashName string `json:"trashName"`
 }
 
-// ChmodData 是 POST /files/entry/chmod 响应。
+// ChmodFailure 是递归 chmod 部分失败明细（v1.1 D-17：failures[] 单项，
+// 响应至多 ChmodFailuresListMax 条）。
+type ChmodFailure struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// ChmodData 是 POST /files/entry/chmod 响应（v1.1 后五项 additive：非递归
+// 恒为 recursive=false/appliedCount=1/skippedCount=0/failedCount=0/failures=[]；
+// 递归时 appliedCount 含目标自身，failedCount>0 仍为 200+code=0——部分生效
+// 如实汇总而非伪装整体成败，D-17⑤）。
 type ChmodData struct {
-	Path string `json:"path"`
-	Mode string `json:"mode"`
+	Path         string         `json:"path"`
+	Mode         string         `json:"mode"`
+	Recursive    bool           `json:"recursive"`
+	AppliedCount int            `json:"appliedCount"`
+	SkippedCount int            `json:"skippedCount"`
+	FailedCount  int            `json:"failedCount"`
+	Failures     []ChmodFailure `json:"failures"`
 }
 
 // ChownData 是 POST /files/entry/chown 响应。
@@ -148,14 +163,18 @@ type UnarchiveData struct {
 	TargetDir      string `json:"targetDir"`
 }
 
-// TrashItem 是回收站在站条目（§4.1.4 trash/list items 六键）。
+// TrashItem 是回收站在站条目（§4.1.4 trash/list items；v1.2 +source/+sourceRef
+// 来源标记 D-19：source 为 TRASH_ENTRY_SOURCES 编码，sourceRef 可空、无则
+// 显式 null——调用方给定的展示补充标识如站点主域名）。
 type TrashItem struct {
-	ID           int64  `json:"id"`
-	OriginalPath string `json:"originalPath"`
-	EntryType    string `json:"entryType"`
-	Size         int64  `json:"size"`
-	OperatorName string `json:"operatorName"`
-	DeletedAt    string `json:"deletedAt"`
+	ID           int64   `json:"id"`
+	OriginalPath string  `json:"originalPath"`
+	EntryType    string  `json:"entryType"`
+	Size         int64   `json:"size"`
+	OperatorName string  `json:"operatorName"`
+	DeletedAt    string  `json:"deletedAt"`
+	Source       string  `json:"source"`
+	SourceRef    *string `json:"sourceRef"`
 }
 
 // TrashListData 是 GET /files/trash/list 响应（D-03 全量，deleted_at 倒序）；

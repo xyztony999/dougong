@@ -32,6 +32,23 @@ type ToolItem struct {
 	// 且面板证书可用=2087（工具 URL 走 https://域名:2087）；未装/既有块/
 	// 面板非 HTTPS 或证书未配=null（不虚构）。
 	LandingTLSPort *int `json:"landingTlsPort"`
+	// v0.7 additive 可空（D-27⑨，语义收窄）：访问配置同步状态投影——未装=
+	// null；已装=staleCheck 结论（gate 回环地址或 signon 回调非规范路径〔旧
+	// 装机带入口前缀，待迁移〕/scheme 过期/config.inc.php SignonURL 入口前缀
+	// 过期=true），true 表示工具访问配置待同步、打开工具时自动同步。
+	EntryPathStale *bool `json:"entryPathStale"`
+	// v0.7 additive 可空（D-28③）：连接信息同步状态投影——未装=null；
+	// phpmyadmin 恒 null（signon 实时取 vault 无同步语义）；mongo_express=
+	// 档案 cred_synced_at ≠ 当前 CredentialsUpdatedAt 计 true（档案 NULL 旧
+	// 档案、实例未配置登录信息〔当前值 null〕均 true）；比对只读、不解密
+	// 凭据、不触发刷新；就绪结论读取失败=null 不虚构（D-02）。
+	CredentialStale *bool `json:"credentialStale"`
+	// v1.9 additive 可空（D-19⑨）：落地块加载状态投影——未装、落点为既有
+	// 面板域块（autoCreated=false）或加载结论 partial/unknown=null（不下结
+	// 论）；自动落地块且结论 ok=其所在文件是否在 nginx 已加载文件集合内
+	// （沿用 site-mgmt 加载检测结论）。false=页面提示「工具配置所在目录未被
+	// nginx 加载，工具当前不可达」（只提示、不搬移、无迁移动作）。
+	LandingLoaded *bool `json:"landingLoaded"`
 }
 
 // ToolListData GET /dbtool/tool/list 响应。

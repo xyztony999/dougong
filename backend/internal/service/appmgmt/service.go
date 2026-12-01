@@ -9,12 +9,15 @@ package appmgmt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"sync"
 
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
@@ -72,8 +75,8 @@ type SysdGateway interface {
 	DisableUnit(ctx context.Context, name string) error
 }
 
-// Service 是应用管理门面（16 接口业务承载；ADR-033：运行时项目托管——
-// Python〔venv + systemd〕与 Node〔PM2〕）。
+// Service 是应用管理门面（17 接口业务承载；ADR-033：运行时项目托管——
+// Python〔venv + systemd〕与 Node〔PM2〕；v1.3 +健康检查配置与后台探测）。
 type Service struct {
 	py           PyGateway
 	sysd         SysdGateway
@@ -82,9 +85,15 @@ type Service struct {
 	store        *storeapp.Store
 	envReady     EnvReadySource
 	siteLink     SiteLinkGateway // nil=未装配（hasSite 呈现 null；site/link 拒绝）
+	healthProbe  HealthProbe     // nil=健康探测通道未装配（配置保存可用、探测跳过）
 	dataDir      string          // 面板数据目录（启动器落位；main 装配注入）
 	clock        func() time.Time
 	syncDispatch bool // 测试缝：同步执行 runTask（确定性断言，沿 env-mgmt 测试先例）
+
+	// 健康结论内存态（v1.3 D-19/I-12：不落库，面板重启清空；healthMu 全部守护）。
+	healthMu        sync.Mutex
+	healthState     map[int64]*healthConclusion
+	healthLastCheck map[int64]time.Time
 }
 
 // Options 构造选项。
@@ -93,6 +102,7 @@ type Options struct {
 	SiteLink     SiteLinkGateway
 	Node         NodeGateway
 	PM2          PM2Gateway
+	HealthProbe  HealthProbe // v1.3 C6（*appx.Gateway 实现；main 装配注入）
 	DataDir      string
 	Clock        func() time.Time
 	SyncDispatch bool
@@ -101,8 +111,12 @@ type Options struct {
 // New 构造服务。
 func New(py PyGateway, sysdGw SysdGateway, store *storeapp.Store, opts Options) *Service {
 	s := &Service{py: py, sysd: sysdGw, store: store,
-		envReady: opts.EnvReady, siteLink: opts.SiteLink, node: opts.Node, pm2: opts.PM2, dataDir: opts.DataDir,
-		clock: time.Now, syncDispatch: opts.SyncDispatch}
+		envReady: opts.EnvReady, siteLink: opts.SiteLink, node: opts.Node, pm2: opts.PM2,
+		healthProbe: opts.HealthProbe, dataDir: opts.DataDir,
+		clock: time.Now, syncDispatch: opts.SyncDispatch,
+		healthState:     map[int64]*healthConclusion{},
+		healthLastCheck: map[int64]time.Time{},
+	}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -176,6 +190,9 @@ func (s *Service) AppList(ctx context.Context, runtime string) (*AppListData, er
 				item.HasSite = &has
 			}
 		}
+		// 健康结论（v1.3 C6）：读配置与后台循环的内存结论，不触发实时探测
+		//（list 请求不等待 HTTP 探测——D-19/待对齐-9「不轮询」）。
+		item.Health = s.healthViewOf(a)
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
@@ -590,23 +607,29 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 		}
 		return &ServiceOpData{AppID: app.ID, Unit: app.UnitName}, nil
 	}
-	var opErr error
 	switch op {
 	case "start":
-		_, opErr = s.sysd.StartUnit(ctx, app.UnitName)
+		if err := jobResultErr(s.sysd.StartUnit(ctx, app.UnitName)); err != nil {
+			return nil, err
+		}
 	case "stop":
-		_, opErr = s.sysd.StopUnit(ctx, app.UnitName)
+		if err := jobResultErr(s.sysd.StopUnit(ctx, app.UnitName)); err != nil {
+			return nil, err
+		}
 	case "restart":
-		_, opErr = s.sysd.RestartUnit(ctx, app.UnitName)
+		if err := jobResultErr(s.sysd.RestartUnit(ctx, app.UnitName)); err != nil {
+			return nil, err
+		}
 	case "enable":
-		opErr = s.sysd.EnableUnit(ctx, app.UnitName)
+		if err := s.sysd.EnableUnit(ctx, app.UnitName); err != nil {
+			return nil, errUnitOp(err.Error())
+		}
 	case "disable":
-		opErr = s.sysd.DisableUnit(ctx, app.UnitName)
+		if err := s.sysd.DisableUnit(ctx, app.UnitName); err != nil {
+			return nil, errUnitOp(err.Error())
+		}
 	default:
 		return nil, errParams("未知服务操作")
-	}
-	if opErr != nil {
-		return nil, errUnitOp(opErr.Error())
 	}
 	e := auditEntry(actor, auditActionForService(op), ObjTypeApp, fmtID(app.ID),
 		map[string]any{"appId": app.ID, "unit": app.UnitName})
@@ -614,6 +637,47 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 		return nil, fmt.Errorf("appmgmt: service op audit: %w", err)
 	}
 	return &ServiceOpData{AppID: app.ID, Unit: app.UnitName}, nil
+}
+
+// jobResultErr 归一 systemd Job 结果（v1.6 W-05，D-10）：err 为 nil 但
+// Succeeded=false → APP_010（reason 取 systemd 的 Reason，如 exit-code/timeout）；
+// ErrJobTimeout 等待超时 → 同码，reason 固定可读文案；其余 err 原样透传原因。
+// 与 env-mgmt D-09 同源修正（v0.6.x 实况丢弃 JobResult 只看 err）。
+func jobResultErr(jr sysd.JobResult, err error) error {
+	if err != nil {
+		if errors.Is(err, sysd.ErrJobTimeout) {
+			return errUnitOp("服务操作超时（90 秒内未完成）")
+		}
+		return errUnitOp(err.Error())
+	}
+	if !jr.Succeeded {
+		reason := jr.Reason
+		if reason == "" {
+			reason = "systemd 任务未成功完成"
+		}
+		return errUnitOp(reason)
+	}
+	return nil
+}
+
+// jobResultReason 任务链输出环用：按 jobResultErr 同口径归一失败原因，返回
+// 人读文案（不带错误码——任务输出是用户可见文本，ER-04 内部编号不得出现；
+// ServiceOp 走接口错误包络，worker 链只把原因记进输出环）。成功返回 ""。
+func jobResultReason(jr sysd.JobResult, err error) string {
+	e := jobResultErr(jr, err)
+	if e == nil {
+		return ""
+	}
+	var ec *errcode.Error
+	if errors.As(e, &ec) {
+		if data, ok := ec.Data().(map[string]any); ok {
+			if reason, _ := data["reason"].(string); reason != "" {
+				return reason
+			}
+		}
+		return ec.Message()
+	}
+	return e.Error()
 }
 
 // ---- TaskList / TaskDetail / TaskRetry（D-13）----

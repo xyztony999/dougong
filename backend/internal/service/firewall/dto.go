@@ -5,13 +5,15 @@ package firewall
 // generatedAt 为投影生成时刻。
 
 // BackendStatusData GET /firewall/backend/status 响应（D-01：即时探测结论
-// + 服务端权威动作面；backend=none 时 active=false/version=null/
-// supportedActions=[]——前端据此渲染引导页，不调规则面）。
+// + 服务端权威动作面；v1.1 +capabilities 权威能力面 D-19；backend=none 时
+// active=false/version=null/supportedActions=[]/capabilities=[]——前端据此
+// 渲染引导页，不调规则面）。
 type BackendStatusData struct {
 	Backend          string   `json:"backend"`
 	Active           bool     `json:"active"`
 	Version          *string  `json:"version"`
 	SupportedActions []string `json:"supportedActions"`
+	Capabilities     []string `json:"capabilities"`
 	GeneratedAt      string   `json:"generatedAt"`
 }
 
@@ -27,10 +29,12 @@ type RuleItem struct {
 	IsPanelPort bool    `json:"isPanelPort"`
 }
 
-// BackendSummary 规则清单随行后端摘要（宿主 S-42-01 页头结论）。
+// BackendSummary 规则清单随行后端摘要（宿主 S-42-01 页头结论；v1.1 D-12
+// +zone：firewalld 默认区域名，ufw 为 null）。
 type BackendSummary struct {
-	Backend string `json:"backend"`
-	Active  bool   `json:"active"`
+	Backend string  `json:"backend"`
+	Active  bool    `json:"active"`
+	Zone    *string `json:"zone"`
 }
 
 // RuleListData GET /firewall/rule/list 响应（D-02：全量返回不分页，服务端
@@ -83,12 +87,130 @@ type DeleteData struct {
 }
 
 // DangerData FW_005 data 载荷（I-05/D-06：命中详情驱动前端警示与二次确认；
-// confirmDanger=true 后重提交放行——保护不阻止操作本身）。
+// confirmDanger=true 后重提交放行——保护不阻止操作本身。v1.1 三维度共用：
+// hit ∈ panel_port / client_source / zone_switch，address / zone / service /
+// interface / clientIp 可空字段；rulePort 在来源 / 区域维度为 null）。
 type DangerData struct {
-	PanelPort int    `json:"panelPort"`
-	RulePort  string `json:"rulePort"`
-	Action    string `json:"action"`
-	Hint      string `json:"hint"`
+	Hit       string  `json:"hit"`
+	PanelPort int     `json:"panelPort"`
+	RulePort  *string `json:"rulePort"`
+	Action    string  `json:"action"`
+	Hint      string  `json:"hint"`
+	Address   *string `json:"address"`
+	Zone      *string `json:"zone"`
+	Service   *string `json:"service"`
+	Interface *string `json:"interface"`
+	ClientIP  *string `json:"clientIp"`
+}
+
+// ---------- v1.1 服务规则（§4.2） ----------
+
+// ServiceRuleItem 服务规则投影条目（api §4.2.1；isPanelPort 为 boolean 或
+// null——服务端口集解析失败=无法判定）。
+type ServiceRuleItem struct {
+	RuleKey     string  `json:"ruleKey"`
+	Service     string  `json:"service"`
+	Source      *string `json:"source"`
+	Action      string  `json:"action"`
+	RawSpec     string  `json:"rawSpec"`
+	IsPanelPort *bool   `json:"isPanelPort"`
+}
+
+// ServiceRuleListData GET /firewall/service-rule/list 响应（availableServices
+// 为可添加服务名候选，字典序升序——表单下拉数据源，D-14）。
+type ServiceRuleListData struct {
+	Items             []ServiceRuleItem `json:"items"`
+	Total             int               `json:"total"`
+	Backend           BackendSummary    `json:"backend"`
+	AvailableServices []string          `json:"availableServices"`
+	GeneratedAt       string            `json:"generatedAt"`
+}
+
+// ServiceRuleCreateData POST /firewall/service-rule/create 成功响应。
+type ServiceRuleCreateData struct {
+	RuleKey string  `json:"ruleKey"`
+	Service string  `json:"service"`
+	Source  *string `json:"source"`
+	Action  string  `json:"action"`
+}
+
+// ---------- v1.1 名单条目（§4.3） ----------
+
+// AddressRuleItem 名单条目投影（api §4.3.1；family/listType 为服务端派生展示
+// 值；isClientSource 为「覆盖当前请求者」预警标注——无法归因到具体访客地址时
+// 从严为 true，D-16）。
+type AddressRuleItem struct {
+	RuleKey        string `json:"ruleKey"`
+	Address        string `json:"address"`
+	Family         string `json:"family"`
+	Action         string `json:"action"`
+	ListType       string `json:"listType"`
+	RawSpec        string `json:"rawSpec"`
+	IsClientSource bool   `json:"isClientSource"`
+}
+
+// AddressRuleListData GET /firewall/address-rule/list 响应。
+type AddressRuleListData struct {
+	Items       []AddressRuleItem `json:"items"`
+	Total       int               `json:"total"`
+	Backend     BackendSummary    `json:"backend"`
+	GeneratedAt string            `json:"generatedAt"`
+}
+
+// AddressRuleCreateData POST /firewall/address-rule/create 成功响应。
+type AddressRuleCreateData struct {
+	RuleKey string `json:"ruleKey"`
+	Address string `json:"address"`
+	Action  string `json:"action"`
+}
+
+// ---------- v1.1 区域（§4.4） ----------
+
+// ZoneItem 区域配置投影条目（api §4.4.1；allowsPanelPort 为 boolean 或 null
+// ——服务端口集解析失败=无法判定；target 为 firewalld 原值透传不枚举化）。
+type ZoneItem struct {
+	Name            string   `json:"name"`
+	IsDefault       bool     `json:"isDefault"`
+	Active          bool     `json:"active"`
+	Target          string   `json:"target"`
+	Interfaces      []string `json:"interfaces"`
+	Sources         []string `json:"sources"`
+	Services        []string `json:"services"`
+	Ports           []string `json:"ports"`
+	RichRules       []string `json:"richRules"`
+	AllowsPanelPort *bool    `json:"allowsPanelPort"`
+}
+
+// HostInterface 网卡归属条目（zone/list 随行载荷，过程数据；zone 为该网卡
+// 当前绑定的区域，null=未绑定跟随默认区域）。
+type HostInterface struct {
+	Name string  `json:"name"`
+	Zone *string `json:"zone"`
+}
+
+// ZoneListData GET /firewall/zone/list 响应（items 按区域名字典序，默认区域
+// 排首；allowsPanelPort 为预警线索——切换时的权威判定在写接口）。
+type ZoneListData struct {
+	DefaultZone string          `json:"defaultZone"`
+	Items       []ZoneItem      `json:"items"`
+	Total       int             `json:"total"`
+	Interfaces  []HostInterface `json:"interfaces"`
+	Backend     BackendSummary  `json:"backend"`
+	GeneratedAt string          `json:"generatedAt"`
+}
+
+// ZoneSetDefaultData POST /firewall/zone/set-default 响应（目标状态已达成 →
+// changed:false，不执行不记审计——D-18 幂等）。
+type ZoneSetDefaultData struct {
+	Zone    string `json:"zone"`
+	Changed bool   `json:"changed"`
+}
+
+// ZoneBindData POST /firewall/zone/bind-interface 响应。
+type ZoneBindData struct {
+	Zone      string `json:"zone"`
+	Interface string `json:"interface"`
+	Changed   bool   `json:"changed"`
 }
 
 // DualLayerData FW_007 data 载荷（D-08：两层状态明示；不回滚 permanent）。

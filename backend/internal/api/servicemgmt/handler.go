@@ -30,9 +30,15 @@ type unitRequest struct {
 type actionOp func(ctx context.Context, actor *authsvc.Identity, name string) (any, error)
 
 // List GET /services/unit/list（admin+readonly）：query {state?, search?}——
-// 过滤/搜索/排序均在 service（SVC_002/D-02）。
+// 过滤/搜索/排序均在 service（SVC_002/D-02）；canViewLogs 按会话角色计算
+// （v1.2 D-12⑥）。
 func (h *Handler) List(c *gin.Context) {
-	data, err := h.svc.List(c.Request.Context(), c.Query("state"), c.Query("search"))
+	id, ok := middleware.Identity(c)
+	if !ok { // 防御双保险：AuthRequired 链路下不可达
+		response.FailWith(c, errcode.ErrUnauthenticated)
+		return
+	}
+	data, err := h.svc.List(c.Request.Context(), id, c.Query("state"), c.Query("search"))
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -41,9 +47,34 @@ func (h *Handler) List(c *gin.Context) {
 }
 
 // Detail GET /services/unit/detail（admin+readonly）：query {name}——形态与
-// 存在性校验在 service（SVC_001/SVC_003）。
+// 存在性校验在 service（SVC_001/SVC_003）；canViewLogs 同 list 口径。
 func (h *Handler) Detail(c *gin.Context) {
-	data, err := h.svc.Detail(c.Request.Context(), c.Query("name"))
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcode.ErrUnauthenticated)
+		return
+	}
+	data, err := h.svc.Detail(c.Request.Context(), id, c.Query("name"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// Logs GET /services/unit/logs（admin+readonly，v1.1 C3）：query
+// {name, lines?, afterCursor?}——校验链与读取编排均在 service（D-10/D-11/D-12：
+// 形态 → 单元级守卫 → 存在性 → lines/游标 → JournalGateway）；查看类不落
+// 审计（I-08）；实时跟随=前端约 2s 带游标轮询（D-11，不建 WS），请求计入
+// 全局访问频次（api-panel-core.md D-P24，R4 中间件全局装配，本模块零额外代码）。
+func (h *Handler) Logs(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcode.ErrUnauthenticated)
+		return
+	}
+	data, err := h.svc.Logs(c.Request.Context(), id,
+		c.Query("name"), c.Query("lines"), c.Query("afterCursor"))
 	if err != nil {
 		response.Fail(c, err)
 		return

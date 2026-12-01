@@ -178,6 +178,19 @@ func (h *Handler) ListUsers(c *gin.Context) {
 	response.OK(c, gin.H{"items": items})
 }
 
+// CheckUsername GET /auth/user/check（admin，v0.7 B5①/D-11）：用户名可用性
+// 只读探测（query username）；三态——格式不合法 AUTH_012 / 已占用 available=false /
+// 可用 available=true；不落审计。
+func (h *Handler) CheckUsername(c *gin.Context) {
+	res, err := h.svc.CheckUsername(c.Request.Context(),
+		authsvc.UsernameCheckRequest{Username: c.Query("username")})
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
 // CreateUser POST /auth/user/create（admin）。
 func (h *Handler) CreateUser(c *gin.Context) {
 	var req authsvc.CreateUserRequest

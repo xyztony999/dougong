@@ -107,9 +107,12 @@ func issuerDisplayName(c *x509.Certificate) string {
 // CertReferencedResolver（§4.1.1 领域服务，D-11）：引用关系实时推导不落冗余
 // 列——扫描站点 ssl_cert 值与证书 storage_path（acme）/origin_path（imported）
 // 匹配；cert/delete 守卫与 cert/list 的 referencedSites 均按此推导。
+// v0.7（D-23/D-26）：推导只计「在管的站点」——面板自有配置块（名单文件）
+// 与已移出管理的站点不计入引用（调用方传在管条目）；历史由落地块误导入的
+// imported 行因此 referencedSites 变空，可在证书页直接删除。
 
 // referencedSites 推导引用该证书的站点清单（含 serverNames）。
-func referencedSites(scan *ScanResult, row storesitemgmt.Certificate) []SiteRef {
+func referencedSites(entries []SiteEntry, row storesitemgmt.Certificate) []SiteRef {
 	var refPath string
 	switch row.Source {
 	case storesitemgmt.SourceAcme:
@@ -125,8 +128,8 @@ func referencedSites(scan *ScanResult, row storesitemgmt.Certificate) []SiteRef 
 		return []SiteRef{}
 	}
 	var out []SiteRef
-	for i := range scan.Entries {
-		e := &scan.Entries[i]
+	for i := range entries {
+		e := &entries[i]
 		if e.Block.SSLCert == refPath {
 			out = append(out, SiteRef{SiteID: e.SiteID, ServerNames: nonEmpty(e.Block.ServerNames)})
 		}

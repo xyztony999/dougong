@@ -145,7 +145,13 @@ func (r *fakeRecorder) snapshot() ([]audit.Entry, int) {
 var testActor = &authsvc.Identity{UserID: 7, Username: "admin", Role: "admin"}
 
 func newTestService(gw *fakeGateway, rec *fakeRecorder) *Service {
-	return New(gw, rec)
+	return newTestServiceJ(gw, refusingJournal{}, rec)
+}
+
+// newTestServiceJ 注入指定日志网关（日志用例专用；refusingJournal 供非日志
+// 用例捕获意外触日志通道）。
+func newTestServiceJ(gw *fakeGateway, jg JournalGateway, rec *fakeRecorder) *Service {
+	return New(gw, jg, rec)
 }
 
 func wantSVC(t *testing.T, err error, symbol string) {
@@ -211,7 +217,7 @@ func TestListProjectAndSearch(t *testing.T) {
 	gw := &fakeGateway{list: listFixture()}
 	svc := newTestService(gw, &fakeRecorder{})
 
-	data, err := svc.List(context.Background(), "active,failed", "ALPHA")
+	data, err := svc.List(context.Background(), testActor, "active,failed", "ALPHA")
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -236,7 +242,7 @@ func TestListSortAndAuthorityFields(t *testing.T) {
 	gw := &fakeGateway{list: listFixture()}
 	svc := newTestService(gw, &fakeRecorder{})
 
-	data, err := svc.List(context.Background(), "", "")
+	data, err := svc.List(context.Background(), testActor, "", "")
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -270,14 +276,14 @@ func TestListSortAndAuthorityFields(t *testing.T) {
 func TestListChannelUnavailable(t *testing.T) {
 	gw := &fakeGateway{listErr: wrapSentinel(sysd.ErrUnavailable)}
 	svc := newTestService(gw, &fakeRecorder{})
-	_, err := svc.List(context.Background(), "", "")
+	_, err := svc.List(context.Background(), testActor, "", "")
 	wantSVC(t, err, "SVC_008")
 }
 
 func TestListInvalidFilterNoGatewayCall(t *testing.T) {
 	gw := &fakeGateway{listErr: wrapSentinel(sysd.ErrUnavailable)} // 参数错应先于通道错
 	svc := newTestService(gw, &fakeRecorder{})
-	_, err := svc.List(context.Background(), "running", "")
+	_, err := svc.List(context.Background(), testActor, "running", "")
 	wantSVC(t, err, "SVC_002")
 }
 
@@ -311,7 +317,7 @@ func TestDetail(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			gw := &fakeGateway{getSeq: []getResult{tt.get}}
 			svc := newTestService(gw, &fakeRecorder{})
-			data, err := svc.Detail(context.Background(), tt.unit)
+			data, err := svc.Detail(context.Background(), testActor, tt.unit)
 			if tt.wantSVC != "" {
 				wantSVC(t, err, tt.wantSVC)
 				return
@@ -338,7 +344,7 @@ func TestDetailInvalidNameSkipsGateway(t *testing.T) {
 	// 故 SVC_001 即证明形态校验先行未触网关。
 	gw := &fakeGateway{}
 	svc := newTestService(gw, &fakeRecorder{})
-	_, err := svc.Detail(context.Background(), "no-suffix")
+	_, err := svc.Detail(context.Background(), testActor, "no-suffix")
 	wantSVC(t, err, "SVC_001")
 }
 

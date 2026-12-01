@@ -139,6 +139,70 @@ func ufwRuleKey(action, toSpec string, source *string) string {
 	return key
 }
 
+// listUFWAddresses 读取 ufw 来源地址规则投影（v1.1 D-15：`ufw status` 中 To
+// 为 Anywhere 的来源规则行——条目作用于全部端口；To=Anywhere 且 From=Anywhere
+// 的「放行/拒绝一切来源」行不可忠实映射到具体地址，不投影——A-W4 同判）。
+func (g *Gateway) listUFWAddresses(ctx context.Context) ([]BackendAddressRule, error) {
+	out, errOut, err := g.run(ctx, ufwBin, "status")
+	if err != nil {
+		return nil, fmt.Errorf("ufw status: %w: %s", err, strings.TrimSpace(errOut))
+	}
+	return parseUFWAddressRules(out), nil
+}
+
+// parseUFWAddressRules 解析 `ufw status` 表格中的来源规则行（复用端口级解析
+// 的分列口径；v6 复制行按 ruleKey 去重；OUT 方向与接口绑定形态不投影）。
+func parseUFWAddressRules(out string) []BackendAddressRule {
+	var rules []BackendAddressRule
+	seen := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 4 {
+			continue
+		}
+		actionIdx := -1
+		for i, f := range fields {
+			switch strings.ToUpper(f) {
+			case "ALLOW", "DENY", "REJECT", "LIMIT":
+				actionIdx = i
+			}
+		}
+		if actionIdx < 1 {
+			continue
+		}
+		var toTokens []string
+		for _, f := range fields[:actionIdx] {
+			if f != "(v6)" {
+				toTokens = append(toTokens, f)
+			}
+		}
+		if len(toTokens) != 1 || toTokens[0] != "Anywhere" {
+			continue // 仅取 To=Anywhere 的来源规则行（D-15）
+		}
+		action := strings.ToLower(fields[actionIdx])
+		if strings.ToUpper(fields[actionIdx+1]) != "IN" {
+			continue
+		}
+		from := strings.Join(fields[actionIdx+2:], " ")
+		if strings.Contains(from, " on ") {
+			continue
+		}
+		switch from {
+		case "", "Anywhere", "Anywhere (v6)":
+			continue // 非具体来源地址（放行/拒绝一切来源），不可忠实寻址
+		}
+		ruleKey := action + " from " + from
+		if seen[ruleKey] {
+			continue
+		}
+		seen[ruleKey] = true
+		rules = append(rules, BackendAddressRule{
+			RuleKey: ruleKey, Address: from, Action: action, RawSpec: strings.TrimSpace(line),
+		})
+	}
+	return rules
+}
+
 // ufwAddArgs 组装 ufw 添加命令参数数组（契约短横线端口段→ufw 原生冒号形
 // A-W2；来源经 from 关键字独立词元——R-08 字面量参数数组）。
 func ufwAddArgs(spec RuleSpec) []string {

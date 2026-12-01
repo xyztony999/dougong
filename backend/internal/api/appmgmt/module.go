@@ -28,9 +28,9 @@ func NewModule(auth *authsvc.Service, svc *appsvc.Service) *Module {
 // Prefix 挂载前缀 /app。
 func (m *Module) Prefix() string { return "/app" }
 
-// Register 注册 16 接口（§3.3 权限矩阵：app/list·task/list·task/detail 两角色
-// （ADR-018 全可看）；app/env（参数面）与 app/log（日志 ⚠️A8）admin 专属读取；
-// 全部写接口 admin+CSRF）。
+// Register 注册 17 接口（§3.3 权限矩阵：app/list·task/list·task/detail 两角色
+// （ADR-018 全可看）；app/env（参数面）与 app/log/tail（日志 ⚠️A8）admin 专属
+// 读取；全部写接口 admin+CSRF）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -43,13 +43,14 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	readAdmin := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.RequireRole(authsvc.RoleAdmin))
 	readAdmin.GET("/app/env", m.envGet)
-	readAdmin.GET("/log", m.logTail)
+	readAdmin.GET("/log/tail", m.logTail) // v1.6 路径订正：旧两段式 /app/log 不留（按未注册路由 404）
 
 	write := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
 	write.POST("/app/create", m.create)
 	write.POST("/app/delete", m.delete)
 	write.POST("/app/params", m.paramsSave)
+	write.POST("/app/health", m.healthSave)
 	write.POST("/app/deps", m.deps)
 	write.POST("/task/retry", m.taskRetry)
 	write.POST("/service/start", m.serviceOp("start"))
@@ -120,6 +121,16 @@ func (m *Module) deps(c *gin.Context) {
 		return
 	}
 	data, err := m.svc.Deps(c.Request.Context(), identity(c), req.AppID)
+	respond(c, data, err)
+}
+
+func (m *Module) healthSave(c *gin.Context) {
+	var req appsvc.HealthSaveRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := m.svc.SaveHealthConfig(c.Request.Context(), identity(c), req)
 	respond(c, data, err)
 }
 

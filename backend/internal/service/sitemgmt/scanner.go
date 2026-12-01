@@ -32,7 +32,8 @@ func (e *SiteEntry) Enabled() string {
 
 // ScanResult 是一次实时扫描的产物（D-01：每请求即时扫描，无缓存无回退）。
 type ScanResult struct {
-	Entries     []SiteEntry // 按目录优先级+文件名+序号的扫描序
+	Entries     []SiteEntry // 全量条目（按目录优先级+文件名+序号的扫描序；建站防重 D-15 消费）
+	managed     []SiteEntry // 在管视图（D-26 I-15：scanSites 随行产出；managedEntries 过滤）
 	GeneratedAt time.Time
 }
 
@@ -48,7 +49,10 @@ func (r *ScanResult) Find(siteID string) *SiteEntry {
 
 // scanSites 执行导入管线：ScanDirs → Parse → ExtractSites（FR-04~06）+ 尾部
 // 存量证书幂等纳管（A-SM5，FR-25）。纯文件实况，不经 nginx 二进制（I-12：
-// GET 读路径不前置通道可用性）。
+// GET 读路径不前置通道可用性）。v0.7（D-23/D-26）：Entries 为全量视图——
+// 面板自有配置文件（名单）与已移出管理的站点经 managedEntries 在投影层
+// 过滤；存量证书纳管只消费在管条目（面板自有配置块不再被误导入为影子行）；
+// 建站防重（D-15）消费全量。
 func (s *Service) scanSites(ctx context.Context) (*ScanResult, error) {
 	files, err := s.gw.ScanConfDirs()
 	if err != nil {
@@ -66,8 +70,28 @@ func (s *Service) scanSites(ctx context.Context) (*ScanResult, error) {
 			})
 		}
 	}
-	s.importExistingCerts(ctx, res)
+	managed, merr := s.managedEntries(ctx, res)
+	if merr == nil {
+		res.managed = managed
+		s.importExistingCerts(ctx, managed)
+	} else {
+		// 在管视图不可得：纳管降级跳过（如实——不导入即无影子行风险；
+		// 全量 Entries 仍供投影，certRef 匹配不受影响）。
+		slog.WarnContext(ctx, "site-mgmt: managed view unavailable, skip existing cert import", "err", merr)
+	}
 	return res, nil
+}
+
+// Managed 在管视图（scanSites 已装载；未装载返回 nil——service 层经
+// managedView 惰性兜底）。
+func (r *ScanResult) Managed() []SiteEntry { return r.managed }
+
+// managedView 取在管视图（scanSites 已装载直接返回；否则惰性计算）。
+func (s *Service) managedView(ctx context.Context, scan *ScanResult) ([]SiteEntry, error) {
+	if scan.managed != nil {
+		return scan.managed, nil
+	}
+	return s.managedEntries(ctx, scan)
 }
 
 // ---- D-03 多目录消重（A-SM17）----
@@ -159,8 +183,10 @@ func (s *Service) dedupe(entries []SiteEntry) (kept []SiteEntry, dups []Duplicat
 // importExistingCerts 在扫描链尾部幂等纳管存量证书：site 的 ssl_cert 绝对
 // 路径可读且 x509 可解析且无同路径 imported 行 → INSERT imported 行
 // （status=valid、元数据 NULL 读时刷新 D-08）。机制无审计（PRD FR-25 明文）；
-// 不可读/不可解析引用保持 certId=null 如实呈现。
-func (s *Service) importExistingCerts(ctx context.Context, scan *ScanResult) {
+// 不可读/不可解析引用保持 certId=null 如实呈现。v0.7（D-23 ⚠️A23）：识别
+// 输入限定为「站点」——面板自有配置块（名单文件）与已移出管理的站点不经
+// 本函数（调用方传在管条目），其证书不再被误导入（实机影子行事故根因）。
+func (s *Service) importExistingCerts(ctx context.Context, entries []SiteEntry) {
 	seen := map[string]bool{}
 	rows, err := s.store.Cert().List(ctx)
 	if err != nil {
@@ -179,8 +205,8 @@ func (s *Service) importExistingCerts(ctx context.Context, scan *ScanResult) {
 		}
 	}
 	now := s.clock()
-	for i := range scan.Entries {
-		e := &scan.Entries[i]
+	for i := range entries {
+		e := &entries[i]
 		if e.Block.SSLCert == "" {
 			continue
 		}

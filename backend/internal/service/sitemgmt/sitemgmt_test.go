@@ -59,6 +59,15 @@ func newFakeNginx(t *testing.T) *fakeNginx {
 
 func (f *fakeNginx) Available() error { return f.availErr }
 
+// ConfRoot 配置根（v0.7 D-22：主配置路径 = {root}/nginx.conf）。
+func (f *fakeNginx) ConfRoot() string { return f.root }
+
+// DirWritable 目录存在即视为可写（真实临时目录语义；v0.7 D-22 候选判定）。
+func (f *fakeNginx) DirWritable(dir string) bool {
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
+}
+
 func (f *fakeNginx) PriorityDirs() []string {
 	out := make([]string, len(ScanDirNames))
 	for i, d := range ScanDirNames {

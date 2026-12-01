@@ -48,6 +48,12 @@ const (
 	ToolPathPrefixMongoExpress = "/dbtool/mongo-express/"
 	// GateLocationPath 内部 gate location（internal 指令，D-11）。
 	GateLocationPath = "/dbtool-gate-internal"
+	// GateVerifyPath 面板后端 gate 校验端点路径（回环子请求规范路径，v1.9
+	// D-27 收窄：不带入口前缀，走 panel-core INTERNAL_EXEMPT_PREFIXES 豁免）。
+	GateVerifyPath = "/dbtool/gate/verify"
+	// SignonVerifyPath 面板后端 signon 校验端点路径（SignonScript loopback
+	// 回调规范路径，同上）。
+	SignonVerifyPath = "/dbtool/signon/verify"
 	// SignonReopenPath SignonURL 重认证落地路径（v1.2 W3）。
 	SignonReopenPath = "/dbtool/access/reopen"
 	// ToolInstanceCookie 非敏感实例标识 cookie（HttpOnly，Path=工具路径，
@@ -108,6 +114,11 @@ const (
 	DownloadTimeout = 300 * time.Second
 	// TaskListPageSize 任务列表默认分页。
 	TaskListPageSize = 50
+	// CredentialRefreshReadyTimeout mongo-express 凭据刷新后就绪等待上限
+	// （v0.7 D-28：重启单元后轮询本机 127.0.0.1:8081 TCP 可连；超时不阻断、
+	// 记日志——单元已 active，仅应用层尚未监听；远低于提供方单订阅方 30s
+	// 等待上限 CREDENTIAL_NOTIFY_TIMEOUT）。
+	CredentialRefreshReadyTimeout = 5 * time.Second
 
 	// CredKeyFile 工具凭据密钥文件（dataDir 下，0600，沿 db-cred.key 先例）。
 	CredKeyFile = "dbtool-cred.key"
@@ -133,6 +144,11 @@ const (
 	AuditActionTaskFinished      = "dbt_task_finished"
 	AuditActionToolAccessed      = "dbt_tool_accessed"
 	AuditActionCredentialRotated = "dbt_credential_rotated"
+	// AuditActionCredentialRefreshed mongo-express 登录信息刷新（v0.7 D-28⑥：
+	// change，object_type=db_tool，detail={toolType:"mongo_express", instanceId,
+	// trigger:"hook"|"lazy"}，不含凭据；通知触发 source=system，惰性触发
+	// source=web、actor=打开者）。
+	AuditActionCredentialRefreshed = "dbt_credential_refreshed"
 )
 
 // 审计对象类型（audit_log.object_type 业务扩展取值）。

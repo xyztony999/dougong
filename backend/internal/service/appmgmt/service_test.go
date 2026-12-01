@@ -3,6 +3,7 @@ package appmgmt
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,26 +63,53 @@ func (f *fakePy) RemoveUnit(_ context.Context, unitName string) error {
 func (f *fakePy) Tail(_ context.Context, _ string, _ int) (string, error) { return f.tail, nil }
 
 type fakeSysd struct {
-	started  []string
-	stopped  []string
-	disabled []string
-	detail   sysd.UnitDetail
-	getErr   error
+	started    []string
+	stopped    []string
+	disabled   []string
+	detail     sysd.UnitDetail
+	getErr     error
+	startRes   sysd.JobResult
+	stopRes    sysd.JobResult
+	restartRes sysd.JobResult
+	startErr   error
+	stopErr    error
+	restartErr error
+	restarts   []string
 }
 
 func (f *fakeSysd) GetUnit(_ context.Context, _ string) (sysd.UnitDetail, error) {
 	return f.detail, f.getErr
 }
+
+// jobResult 复刻真实网关行为：Job 正常终态 done → Succeeded:true（真实网关对
+// 非 done 终态返回 Succeeded:false 且 err=nil——服务操作必须检查该字段）。
+func (f *fakeSysd) jobResult(res sysd.JobResult) sysd.JobResult {
+	if res.Succeeded || res.Reason != "" {
+		return res
+	}
+	return sysd.JobResult{Succeeded: true, Reason: "done"}
+}
+
 func (f *fakeSysd) StartUnit(_ context.Context, n string) (sysd.JobResult, error) {
 	f.started = append(f.started, n)
-	return sysd.JobResult{}, nil
+	if f.startErr != nil {
+		return sysd.JobResult{}, f.startErr
+	}
+	return f.jobResult(f.startRes), nil
 }
 func (f *fakeSysd) StopUnit(_ context.Context, n string) (sysd.JobResult, error) {
 	f.stopped = append(f.stopped, n)
-	return sysd.JobResult{}, nil
+	if f.stopErr != nil {
+		return sysd.JobResult{}, f.stopErr
+	}
+	return f.jobResult(f.stopRes), nil
 }
-func (f *fakeSysd) RestartUnit(_ context.Context, _ string) (sysd.JobResult, error) {
-	return sysd.JobResult{}, nil
+func (f *fakeSysd) RestartUnit(_ context.Context, n string) (sysd.JobResult, error) {
+	f.restarts = append(f.restarts, n)
+	if f.restartErr != nil {
+		return sysd.JobResult{}, f.restartErr
+	}
+	return f.jobResult(f.restartRes), nil
 }
 func (f *fakeSysd) EnableUnit(_ context.Context, _ string) error { return nil }
 func (f *fakeSysd) DisableUnit(_ context.Context, n string) error {
@@ -175,7 +203,7 @@ func TestCreateValidationChain(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := CreateRequest{Name: "myapp", Dir: dir, Entry: "app.py",
-		StartMode: "preset_fastapi", StartSpec: StartSpec{Module: "app", App: "app"}, ListenPort: 8100}
+		StartMode: "preset_fastapi", StartSpec: StartSpec{Module: "app", App: "app"}, ListenPort: freeListenPort(t)}
 
 	cases := []struct {
 		name string
@@ -228,7 +256,7 @@ func TestCreateWorkerChain(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "app.py"), []byte("pass"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "requirements.txt"), []byte("fastapi\n"), 0o644)
 	req := CreateRequest{Name: "nim", Dir: dir, Entry: "app.py", StartMode: "preset_fastapi",
-		StartSpec: StartSpec{Module: "app", App: "app"}, ListenPort: 8100, StartNow: true}
+		StartSpec: StartSpec{Module: "app", App: "app"}, ListenPort: freeListenPort(t), StartNow: true}
 
 	res, err := svc.Create(ctx, actor(), req)
 	if err != nil {
@@ -469,4 +497,17 @@ func errCodeData(err error) any {
 		return typeWithData.GetData()
 	}
 	return err.Error()
+}
+
+// freeListenPort 取一个当前空闲的监听端口：测试不再硬编码端口，避免被本机其它进程
+// （如代理软件的出站连接）偶发占用同一本地端口而误报「端口已被占用」。
+func freeListenPort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("freeListenPort: %v", err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	return port
 }

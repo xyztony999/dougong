@@ -52,10 +52,21 @@ func New(tab CronTabGateway, logs CronLogSource, runner JobRunner, exec BackupEx
 
 // ---- cron_job 线（§4.3.4；零台账——crontab 实况为唯一事实源）----
 
-// ListCronJobs GET /cron/job/list（行序如实呈现 D-02）。
+// ListCronJobs GET /cron/job/list（行序如实呈现 D-02）。通道不可用（主机未
+// 安装 crontab / crontab -l 不可读）按空列表呈现——「没有 crontab」等价于
+// 「没有计划任务」，不返回 INTERNAL、不新增通道类错误码（Gate 1 W-05 裁定，
+// api-cron-backup.md 4.3.4）；写接口失败语义不变。
 func (s *Service) ListCronJobs(ctx context.Context) (*CronJobListData, error) {
 	proj, err := s.tab.List(ctx)
 	if err != nil {
+		if errors.Is(err, cronx.ErrCrontabUnavailable) {
+			return &CronJobListData{
+				Items: []CronJobItem{},
+				SystemEntries: cronx.SystemEntries{
+					CronDFiles: []cronx.CronDFile{}, CronDirs: []cronx.CronDir{},
+				},
+			}, nil
+		}
 		return nil, fmt.Errorf("cronback: list crontab: %w", err)
 	}
 	items := make([]CronJobItem, 0, len(proj.Entries))

@@ -32,6 +32,13 @@ func (s *Service) requireInstalledRunning(ctx context.Context, toolType string) 
 // Open POST /dbtool/access/open：phpmyadmin 签发 signon 令牌（实例绑定）+
 // 工具 URL 附令牌片段；mongo_express gating+basic auth 服务端注入直达。
 // 令牌明文仅此次响应下发 admin 浏览器；凭据永不下发（I-02）。
+//
+// v0.7 前置惰性同步（D-27/D-28）：①staleCheck→不一致项 rebakeEntryPath
+// （含旧装机回环地址迁到规范路径；失败不阻断打开、记日志）；②mongo_express
+// 另比对档案 cred_synced_at 与 InstanceReadyForTool 返回的 CredentialsUpdatedAt
+// →不一致则 refreshMongoCredentials（失败回滚→DBT_012，data.reason「数据库
+// 连接信息同步失败: {原因}，工具暂不可用」；成功后同事务更新 cred_synced_at
+// 与审计 dbt_credential_refreshed〔trigger=lazy〕）。
 func (s *Service) Open(ctx context.Context, actor *authsvc.Identity, toolType string,
 	instanceID *int64, requestHost string) (*OpenData, error) {
 	if CatalogByType(toolType) == nil {
@@ -48,6 +55,15 @@ func (s *Service) Open(ctx context.Context, actor *authsvc.Identity, toolType st
 	ref, err := parseSiteRef(a.SiteRef)
 	if err != nil {
 		return nil, err
+	}
+	// v0.7 D-27：访问配置惰性同步（入口路径烘焙项；失败不阻断打开）。
+	s.syncEntryPathForRef(ctx, toolType, ref, pa)
+	// v0.7 D-28：mongo_express 登录信息惰性同步（比对→刷新；失败回滚后
+	// DBT_012——不虚构可连接）。
+	if toolType == storedbt.ToolMongoExpress {
+		if err := s.syncMongoCredentialsLazy(ctx, actor, a); err != nil {
+			return nil, err
+		}
 	}
 	// v1.3 惰性校正（D-20④）：自动块 server_name 与当前 BindDomain 比对，
 	// 不一致刷新（自愈钩子失败/重启窗口）；失败不阻断打开（slog 降级）。
@@ -104,6 +120,9 @@ func (s *Service) Reopen(ctx context.Context, actor *authsvc.Identity, instanceI
 	if err != nil {
 		return "", err
 	}
+	// v0.7 D-27：访问配置惰性同步（SignonURL 前缀跟随当前入口路径，及回环
+	// 规范路径迁移；失败不阻断）。
+	s.syncEntryPathForRef(ctx, storedbt.ToolPHPMyAdmin, ref, pa)
 	// v1.3 惰性校正（D-20④，同 access/open 口径）；v1.4 TLS 判定同口径（D-24）。
 	tlsPort := s.lazyRefreshLanding(ctx, ref, pa)
 	base, dynamic := s.toolBaseHost(ref, pa, requestHost, tlsPort)
@@ -143,6 +162,12 @@ func (s *Service) Rotate(ctx context.Context, actor *authsvc.Identity, toolType 
 	var oldCreds toolCredJSON
 	if err := s.decryptToolCreds(a.CredCipher, &oldCreds); err != nil {
 		return nil, err
+	}
+	// v0.7 D-28：读取顺序固定——先就绪结论（CredentialsUpdatedAt）再凭据；
+	// 轮换以当前登录信息重渲染单元，成功后同事务回写 cred_synced_at。
+	ready, err := s.creds.InstanceReadyForTool(ctx, *a.InstanceID)
+	if err != nil {
+		return nil, fmt.Errorf("dbtools: rotate ready check: %w", err)
 	}
 	creds, err := s.creds.InstanceCredentialsForTool(ctx, *a.InstanceID)
 	if err != nil {
@@ -213,7 +238,8 @@ func (s *Service) Rotate(ctx context.Context, actor *authsvc.Identity, toolType 
 	if !job.Succeeded {
 		return nil, rollback(fmt.Errorf("重启服务 job result=%s", job.Reason))
 	}
-	// 成功后密文替换+审计同事务（I-C02/I-03；detail 不含口令）。
+	// 成功后密文替换+cred_synced_at 回写+审计同事务（I-C02/I-03/I-16；detail
+	// 不含口令）。
 	newCipher, err := s.vault.Encrypt(marshalToolCreds(toolCredJSON{BasicAuthPassword: newPassword}))
 	if err != nil {
 		return nil, rollback(err)
@@ -224,6 +250,13 @@ func (s *Service) Rotate(ctx context.Context, actor *authsvc.Identity, toolType 
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := tx.Tool().UpdateCredCipher(ctx, toolType, newCipher); err != nil {
+		return nil, rollback(err)
+	}
+	syncedAt := ""
+	if ready.CredentialsUpdatedAt != nil {
+		syncedAt = *ready.CredentialsUpdatedAt
+	}
+	if err := tx.Tool().UpdateCredSyncedAt(ctx, toolType, syncedAt); err != nil {
 		return nil, rollback(err)
 	}
 	if err := tx.Audit().Append(ctx, auditEntry(actor, AuditActionCredentialRotated,

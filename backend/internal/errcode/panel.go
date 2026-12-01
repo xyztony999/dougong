@@ -33,4 +33,10 @@ var (
 	// 环境变量（v2.1，ADR-030/D-P17：新密码仅经环境变量注入、不经 argv，同 init
 	// 口径；CLI 退出码 2）。
 	ErrInitPasswordMissing = New("PANEL_012", "未设置 DOUGONG_INIT_PASSWORD 环境变量（新密码仅经环境变量注入，不经命令行参数）")
+	// ErrSessionEnvLocked PANEL_013 update-session 在会话时长被服务启动环境变量
+	// 接管时拒绝写入（v3.0，D-P23）；data.lockedBy 列出被接管的项。
+	ErrSessionEnvLocked = New("PANEL_013", "会话时长已由服务启动环境变量指定，请在服务环境中修改后重启")
+	// ErrConfigFileWriteFailed PANEL_014 update-session 写配置文件失败（v3.0，
+	// D-P23）；data.reason；配置文件保持原值。
+	ErrConfigFileWriteFailed = New("PANEL_014", "会话时长保存失败，配置文件保持原值")
 )

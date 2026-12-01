@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/sysd"
@@ -39,6 +40,11 @@ type Service struct {
 	mirror      string // tools.mirror（下载镜像前缀，默认空=官方源）
 	npmRegistry string // tools.npm_registry（默认空=官方 registry）
 	clock       func() time.Time
+
+	// refreshMu nginx 配置文件刷新互斥（v0.7 D-27⑦ 并行保护）：gate 标记
+	// span 重写、自动块域名/TLS 对账刷新等对各 nginx 文件的写回串行执行
+	// （钩子、惰性、启动自愈、域名联动共用）。
+	refreshMu sync.Mutex
 
 	disableDispatch bool // 测试注入：同步 runTask 确定性断言（生产恒 false）
 }
@@ -147,8 +153,12 @@ func (s *Service) ToolList(ctx context.Context) (*ToolListData, error) {
 	// 证书可用→ToolLandingTLSPort；访问形态读失败/证书未配置→0（投影 null
 	// 不虚构——url 分支后端权威下发，此处仅卡片地址呈现口径）。
 	tlsPort := 0
-	if pa, perr := s.panel.PanelAccess(ctx); perr == nil {
-		tlsPort = s.landingTLSPort(ctx, pa)
+	var pa PanelAccess
+	panelOK := false
+	if p, perr := s.panel.PanelAccess(ctx); perr == nil {
+		pa = p
+		panelOK = true
+		tlsPort = s.landingTLSPort(ctx, p)
 	}
 	items := make([]ToolItem, 0, len(Catalog))
 	for i := range Catalog {
@@ -166,7 +176,9 @@ func (s *Service) ToolList(ctx context.Context) (*ToolListData, error) {
 			item.Running = s.probeRunning(ctx, e.Type, &a)
 			// v1.3 落地形态投影（D-19/I-14）：siteRef 解析失败=null 不虚构。
 			// v1.4（D-24）：自动块+TLS 可用→landingTlsPort=2087。
-			if ref, rerr := parseSiteRef(a.SiteRef); rerr == nil {
+			var ref *siteRef
+			if r, rerr := parseSiteRef(a.SiteRef); rerr == nil {
+				ref = &r
 				port, auto := ref.Port, ref.AutoCreated
 				item.LandingPort, item.AutoCreated = &port, &auto
 				if port != 0 && auto && tlsPort != 0 {
@@ -174,6 +186,15 @@ func (s *Service) ToolList(ctx context.Context) (*ToolListData, error) {
 					item.LandingTLSPort = &tp
 				}
 			}
+			// v0.7 additive 投影（只读、不触发刷新/重写）：
+			// entryPathStale（D-27⑨）——staleCheck 磁盘实况结论；
+			// credentialStale（D-28③）——cred_synced_at ≠ CredentialsUpdatedAt；
+			// landingLoaded（D-19⑨）——自动落地块所在文件是否被 nginx 加载。
+			if panelOK && ref != nil {
+				item.EntryPathStale = s.entryPathStalePtr(e.Type, ref, pa)
+			}
+			item.CredentialStale = s.credentialStalePtr(ctx, &a)
+			item.LandingLoaded = s.landingLoadedPtr(ref)
 		}
 		if id, ok := inFlight[e.Type]; ok {
 			v := id

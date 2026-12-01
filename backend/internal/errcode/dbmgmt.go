@@ -79,4 +79,11 @@ var (
 	// DBM_022=TABLE_NOT_FOUND，本码续接空号改 DBM_029（语义不变，前端映射
 	// 须同步——见 backend/tasks.md 增量轮裁定表）。
 	ErrDBMEngineUnauthorized = New("DBM_029", "引擎操作被拒（当前账号权限不足）")
+	// ErrDBMBackupTargetUnsupported DBM_030 备份目标不支持（v0.7 api v2.5）：
+	// 进程内 OHS MongoDumpTarget 对 socket 连接方式的 mongodb 实例拒绝提供
+	// 连接信息与登录信息（data.reason="socket_mode"，零文件生成）——仅由进程内
+	// OHS 返回、无 HTTP 接口直接产生；消费方 cron-backup 执行期按失败如实记录
+	//（任务保存阶段已按 InstanceArchive 提前以 CB_001 拒绝）。socket 方式备份
+	// 已裁决不支持（D0 §8.1，2026-11-30 用户接受，不放宽）。
+	ErrDBMBackupTargetUnsupported = New("DBM_030", "备份目标不支持")
 )

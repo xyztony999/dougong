@@ -45,7 +45,8 @@ func (s *Service) GenerateRecoveryCodes(ctx context.Context, id *Identity) (*Rec
 	return &RecoveryCodesResponse{Codes: codes}, nil
 }
 
-// RecoveryCount GET /auth/recovery-codes（会话）。
+// RecoveryCount GET /auth/recovery-codes/count（会话；v2.2 订正为三段式，
+// 旧 GET /auth/recovery-codes 不留）。
 func (s *Service) RecoveryCount(ctx context.Context, id *Identity) (*RecoveryCountResponse, error) {
 	n, err := s.st.Recovery().CountUnused(ctx, id.UserID)
 	if err != nil {

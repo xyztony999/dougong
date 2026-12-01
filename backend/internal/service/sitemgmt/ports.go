@@ -8,6 +8,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/adapter/phpfpm"
 	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/internal/service/fileman"
 )
 
 // NginxGateway 是 nginx 通道与受管配置域文件系统原语的网关契约（api §4.2.5；
@@ -17,6 +18,8 @@ type NginxGateway interface {
 	Available() error
 	// PriorityDirs 惯例目录绝对路径（优先级降序，D-03）。
 	PriorityDirs() []string
+	// ConfRoot nginx 配置根目录（v0.7 D-22：主配置路径 = {conf_root}/nginx.conf）。
+	ConfRoot() string
 	// ScanConfDirs 读取全部惯例目录 .conf 文件（D-01；纯文件读取不经二进制）。
 	ScanConfDirs() ([]nginxx.FileSnapshot, error)
 	// ReadFile 读文件内容与 mtime（D-06 乐观锁基线）。
@@ -31,8 +34,11 @@ type NginxGateway interface {
 	MkdirAll(dir string) error
 	// Exists 路径存在性。
 	Exists(path string) bool
-	// FirstWritableDir 首个存在且可写的惯例目录（D-03 新建落点）。
+	// FirstWritableDir 首个存在且可写的惯例目录（D-03 新建落点；v0.7 为
+	// D-22 partial/unknown 回退路径）。
 	FirstWritableDir() (string, error)
+	// DirWritable 目录存在且可写（v0.7 D-22 ManagedWriteDir 候选判定）。
+	DirWritable(dir string) bool
 	// TestConfig `nginx -t`（R-06 第三步；ok=false=配置错误，err=通道不可用）。
 	TestConfig(ctx context.Context) (nginxx.TestResult, error)
 	// Reload 平滑重载（D-05；输出与错误分离呈现）。
@@ -40,6 +46,14 @@ type NginxGateway interface {
 	// RemoveFile 删除文件（幂等；acme 托管文件清理 I-04）。
 	RemoveFile(path string) error
 }
+
+// TrashIntake 是 file-manager 回收站入站契约的消费方视角（v0.7 D-25，
+// 2026-11-30 用户裁决：删除站点时可选把网站根目录移入文件管理的回收站；
+// 接口与请求/结果类型定义在提供方 service/fileman，main 装配期注入其
+// Service 实现——单向依赖 site-mgmt → file-manager）。本模块只负责业务
+// 守卫（路径取自站点配置 root、共用目录与面板自身目录判定），结构性校验、
+// 入站登记与入站审计归提供方。
+type TrashIntake = fileman.TrashIntake
 
 // PhpFpmGateway 是 php-fpm pool 实况读取契约（D-14；adapter/phpfpm 实现）。
 type PhpFpmGateway interface {

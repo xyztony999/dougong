@@ -58,8 +58,8 @@ func (f *failAudit) Record(context.Context, auditsvc.Entry) error {
 // errArchive 恒异常实例档案（instanceLabel 异常分支）。
 type errArchive struct{}
 
-func (errArchive) InstanceArchive(context.Context, int64) (bool, string, string, error) {
-	return false, "", "", errors.New("archive down")
+func (errArchive) InstanceArchive(context.Context, int64) (InstanceArchiveInfo, error) {
+	return InstanceArchiveInfo{}, errors.New("archive down")
 }
 
 // failJobRepo 注入故障的任务仓储（默认全部转发内层）。

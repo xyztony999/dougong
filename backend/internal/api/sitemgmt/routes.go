@@ -29,9 +29,10 @@ func NewModule(auth *authsvc.Service, svc *sitesvc.Service) *Module {
 // Prefix 挂载前缀 /sites（api §3.1 域段）。
 func (m *Module) Prefix() string { return "/sites" }
 
-// Register 注册 18 接口（§3.3 权限矩阵：site/list·site/detail·cert/list·
-// log/tail 两角色（D0 口径+ADR-018 全可看）；编辑前置读取 site/source 与
-// 建站候选 php-pools/list 随写接口 admin；全部写 admin+CSRF）。
+// Register 注册 28 接口（§3.3 权限矩阵：site/list·site/detail·cert/list·
+// log/tail 两角色（D0 口径+ADR-018 全可看）；编辑前置读取 site/source、
+// 建站候选 php-pools/list、移除预检 site/remove-preview〔v0.7〕随写接口
+// admin；全部写 admin+CSRF）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -49,6 +50,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	readAdmin.GET("/site/source", m.h.ReadSource)
 	readAdmin.GET("/php-pools/list", m.h.ListPhpPools)
 	readAdmin.GET("/dns-credential/list", m.h.DnsCredentialList) // v2.0 D-20（敏感配置最小暴露）
+	readAdmin.GET("/site/remove-preview", m.h.RemovePreview)     // v0.7（删除/移出管理前置读取）
 
 	// 写组（POST 全部 admin 专属 + CSRF，R-02）。
 	write := rg.Group("", middleware.AuthRequired(m.auth),
@@ -60,6 +62,10 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	write.POST("/site/enable", m.h.Enable)
 	write.POST("/site/disable", m.h.Disable)
 	write.POST("/nginx/reload", m.h.Reload)
+	write.POST("/site/delete", m.h.DeleteSite)                // v0.7 D-25
+	write.POST("/site/unmanage", m.h.UnmanageSite)            // v0.7 D-26
+	write.POST("/site/manage", m.h.ManageSite)                // v0.7 D-26
+	write.POST("/site/security-headers", m.h.SecurityHeaders) // v0.7 D-27
 	write.POST("/cert/request", m.h.CertRequest)
 	write.POST("/cert/deploy", m.h.CertDeploy)
 	write.POST("/cert/undeploy", m.h.CertUndeploy)

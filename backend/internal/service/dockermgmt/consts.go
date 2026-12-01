@@ -88,6 +88,15 @@ const (
 // ObjectTypeApp 面板应用的审计对象类型。
 const ObjectTypeApp = "docker_app"
 
+// v1.3 容器内终端审计（api-docker-mgmt.md v1.3 §3.4：category=security，
+// object_type=container_terminal_session，object_id=sessionId；两段审计由
+// terminal 域经 HostedMeta.AuditProfile 写入，本模块只给定码位与对象类型）。
+const (
+	AuditContainerTerminalOpened       = "container_terminal_opened"
+	AuditContainerTerminalClosed       = "container_terminal_closed"
+	ObjectTypeContainerTerminalSession = "container_terminal_session"
+)
+
 // 应用状态（docker_app_state 枚举承载值；实况聚合，非状态机）。
 const (
 	AppStateRunning = "running"

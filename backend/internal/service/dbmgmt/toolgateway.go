@@ -3,6 +3,7 @@ package dbmgmt
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
@@ -24,12 +25,14 @@ type ToolCreds struct {
 	Engine   string
 }
 
-// ReadyInfo 实例就绪结论（存在+credentialsSet+引擎匹配；mongo-express 另需
-// TCP 连接模式——工具经网络连接串建连）。
+// ReadyInfo 实例就绪结论（§4.9 OHS 签名块权威定义，4 字段；CredentialsUpdatedAt
+// 为 v2.5 additive 扩字段：= cred_updated_at，RFC3339 UTC，从未配置过为 nil——
+// 消费方 db-tools 据此做「已注入版本」时间比对惰性校正，api-db-tools v1.9 D-28）。
 type ReadyInfo struct {
-	Ready  bool
-	Reason string
-	Engine string
+	Ready                bool
+	Reason               string
+	Engine               string
+	CredentialsUpdatedAt *string
 }
 
 // InstanceReadyForTool 实例就绪校验（db-tools D-10：phpmyadmin→mysql/
@@ -73,7 +76,8 @@ func (s *Service) InstanceCredentialsForTool(ctx context.Context, instanceID int
 }
 
 // readyInstanceForTool 就绪判定内部编排（档案存在+引擎匹配+凭据已配置+
-// mongo TCP 形态）。
+// mongo TCP 形态；v2.5：结论附带 CredentialsUpdatedAt——每次调用读 db_instance
+// 现值，无进程内缓存 I-14；读取顺序由调用方保证——先取本结论再取凭据）。
 func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*storedb.Instance, ReadyInfo, error) {
 	inst, err := s.store.Instance().GetByID(ctx, instanceID)
 	if err != nil {
@@ -82,7 +86,7 @@ func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*
 	if inst == nil {
 		return nil, ReadyInfo{Ready: false, Reason: "实例未添加（请到数据库管理探测添加）"}, nil
 	}
-	info := ReadyInfo{Engine: inst.Engine}
+	info := ReadyInfo{Engine: inst.Engine, CredentialsUpdatedAt: credUpdatedAtOf(inst)}
 	switch {
 	case storedb.IsMySQLEngine(inst.Engine):
 		// phpmyadmin 目标引擎——就绪判定继续。
@@ -101,4 +105,15 @@ func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*
 	}
 	info.Ready = true
 	return inst, info, nil
+}
+
+// credUpdatedAtOf cred_updated_at → RFC3339 UTC 字符串指针（§4.9 义务③；
+// 从未配置过为 nil——档位列本身为 NULL）。读取顺序约定：调用方先取本结论
+// 再调 InstanceCredentialsForTool 取凭据（§4.9 义务 b，提供方不设合并读取）。
+func credUpdatedAtOf(inst *storedb.Instance) *string {
+	if inst.CredUpdatedAt == nil {
+		return nil
+	}
+	s := inst.CredUpdatedAt.UTC().Format(time.RFC3339)
+	return &s
 }

@@ -9,30 +9,43 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
+	"github.com/dougong/dougong/internal/adapter/journalx"
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
 
-// Service 是服务管理门面（7 接口的业务承载；handler 薄壳，不感知 HTTP）。
+// Service 是服务管理门面（8 接口的业务承载；handler 薄壳，不感知 HTTP）。
 type Service struct {
-	gw    Gateway
-	audit AuditRecorder
-	clock func() time.Time
+	gw      Gateway
+	journal JournalGateway // v1.1 C3：服务日志只读通道（adapter/journalx 实现）
+	audit   AuditRecorder
+	clock   func() time.Time
 }
 
-// New 构造服务（clock 为 nil 用 time.Now；rec 为审计 OHS，R-03）。
-func New(gw Gateway, rec AuditRecorder) *Service {
-	return &Service{gw: gw, audit: rec, clock: time.Now}
+// New 构造服务（jg 为系统日志网关；clock 为 nil 用 time.Now；rec 为审计 OHS，
+// R-03）。
+func New(gw Gateway, jg JournalGateway, rec AuditRecorder) *Service {
+	return &Service{gw: gw, journal: jg, audit: rec, clock: time.Now}
+}
+
+// roleOf 取会话角色（防防御：identity 缺失按空角色——AuthRequired 链路下
+// 不可达；空角色非 readonly，守卫放行，权限防线在路由中间件）。
+func roleOf(actor *authsvc.Identity) string {
+	if actor == nil {
+		return ""
+	}
+	return actor.Role
 }
 
 // List GET /services/unit/list（admin+readonly）：即时读取已装全集（I-01/I-03）
 // → 服务端过滤/搜索（SVC_002/D-02）→ 名称字典序升序；generatedAt=投影生成
-// 时刻（数据新旧可辨识）。
-func (s *Service) List(ctx context.Context, stateFilter, search string) (*ListData, error) {
+// 时刻（数据新旧可辨识）；canViewLogs 按会话角色计算（v1.2 D-12⑥）。
+func (s *Service) List(ctx context.Context, actor *authsvc.Identity, stateFilter, search string) (*ListData, error) {
 	states, err := parseStateFilter(stateFilter)
 	if err != nil {
 		return nil, err
@@ -41,13 +54,13 @@ func (s *Service) List(ctx context.Context, stateFilter, search string) (*ListDa
 	if err != nil {
 		return nil, mapGatewayError(err)
 	}
-	items := projectList(units, states, search)
+	items := projectList(units, states, search, roleOf(actor))
 	return &ListData{Items: items, Total: len(items), GeneratedAt: formatTS(s.clock())}, nil
 }
 
 // Detail GET /services/unit/detail（admin+readonly）：名称形态（SVC_001）→
-// 存在性（SVC_003）→ 属性快照（I-01 实况）。
-func (s *Service) Detail(ctx context.Context, name string) (*DetailData, error) {
+// 存在性（SVC_003）→ 属性快照（I-01 实况；canViewLogs v1.2 按会话角色）。
+func (s *Service) Detail(ctx context.Context, actor *authsvc.Identity, name string) (*DetailData, error) {
 	if e := guardUnitName(name); e != nil {
 		return nil, e
 	}
@@ -55,7 +68,105 @@ func (s *Service) Detail(ctx context.Context, name string) (*DetailData, error) 
 	if err != nil {
 		return nil, mapGatewayError(err)
 	}
-	return projectDetail(d), nil
+	return projectDetail(d, roleOf(actor)), nil
+}
+
+// Logs GET /services/unit/logs（v1.1 C3 / v1.2 D-12；LogReader 编排）：校验
+// 顺序（D-12④，顺序即契约）名称形态（SVC_001）→ 单元级守卫（AUTH_008，先于
+// 存在性——readonly 请求 dougong-app-* 单元不暴露其是否存在）→ 存在性
+// （SVC_003）→ lines/afterCursor（AUTH_012）→ 调用 JournalGateway。查看类不
+// 落审计（I-08；守卫拒绝同样不写审计）。
+func (s *Service) Logs(ctx context.Context, actor *authsvc.Identity, name, linesRaw, afterCursor string) (*LogsData, error) {
+	role := roleOf(actor)
+	if e := guardUnitName(name); e != nil {
+		return nil, e
+	}
+	if e := guardLogRead(role, name); e != nil { // 单元级守卫（v1.2 D-12/I-09）
+		return nil, e
+	}
+	if _, err := s.gw.GetUnit(ctx, name); err != nil { // 存在性实况校验（SVC_003）
+		return nil, mapGatewayError(err)
+	}
+	lines := LogTailDefault
+	if linesRaw != "" {
+		v, err := strconv.Atoi(linesRaw)
+		if err != nil {
+			return nil, guardLogLines(0) // 非数字 → 同 AUTH_012 field=lines
+		}
+		if e := guardLogLines(v); e != nil {
+			return nil, e
+		}
+		lines = v
+	}
+	if afterCursor != "" { // 省略或空 = 尾部读取（D-10）；游标校验仅作用于非空值
+		if e := guardLogCursor(afterCursor); e != nil {
+			return nil, e
+		}
+	}
+
+	entries, rerr := s.journal.Read(ctx, name, afterCursor, lines)
+	if rerr != nil {
+		slog.WarnContext(ctx, "service-mgmt: journal read failed",
+			"unit", name, "lines", lines, "continuation", afterCursor != "", "err", rerr)
+		return nil, mapJournalError(rerr)
+	}
+
+	// 组装（D-11）：游标续读超 lines → 只留最新 lines 行并置 truncated；
+	// nextCursor=最后一条的游标（游标字段异常的条目不作来源，4.1.4 实现约定②）；
+	// 无条目时有入参游标原样回传、否则 null（实现约定③：null 时续取省略
+	// afterCursor）。
+	data := &LogsData{
+		Name:        name,
+		Lines:       lines,
+		Entries:     make([]LogEntry, 0, len(entries)),
+		GeneratedAt: formatTS(s.clock()),
+	}
+	truncated := false
+	if len(entries) > lines {
+		truncated = true
+		entries = entries[len(entries)-lines:]
+	}
+	for _, e := range entries {
+		data.Entries = append(data.Entries, LogEntry{TS: formatTS(e.TS), Message: e.Message, Cursor: e.Cursor})
+	}
+	if next := lastCursor(entries); next != "" {
+		data.NextCursor = &next
+	} else if afterCursor != "" {
+		cur := afterCursor
+		data.NextCursor = &cur
+	}
+	data.Truncated = truncated
+	return data, nil
+}
+
+// lastCursor 取最后一条非空游标（时间升序输入的「最后一条的游标」口径；
+// 游标字段异常的条目 cursor 为空、不作 nextCursor 来源——4.1.4 实现约定②）。
+func lastCursor(entries []journalx.Entry) string {
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].Cursor != "" {
+			return entries[i].Cursor
+		}
+	}
+	return ""
+}
+
+// mapJournalError 系统日志哨兵错误 → SVC_009 + data.reason 五类固定文案
+// （api 4.1.4 实现约定①；不返回过期内容、不拿上次结果冒充）。
+func mapJournalError(err error) *errcode.Error {
+	var reason string
+	switch {
+	case errors.Is(err, journalx.ErrBinNotFound):
+		reason = LogReasonBinMissing
+	case errors.Is(err, journalx.ErrDenied):
+		reason = LogReasonDenied
+	case errors.Is(err, journalx.ErrTimeout):
+		reason = LogReasonTimeout
+	case errors.Is(err, journalx.ErrCursorInvalid):
+		reason = LogReasonCursorInvalid
+	default:
+		reason = LogReasonUnexpectedFail
+	}
+	return errcode.ErrSvcLogUnavailable.WithData(LogUnavailableData{Reason: reason})
 }
 
 // Start POST /services/unit/start（admin）：提交并等待 Job 终态 ≤90s（D-01）。

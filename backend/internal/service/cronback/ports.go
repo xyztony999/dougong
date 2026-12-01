@@ -7,6 +7,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/backupx"
 	"github.com/dougong/dougong/internal/adapter/cronx"
 	"github.com/dougong/dougong/internal/service/audit"
+	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
 	storecron "github.com/dougong/dougong/internal/store/cronback"
 )
@@ -45,7 +46,8 @@ type BackupExecutor interface {
 	RemoveArtifactPath(ctx context.Context, artifactPath string, port int) error
 }
 
-// JobRepoAPI 是 backup_job 仓储契约（§4.1.5；实现=store/cronback）。
+// JobRepoAPI 是 backup_job 仓储契约（§4.1.5；实现=store/cronback；v2.0
+// +SetEnabled：id→enabled，updated_at 同写——D-16 启停编排）。
 type JobRepoAPI interface {
 	List(ctx context.Context) ([]storecron.Job, error)
 	GetByID(ctx context.Context, id int64) (*storecron.Job, error)
@@ -53,6 +55,7 @@ type JobRepoAPI interface {
 	Create(ctx context.Context, j *storecron.Job, now time.Time) (int64, error)
 	Update(ctx context.Context, j *storecron.Job, now time.Time) error
 	Delete(ctx context.Context, id int64) error
+	SetEnabled(ctx context.Context, id int64, enabled bool, now time.Time) error
 }
 
 // RunRepoAPI 是 backup_run 仓储契约（§4.2.5；实现=store/cronback）。
@@ -90,8 +93,12 @@ type AuditRecorder interface {
 	Record(ctx context.Context, e audit.Entry) error
 }
 
-// InstanceArchiveAPI 是实例档案只读校验契约（InstanceRefChecker 数据源，
-// §4.1.1）。
+// InstanceArchiveInfo 是实例档案只读结论（v2.0 单一定义在提供方 dbmgmt——
+// BackupInstanceGateway §4.10 OHS 契约块；消费方别名，dbtools ReadyInfo 先例）。
+type InstanceArchiveInfo = dbmgmtsvc.InstanceArchiveInfo
+
+// InstanceArchiveAPI 是实例档案只读校验契约（InstanceRefChecker 数据源 +
+// v2.0 引擎/连接方式可备份性判定 D-18 与执行期引擎分流的档案解析源，§4.1.1）。
 type InstanceArchiveAPI interface {
-	InstanceArchive(ctx context.Context, instanceID int64) (found bool, engine, instanceName string, err error)
+	InstanceArchive(ctx context.Context, instanceID int64) (InstanceArchiveInfo, error)
 }

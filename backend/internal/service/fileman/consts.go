@@ -1,9 +1,12 @@
 // Package fileman 是文件管理器应用服务（api-file-manager.md §4）：
 // PathScopeGuard（R-04 两步校验全接口前置）、FileProjector（目录投影+排序）、
 // EntryActionService/TransferService/EditService/MetaService/ArchiveService/
-// TrashService（编排）与 FSGateway 契约消费（adapter/fslocal 实现）。
+// TrashService（编排）、TrashIntake（被依赖契约，v1.2 §4.3）与 FSGateway
+// 契约消费（adapter/fslocal 实现）。
 // file_entry 零持久化（kb 拍板）：投影恒为当次目录读取快照（I-06 无缓存层）。
 package fileman
+
+import storefileman "github.com/dougong/dougong/internal/store/fileman"
 
 // 操作参数与阈值（api-file-manager.md §3.4 业务常量，编译期定值无配置面）。
 const (
@@ -19,7 +22,26 @@ const (
 	EditBinaryProbe = 8 << 10
 	// TrashDirName 单一回收站目录名（R-17/ADR-021，受管根下）。
 	TrashDirName = ".dougong-trash"
+	// ChmodRecursiveMaxEntries 递归 chmod 单次可作用的子树条目数上限（v1.1
+	// D-17：含符号链接条目、不含目标自身；超限 FILE_011 零变更整体拒绝）。
+	ChmodRecursiveMaxEntries = 50000
+	// ChmodFailuresListMax 递归 chmod 响应 failures[] 明细最多返回条数
+	//（v1.1 D-17；failedCount 为总数，明细截断）。
+	ChmodFailuresListMax = 20
+	// TrashSourceRefMax 来源补充标识 sourceRef 最大字符数（v1.2 D-19；超出
+	// FILE_001）。
+	TrashSourceRefMax = 255
 )
+
+// TRASH_PROTECTED_DIRS（v1.2 D-18）：TrashIntake 拒绝的「文件系统根 + 系统
+// 关键目录」清单（真实路径精确匹配、非前缀）。系统关键目录清单由本模块
+// 单方维护——site-mgmt 只维护面板自有目录清单 PANEL_OWNED_DIRS（装配期
+// 注入，api-site-mgmt.md §3.4），本模块不依赖对侧清单。
+var TrashProtectedDirs = []string{
+	"/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/media",
+	"/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/snap", "/srv", "/sys",
+	"/tmp", "/usr", "/var",
+}
 
 // 排序参数取值域（SORT_FIELDS/ORDERS，接口参数非业务枚举）。
 const (
@@ -42,6 +64,15 @@ const (
 	TypeFile      = "file"
 	TypeDirectory = "directory"
 	TypeSymlink   = "symlink"
+)
+
+// TRASH_ENTRY_SOURCES（v1.2 D-19）来源编码取值域（本模块常量，非枚举池条目；
+// 持久化侧同值常量见 store/fileman.TrashSource*）：file_manager=本模块 HTTP
+// 删除入站（缺省值，进程内调用方不得传）；site_mgmt=站点管理删除站点时的
+// 根目录入站；新调用方须先在本表登记编码。
+const (
+	TrashSourceFileManager = storefileman.TrashSourceFileManager
+	TrashSourceSiteMgmt    = storefileman.TrashSourceSiteMgmt
 )
 
 // 审计细粒度动作码（api-file-manager.md §3.4 业务常量，14 个）。
@@ -73,4 +104,12 @@ const (
 const (
 	ReasonNotUnderRoot = "not_under_root"
 	ReasonExcluded     = "excluded"
+)
+
+// FILE_016 data.reason 取值（v1.2 D-18：目录不可入回收站的四类结构原因）。
+const (
+	ReasonProtected  = "protected"    // 文件系统根/系统关键目录/面板自有目录/回收站目录及其上下级
+	ReasonMountPoint = "mount_point"  // 挂载点（目录与其父目录不在同一文件系统）
+	ReasonCrossDev   = "cross_device" // 与回收站不在同一文件系统（D-20：拒绝不复制）
+	ReasonSymlink    = "symlink"      // 目录自身为符号链接
 )

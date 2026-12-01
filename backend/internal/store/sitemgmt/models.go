@@ -2,8 +2,9 @@
 // 本包；行结构体即 certificate 聚合根持久化模型，供 service 层接口引用——依赖
 // 方向 api → service → store，本包不感知 HTTP 与业务编排）。
 //
-// certificate 为本模块唯一持久化对象（api-site-mgmt.md §5.3）；site 为配置文件
-// 实时投影零持久化（D2 判定），不在此层。
+// certificate 为本模块唯一持久化聚合根（api-site-mgmt.md §5.3）；site 为配置
+// 文件实时投影零持久化（D2 判定），不在此层；v0.7 增 site_exclusion 移出管理
+// 例外登记表（迁移 023，D-26——仅记「不管理」的例外，非站点台账）。
 package sitemgmt
 
 import (

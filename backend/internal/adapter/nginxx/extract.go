@@ -90,9 +90,13 @@ func ExtractServers(t *Tree) []*ServerBlock {
 			i++
 		case n.Kind == KindComment:
 			// 收集连续注释组（空白相隔且不含空行分段——空行隔开的普通注释
-			// 不并入 server 组，否则整体剥离判定被无关前缀破坏）。
+			// 不并入 server 组，否则整体剥离判定被无关前缀破坏）。注释分组
+			// 遇面板标记行（# dougong: 前缀）即断组（I-17/D-24：标记行与被
+			// 注释的 server 块相邻〔操作者手工删掉空行〕时不得并组，否则
+			// 停用块无法识别）。
 			j, end := i, n.End
 			for j+1 < len(t.Nodes) && t.Nodes[j+1].Kind == KindComment &&
+				!isMarkerComment(t.Nodes[j+1]) && !isMarkerComment(n) &&
 				mergeableGap(t.Source[end:t.Nodes[j+1].Start]) {
 				j++
 				end = t.Nodes[j].End
@@ -188,6 +192,16 @@ func trailingNewline(ln string) string {
 // 不含空行分段）。
 func mergeableGap(s string) bool {
 	return strings.TrimSpace(s) == "" && strings.Count(s, "\n") <= 1
+}
+
+// MarkerCommentPrefix 面板标记注释行前缀（D-24：`# dougong: site` 标记与
+// `# dougong:` 通用前缀；注释分组遇标记行断组，I-17）。
+const MarkerCommentPrefix = "# dougong:"
+
+// isMarkerComment 报告注释节点是否为面板标记行（去行首空白后以 # dougong:
+// 开头）。
+func isMarkerComment(n *Node) bool {
+	return strings.HasPrefix(strings.TrimSpace(n.Text), MarkerCommentPrefix)
 }
 
 // buildServer 从 server 块节点构建投影；source 为该节点所属解析树的原文本

@@ -149,10 +149,12 @@ func (r *countingRecorder) snapshot() []auditsvc.Entry {
 }
 
 // testApp 聚合全栈测试依赖（真实 :memory: SQLite，不 mock；镜像 main 装配，
-// sysd 网关替换为 fake）。
+// sysd 网关替换为 fake）。jg 为 JournalGateway 替身（v0.7 C3；类型定义在
+// v07_test.go）。
 type testApp struct {
 	ts  *httptest.Server
 	gw  *fakeGateway
+	jg  *fakeJournalGateway
 	rec *countingRecorder
 }
 
@@ -183,8 +185,9 @@ func newTestApp(t *testing.T) *testApp {
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
 
 	gw := &fakeGateway{}
+	jg := &fakeJournalGateway{}
 	rec := &countingRecorder{inner: auditSvc}
-	svc := svcsvc.New(gw, rec)
+	svc := svcsvc.New(gw, jg, rec)
 	server := api.NewServer()
 	server.RegisterModules(
 		authapi.NewModule(authSvcObj, auditSvc, false),
@@ -192,7 +195,7 @@ func newTestApp(t *testing.T) *testApp {
 	)
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &testApp{ts: ts, gw: gw, rec: rec}
+	return &testApp{ts: ts, gw: gw, jg: jg, rec: rec}
 }
 
 // session 持有登录会话凭据。

@@ -182,6 +182,63 @@ func (h *Handler) Reload(c *gin.Context) {
 	h.respond(c, data, err)
 }
 
+// ---- v0.7（D-24~D-27）：移除预检 / 删除 / 移出管理 / 重新纳入 / 安全响应头 ----
+
+// RemovePreview GET /sites/site/remove-preview（admin；只读预检）。
+func (h *Handler) RemovePreview(c *gin.Context) {
+	data, err := h.svc.RemovePreview(c.Request.Context(), c.Query("siteId"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// DeleteSite POST /sites/site/delete（trashRoot=true 时把网站根目录移入回收
+// 站；重载失败时 data 随 SITE_004 一并上浮）。
+func (h *Handler) DeleteSite(c *gin.Context) {
+	var req sitesvc.SiteDeleteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.DeleteSite(c.Request.Context(), identity(c), req)
+	h.respond(c, data, err)
+}
+
+// UnmanageSite POST /sites/site/unmanage（存量导入站点移出管理；幂等）。
+func (h *Handler) UnmanageSite(c *gin.Context) {
+	var req siteIDRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.UnmanageSite(c.Request.Context(), identity(c), req.SiteID)
+	h.respond(c, data, err)
+}
+
+// ManageSite POST /sites/site/manage（重新纳入；幂等）。
+func (h *Handler) ManageSite(c *gin.Context) {
+	var req sitesvc.SiteManageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.ManageSite(c.Request.Context(), identity(c), req)
+	h.respond(c, data, err)
+}
+
+// SecurityHeaders POST /sites/site/security-headers（固定预设四项整组开关）。
+func (h *Handler) SecurityHeaders(c *gin.Context) {
+	var req sitesvc.SecurityHeadersRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.SetSecurityHeaders(c.Request.Context(), identity(c), req)
+	h.respond(c, data, err)
+}
+
 // CertRequest POST /sites/cert/request。
 func (h *Handler) CertRequest(c *gin.Context) {
 	var req sitesvc.CertRequestRequest

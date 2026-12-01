@@ -110,8 +110,9 @@ func snapshotFromSample(s *Sample) *SnapshotData {
 			IOWriteBps: s.DiskIOWriteBps,
 		},
 		Net: NetSnapshot{
-			UpBps:   s.NetUpBps,
-			DownBps: s.NetDownBps,
+			UpBps:      s.NetUpBps,
+			DownBps:    s.NetDownBps,
+			Interfaces: s.NetInterfaces, // nil=整轮网络采集失败；[]=无可列示网卡（4.1.4 v1.1）
 		},
 		Load: LoadSnapshot{
 			L1:  s.Load1,

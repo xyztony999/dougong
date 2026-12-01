@@ -22,6 +22,8 @@ func (h *recordingHook) OnBindDomainChanged(_ context.Context, bindDomain string
 	h.calls = append(h.calls, bindDomain)
 }
 
+func (h *recordingHook) OnEntryPathChanged(_ context.Context, _ bool, _ string) {}
+
 // TestUpdateConfigBindDomainHook bindDomain 变更钩子通知语义。
 func TestUpdateConfigBindDomainHook(t *testing.T) {
 	svc, _ := newTestService(t)

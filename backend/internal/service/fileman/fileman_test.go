@@ -681,13 +681,13 @@ func TestChmodValidation(t *testing.T) {
 	ctx := context.Background()
 	p := filepath.Join(env.root, "perm.txt")
 	writeFileT(t, p, "x")
-	_, err := env.svc.Chmod(ctx, testActor, p, "0999")
+	_, err := env.svc.Chmod(ctx, testActor, p, "0999", false)
 	wantFileErr(t, err, "FILE_015")
-	_, err = env.svc.Chmod(ctx, testActor, p, "1777")
+	_, err = env.svc.Chmod(ctx, testActor, p, "1777", false)
 	wantFileErr(t, err, "FILE_015")
-	_, err = env.svc.Chmod(ctx, testActor, p, "abc")
+	_, err = env.svc.Chmod(ctx, testActor, p, "abc", false)
 	wantFileErr(t, err, "FILE_015")
-	cd, err := env.svc.Chmod(ctx, testActor, p, "0600")
+	cd, err := env.svc.Chmod(ctx, testActor, p, "0600", false)
 	if err != nil || cd.Mode != "0600" {
 		t.Fatalf("chmod: %v %+v", err, cd)
 	}
@@ -834,7 +834,7 @@ func TestAuditDegradedToLog(t *testing.T) { // D-09：审计失败不影响操�
 	ctx := context.Background()
 	p := filepath.Join(env.root, "d.txt")
 	writeFileT(t, p, "x")
-	if _, err := env.svc.Chmod(ctx, testActor, p, "0644"); err != nil {
+	if _, err := env.svc.Chmod(ctx, testActor, p, "0644", false); err != nil {
 		t.Fatalf("chmod should succeed despite audit down: %v", err)
 	}
 }

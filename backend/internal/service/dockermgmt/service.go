@@ -16,6 +16,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dockerx"
 	"github.com/dougong/dougong/internal/errcode"
 	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/internal/service/terminal"
 )
 
 // Service 是容器管理应用服务（构造注入网关与审计 OHS；clock 测试可注入）。
@@ -30,7 +31,18 @@ type Service struct {
 	// siteLink 是 site-mgmt 建站通道（应用建站，ADR-033 S-62-05；经
 	// WithSiteLinker 注入；nil=未装配——siteLinked 为 null、建站拒绝）。
 	siteLink SiteLinker
+	// exec 是容器内执行通道（v1.3 C7；实现为 *dockerx.Gateway 同实例——接口
+	// 随消费者，main 装配注入）。
+	exec TerminalExecGateway
+	// termHost 是终端会话治理 OHS（v1.3 D-18；terminal.Service 实现，main
+	// 装配注入；进程内单向依赖 docker-mgmt → terminal）。
+	termHost TerminalSessionHost
 }
+
+// TerminalSessionHost 是终端会话治理被依赖契约别名（terminal.TerminalSessionHost
+// ——v1.3 D-18：会话注册表合并计数 / 空闲与硬时限 / 帧协议 / 统一清理 / 两段
+// 审计由 terminal 域承载，本模块不得自建第二套）。
+type TerminalSessionHost = terminal.TerminalSessionHost
 
 // Option 是服务可选项（构造注入，沿 panel 服务 WithAcmeWebrootDir 先例）。
 type Option func(*Service)
@@ -39,6 +51,16 @@ type Option func(*Service)
 // 装配传入配置值，默认 /opt/dougong-compose）。
 func WithComposeRootDir(dir string) Option {
 	return func(s *Service) { s.composeRoot = dir }
+}
+
+// WithTerminalExec 注入容器内执行通道（v1.3 C7；生产为 *dockerx.Gateway）。
+func WithTerminalExec(exec TerminalExecGateway) Option {
+	return func(s *Service) { s.exec = exec }
+}
+
+// WithTerminalHost 注入终端会话治理 OHS（v1.3 D-18；terminal.Service）。
+func WithTerminalHost(host TerminalSessionHost) Option {
+	return func(s *Service) { s.termHost = host }
 }
 
 // New 构造服务（gw=SDK 通道、comp=CLI 通道、rec=审计 OHS R-03）。

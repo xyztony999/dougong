@@ -22,9 +22,11 @@ const (
 
 // backup_job 侧（object_type=backup_job）。
 const (
-	ActionBackupJobCreated = "backup_job_created"
-	ActionBackupJobUpdated = "backup_job_updated"
-	ActionBackupJobDeleted = "backup_job_deleted"
+	ActionBackupJobCreated  = "backup_job_created"
+	ActionBackupJobUpdated  = "backup_job_updated"
+	ActionBackupJobDeleted  = "backup_job_deleted"
+	ActionBackupJobEnabled  = "backup_job_enabled"  // v2.0 启停（D-16，detail={name, enabled}）
+	ActionBackupJobDisabled = "backup_job_disabled" // v2.0 启停（D-16，detail={name, enabled}）
 )
 
 // backup_run 侧（object_type=backup_run）。

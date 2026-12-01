@@ -27,9 +27,9 @@ func NewModule(auth *authsvc.Service, svc *fwsvc.Service) *Module {
 // Prefix 挂载前缀 /firewall（api §3.1 域段）。
 func (m *Module) Prefix() string { return "/firewall" }
 
-// Register 注册 5 接口（§3.3 权限矩阵：读三接口两角色同等；写两接口
-// admin 专属 + CSRF 双重校验 R-02；readonly 越界由 RoleRequired 拦截返回
-// AUTH_008，接口层不自建权限分支）。
+// Register 注册 14 接口（§3.3 权限矩阵：读六接口两角色同等〔v1.1 +3〕；写八
+// 接口 admin 专属 + CSRF 双重校验 R-02〔v1.1 +6〕；readonly 越界由
+// RoleRequired 拦截返回 AUTH_008，接口层不自建权限分支）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -39,12 +39,25 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	read.GET("/backend/status", m.h.BackendStatus)
 	read.GET("/rule/list", m.h.RuleList)
 	read.GET("/port/list", m.h.PortList)
+	// v1.1（C9）：服务规则 / 名单 / 区域三份清单同为两角色可见（能力面外的
+	// 后端由 service 前置 FW_013 拒绝——不返回空清单）。
+	read.GET("/service-rule/list", m.h.ServiceRuleList)
+	read.GET("/address-rule/list", m.h.AddressRuleList)
+	read.GET("/zone/list", m.h.ZoneList)
 
 	// 写组（POST 全部 admin 专属 + CSRF 双重校验，R-02）。
 	write := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
 	write.POST("/rule/create", m.h.CreateRule)
 	write.POST("/rule/delete", m.h.DeleteRule)
+	// v1.1（C9）：服务规则与名单条目增删、区域切换（FW_005 三维度涉险守卫
+	// 均在 service 编排）。
+	write.POST("/service-rule/create", m.h.CreateServiceRule)
+	write.POST("/service-rule/delete", m.h.DeleteServiceRule)
+	write.POST("/address-rule/create", m.h.CreateAddressRule)
+	write.POST("/address-rule/delete", m.h.DeleteAddressRule)
+	write.POST("/zone/set-default", m.h.SetDefaultZone)
+	write.POST("/zone/bind-interface", m.h.BindInterface)
 }
 
 // 编译期断言：Module 实现 api.Module 契约。

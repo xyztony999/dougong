@@ -177,6 +177,7 @@ func (s *Service) runTask(taskID int64) {
 	ring := newOutputRing()
 	var archive *storedbt.Tool
 	var newVersion string
+	var credSynced *string // v0.7 D-28：upgrade mongo_express 成功后的 cred_synced_at 回写值
 	var opErr error
 	switch task.Action {
 	case storedbt.ActionInstall:
@@ -189,7 +190,7 @@ func (s *Service) runTask(taskID int64) {
 		if task.ToolType == storedbt.ToolPHPMyAdmin {
 			newVersion, opErr = s.upgradePHPMyAdmin(ctx, ring)
 		} else {
-			newVersion, opErr = s.upgradeMongoExpress(ctx, ring)
+			newVersion, credSynced, opErr = s.upgradeMongoExpress(ctx, ring)
 		}
 	case storedbt.ActionUninstall:
 		if task.ToolType == storedbt.ToolPHPMyAdmin {
@@ -219,16 +220,17 @@ func (s *Service) runTask(taskID int64) {
 		taskErr = &msg
 	}
 	_ = s.store.Task().AppendOutput(ctx, taskID, tailLines(ring.String(), TaskOutputTailLines))
-	if err := s.finishTask(ctx, task, status, taskErr, archive, newVersion); err != nil {
+	if err := s.finishTask(ctx, task, status, taskErr, archive, newVersion, credSynced); err != nil {
 		slog.Error("dbtools: finish task", "task", taskID, "err", err)
 	}
 }
 
 // finishTask 终态落库+档案登记/更新/删除+终态审计同事务（I-C01/I-08：
-// install succeeded→Create；upgrade succeeded→UpdateVersion；uninstall
-// succeeded→Delete；failed→档案不变，不留半档案）。
+// install succeeded→Create〔含 cred_synced_at 随档，v0.7 D-28〕；upgrade
+// succeeded→UpdateVersion〔+credSyncedAt 回写〕；uninstall succeeded→Delete；
+// failed→档案不变，不留半档案）。
 func (s *Service) finishTask(ctx context.Context, task storedbt.Task, status string, taskErr *string,
-	archive *storedbt.Tool, newVersion string) error {
+	archive *storedbt.Tool, newVersion string, credSynced *string) error {
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {
 		return fmt.Errorf("dbtools: finish tx: %w", err)
@@ -249,6 +251,12 @@ func (s *Service) finishTask(ctx context.Context, task storedbt.Task, status str
 		case storedbt.ActionUpgrade:
 			if err := tx.Tool().UpdateVersion(ctx, task.ToolType, newVersion); err != nil {
 				return fmt.Errorf("dbtools: archive version update: %w", err)
+			}
+			// v0.7 D-28：升级链重渲染单元成功 → cred_synced_at 同事务回写。
+			if credSynced != nil {
+				if err := tx.Tool().UpdateCredSyncedAt(ctx, task.ToolType, *credSynced); err != nil {
+					return fmt.Errorf("dbtools: archive cred synced at update: %w", err)
+				}
 			}
 		case storedbt.ActionUninstall:
 			if err := tx.Tool().Delete(ctx, task.ToolType); err != nil {
@@ -342,6 +350,19 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 	if err != nil {
 		return nil, err
 	}
+	// v0.7 D-27：同块 gate 已存在（幂等复用/旧装机带前缀回环地址）时 install
+	// 不重复注入 gate，须经此校正把旧装机的带前缀回环地址迁到规范路径——
+	// 落点文件 gate 项 staleCheck，非规范即重写（安装链失败=任务 failed 如实
+	// 〔块形态不一致将致工具不可达〕；phpMyAdmin 专属文件随后由本链全新写入，
+	// 不参与 staleCheck）。
+	if content, _, rerr := s.nginx.ReadFile(ref.File); rerr == nil &&
+		hasMarker(content, markerKeyGate) && !strings.Contains(content, canonicalGatePass(pa)) {
+		if err := s.rebakeEntryPathForRef(ctx, storedbt.ToolPHPMyAdmin, ref, pa,
+			entryPathStaleReport{gateStale: true}); err != nil {
+			return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
+				"reason": "访问配置同步失败: " + err.Error()})
+		}
+	}
 	secret, err := s.ensureInternalSecret()
 	if err != nil {
 		return nil, err
@@ -363,21 +384,18 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 	}
 	// 配置文件（0644 PHP-FPM worker 可读，A-DBT5）。SignonURL 指向面板后端
 	// reopen 端点——自动块形态面板 Go 直连基址含监听端口（A-DBT11）。
-	signonBase, signonDynamic := s.signonBaseHost(ref, pa)
-	signonExpr := signonURLExpr(signonBase, pa.EntryPath, signonDynamic)
-	if ref.Port != 0 {
-		signonExpr = signonURLExprPanelPort(pa, signonBase)
-	}
 	cfg := configIncPHP(configIncPHPParams{
 		BlowfishSecret:   blowfish,
 		SignonScriptPath: filepath.Join(dest, "signon.php"),
-		SignonURLExpr:    signonExpr,
+		SignonURLExpr:    s.signonURLFor(ref, pa),
 		TempDir:          filepath.Join(dest, "tmp"),
 	})
 	if err := s.deploy.WriteFile(filepath.Join(dest, "config.inc.php"), []byte(cfg), 0o644); err != nil {
 		return nil, err
 	}
-	signon := signonPHP(panelLoopbackBase(pa)+"/dbtool/signon/verify", secret)
+	// v1.9（D-27 收窄）：signon.php 回调写规范回环地址（不带入口前缀，
+	// panelLoopbackBase 不再拼 EntryPath）。
+	signon := signonPHP(canonicalSignonVerify(pa), secret)
 	if err := s.deploy.WriteFile(filepath.Join(dest, "signon.php"), []byte(signon), 0o644); err != nil {
 		return nil, err
 	}
@@ -402,6 +420,12 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 func (s *Service) installMongoExpress(ctx context.Context, task storedbt.Task, ring *outputRing) (archive *storedbt.Tool, retErr error) {
 	if task.InstanceID == nil {
 		return nil, errors.New("dbtools: mongo_express install missing instanceId")
+	}
+	// 读取顺序固定（v0.7 D-28③）：先就绪结论（CredentialsUpdatedAt，安装后
+	// 随档登记 cred_synced_at）、再凭据——反序会在并发改密窗口把旧串标成已同步。
+	ready, err := s.creds.InstanceReadyForTool(ctx, *task.InstanceID)
+	if err != nil {
+		return nil, err
 	}
 	creds, err := s.creds.InstanceCredentialsForTool(ctx, *task.InstanceID)
 	if err != nil {
@@ -483,6 +507,16 @@ func (s *Service) installMongoExpress(ctx context.Context, task storedbt.Task, r
 	if err != nil {
 		return nil, err
 	}
+	// v0.7 D-27：同块 gate 已存在（第二工具安装幂等复用/旧装机）时经此校正
+	// 把带前缀回环地址迁到规范路径（安装链失败=任务 failed 如实）。
+	if content, _, rerr := s.nginx.ReadFile(ref.File); rerr == nil &&
+		hasMarker(content, markerKeyGate) && !strings.Contains(content, canonicalGatePass(pa)) {
+		if err := s.rebakeEntryPathForRef(ctx, storedbt.ToolMongoExpress, ref, pa,
+			entryPathStaleReport{gateStale: true}); err != nil {
+			return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
+				"reason": "访问配置同步失败: " + err.Error()})
+		}
+	}
 	if err := s.injectToolLocations(ctx, storedbt.ToolMongoExpress, ref, pa, secret, ""); err != nil {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
 			"reason": "工具 location 注入失败: " + err.Error()})
@@ -493,10 +527,17 @@ func (s *Service) installMongoExpress(ctx context.Context, task storedbt.Task, r
 		return nil, err
 	}
 	unitName := MongoExpressUnitName
+	// v0.7 D-28：安装落档随档登记 cred_synced_at=安装时就绪结论里的
+	// CredentialsUpdatedAt（I-16；就绪判定已由 DBT_006 前置保证非空）。
+	var credSynced *string
+	if ready.CredentialsUpdatedAt != nil {
+		credSynced = ready.CredentialsUpdatedAt
+	}
 	return &storedbt.Tool{
 		ToolType: storedbt.ToolMongoExpress, InstalledVersion: MongoExpressVersion,
 		DeployPath: globalRoot + "/mongo-express", SiteRef: marshalSiteRef(ref),
 		UnitName: &unitName, InstanceID: task.InstanceID, CredCipher: cipher,
+		CredSyncedAt: credSynced,
 	}, nil
 }
 
@@ -616,36 +657,42 @@ func (s *Service) ensurePHPTempDir(dest string) error {
 }
 
 // upgradeMongoExpress npm 重装新版本 → 单元重写（凭据形态不变：basic auth
-// 口令取档案密文，Mongo URL 取 vault 当前凭据）→ 重启服务。
-func (s *Service) upgradeMongoExpress(ctx context.Context, ring *outputRing) (string, error) {
+// 口令取档案密文，Mongo URL 取 vault 当前凭据）→ 重启服务。v0.7 D-28：升级
+// 链重渲染单元成功后同事务回写 cred_synced_at（返回值承载，I-16）。
+func (s *Service) upgradeMongoExpress(ctx context.Context, ring *outputRing) (string, *string, error) {
 	a, err := s.store.Tool().GetByType(ctx, storedbt.ToolMongoExpress)
 	if err != nil || a == nil || a.InstanceID == nil {
-		return "", errors.New("dbtools: mongo_express archive missing for upgrade")
+		return "", nil, errors.New("dbtools: mongo_express archive missing for upgrade")
+	}
+	// 读取顺序固定（v0.7 D-28③）：先就绪结论（CredentialsUpdatedAt）再凭据。
+	ready, err := s.creds.InstanceReadyForTool(ctx, *a.InstanceID)
+	if err != nil {
+		return "", nil, err
 	}
 	creds, err := s.creds.InstanceCredentialsForTool(ctx, *a.InstanceID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	var cj toolCredJSON
 	if err := s.decryptToolCreds(a.CredCipher, &cj); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	out, err := s.deploy.NpmInstall(ctx, MongoExpressPackage, MongoExpressVersion, s.npmRegistry, DeployOpTimeout)
 	ring.append(out)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	globalRoot, err := s.deploy.NpmGlobalRoot(ctx)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	cookieSecret, err := randomHex(32)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	sessionSecret, err := randomHex(32)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	unit := mongoExpressUnit(mongoUnitParams{
 		AppPath: globalRoot + "/mongo-express/app.js", MongoURL: buildMongoURL(creds),
@@ -653,26 +700,31 @@ func (s *Service) upgradeMongoExpress(ctx context.Context, ring *outputRing) (st
 		CookieSecret: cookieSecret, SessionSecret: sessionSecret,
 	})
 	if err := s.deploy.WriteSecretFile(MongoExpressUnitPath, []byte(unit)); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	// v0.6.9 实机修复（同 install）：npm install 覆盖包目录后重写 config.js
 	// 钉死 127.0.0.1 回环绑定（bind host 无 env 支持）。
 	if err := s.deploy.WriteFile(globalRoot+"/mongo-express/"+MongoExpressConfigFileName,
 		[]byte(mongoExpressConfigJS()), 0o644); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := s.sysd.DaemonReload(ctx); err != nil {
-		return "", fmt.Errorf("dbtools: daemon-reload: %w", err)
+		return "", nil, fmt.Errorf("dbtools: daemon-reload: %w", err)
 	}
 	job, err := s.sysd.RestartUnit(ctx, MongoExpressUnitName)
 	if err != nil {
-		return "", fmt.Errorf("dbtools: restart unit: %w", err)
+		return "", nil, fmt.Errorf("dbtools: restart unit: %w", err)
 	}
 	if !job.Succeeded {
-		return "", fmt.Errorf("dbtools: restart unit job result=%s", job.Reason)
+		return "", nil, fmt.Errorf("dbtools: restart unit job result=%s", job.Reason)
 	}
 	ring.append("[upgrade] mongo-express 已重装并重启")
-	return MongoExpressVersion, nil
+	// v0.7 D-28：升级链重渲染单元成功 → cred_synced_at 回写（finishTask 同事务）。
+	var credSynced *string
+	if ready.CredentialsUpdatedAt != nil {
+		credSynced = ready.CredentialsUpdatedAt
+	}
+	return MongoExpressVersion, credSynced, nil
 }
 
 // ---- 卸载执行链（D-15/I-C03：白名单仅工具目录/单元/注入配置/本域档案——
@@ -843,6 +895,17 @@ func (s *Service) signonBaseHost(ref siteRef, pa PanelAccess) (base string, dyna
 		return scheme + "://" + net.JoinHostPort(pa.BindDomain, strconv.Itoa(pa.ListenPort)), false
 	}
 	return "", true
+}
+
+// signonURLFor SignonURL PHP 表达式单一出处（install 渲染与 v0.7 D-27⑤(2)
+// config.inc.php 重渲染共用——前缀随当前入口路径，端口分支随落点形态）。
+func (s *Service) signonURLFor(ref siteRef, pa PanelAccess) string {
+	signonBase, signonDynamic := s.signonBaseHost(ref, pa)
+	expr := signonURLExpr(signonBase, pa.EntryPath, signonDynamic)
+	if ref.Port != 0 {
+		expr = signonURLExprPanelPort(pa, signonBase)
+	}
+	return expr
 }
 
 // stripHostPort 去除 Host 头的可选 :port（D-23；IPv6 字面量形如 [::1]:8080；

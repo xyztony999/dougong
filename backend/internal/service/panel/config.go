@@ -236,6 +236,7 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 		}
 		generatedPath = p
 		changes.EntryPath = &p
+		merged.EntryPath = &p // v0.7 D-P21：通知载荷取当前路径值（merged 视图同步）
 		var before any
 		if cur.EntryPath != nil {
 			before = maskEntryPath(*cur.EntryPath)
@@ -288,7 +289,13 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 	if changes.BindDomain != nil {
 		s.notifyBindDomainChanged(ctx, derefString(merged.BindDomain))
 	}
-	return s.Detail(ctx)
+	// v0.7（D-P21，A3）：entryPathEnabled 翻转（含开启时自动生成路径）→
+	// 通知 OnEntryPathChanged(enabled=新值, entryPath=当前路径值——关闭时为
+	// 库中保留值)；同样在配置权威落库之后、失败不阻断。
+	if changes.EntryPathEnabled != nil {
+		s.notifyEntryPathChanged(ctx, merged.EntryPathEnabled, derefString(merged.EntryPath))
+	}
+	return s.Detail(ctx, "")
 }
 
 // parseBindDomain 解析 bindDomain 字段载荷（D-P12）：JSON null 或空串 → ""
@@ -369,6 +376,9 @@ func (s *Service) RegenerateEntryPath(ctx context.Context, actor *authsvc.Identi
 	if err != nil {
 		return nil, err
 	}
+	// v0.7（D-P21，A3）：重新生成成功 → 通知 OnEntryPathChanged(enabled=当前
+	// 开关值, entryPath=新值)；事务提交之后、失败不阻断配置变更。
+	s.notifyEntryPathChanged(ctx, cur.EntryPathEnabled, newPath)
 	return &RegenerateEntryPathResult{EntryPath: newPath}, nil
 }
 

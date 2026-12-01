@@ -34,6 +34,15 @@ const (
 	BackendNone      = "none"
 )
 
+// 规则动作取值（firewall_rule_action 枚举承载值；清单解析与写侧拼装共用
+// ——v1.1 起服务规则 / 名单条目复用同一组值，动作面限 allow/deny/reject）。
+const (
+	ActionAllow  = "allow"
+	ActionDeny   = "deny"
+	ActionReject = "reject"
+	ActionLimit  = "limit"
+)
+
 // 二进制名（LookPath 解析，不信任外部传入可执行路径——backend-03 §4）。
 const (
 	ufwBin   = "ufw"

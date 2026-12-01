@@ -58,6 +58,30 @@ type Service struct {
 	// v1.3 配置变更观察者（api-db-tools D-20，S-11-01）：main 装配期注册，
 	// 运行期只读；bindDomain 变更成功后进程内同步通知（失败不阻断变更）。
 	configHooks []ConfigChangeHook
+	// v0.7 会话时长设置（D-P23）：配置文件两键读写（main 注入
+	// internal/config SessionFileStore；未装配时 update-session 拒绝写
+	// fail-closed）与启动环境变量接管标记（PANEL_013）。
+	sessionStore SessionConfigStore
+	sessionEnv   []string
+	// v0.7 访问频次与可信代理只读透传（D-P24/D-P25）：main 从 internal/config
+	// 加载后注入；配置文件项、重启生效、无写接口。
+	limits AccessLimits
+}
+
+// SessionConfigStore 配置文件会话两键读取与原子写（api §4.1.5 v3.0 仓储契约，
+// D-P23；实现于 internal/config 适配器，测试注入替身）。
+type SessionConfigStore interface {
+	ReadSessionKeys(ctx context.Context) (absolute, idle time.Duration, found bool, err error)
+	WriteSessionKeys(ctx context.Context, absolute, idle time.Duration) error
+}
+
+// AccessLimits 访问频次与可信代理生效值（detail.rateLimit 只读透传源，
+// D-P24/D-P25；trustedProxiesFromEnv=true 表示列表来自环境变量覆盖）。
+type AccessLimits struct {
+	GlobalPerMinute       int
+	AuthPerMinute         int
+	TrustedProxies        []string
+	TrustedProxiesFromEnv bool
 }
 
 // Option 是 Service 可选注入（测试时钟/随机源；main 注入会话策略与版本源）。
@@ -87,6 +111,27 @@ func WithSessionPolicy(p SessionPolicy) Option {
 		if p.AbsoluteTimeout > 0 && p.IdleTimeout > 0 {
 			s.sessions = p
 		}
+	}
+}
+
+// WithSessionConfigStore 注入配置文件会话两键存储与启动环境变量接管标记
+// （v0.7 D-P23 装配条款：main 在 config.Load 后传入 internal/config
+// SessionFileStore 与 SessionEnvLockedKeys()；未装配时 update-session
+// fail-closed 拒绝写入）。
+func WithSessionConfigStore(store SessionConfigStore, envLocked []string) Option {
+	return func(s *Service) {
+		if store != nil {
+			s.sessionStore = store
+			s.sessionEnv = envLocked
+		}
+	}
+}
+
+// WithAccessLimits 注入访问频次阈值与可信代理生效值（v0.7 D-P24/D-P25，
+// detail.rateLimit 只读透传；main 从 internal/config 加载后传入）。
+func WithAccessLimits(l AccessLimits) Option {
+	return func(s *Service) {
+		s.limits = l
 	}
 }
 
@@ -181,17 +226,19 @@ func (s *Service) Bootstrap(ctx context.Context) (storepanel.Config, error) {
 	return cfg, nil
 }
 
-// Detail 组装配置单例全量视图（GET /panel/config/detail）。
-func (s *Service) Detail(ctx context.Context) (*DetailView, error) {
+// Detail 组装配置单例全量视图（GET /panel/config/detail）。clientIP 为本次
+// 请求识别出的来源地址（D-P25：gin c.ClientIP()，供管理员核对反向代理/CDN
+// 部署下的来源识别是否正确；update 响应同形复用）。
+func (s *Service) Detail(ctx context.Context, clientIP string) (*DetailView, error) {
 	cfg, err := s.st.Config().Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("panel: get config: %w", err)
 	}
-	return s.buildDetail(ctx, cfg)
+	return s.buildDetail(ctx, cfg, clientIP)
 }
 
 // buildDetail 由行数据构造视图（update 复用，响应结构同 detail）。
-func (s *Service) buildDetail(ctx context.Context, cfg storepanel.Config) (*DetailView, error) {
+func (s *Service) buildDetail(ctx context.Context, cfg storepanel.Config, clientIP string) (*DetailView, error) {
 	var certSummary *CertSummary
 	cert, err := s.st.Cert().Get(ctx)
 	if err == nil {
@@ -225,14 +272,66 @@ func (s *Service) buildDetail(ctx context.Context, cfg storepanel.Config) (*Deta
 			Cert:       certSummary,
 			EffectMode: EffectImmediate, // 证书材料热读取即时生效（D-P06）
 		},
-		UpdateCheck: UpdateCheckView{Enabled: cfg.UpdateCheck, EffectMode: EffectImmediate},
-		Lang:        LangView{Value: cfg.Lang, Supported: SupportedLangs, EffectMode: EffectImmediate},
-		Session: SessionView{
-			AbsoluteTimeout: int64(s.sessions.AbsoluteTimeout / time.Second),
-			IdleTimeout:     int64(s.sessions.IdleTimeout / time.Second),
-		},
+		UpdateCheck:    UpdateCheckView{Enabled: cfg.UpdateCheck, EffectMode: EffectImmediate},
+		Lang:           LangView{Value: cfg.Lang, Supported: SupportedLangs, EffectMode: EffectImmediate},
+		Session:        s.sessionView(ctx),
+		RateLimit:      s.rateLimitView(clientIP),
 		PendingRestart: s.pendingRestart(cfg),
 	}, nil
+}
+
+// sessionView 会话时长组（v0.7 D-P23 扩展）：absoluteTimeout/idleTimeout 为
+// 运行中生效值（进程启动时读入的会话策略，秒数整数）；pending=配置文件中的
+// 待生效值（与运行值一致或文件不存在时 null）；lockedByEnv=会话时长被服务
+// 启动环境变量接管。文件读取失败时 pending=null 不虚构（运行值仍如实下发）。
+func (s *Service) sessionView(ctx context.Context) SessionView {
+	view := SessionView{
+		AbsoluteTimeout: int64(s.sessions.AbsoluteTimeout / time.Second),
+		IdleTimeout:     int64(s.sessions.IdleTimeout / time.Second),
+		EffectMode:      EffectRestartRequired, // 配置文件项（D-P23）
+		LockedByEnv:     len(s.sessionEnv) > 0,
+	}
+	if s.sessionStore == nil {
+		return view
+	}
+	abs, idle, found, err := s.sessionStore.ReadSessionKeys(ctx)
+	if err != nil {
+		// 读失败：待生效值不可确认，null 不虚构（detail 其余组不受影响）。
+		return view
+	}
+	if !found || !s.sessionPendingDiffers(abs, idle) {
+		return view
+	}
+	view.Pending = &SessionPending{
+		AbsoluteTimeout: int64(abs / time.Second),
+		IdleTimeout:     int64(idle / time.Second),
+	}
+	return view
+}
+
+// sessionPendingDiffers 待生效值与运行值比对（秒精度——与接口 int64 秒口径
+// 一致，亚秒差不算待生效）。
+func (s *Service) sessionPendingDiffers(abs, idle time.Duration) bool {
+	return abs/time.Second != s.sessions.AbsoluteTimeout/time.Second ||
+		idle/time.Second != s.sessions.IdleTimeout/time.Second
+}
+
+// rateLimitView 访问频次与可信代理只读透传组（v0.7 D-P24/D-P25 新增；
+// effectMode 恒为 restart_required——配置文件项、页面无修改入口，api v3.3
+// W-01 订正口径）。clientIP=本次请求识别出的来源地址。
+func (s *Service) rateLimitView(clientIP string) RateLimitView {
+	proxies := s.limits.TrustedProxies
+	if proxies == nil {
+		proxies = []string{}
+	}
+	return RateLimitView{
+		GlobalPerMinute:       s.limits.GlobalPerMinute,
+		AuthPerMinute:         s.limits.AuthPerMinute,
+		TrustedProxies:        proxies,
+		TrustedProxiesFromEnv: s.limits.TrustedProxiesFromEnv,
+		ClientIP:              clientIP,
+		EffectMode:            EffectRestartRequired,
+	}
 }
 
 // pendingRestart 派生「待重启」标识：listen 组落库值 ≠ 进程启动绑定值

@@ -48,6 +48,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/envpack"
 	"github.com/dougong/dougong/internal/adapter/firewallx"
 	"github.com/dougong/dougong/internal/adapter/fslocal"
+	"github.com/dougong/dougong/internal/adapter/journalx"
 	"github.com/dougong/dougong/internal/adapter/netlisten"
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/adapter/phpfpm"
@@ -221,6 +222,18 @@ func run(args []string) error {
 		panelsvc.WithSessionPolicy(panelsvc.SessionPolicy{
 			AbsoluteTimeout: absTimeout, IdleTimeout: idleTimeout,
 		}),
+		// v0.7（D-P23/B6）：会话时长设置——配置文件两键读写存储（update-session
+		// 写入口）与启动环境变量接管标记（PANEL_013 锁定态；env 覆盖配置文件时
+		// detail.session.lockedByEnv=true）。
+		panelsvc.WithSessionConfigStore(config.NewSessionFileStore(*cfgPath), config.SessionEnvLockedKeys()),
+		// v0.7（D-P24/D-P25）：访问频次阈值与可信代理只读透传源（detail.rateLimit；
+		// 配置文件项，重启生效，无写接口）。
+		panelsvc.WithAccessLimits(panelsvc.AccessLimits{
+			GlobalPerMinute:       cfg.RateLimit.GlobalPerMinute,
+			AuthPerMinute:         cfg.RateLimit.AuthPerMinute,
+			TrustedProxies:        cfg.TrustedProxies,
+			TrustedProxiesFromEnv: cfg.TrustedProxiesFromEnv,
+		}),
 		panelsvc.WithAcmeChannel(acmeGw, nginxxGw, panelDataDir),
 		// 版本源接线（D-P09，A-P8 延期落地）：GitHub Releases 最新 tag，检查更新可用。
 		panelsvc.WithVersionSource(&panelsvc.GitHubReleaseSource{}))
@@ -270,8 +283,10 @@ func run(args []string) error {
 	// service-mgmt：systemd 服务管理（D-07 零持久化 dbus 投影；无后台任务——
 	// D-03 按需拉取，连接惰性建立）。菜单登记对齐 PageSpec 第 7 节路由
 	// /services（admin/readonly 均可见——readonly 可进入查看，FL 附录A/ADR-018）。
+	// v0.7 C3：服务日志通道 journalx（JournalGateway 契约实现；二进制路径复用
+	// 既有配置键 cron.journalctl_bin——D-10 跨模块共用键，无新增配置键）。
 	sysdGateway := sysd.NewGateway(svcsvc.ActionWaitLimit)
-	svcMgmtSvc := svcsvc.New(sysdGateway, auditSvc)
+	svcMgmtSvc := svcsvc.New(sysdGateway, journalx.New(cfg.Cron.JournalctlBin), auditSvc)
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "services", Title: "服务管理", Path: "/services",
 			Icon: "services", Order: 200, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -296,6 +311,10 @@ func run(args []string) error {
 	fsGuard := filemansvc.NewGuard(filemansvc.ScopeConfig{
 		RootPath: scopeRow.RootPath, ExcludedDirs: scopeRow.ExcludedDirs})
 	fileSvc := filemansvc.New(fslocal.New(), fileStore, auditSvc, fsGuard)
+	// v0.7 TrashIntake 保护集（PANEL_OWNED_DIRS 面板自有目录，api-file-manager
+	// v1.2 D-18 Gate 1 补强）：取值权威在 site-mgmt 侧（api-site-mgmt.md §3.4），
+	// R3 落码后在 siteSvc 构造处注入其清单（nginx 配置根 / 面板数据目录及其
+	// conf.backup·certs 子目录 / /var/www/dougong-acme / /var/www/dougong-tools）。
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "files", Title: "文件管理", Path: "/files",
 			Icon: "files", Order: 300, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -320,7 +339,16 @@ func run(args []string) error {
 		return errors.Join(fmt.Errorf("open dns credential vault: %w", err), closeErr)
 	}
 	siteSvc := sitesvc.New(nginxxGw, phpfpmGw, acmeGw, siteStore, auditSvc,
-		sitesvc.Options{DataDir: panelDataDir, DnsVault: dnsVault})
+		sitesvc.Options{
+			DataDir: panelDataDir, DnsVault: dnsVault,
+			// v0.7（D-25，2026-11-30 用户裁决）：删除站点时可选把网站根目录移入
+			// 文件管理的回收站——消费 file-manager TrashIntake（CheckTrashable
+			// 预检 / TrashDirectory 执行；接口定义在提供方）。
+			TrashIntake: fileSvc,
+		})
+	// v0.7（D-25 PANEL_OWNED_DIRS）：面板自身目录注入 file-manager 回收站保护
+	// 集（取值权威在本模块；对自身及上下级恒拒 FILE_016 reason=protected）。
+	fileSvc.SetPanelOwnedDirs(sitesvc.PanelOwnedDirs(cfg.Sites.ConfRoot, panelDataDir))
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "sites", Title: "网站管理", Path: "/sites",
 			Icon: "globe", Order: 400, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -345,6 +373,10 @@ func run(args []string) error {
 	redisGw := dbredis.NewGateway(cfg.DB.RedisCliBin)
 	mongoGw := dbmongo.NewGateway() // 进程内 mongo-driver v2 通道（D-15：无二进制依赖，v0.1.4 反馈第 3 项）
 	dbSvc := dbmgmtsvc.New(dbmgmtsvc.AdaptStore(dbStore), mysqlGw, redisGw, mongoGw, dbVault, auditSvc)
+	// v0.7（§4.10）：MongoDumpTarget 临时密码文件落位基准 + 启动清扫（崩溃窗口
+	// 遗留的 0600 密码文件兜底删除）。
+	dbSvc.SetDataDir(panelDataDir)
+	dbSvc.SweepMongoDumpTempFiles()
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "database", Title: "数据库", Path: "/databases",
 			Icon: "database", Order: 500, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -366,7 +398,10 @@ func run(args []string) error {
 	// tick：空闲/硬上限/30s 复核/30s 心跳）下方以后台任务启动。菜单 admin
 	// 专属——readonly 整域禁用（ADR-018），visibility 仅 admin。
 	termSvc := terminalsvc.New(ptyx.New(), sysuser.New(), auditSvc, authSvc,
-		terminalapi.NewPanelDirectory(authSvc), time.Now)
+		terminalapi.NewPanelDirectory(authSvc), time.Now,
+		// v1.2 D-11：粘贴确认阈值（terminal.paste_confirm_lines / chars，配置
+		// 文件载体重启生效；经 ready 帧 limits.pasteConfirm 下发，判定在前端）。
+		terminalsvc.WithPasteConfirm(cfg.Terminal.PasteConfirmLines, cfg.Terminal.PasteConfirmChars))
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "terminal", Title: "终端", Path: "/terminal",
 			Icon: "terminal", Order: 600, Visibility: []string{storeauth.RoleAdmin}},
@@ -393,7 +428,11 @@ func run(args []string) error {
 		return errors.Join(fmt.Errorf("resolve panel listen port: %w", err), closeErr)
 	}
 	fwSvc := firewallsvc.New(firewallx.New(), netlisten.New(),
-		firewallsvc.StaticPanelListen(fwPort), auditSvc)
+		firewallsvc.StaticPanelListen(fwPort), auditSvc,
+		// v0.7 C9：主机网卡清单（区域查看/绑定的 D-16 数据源）+ 可信代理列表
+		//（来源归因判定与 D-P25 同源——名单条目 isClientSource 与涉险二次确认）。
+		firewallsvc.WithInterfaces(netlisten.New()),
+		firewallsvc.WithTrustedProxies(cfg.TrustedProxies))
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "firewall", Title: "防火墙", Path: "/firewall",
 			Icon: "shield", Order: 700, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -417,7 +456,12 @@ func run(args []string) error {
 		dockersvc.WithComposeRootDir(cfg.Docker.ComposeRoot),
 		// 应用建站消费 site-mgmt 反向代理建站（ADR-033 S-62-05；与 app-mgmt
 		// 建站联动同一通道）。
-		dockersvc.WithSiteLinker(dockersvc.AdaptSiteLinker(siteSvc)))
+		dockersvc.WithSiteLinker(dockersvc.AdaptSiteLinker(siteSvc)),
+		// v1.3 C7 容器内终端：容器内执行通道（dockerx exec，同网关实例）+ 终端
+		// 会话治理 OHS（terminal.Service——同一注册表合并计数、时限/帧协议/
+		// 统一清理/两段审计由 terminal 承载，D-18；进程内单向 docker→terminal）。
+		dockersvc.WithTerminalExec(dockerGw),
+		dockersvc.WithTerminalHost(termSvc))
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "docker", Title: "容器管理", Path: "/docker",
 			Icon: "container", Order: 800, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -431,7 +475,9 @@ func run(args []string) error {
 	// 手动共用通道 A-C9）。启动恢复（D-08）：全部孤儿 running 置 failure。菜单
 	// /cron 与 /cron/backup 两角色可见（PageSpec 第 7 节，readonly 可看 ADR-018）。
 	cronStore := storecronback.New(db)
-	backupExec := backupx.NewExecutor(cfg.Cron.RsyncBin, dbSvc) // DumpSource=dbmgmt OHS
+	// v2.0：mongodumpBin=配置键 cron.mongodump_bin（MongoDB 源备份执行通道，
+	// LookPath 预解析缺失不阻断非 Mongo 源备份）。
+	backupExec := backupx.NewExecutor(cfg.Cron.RsyncBin, cfg.Cron.MongodumpBin, dbSvc) // DumpSource=dbmgmt OHS
 	cronSvc := cronbacksvc.New(cronx.New(cfg.Cron.CrontabBin),
 		cronx.NewLogSource(cfg.Cron.JournalctlBin),
 		cronx.NewRunner(cfg.Cron.ShellBin),
@@ -480,11 +526,12 @@ func run(args []string) error {
 	// （D-app-04），容器化部署归 docker-mgmt「应用」页签。
 	appStore := storeapp.New(db)
 	appSvc := appsvc.New(appx.New(), sysdGateway, appStore, appsvc.Options{
-		EnvReady: envSvc,                          // PythonReadiness / NodeReadiness 读契约 OHS（D-08/D-16）
-		SiteLink: appsvc.AdaptSiteLinker(siteSvc), // 建站 OHS 消费（D-12）
-		Node:     appx.New(),                      // npm install / node·npm 路径解析（D-16）
-		PM2:      pmx.New(),                       // PM2 进程托管（D-16~D-18）
-		DataDir:  panelDataDir,                    // 启动器脚本落位（<数据目录>/app/pm2-launcher.js）
+		EnvReady:    envSvc,                          // PythonReadiness / NodeReadiness 读契约 OHS（D-08/D-16）
+		SiteLink:    appsvc.AdaptSiteLinker(siteSvc), // 建站 OHS 消费（D-12）
+		Node:        appx.New(),                      // npm install / node·npm 路径解析（D-16）
+		PM2:         pmx.New(),                       // PM2 进程托管（D-16~D-18）
+		HealthProbe: appx.New(),                      // v0.7 C6 健康探测（仅环回、不带登录态，D-21）
+		DataDir:     panelDataDir,                    // 启动器脚本落位（<数据目录>/app/pm2-launcher.js）
 	})
 	appSvc.RecoverInFlight(ctx)
 
@@ -517,10 +564,19 @@ func run(args []string) error {
 		Audit:     auditSvc,
 	}, dbtoolssvc.Options{DataDir: panelDataDir, Mirror: cfg.Tools.Mirror, NpmRegistry: cfg.Tools.NpmRegistry})
 	dbtoolsSvc.RecoverInFlight(ctx)
+	// v0.7（api-db-tools D-27③(b)）：启动自愈——安全入口路径变更经服务器
+	// 终端命令修改后重启面板的主路径，以及既有装机回环地址到规范路径的一次性
+	// 迁移（v0.6.11 收口后恢复工具可用的必要步骤；一致项零写入幂等）。
+	dbtoolsSvc.SelfHealEntryPath(ctx)
 	// v1.3（api-db-tools D-20③⑤，S-11-01）：bindDomain 变更钩子注册——
 	// 自动落地块 server_name 域名联动主通道（钩子失败不阻断配置变更，
-	// install/open 惰性校正兜底）。
+	// install/open 惰性校正兜底）。v0.7（D-P21/D-27③(a)）：同一观察者实现
+	// OnEntryPathChanged——安全入口路径变更后重烘焙 SignonURL 与旧装机迁移。
 	panelSvc.RegisterConfigChangeHook(dbtoolsSvc)
+	// v0.7（api-database-mgmt D-29/api-db-tools D-28①）：登录信息变更通知
+	// 订阅注册——实例登录信息提交成功后同步刷新 mongo-express 单元连接串
+	// （订阅方错误只记日志、不阻断凭据变更；惰性校正兜底）。
+	dbSvc.RegisterCredentialChangeSubscriber(dbtoolsSvc)
 	// 菜单已在构建期登记（icon=dbtool，Order 550）——此处不再重复 Register（W1 修复：
 	// MenuRegistry 纯 append 无去重，重复登记致侧栏渲染两个「数据库工具」项）。
 
@@ -528,6 +584,14 @@ func run(args []string) error {
 	server := api.NewServer()
 	// 下发入口 HTML 时按安全入口状态注入 <base>（D-P03：页面、脚本、接口都在入口路径之下）。
 	server.SetEntryPathSource(panelSvc)
+	// v0.7（D-P25）：可信代理装配——gin 引擎信任列表 + RemoteIPHeaders 仅留
+	// X-Forwarded-For（移除 gin 默认一并采信的 X-Real-IP；平台头不采信），
+	// c.ClientIP() 与限流分桶键同算法同源；非法项已由 config.Load 启动校验
+	// 拦截（此处错误如实上抛=启动失败）。
+	if err := server.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		closeErr := db.Close()
+		return errors.Join(fmt.Errorf("set trusted proxies: %w", err), closeErr)
+	}
 	server.RegisterModules(
 		authapi.NewModule(authSvc, auditSvc, cfg.CookieSecure),
 		panelapi.NewModule(authSvc, panelSvc),
@@ -554,8 +618,18 @@ func run(args []string) error {
 	// /dbtool/gate/、/dbtool/signon/ 最小化前置直通豁免（绑域名后 nginx
 	// auth_request 子请求/SignonScript loopback 回调 Host≠域名不被误拦）——
 	// 豁免 Host/入口路径校验而非鉴权，loopback+秘密头+会话/令牌防护链不变。
+	// v0.7（D-P24，S-70）：RateLimit 访问频次管控为第三环（Entry → Host →
+	// RateLimit → 引擎中间件链）——global/auth 双令牌桶（阈值 ratelimit.*，
+	// 重启生效）；内部回环通道豁免、页面静态文件不计入；超限 HTTP 429 +
+	// Retry-After + 包络 RATE_LIMITED（拒绝在登录业务之前，不计登录锁定）。
 	handler := middleware.EntryPathHandler(panelSvc,
-		middleware.HostGuard(panelSvc, server.Handler()))
+		middleware.HostGuard(panelSvc,
+			middleware.RateLimitHandler(middleware.RateLimitOptions{
+				GlobalPerMinute: cfg.RateLimit.GlobalPerMinute,
+				AuthPerMinute:   cfg.RateLimit.AuthPerMinute,
+				TrustedProxies:  cfg.TrustedProxies,
+				ModulePrefixes:  server.Prefixes(),
+			}, server.Handler())))
 
 	httpSrv := &http.Server{
 		Addr:              addr,
@@ -654,6 +728,22 @@ func run(args []string) error {
 		}()
 		if err := termSvc.RunLifecycle(ctx, terminalsvc.ScanTick); err != nil {
 			slog.ErrorContext(ctx, "terminal lifecycle scanner exited", "err", err)
+		}
+	}()
+
+	// app-mgmt 健康检查后台探测循环（v0.7 C6，D-20：10s 节拍按各应用间隔到期
+	// 探测、并发上限 8、只检查不处置——不自动重启不告警；goroutine 由 main
+	// 编排，ctx 取消退出——G-06；单探测 panic 隔离在 healthTick 内）。
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil { // 任务 panic 隔离（backend-03 §5）
+				slog.Error("app health checker panic", "panic", r)
+			}
+		}()
+		if err := appSvc.RunHealthChecker(ctx); err != nil {
+			slog.ErrorContext(ctx, "app health checker exited", "err", err)
 		}
 	}()
 

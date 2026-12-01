@@ -13,6 +13,8 @@ import (
 )
 
 // ListUsers GET /auth/user/list：全量用户（脱敏，§4.1.4）。
+// TotpConfirmedAt 取 panel_user_totp.confirmed_at 既有列（v0.7 D-12 下发）：
+// 仅已启用且库中有确认时间才给值——未启用或无行为为 null（契约 string|null）。
 func (s *Service) ListUsers(ctx context.Context) ([]UserInfo, error) {
 	users, err := s.st.Users().List(ctx)
 	if err != nil {
@@ -24,7 +26,7 @@ func (s *Service) ListUsers(ctx context.Context) ([]UserInfo, error) {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("auth: list users totp: %w", err)
 		}
-		items = append(items, UserInfo{
+		item := UserInfo{
 			ID:          u.ID,
 			Username:    u.Username,
 			Role:        u.Role,
@@ -32,9 +34,30 @@ func (s *Service) ListUsers(ctx context.Context) ([]UserInfo, error) {
 			TotpEnabled: err == nil && cred.Enabled,
 			LockedUntil: u.LockedUntil,
 			CreatedAt:   u.CreatedAt,
-		})
+		}
+		if err == nil && cred.Enabled {
+			item.TotpConfirmedAt = cred.ConfirmedAt
+		}
+		items = append(items, item)
 	}
 	return items, nil
+}
+
+// CheckUsername GET /auth/user/check（admin 专属，v0.7 B5① / D-11）：用户名
+// 可用性只读探测。格式不合法 → AUTH_012 fields.username（与 create 共用
+// validateUsername，R-14）；格式合法 → GetByUsername 大小写不敏感查重（I-06
+// 同一数据源）——已占用 available=false，否则 true。只读探测无副作用：
+// 不落审计（失焦触发，防写放大），提交时 create 的唯一性校验（AUTH_011）仍为权威。
+func (s *Service) CheckUsername(ctx context.Context, req UsernameCheckRequest) (*UsernameCheckResponse, error) {
+	if fe := validateUsername(req.Username); fe != nil {
+		return nil, invalid(*fe)
+	}
+	if _, err := s.st.Users().GetByUsername(ctx, req.Username); err == nil {
+		return &UsernameCheckResponse{Available: false}, nil // I-06 占用
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("auth: check username: %w", err)
+	}
+	return &UsernameCheckResponse{Available: true}, nil
 }
 
 // CreateUser POST /auth/user/create（admin）：校验 I-10/A10/角色枚举 + I-06

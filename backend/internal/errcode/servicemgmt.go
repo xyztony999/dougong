@@ -1,6 +1,6 @@
 package errcode
 
-// service-mgmt 模块错误码（api-service-mgmt.md §3.4，SVC_001~008；SVC_ 前缀
+// service-mgmt 模块错误码（api-service-mgmt.md §3.4，SVC_001~009；SVC_ 前缀
 // 为本模块新增，鉴权/CSRF/越界/参数绑定复用 AUTH 码族）。symbol 即契约 code
 // 列原值，经响应包络 code 字段上线符号串。
 var (
@@ -20,4 +20,8 @@ var (
 	ErrSvcOperationFailed = New("SVC_007", "操作执行失败")
 	// ErrSvcSystemdUnavailable SVC_008 dbus 通道/systemd 不可达（I-01：不返回过期数据）。
 	ErrSvcSystemdUnavailable = New("SVC_008", "systemd 不可用")
+	// ErrSvcLogUnavailable SVC_009 系统日志读取失败（v1.1 D-10：日志工具缺失/
+	// 无读取权限/查询超时/游标失效/子进程异常退出；data.reason 五类固定文案见
+	// api 4.1.4 实现约定①；不返回过期内容、不拿上次结果冒充）。
+	ErrSvcLogUnavailable = New("SVC_009", "服务日志读取失败")
 )

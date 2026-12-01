@@ -25,11 +25,11 @@ func NewModule(auth *authsvc.Service, svc *cronbacksvc.Service) *Module {
 // Prefix 挂载前缀 /cron（api §3.1 域段）。
 func (m *Module) Prefix() string { return "/cron" }
 
-// Register 注册 15 接口（§3.3 权限矩阵：GET 两角色 5——job/list、log/tail、
-// backup-job/list、backup-run/list、backup-run/detail；GET admin 专属
-// 1——backup-run/download（ADR-018 禁 readonly 下载）；POST admin+CSRF 9——
-// job/{create,update,delete,validate,trigger} + backup-job/{create,update,
-// delete,run}）。
+// Register 注册 18 接口（§3.3 权限矩阵 v2.0：GET 两角色 6——job/list、
+// log/tail、backup-job/list、backup-job/detail〔v2.0 D-15 沿 list 权限〕、
+// backup-run/list、backup-run/detail；GET admin 专属 1——backup-run/download
+// （ADR-018 禁 readonly 下载）；POST admin+CSRF 11——job/{create,update,delete,
+// validate,trigger} + backup-job/{create,update,delete,run,enable,disable〔v2.0〕}）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -39,6 +39,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	readBoth.GET("/job/list", m.h.JobList)
 	readBoth.GET("/log/tail", m.h.LogTail)
 	readBoth.GET("/backup-job/list", m.h.BackupJobList)
+	readBoth.GET("/backup-job/detail", m.h.BackupJobDetail) // v2.0（D-15 编辑回填唯一来源）
 	readBoth.GET("/backup-run/list", m.h.BackupRunList)
 	readBoth.GET("/backup-run/detail", m.h.BackupRunDetail)
 
@@ -60,6 +61,8 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	write.POST("/backup-job/update", m.h.BackupJobUpdate)
 	write.POST("/backup-job/delete", m.h.BackupJobDelete)
 	write.POST("/backup-job/run", m.h.BackupJobRun)
+	write.POST("/backup-job/enable", m.h.BackupJobEnable)   // v2.0（D-16 幂等启停）
+	write.POST("/backup-job/disable", m.h.BackupJobDisable) // v2.0（D-16 幂等启停）
 }
 
 // 编译期断言：Module 实现 api.Module 契约。

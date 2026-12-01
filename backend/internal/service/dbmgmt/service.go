@@ -32,6 +32,10 @@ type Service struct {
 	busy   *BusyTable
 	clock  clockNow
 
+	// dataDir 面板数据目录（v0.7 MongoDumpTarget 临时密码文件专用子目录的
+	// 落位基准，§4.10；SetDataDir 由 main 装配注入；测试可注入临时目录）。
+	dataDir string
+
 	// 引擎引导窄接口（v2.2 安装后配置就绪 OHS，§4.6；SetBootstrapAdapters 注入，
 	// 与治理网关同一适配器实例；测试注入替身）。
 	mysqlBoot        MySQLBootstrap
@@ -40,6 +44,11 @@ type Service struct {
 	bootReadyTimeout time.Duration // 引导就绪等待上限（0=默认 BootstrapReadyTimeout；测试可缩短）
 
 	discoverOnce sync.Once // 进程内首次探测触发器（D-07：任一角色首次 list）
+
+	// 登录信息变更通知（v2.5/v2.6 §4.9/D-29/D-30：main 装配期 db-tools 注册，
+	// 登记表运行期只读；互斥锁仅护装配并发）。
+	credMu   sync.Mutex
+	credSubs []CredentialChangeSubscriber
 }
 
 // New 构造服务（装配：store/mysql/redis/mongo/vault/audit；探测与 busy 表内建）。

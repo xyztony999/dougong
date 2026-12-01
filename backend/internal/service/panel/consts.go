@@ -36,6 +36,20 @@ const selfSignedValidity = 825 * 24 * time.Hour
 // 待 B 阶段实测校准；单次触发单次请求，无自动重试——D-P09/R-09）。
 const UpdateCheckTimeout = 10 * time.Second
 
+// 会话时长允许范围（v0.7 api §3.4 常量 SESSION_TIMEOUT_MIN/MAX，D-P23：
+// update-session 两项的允许范围上下限；另约束 idleTimeout ≤ absoluteTimeout）。
+const (
+	SessionTimeoutMin = 60 * time.Second
+	SessionTimeoutMax = 30 * 24 * time.Hour
+)
+
+// v0.7 新增审计动作码（api §3.4：update-session 专用，D-P23）。
+const (
+	// ActionPanelSessionTimeoutChanged 会话时长变更（change，source=web，
+	// object_type=panel_config，detail={field,before,after}[]，值为秒数整数）。
+	ActionPanelSessionTimeoutChanged = "panel_session_timeout_changed"
+)
+
 // 面板证书 ACME 常量（v2.0，api §3.4 业务常量表，ADR-029）。
 const (
 	// AcmeTimeout ACME 签发/续期同步等待上限，超时即失败（D-P13；

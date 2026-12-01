@@ -154,6 +154,49 @@ func (h *Handler) BackupJobList(c *gin.Context) {
 	response.OK(c, data)
 }
 
+// BackupJobDetail GET /cron/backup-job/detail（v2.0，两角色沿 list 权限；
+// query {jobId} 正整数——形态错误 CB_001 data.fields）。
+func (h *Handler) BackupJobDetail(c *gin.Context) {
+	jobID, err := strconv.ParseInt(c.Query("jobId"), 10, 64)
+	if err != nil || jobID <= 0 {
+		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.FieldError{
+			Field: "jobId", Message: "jobId 须为正整数"}))
+		return
+	}
+	data, derr := h.svc.BackupJobDetail(c.Request.Context(), jobID)
+	if derr != nil {
+		response.Fail(c, derr)
+		return
+	}
+	response.OK(c, data)
+}
+
+// BackupJobEnable POST /cron/backup-job/enable（v2.0，admin+CSRF；幂等——
+// 已启用无操作直接返回）。
+func (h *Handler) BackupJobEnable(c *gin.Context) {
+	h.backupJobSetEnabled(c, true)
+}
+
+// BackupJobDisable POST /cron/backup-job/disable（v2.0，admin+CSRF；幂等）。
+func (h *Handler) BackupJobDisable(c *gin.Context) {
+	h.backupJobSetEnabled(c, false)
+}
+
+// backupJobSetEnabled enable/disable 共用薄壳（D-16）。
+func (h *Handler) backupJobSetEnabled(c *gin.Context, enable bool) {
+	var req cronbacksvc.BackupJobIDReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.SetBackupJobEnabled(c.Request.Context(), identity(c), req.JobID, enable)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
 // BackupJobCreate POST /cron/backup-job/create（admin+CSRF）。
 func (h *Handler) BackupJobCreate(c *gin.Context) {
 	var req cronbacksvc.BackupJobReq

@@ -49,6 +49,54 @@ func canToggleAutostart(unitType, enabledState string) bool {
 	return canOperate(unitType) && guardToggleable(enabledState) == nil
 }
 
+// LogReadGuard 单元级日志可见守卫（api v1.2 D-12，领域服务；LogReader 编排的
+// 首道业务校验，先于存在性校验与系统日志读取——I-09）：readonly 请求单元全名
+// 以 APP_UNIT_PREFIX 开头的面板托管应用单元 → AUTH_008
+// （message=「权限不足」，data={reason:"app_log_admin_only"}，复用 account-auth
+// 角色边界码不新增码）；admin 恒放行；按单元全名做区分大小写的前缀匹配、
+// 不限类型后缀。拒绝响应与该单元是否存在、是否在运行无关（守卫先于存在性
+// 校验——不暴露单元是否存在，防枚举）。角色取自会话身份（中间件已认证），
+// 不自建会话解析；游标不是授权凭证——管理员期间取得的续读游标被只读角色
+// 使用同样在此被拒（D-11 v1.2）。
+func guardLogRead(role, name string) *errcode.Error {
+	if role == RoleReadonly && strings.HasPrefix(name, AppUnitPrefix) {
+		return errcode.ErrForbidden.WithData(LogGuardData{Reason: ReasonAppLogAdminOnly})
+	}
+	return nil
+}
+
+// canViewLogs 服务端权威计算日志入口可见性（v1.2 D-12⑥，与 guardLogRead 同
+// 一口径）：admin 恒 true；readonly = 未命中前缀。list 与 detail 均随会话角色
+// 计算下发，前端据此渲染「日志」页签、不自行推断、不内置前缀（D-05 同一
+// 权威口径）。
+func canViewLogs(role, name string) bool {
+	return guardLogRead(role, name) == nil
+}
+
+// guardLogLines 校验 lines 档位（AUTH_012 field=lines：非档位值拒绝；省略由
+// 调用方先归一为 LogTailDefault）。
+func guardLogLines(lines int) *errcode.Error {
+	for _, v := range LogTailOptions {
+		if lines == v {
+			return nil
+		}
+	}
+	return errcode.ErrValidation.WithFields(errcode.FieldError{
+		Field: "lines", Message: "行数只支持 200、500、1000",
+	})
+}
+
+// guardLogCursor 校验续读游标格式（AUTH_012 field=afterCursor：LOG_CURSOR_
+// PATTERN 字符集与长度校验、不解析语义，D-10）。
+func guardLogCursor(cursor string) *errcode.Error {
+	if !logCursorRe.MatchString(cursor) {
+		return errcode.ErrValidation.WithFields(errcode.FieldError{
+			Field: "afterCursor", Message: "日志读取位置格式不正确，请重新加载",
+		})
+	}
+	return nil
+}
+
 // parseStateFilter 解析 list 的 state 过滤参数（SVC_002：逗号分隔
 // service_active_state 多值，如 active,failed；空串=不过滤；任一值非法整体
 // 拒绝——严格匹配不做空白宽容，R-14）。

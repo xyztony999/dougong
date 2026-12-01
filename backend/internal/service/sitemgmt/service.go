@@ -12,14 +12,16 @@ import (
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
 )
 
-// Service 是网站管理门面（18 接口的业务承载；handler 薄壳，不感知 HTTP）。
-// site 实时投影零持久化（I-07）；certificate 持久化经 store/sitemgmt。
+// Service 是网站管理门面（v0.7 起 28 接口的业务承载；handler 薄壳，不感知
+// HTTP）。site 实时投影零持久化（I-07）；certificate 与 site_exclusion 持久化
+// 经 store/sitemgmt。
 type Service struct {
 	gw         NginxGateway
 	phpfpm     PhpFpmGateway
 	acme       AcmeGateway
 	store      *storesitemgmt.Store
 	audit      AuditRecorder
+	trash      TrashIntake         // v0.7（D-25）：file-manager 回收站入站（nil=trashRoot 能力不可用，防御）
 	dnsVault   *DnsCredentialVault // v2.0（⚠️A20）：dns-cred.key 凭据保险库（可空=凭证功能不可用）
 	dataDir    string              // 面板数据目录（备份/托管证书/acme 账户与 webroot 派生基点）
 	backupRoot string              // {dataDir}/conf.backup（R-06）
@@ -41,6 +43,10 @@ type Options struct {
 	DefaultAccessLog string
 	DefaultErrorLog  string
 	DnsVault         *DnsCredentialVault // v2.0：nil 时 DNS 凭证功能返回错误（防御）
+	// TrashIntake v0.7（D-25）：file-manager 回收站入站 OHS（main 装配注入
+	// fileSvc）；nil 时 site/delete 的 trashRoot 路径按 SITE_018 保护性拒绝
+	//（fail-closed——面板自身不直接删除网站根目录，I-18）。
+	TrashIntake TrashIntake
 }
 
 // New 构造服务；clock 为 nil 用 time.Now（白盒测试可覆写）。
@@ -52,7 +58,7 @@ func New(gw NginxGateway, phpfpmGw PhpFpmGateway, acmeGw AcmeGateway,
 	}
 	s := &Service{
 		gw: gw, phpfpm: phpfpmGw, acme: acmeGw, store: store, audit: auditRec,
-		dataDir: dataDir, clock: time.Now, dnsVault: opts.DnsVault,
+		trash: opts.TrashIntake, dataDir: dataDir, clock: time.Now, dnsVault: opts.DnsVault,
 	}
 	s.backupRoot = orDefault(opts.BackupRoot, filepath.Join(dataDir, BackupDirName))
 	s.defaultAccessLog = orDefault(opts.DefaultAccessLog, NginxDefaultAccessLog)
