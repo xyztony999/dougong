@@ -1,0 +1,80 @@
+name: Integration
+
+# 实联集成测试：在 ubuntu runner 上真实安装 nginx / MySQL / Redis，用 install.sh 装好面板，
+# 再走一遍「初始化 → 登录 → 建站（nginx 真的把它服出来）→ 证书扫描 → 连上 MySQL / Redis」，
+# 最后用 Playwright 在真实浏览器里把全部侧栏页巡检一遍（e2e/）。
+#
+# 覆盖范围与边界：
+#   - 托管 runner 以 systemd 为 1 号进程时，install.sh 与面板的服务管理按真实流程执行；
+#     不是的话如实跳过这两项——日志与步骤摘要里都会标 SKIP。完整的能力表见
+#     .github/scripts/integration-env.sh（它会把表写进步骤摘要）。
+#   - 开机自启、重启后恢复、环境装包、Python 项目与 PM2 的 systemd 服务、终端、
+#     容器写操作、计划任务与备份的实际执行，在托管 runner 上测不了，不在本工作流范围。
+#
+# 这组测试还没有在 runner 上跑顺过，暂不阻断；跑稳之后删掉下面的 continue-on-error。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # 与 release.yml 相同的构建步骤（只出 linux/amd64）：测的是和发布同形态的二进制。
+      - name: Build frontend & embed
+        run: |
+          cd frontend && npm ci && npm run build && cd ..
+          rm -rf backend/web/dist
+          cp -r frontend/dist backend/web/dist
+          touch backend/web/dist/.gitkeep
+
+      - name: Build binary (version stamped)
+        run: |
+          LDFLAGS="-s -w \
+            -X github.com/dougong/dougong/internal/service/panel.buildVersion=ci-${GITHUB_SHA::7} \
+            -X github.com/dougong/dougong/internal/service/panel.buildGitCommit=${GITHUB_SHA::7} \
+            -X github.com/dougong/dougong/internal/service/panel.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          mkdir -p out
+          cd backend
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o ../out/dougong-linux-amd64 ./cmd/dougong
+
+      # 装好 nginx / MySQL / Redis，用 install.sh 装面板并启动；产出写到 $GITHUB_ENV 供后面两步使用。
+      # 路径用参数显式传给脚本，不依赖 sudo 是否允许保留环境变量。
+      - name: Prepare services and install the panel
+        run: sudo bash .github/scripts/integration-env.sh "$PWD/out/dougong-linux-amd64" "$GITHUB_ENV" "$GITHUB_STEP_SUMMARY"
+
+      # 面板的接口替这一步做特权操作，所以不需要 root。
+      - name: Smoke test against the installed panel (API)
+        run: node .github/scripts/integration-smoke.mjs
+
+      - name: Browser smoke test (Playwright)
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: ${{ env.SMOKE_BASE_URL }}
+          E2E_USERNAME: ${{ env.SMOKE_ADMIN_USER }}
+          E2E_PASSWORD: ${{ env.SMOKE_ADMIN_PASSWORD }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Collect diagnostics
+        if: failure()
+        run: sudo bash .github/scripts/integration-diag.sh

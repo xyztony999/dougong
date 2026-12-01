@@ -19,6 +19,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+
+      # 漏洞扫描：高危 / 严重让步骤失败，中低危只出现在报告里。
+      # --registry 写死官方源：npmmirror 一类镜像没有实现 audit 接口（返回 404），不能跟着本机 .npmrc 走。
+      # 存量依赖里有高危，暂不阻断；清完后删掉 continue-on-error。
+      - name: npm audit (high/critical fail)
+        continue-on-error: true
+        run: npm audit --audit-level=high --registry=https://registry.npmjs.org
+
       - run: npm run build        # vue-tsc --noEmit + vite build（frontend-rules F-06）
       - run: npx vitest run
 
@@ -37,3 +45,22 @@ jobs:
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+
+      # 禁 shell 字符串拼接执行外部命令（业务规则 R-08 / Gate 2 扫描项 G-01）。
+      # 检查规则与豁免写法见 backend/cmd/noshellcheck；存量豁免登记在 .github/noshellcheck/allowlist.txt。
+      - name: noshellcheck (no shell command strings)
+        run: go run ./cmd/noshellcheck -github -allowlist ../.github/noshellcheck/allowlist.txt .
+
+      # 漏洞扫描：govulncheck 只回答「代码是否调用了有漏洞的函数」，不分严重度；
+      # vulnpolicy enrich 联网把 GHSA / CVE 别名换成严重度，vulnpolicy check 再套「高危阻断、
+      # 中低危只报告」的口径（查不到分级的按高危处理，不会比 govulncheck 本身更宽松）。
+      # govulncheck -json 发现漏洞时也退出 0，非 0 说明扫描自身没跑完——直接失败。
+      # v0.7.0 起阻断：存量依赖的代码可达漏洞已清零（依赖升级见 CHANGELOG v0.7.0）。
+      - name: govulncheck (high/critical fail)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          govulncheck -json ./... > "$RUNNER_TEMP/govulncheck.json"
+          go run ./cmd/vulnpolicy enrich -in "$RUNNER_TEMP/govulncheck.json" -out "$RUNNER_TEMP/advisories.tsv"
+          go run ./cmd/vulnpolicy check -github -in "$RUNNER_TEMP/govulncheck.json" -advisories "$RUNNER_TEMP/advisories.tsv"

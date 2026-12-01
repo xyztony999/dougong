@@ -1,0 +1,5 @@
+# vulnpolicy enrich 输出：别名	严重度	CVSS 分	GitHub advisory 编号
+GHSA-high-0001	high	8.8	GHSA-high-0001
+CVE-2026-0002	critical	9.8	GHSA-cve-0002
+GHSA-med-0004	moderate	4.3	GHSA-med-0004
+GHSA-low-0005	low	2.1	GHSA-low-0005

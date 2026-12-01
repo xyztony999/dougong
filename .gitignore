@@ -27,3 +27,8 @@ backend/.secgate-probe.go
 # —— OS ——
 Thumbs.db
 .DS_Store
+
+# make test-linux 在某些 shell 下会把临时目录落到仓库内（交叉编译的测试二进制）
+backend/tmp/
+# 在仓库根误跑 vitest 会在此写缓存
+/node_modules/

@@ -1,0 +1,58 @@
+name: Sigstore keyless sign & verify
+description: >-
+  用 GitHub OIDC 身份做 Sigstore 无密钥签名：给列出的每个文件签名，并立刻用 README 里
+  写给用户的同一条命令校验一遍。每个输入文件旁生成 <文件名>.sigstore.json。
+  调用方必须声明 permissions.id-token: write；校验不过即失败，没签上名的产物不会流出后续步骤。
+
+inputs:
+  files:
+    description: 要签名的文件，每行一个，路径相对仓库根目录
+    required: true
+  identity:
+    description: 期望的签名身份，对应 cosign 的 --certificate-identity
+    required: true
+  issuer:
+    description: OIDC 颁发方，对应 cosign 的 --certificate-oidc-issuer
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # 用完整版本号：这个仓库没有维护 v4 这样的浮动大版本标签（只有 v3 及更早的）。
+    - uses: sigstore/cosign-installer@v4.1.4
+      with:
+        cosign-release: 'v3.1.6'
+
+    - name: Sign and verify
+      shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        SIGSTORE_IDENTITY: ${{ inputs.identity }}
+        SIGSTORE_ISSUER: ${{ inputs.issuer }}
+      run: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        count=0
+        while IFS= read -r f; do
+          [ -n "$f" ] || continue
+          if [ ! -f "$f" ]; then
+            echo "::error::要签名的文件不存在：$f"
+            exit 1
+          fi
+          echo "::group::sign $f"
+          # sign-blob 自己向 GitHub 取 OIDC 令牌（--oidc-provider=github-actions 会自动探测），不需要任何私钥文件。
+          cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          echo "::endgroup::"
+          echo "::group::verify $f"
+          # 与 README「校验发布包」是同一条命令：身份与颁发方对不上就失败。
+          cosign verify-blob "$f" --bundle "$f.sigstore.json" \
+            --certificate-identity "$SIGSTORE_IDENTITY" \
+            --certificate-oidc-issuer "$SIGSTORE_ISSUER"
+          echo "::endgroup::"
+          count=$((count + 1))
+        done <<< "$FILES"
+        if [ "$count" -eq 0 ]; then
+          echo "::error::没有传入任何要签名的文件"
+          exit 1
+        fi
+        echo "已签名并校验 $count 个文件；签名身份 $SIGSTORE_IDENTITY"
