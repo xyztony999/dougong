@@ -1,0 +1,15 @@
+# noshellcheck 豁免登记清单
+#
+# 这里只放「暂不方便改动的存量代码」。能改文件时优先用就地标注：
+# 在命中行或其上一行写 `//noshellcheck:allow <理由>`，然后删掉这里的条目。
+#
+# 每行一条，三项都不能为空：
+#   <文件路径> | <命中行内的特征子串> | <理由与登记依据>
+# - 文件路径按后缀匹配（相对 backend/ 或相对仓库根都行）
+# - 特征子串必须出现在命中的那一行里；那一行代码一旦改动，条目即失效，检查会报错
+# - 一条只许对应一行；没有任何命中的条目也视为失效
+#
+# 本地运行（在 backend/ 下）：
+#   go run ./cmd/noshellcheck -allowlist ../.github/noshellcheck/allowlist.txt .
+
+internal/adapter/cronx/runner.go | r.shellBin, "-c", command | A-C2（backend/tasks.md T07 的 G-01 人工核对登记）：计划任务「立即执行」按 cron 自身的语义代执行，命令串是独立的 argv 元素而非拼接，且原文取自 crontab 记录、不经请求参数

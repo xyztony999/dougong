@@ -1,0 +1,35 @@
+name: Signing rehearsal
+
+# 发布签名链路的演练：不打 tag、不发 Release，只验证「GitHub OIDC → Fulcio 证书 → cosign 签名 → 校验」
+# 这一整条链走得通。release.yml 与它共用同一个复合动作（.github/actions/sigstore-sign），
+# 所以这里通过，release.yml 里那一步的写法与 cosign 版本也就是对的。
+# 只能手动触发（Actions 页面 → Signing rehearsal → Run workflow）。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  # 与 release.yml 相同：换取 OIDC 令牌用。不给 contents: write，演练不可能发出 Release。
+  id-token: write
+
+env:
+  SIGSTORE_ISSUER: https://token.actions.githubusercontent.com
+  # 身份 = 仓库 + 工作流文件 + 触发的 ref。正式发布是 release.yml@refs/tags/vX.Y.Z，
+  # 演练只差工作流文件名与 ref（手动触发时是 refs/heads/<分支>）。
+  SIGSTORE_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/signing-rehearsal.yml@${{ github.ref }}
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make a scratch artifact
+        run: echo "sigstore rehearsal $(date -u +%Y-%m-%dT%H:%M:%SZ) $GITHUB_SHA" > rehearsal.txt
+
+      - name: Sign and verify (same action as release.yml)
+        uses: ./.github/actions/sigstore-sign
+        with:
+          files: rehearsal.txt
+          identity: ${{ env.SIGSTORE_IDENTITY }}
+          issuer: ${{ env.SIGSTORE_ISSUER }}

@@ -1,0 +1,19 @@
+{
+  "name": "dougong-panel-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "斗拱面板 Playwright 冒烟：登录、全部侧栏页巡检、少量关键读操作",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.20.7"
+  }
+}

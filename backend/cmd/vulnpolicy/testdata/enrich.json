@@ -1,0 +1,11 @@
+{"config":{"scanner_version":"v1.10.0","go_version":"go1.26.11"}}
+{"osv":{"id":"GO-E1","aliases":["GHSA-e-ok","CVE-e-ok"],"summary":"direct hit"}}
+{"osv":{"id":"GO-E2","aliases":["CVE-e-search"],"summary":"found via CVE search"}}
+{"osv":{"id":"GO-E3","aliases":["GHSA-e-404","CVE-e-none"],"summary":"nothing anywhere"}}
+{"osv":{"id":"GO-E4","aliases":["GHSA-e-boom"],"summary":"server error"}}
+{"osv":{"id":"GO-E5","aliases":["GHSA-e-skip"],"summary":"not called: must not be looked up"}}
+{"finding":{"osv":"GO-E1","trace":[{"module":"m","version":"v1","package":"m/p","function":"F"},{"module":"example.com/app","package":"example.com/app","function":"Run"}]}}
+{"finding":{"osv":"GO-E2","trace":[{"module":"m","version":"v1","package":"m/p","function":"F"},{"module":"example.com/app","package":"example.com/app","function":"Run"}]}}
+{"finding":{"osv":"GO-E3","trace":[{"module":"m","version":"v1","package":"m/p","function":"F"},{"module":"example.com/app","package":"example.com/app","function":"Run"}]}}
+{"finding":{"osv":"GO-E4","trace":[{"module":"m","version":"v1","package":"m/p","function":"F"},{"module":"example.com/app","package":"example.com/app","function":"Run"}]}}
+{"finding":{"osv":"GO-E5","trace":[{"module":"m","version":"v1","package":"m/p"}]}}

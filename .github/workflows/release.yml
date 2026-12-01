@@ -6,6 +6,14 @@ on:
 
 permissions:
   contents: write
+  # Sigstore 无密钥签名要向 GitHub 换取 OIDC 令牌；签名私钥由 Fulcio 短期签发，仓库里不保存任何密钥。
+  id-token: write
+
+env:
+  # 签名证书里的身份与颁发方。README「校验发布包」里的两条取值以这里为准，改了要同步改 README。
+  # tag 触发时 github.ref 形如 refs/tags/v1.2.3，身份即「仓库 + 工作流文件 + 触发的 ref」。
+  SIGSTORE_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+  SIGSTORE_ISSUER: https://token.actions.githubusercontent.com
 
 jobs:
   release:
@@ -48,6 +56,19 @@ jobs:
           tar -czf dougong-linux-arm64.tar.gz dougong-linux-arm64
           sha256sum *.tar.gz > sha256sums.txt
 
+      # 发布签名（Sigstore 无密钥）：两个安装包与 sha256sums.txt 各签一份，并当场用 README 里的命令校验。
+      # 这一步失败就不会往下走到 Create GitHub Release——签不上名的产物不会被发出去。
+      # 想在打 tag 之前确认这条链路可用：手动运行 signing-rehearsal.yml（不发 Release）。
+      - name: Sign artifacts (Sigstore keyless)
+        uses: ./.github/actions/sigstore-sign
+        with:
+          files: |
+            out/dougong-linux-amd64.tar.gz
+            out/dougong-linux-arm64.tar.gz
+            out/sha256sums.txt
+          identity: ${{ env.SIGSTORE_IDENTITY }}
+          issuer: ${{ env.SIGSTORE_ISSUER }}
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,9 +82,13 @@ jobs:
             echo "CHANGELOG.md has no section for $GITHUB_REF_NAME - refusing to publish without release notes" >&2
             exit 1
           fi
+          # *.sigstore.json 是对应的 Sigstore 签名包（证书 + 签名 + 透明日志证明），校验方法见 README。
           gh release create "$GITHUB_REF_NAME" \
             out/dougong-linux-amd64.tar.gz \
             out/dougong-linux-arm64.tar.gz \
             out/sha256sums.txt \
+            out/dougong-linux-amd64.tar.gz.sigstore.json \
+            out/dougong-linux-arm64.tar.gz.sigstore.json \
+            out/sha256sums.txt.sigstore.json \
             --title "Dougong $GITHUB_REF_NAME" \
             --notes-file release-notes.md
