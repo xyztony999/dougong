@@ -72,6 +72,7 @@ function openDetail(row: SiteListItem, atLog = false): void {
   drawerShow.value = true
 }
 
+/** 按 siteId 打开详情抽屉并定位到该块（建站弹窗「查看站点」/ 展开块清单点击某块共用） */
 function openDetailBySiteId(siteId: string): void {
   drawerSiteId.value = siteId
   drawerInitialLog.value = false
@@ -248,22 +249,31 @@ function originCell(row: SiteListItem): VNode {
 const columns = computed<DataTableColumns<SiteListItem>>(() => {
   const base: DataTableColumns<SiteListItem> = [
     /** v1.2 聚合条目行展开（D-17）：多块条目展开呈现块级清单（siteId/listen/enabled/
-     * 证书引用）；单块条目展开图标同样可用（结构统一）。 */
+     * 证书引用）；单块条目展开图标同样可用（结构统一）。
+     * v0.8 块级切换（PageSpec 4.4 边界①后半句）：点击某块 → 打开详情抽屉并定位到该块。 */
     {
       type: 'expand',
       renderExpand: (row) =>
-        h(
-          'div',
-          { class: 'block-list' },
-          row.blocks.map((b) =>
-            h('div', { class: 'block-row' }, [
-              h('span', { class: 'block-mono' }, b.siteId),
-              h('span', null, `监听 ${b.listen.join(' / ')}`),
-              h('span', null, b.enabled === 'enabled' ? '启用' : '停用'),
-              h('span', null, b.certRef ?? '无证书引用')
-            ])
+        h('div', { class: 'block-list' }, [
+          h('div', { class: 'block-list-hint' }, '点击某一块可在详情中查看并操作该块'),
+          ...row.blocks.map((b) =>
+            h(
+              'div',
+              {
+                class: 'block-row block-row--clickable',
+                role: 'button',
+                title: '查看这一块',
+                onClick: () => openDetailBySiteId(b.siteId)
+              },
+              [
+                h('span', { class: 'block-mono' }, b.siteId),
+                h('span', null, `监听 ${b.listen.join(' / ')}`),
+                h('span', null, b.enabled === 'enabled' ? '启用' : '停用'),
+                h('span', null, b.certRef ?? '无证书引用')
+              ]
+            )
           )
-        )
+        ])
     },
     { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
@@ -614,10 +624,22 @@ onMounted(() => {
   padding: 4px 12px;
   font-size: 12px;
 }
+.block-list-hint {
+  font-size: 12px;
+  opacity: 0.55;
+}
 .block-row {
   display: flex;
   gap: 16px;
   align-items: baseline;
+}
+.block-row--clickable {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.block-row--clickable:hover {
+  background-color: rgba(128, 128, 128, 0.1);
 }
 .block-mono {
   font-family: monospace;

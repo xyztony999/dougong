@@ -10,7 +10,9 @@
  *   （include 检测结论 D-22，reason 为服务端给出的自然语言原因可直接呈现）与
  *   unmanagedItems（移出管理清单 D-26），detail +securityHeaders（D-27），
  *   +remove-preview / delete / unmanage / manage / security-headers 五接口；
- *   SITE_005 data 增 unmanaged（v3.1）。
+ *   SITE_005 data 增 unmanaged（v3.1）；
+ * - v0.8：详情抽屉「server 块级切换」补落（D-17 代码对齐补记）——呈现层纯函数
+ *   currentBlockOf / applyToggleResult（当前块解析与启停响应按块回写）。
  */
 import type {
   AcmeChallenge,
@@ -773,4 +775,31 @@ export function securityHeadersToast(
     return '未发现面板添加的响应头，手工编写的已保留'
   }
   return enabled ? '已开启安全响应头并生效' : '已关闭安全响应头并生效'
+}
+
+/** ---- v0.8 增量（D-17 块级切换，PageSpec 4.4 代码对齐补记）：详情抽屉当前块纯函数 ---- */
+
+/**
+ * 详情抽屉「当前块」解析：按 siteId 从 blocks[] 取块级子项——顶部启停开关与证书 Card
+ * 呈现取此值（块级字段），不用组级聚合字段（enabled=任一块生效、证书=组内最优）。
+ * detail 未载入或 blocks[] 暂无该 siteId（切换瞬间 detail 尚为上一块的响应）返回 null。
+ */
+export function currentBlockOf(detail: SiteDetail | null, siteId: string): SiteBlock | null {
+  if (detail === null) return null
+  return detail.blocks.find((b) => b.siteId === siteId) ?? null
+}
+
+/**
+ * 启停写响应回写（PageSpec 4.4 块级切换边界②）：按响应 siteId 落到对应块（响应自带
+ * siteId，不依赖发起时的选中态），并重算组级 enabled（聚合口径=任一块生效）。
+ * 返回新对象、不修改入参；blocks[] 无该 siteId 时原样返回（抽屉已切到别的站点等）。
+ */
+export function applyToggleResult(detail: SiteDetail, r: SiteToggleResult): SiteDetail {
+  if (!detail.blocks.some((b) => b.siteId === r.siteId)) return detail
+  const blocks = detail.blocks.map((b) => (b.siteId === r.siteId ? { ...b, enabled: r.enabled } : b))
+  return {
+    ...detail,
+    blocks,
+    enabled: blocks.some((b) => b.enabled === 'enabled') ? 'enabled' : 'disabled'
+  }
 }
