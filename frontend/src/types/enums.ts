@@ -260,6 +260,24 @@ export const SITE_LOG_TYPE: Record<SiteLogType, DictItem> = {
   error: { label: '错误日志', tag: 'default' }
 }
 
+/** site_origin：panel / existing（v3.0 站点来源，D-24 读时推导；panel=blue「面板创建」/ existing=gray「存量导入」） */
+export type SiteOrigin = 'panel' | 'existing'
+export const SITE_ORIGIN: Record<SiteOrigin, DictItem> = {
+  panel: { label: '面板创建', tag: 'info' },
+  existing: { label: '存量导入', tag: 'default' }
+}
+
+/**
+ * include_coverage_status：ok / partial / unknown（v3.0 配置加载目录检测结论，D-22；
+ * ok=green「配置目录正常」/ partial·unknown=orange——检测态非状态机）。
+ */
+export type IncludeCoverageStatus = 'ok' | 'partial' | 'unknown'
+export const INCLUDE_COVERAGE_STATUS: Record<IncludeCoverageStatus, DictItem> = {
+  ok: { label: '配置目录正常', tag: 'success' },
+  partial: { label: '加载情况可能不准', tag: 'warning' },
+  unknown: { label: '无法读取 nginx 主配置', tag: 'warning' }
+}
+
 /** ---- database-mgmt 字典（api-database-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** db_engine：mysql / mariadb / redis / mongodb（v1.2 +mongodb；mysql/mariadb=blue→info；redis=purple——NTag 无紫色语义型，视图层 rgba 语义色承载，见 views/database-mgmt/render.ts；mongodb=green→success） */
@@ -337,8 +355,10 @@ export const LISTEN_PORT_STATE: Record<ListenPortState, DictItem> = {
 /** ---- terminal 字典（api-terminal.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /**
- * terminal_end_reason：closed 帧断开原因（6 值含 D3 增补 protocol_error）。
- * 颜色：self_close=gray / idle_timeout·hard_limit=orange / panel_session_invalid=blue / network_error·protocol_error=red。
+ * terminal_end_reason：closed 帧断开原因（7 值：6 值含 D3 增补 protocol_error + v1.3 增补 target_gone，
+ * 已入池 04-business-enum.md）。颜色：self_close=gray / idle_timeout·hard_limit·target_gone=orange /
+ * panel_session_invalid=blue / network_error·protocol_error=red。
+ * target_gone 仅容器内终端会话出现（承载对象被停止、重启或删除——v1.5 口径统一，PageSpec 第 3 节）。
  */
 export type TerminalEndReason =
   | 'self_close'
@@ -347,20 +367,27 @@ export type TerminalEndReason =
   | 'panel_session_invalid'
   | 'network_error'
   | 'protocol_error'
+  | 'target_gone'
 export const TERMINAL_END_REASON: Record<TerminalEndReason, DictItem> = {
   self_close: { label: '会话已关闭', tag: 'default' },
   idle_timeout: { label: '会话因 30 分钟无操作已自动断开（服务端持续输出不重置计时）', tag: 'warning' },
   hard_limit: { label: '会话已达最长 8 小时上限被断开，如需继续请新建会话', tag: 'warning' },
   panel_session_invalid: { label: '面板登录会话已失效，终端已断开——请重新登录', tag: 'info' },
   network_error: { label: '连接中断（网络异常或浏览器休眠）', tag: 'error' },
-  protocol_error: { label: '连接因协议异常被断开', tag: 'error' }
+  protocol_error: { label: '连接因协议异常被断开', tag: 'error' },
+  target_gone: { label: '容器已停止、重启或已删除，终端已断开', tag: 'warning' }
 }
 
-/** terminal_identity_source：panel_run_user / specified_system_user（新建会话身份来源 radio，api R-18 两分支） */
-export type TerminalIdentitySource = 'panel_run_user' | 'specified_system_user'
+/**
+ * terminal_identity_source：panel_run_user / specified_system_user + v1.3 增补 container_exec（已入池）。
+ * 新建会话对话框仅列前两值（container_exec 仅经容器内终端通道进入、ready 帧 identity.source 回显，
+ * PageSpec 第 5 节——对话框为显式两 radio，不遍历本字典）。
+ */
+export type TerminalIdentitySource = 'panel_run_user' | 'specified_system_user' | 'container_exec'
 export const TERMINAL_IDENTITY_SOURCE: Record<TerminalIdentitySource, DictItem> = {
   panel_run_user: { label: '默认身份（面板运行用户，通常 root）', tag: 'default' },
-  specified_system_user: { label: '指定系统用户', tag: 'default' }
+  specified_system_user: { label: '指定系统用户', tag: 'default' },
+  container_exec: { label: '容器内终端（以容器默认用户运行）', tag: 'default' }
 }
 
 /** closed 帧 reason 收窄（parseServerFrame 入库前判定；未知值不构造 closed 帧） */
@@ -371,13 +398,16 @@ export function isTerminalEndReason(v: unknown): v is TerminalEndReason {
     v === 'hard_limit' ||
     v === 'panel_session_invalid' ||
     v === 'network_error' ||
-    v === 'protocol_error'
+    v === 'protocol_error' ||
+    v === 'target_gone'
   )
 }
 
-/** identitySource 收窄（ready 帧 identity.source / 握手参数共用） */
+/** identitySource 收窄（ready 帧 identity.source / 握手参数共用；握手端点不接受 container_exec——TERM_005 兜底） */
 export function isTerminalIdentitySource(v: unknown): v is TerminalIdentitySource {
-  return v === 'panel_run_user' || v === 'specified_system_user'
+  return (
+    v === 'panel_run_user' || v === 'specified_system_user' || v === 'container_exec'
+  )
 }
 
 /** ---- cron-backup 字典（api-cron-backup.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
@@ -478,96 +508,195 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = {
 }
 
 /**
- * 审计细粒度动作码（api-account-auth.md 3.4 业务常量 15 个 + api-panel-core.md 3.4 3 个，
- * 值逐字对齐）。中文释义为前端展示层文案（api 常量表未给文案）。
+ * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.4 §3.4
+ * 「审计动作码中文释义」170 码全量，v0.7 Gate 1 W-01 落实；PageSpec account-auth 第 3 节
+ * auditActionLabel 行）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
+ * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
 export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = {
-  login_success: '登录成功',
-  login_failed: '登录失败',
-  account_locked: '账户锁定',
-  account_unlocked: '账户解锁',
-  logout: '登出',
+  // account-auth（20）
+  account_locked: '锁定账户',
+  account_unlocked: '解除账户锁定',
+  audit_exported: '导出审计日志',
+  audit_purged: '清理审计日志',
   force_logout: '强制下线',
+  init_completed: '完成初始化',
+  login_failed: '登录失败',
+  login_success: '登录成功',
+  logout: '退出登录',
+  password_changed: '修改密码',
+  password_reset: '重置密码',
+  recovery_codes_generated: '生成恢复码',
+  second_factor_disabled: '关闭两步验证',
+  totp_disabled: '关闭动态码验证',
+  totp_enabled: '开启动态码验证',
   user_created: '创建用户',
   user_deleted: '删除用户',
-  password_reset: '重置密码',
-  password_changed: '修改密码',
   username_changed: '修改用户名',
-  second_factor_disabled: '紧急关闭两步验证（CLI）',
-  totp_enabled: '启用 TOTP',
-  totp_disabled: '解绑 TOTP',
-  init_completed: '初始化完成',
-  audit_exported: '导出审计',
-  audit_purged: '审计清理',
-  panel_config_changed: '面板配置变更',
-  panel_cert_updated: '面板证书更新',
-  panel_entry_path_regenerated: '重新生成安全入口',
-  // site-mgmt（api-site-mgmt.md 3.4 业务常量 13 个，值逐字对齐）
-  site_created: '创建站点',
-  site_updated: '编辑站点',
-  proxy_updated: '编辑反向代理参数',
-  site_source_saved: '保存站点源码',
-  site_enabled: '启用站点',
+  webauthn_deleted: '删除 passkey',
+  webauthn_registered: '注册 passkey',
+  // panel-core（7）
+  panel_cert_renewal_retried: '重试证书续期',
+  panel_cert_renewed: '续期面板证书',
+  panel_cert_requested: '申请面板证书',
+  panel_cert_updated: '更新面板证书',
+  panel_config_changed: '修改面板配置',
+  panel_entry_path_regenerated: '重新生成安全入口路径',
+  panel_session_timeout_changed: '修改会话时长',
+  // db-tools（7）
+  dbt_credential_refreshed: '同步数据库连接信息',
+  dbt_credential_rotated: '更换工具访问密码',
+  dbt_install_started: '开始安装数据库工具',
+  dbt_task_finished: '结束数据库工具任务',
+  dbt_tool_accessed: '打开数据库工具',
+  dbt_uninstall_started: '开始卸载数据库工具',
+  dbt_upgrade_started: '开始升级数据库工具',
+  // site-mgmt（21）
+  cert_deleted: '删除站点证书',
+  cert_deployed: '部署证书到站点',
+  cert_manual_renewed: '手动续期站点证书',
+  cert_renewal_retried: '重试续期站点证书',
+  cert_renewed: '自动续期站点证书',
+  cert_replaced: '替换导入的证书',
+  cert_requested: '申请站点证书',
+  cert_undeployed: '撤销站点证书部署',
+  dns_credential_created: '新增 DNS 凭证',
+  dns_credential_deleted: '删除 DNS 凭证',
+  nginx_reloaded: '重载 nginx 配置',
+  proxy_updated: '修改反向代理设置',
+  site_created: '新建站点',
+  site_deleted: '删除站点',
   site_disabled: '停用站点',
-  nginx_reloaded: '重载 nginx',
-  cert_requested: '申请证书',
-  cert_deployed: '部署证书',
-  cert_undeployed: '解除部署证书',
-  cert_renewal_retried: '重试证书续期',
-  cert_deleted: '删除证书',
-  cert_renewed: '证书自动续期',
-  // database-mgmt（api-database-mgmt.md 3.4 业务常量 D-13 审计动作码 13 个，值逐字对齐）
-  instance_rescanned: '手动重新探测实例',
-  instance_credentials_set: '配置实例账号密码',
-  instance_removed: '移除实例',
-  database_created: '创建数据库',
+  site_enabled: '启用站点',
+  site_managed: '重新管理站点',
+  site_security_headers_updated: '修改安全响应头',
+  site_source_saved: '保存站点配置文件',
+  site_unmanaged: '移出站点管理',
+  site_updated: '修改站点',
+  // cron-backup（13）
+  backup_artifact_downloaded: '下载备份文件',
+  backup_job_created: '新建备份任务',
+  backup_job_deleted: '删除备份任务',
+  backup_job_disabled: '停用备份任务',
+  backup_job_enabled: '启用备份任务',
+  backup_job_updated: '修改备份任务',
+  backup_rotated: '清理过期备份',
+  backup_run_interrupted: '标记备份任务中断',
+  backup_run_triggered: '手动执行备份',
+  cron_job_created: '新建计划任务',
+  cron_job_deleted: '删除计划任务',
+  cron_job_triggered: '立即执行计划任务',
+  cron_job_updated: '修改计划任务',
+  // database-mgmt（28）
+  database_created: '新建数据库',
   database_dropped: '删除数据库',
-  dbuser_created: '创建数据库用户',
+  database_exported: '导出数据库',
+  database_imported: '导入数据库',
+  dbuser_created: '新建数据库用户',
   dbuser_deleted: '删除数据库用户',
-  dbuser_granted: '库级授权',
-  dbuser_revoked: '回收库级授权',
-  instance_root_password_changed: '修改 MySQL root 密码',
-  database_exported: '导出数据库备份',
-  database_imported: '导入数据库备份',
+  dbuser_granted: '授予用户权限',
+  dbuser_revoked: '收回用户权限',
+  instance_bootstrapped: '创建数据库管理账号',
+  instance_credentials_set: '设置数据库账号密码',
+  instance_merged: '合并重复的实例记录',
+  instance_removed: '解除数据库实例管理',
+  instance_rescanned: '重新扫描数据库实例',
+  instance_root_password_changed: '修改 root 密码',
+  mongo_collection_created: '新建 Mongo 集合',
+  mongo_collection_dropped: '删除 Mongo 集合',
+  mongo_database_dropped: '删除 Mongo 数据库',
+  mongo_document_deleted: '删除 Mongo 文档',
+  mongo_document_inserted: '新增 Mongo 文档',
+  mongo_document_updated: '修改 Mongo 文档',
+  mongo_user_created: '新建 Mongo 用户',
+  mongo_user_deleted: '删除 Mongo 用户',
+  mongo_user_granted: '授予 Mongo 用户权限',
+  mongo_user_revoked: '收回 Mongo 用户权限',
   redis_password_set: '设置 Redis 密码',
-  // terminal（api-terminal.md 3.4 业务常量 2 个，值逐字对齐；开合审计经 account-auth 落库，D-06）
-  terminal_session_opened: '开启终端会话',
+  row_deleted: '删除数据行',
+  row_updated: '修改数据行',
+  table_dropped: '删除数据表',
+  // file-manager（14）
+  file_archived: '压缩打包文件',
+  file_chmod: '修改文件权限',
+  file_chown: '修改文件所有者',
+  file_content_saved: '保存文件内容',
+  file_created: '新建文件',
+  file_deleted: '删除文件',
+  file_downloaded: '下载文件',
+  file_moved: '移动文件',
+  file_renamed: '重命名文件',
+  file_unarchived: '解压文件',
+  file_uploaded: '上传文件',
+  path_scope_updated: '修改路径边界设置',
+  trash_purged: '清空回收站',
+  trash_restored: '还原回收站文件',
+  // terminal（2）
   terminal_session_closed: '关闭终端会话',
-  // firewall（api-firewall.md 3.4 业务常量 2 个，值逐字对齐；审计经 account-auth AuditService.Record 落库，D-09）
-  firewall_rule_created: '添加防火墙规则',
-  firewall_rule_deleted: '删除防火墙规则',
-  // docker-mgmt（api-docker-mgmt.md 3.4 业务常量 13 个，值逐字对齐；审计经 account-auth AuditService.Record 落库，D-09）
+  terminal_session_opened: '打开终端会话',
+  // service-mgmt（5）
+  service_disabled: '关闭服务自启',
+  service_enabled: '开启服务自启',
+  service_restarted: '重启服务',
+  service_started: '启动服务',
+  service_stopped: '停止服务',
+  // env-mgmt（12）
+  env_bootstrap: '完成环境安装后配置',
+  env_config_updated: '保存环境配置',
+  env_install_started: '开始安装环境',
+  env_repo_configured: '配置软件仓库',
+  env_service_disabled: '关闭环境服务自启',
+  env_service_enabled: '开启环境服务自启',
+  env_service_restarted: '重启环境服务',
+  env_service_started: '启动环境服务',
+  env_service_stopped: '停止环境服务',
+  env_task_finished: '结束环境任务',
+  env_uninstall_started: '开始卸载环境',
+  env_upgrade_started: '开始升级环境',
+  // app-mgmt（10）
+  app_health_updated: '修改健康检查设置',
+  app_params_updated: '修改启动参数',
+  app_service_disabled: '关闭应用自启',
+  app_service_enabled: '开启应用自启',
+  app_service_restarted: '重启应用服务',
+  app_service_started: '启动应用服务',
+  app_service_stopped: '停止应用服务',
+  app_site_linked: '创建应用站点', // app-mgmt / docker-mgmt 双模块同码（字典单行登记）
+  app_task_finished: '结束应用任务',
+  app_task_started: '发起应用任务',
+  // docker-mgmt（22+1：app_site_linked 见上，双模块同码单行）
+  app_created: '新建面板应用',
+  app_deleted: '删除面板应用',
+  app_service_op: '操作面板应用服务',
+  compose_down: '停止 Compose 项目',
+  compose_project_created: '新建 Compose 项目',
+  compose_project_deleted: '删除 Compose 项目',
+  compose_restarted: '重启 Compose 项目',
+  compose_up: '启动 Compose 项目',
+  container_created: '新建容器',
+  container_deleted: '删除容器',
+  container_paused: '暂停容器',
+  container_restarted: '重启容器',
   container_started: '启动容器',
   container_stopped: '停止容器',
-  container_restarted: '重启容器',
-  container_paused: '暂停容器',
-  container_unpaused: '恢复容器',
-  container_deleted: '删除容器',
-  image_pulled: '拉取镜像',
+  container_terminal_closed: '关闭容器终端',
+  container_terminal_opened: '打开容器终端',
+  container_unpaused: '取消暂停容器',
   image_deleted: '删除镜像',
-  volume_deleted: '删除卷',
-  network_deleted: '删除网络',
-  compose_up: 'Compose up',
-  compose_down: 'Compose down',
-  compose_restarted: '重启 Compose 项目',
-  // cron-backup（api-cron-backup.md 3.4 业务常量 10 个，值逐字对齐；审计经 account-auth AuditService.Record 落库，3.2）
-  cron_job_created: '创建计划任务',
-  cron_job_updated: '编辑计划任务',
-  cron_job_deleted: '删除计划任务',
-  cron_job_triggered: '手动触发计划任务',
-  backup_job_created: '创建备份任务',
-  backup_job_updated: '编辑备份任务',
-  backup_job_deleted: '删除备份任务',
-  backup_run_triggered: '立即执行备份',
-  backup_artifact_downloaded: '下载备份产物',
-  backup_rotated: '备份轮转清理',
-  // db-tools（api-db-tools.md 3.4 业务常量 D-16 审计动作码 6 个，值逐字对齐；detail 脱敏不含凭据/口令/令牌）
-  dbt_install_started: '发起工具安装',
-  dbt_upgrade_started: '发起工具升级',
-  dbt_uninstall_started: '发起工具卸载',
-  dbt_task_finished: '工具部署任务结束',
-  dbt_tool_accessed: '打开数据库工具',
-  dbt_credential_rotated: '重置工具访问密码'
+  image_pulled: '拉取镜像',
+  network_created: '新建容器网络',
+  network_deleted: '删除容器网络',
+  volume_created: '新建数据卷',
+  volume_deleted: '删除数据卷',
+  // firewall（8）
+  firewall_address_rule_created: '添加名单条目',
+  firewall_address_rule_deleted: '删除名单条目',
+  firewall_rule_created: '添加端口规则',
+  firewall_rule_deleted: '删除端口规则',
+  firewall_service_rule_created: '添加服务规则',
+  firewall_service_rule_deleted: '删除服务规则',
+  firewall_zone_default_changed: '切换默认区域',
+  firewall_zone_interface_changed: '调整网卡所属区域'
 }
 
 export const AUDIT_ACTION_CODES: readonly string[] = Object.keys(AUDIT_ACTION_TEXT)
@@ -714,6 +843,16 @@ export type AppRuntime = 'python' | 'node'
 export const APP_RUNTIME: Record<AppRuntime, DictItem> = {
   python: { label: 'Python', tag: 'info' },
   node: { label: 'Node', tag: 'default' }
+}
+
+/** app_health_status（v0.7 C6，api-app-mgmt v1.6 D-19/D-20，与池/api/前端三方 S8 同值）：
+ *  健康结论三态——unknown 含「未配置」与「尚未检查」两种情形（tooltip 说明）；
+ *  结论为后台探测循环的内存结果，面板只检查不处置。 */
+export type AppHealthStatus = 'healthy' | 'unhealthy' | 'unknown'
+export const APP_HEALTH_STATUS: Record<AppHealthStatus, DictItem> = {
+  healthy: { label: '健康', tag: 'success' },
+  unhealthy: { label: '异常', tag: 'error' },
+  unknown: { label: '未知', tag: 'default' }
 }
 
 /** docker_app_state（ADR-033）：面板应用实况聚合状态（非状态机，零持久化） */

@@ -36,10 +36,24 @@ const categoryOptions: SelectOption[] = (Object.keys(AUDIT_CATEGORY) as AuditCat
   (value) => ({ label: AUDIT_CATEGORY[value].label, value })
 )
 
+/**
+ * 动作筛选项（v0.7 W-01 建议②）：api-account-auth.md v2.4 §3.4 字典全量 170 码作建议项
+ * （label=释义、value=码）；NSelect filterable+tag 支持自由输入表外码筛选——未知/新码不再
+ * 因不在选项内而不可筛。
+ */
 const actionOptions: SelectOption[] = Object.entries(AUDIT_ACTION_TEXT).map(([value, label]) => ({
-  label: `${label}（${value}）`,
+  label,
   value
 }))
+
+/** 输入按释义或动作码匹配（输入往往是码本身，而建议项显示的是释义——两边都要命中） */
+function matchActionOption(pattern: string, option: SelectOption): boolean {
+  const input = pattern.toLowerCase()
+  return (
+    (typeof option.label === 'string' && option.label.toLowerCase().includes(input)) ||
+    (typeof option.value === 'string' && option.value.toLowerCase().includes(input))
+  )
+}
 
 /** 组装筛选参数（时间范围 ISO UTC 转换、to 闭合至当日末） */
 function buildFilter(): AuditFilter {
@@ -78,15 +92,20 @@ const columns: DataTableColumns<AuditLogItem> = [
     title: '动作',
     key: 'action',
     width: 140,
-    render: (row) =>
-      h(
+    // 动作码原值；tooltip=字典中文释义（api-account-auth.md v2.4 §3.4 170 码全量）；
+    // 表外码原样显示动作码、不出 tooltip、不虚构释义（PageSpec 4.3）
+    render: (row) => {
+      const label = AUDIT_ACTION_TEXT[row.action]
+      if (label === undefined) return h('span', { class: 'mono' }, row.action)
+      return h(
         NTooltip,
         null,
         {
           trigger: () => h('span', { class: 'mono' }, row.action),
-          default: () => AUDIT_ACTION_TEXT[row.action] ?? row.action
+          default: () => label
         }
       )
+    }
   },
   {
     title: '对象',
@@ -235,10 +254,12 @@ onMounted(() => {
           <n-select
             v-model:value="action"
             :options="actionOptions"
+            :filter="matchActionOption"
             filterable
+            tag
             clearable
             placeholder="全部"
-            style="width: 200px"
+            style="width: 220px"
           />
         </n-form-item>
         <n-form-item label="对象类型">

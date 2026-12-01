@@ -1,11 +1,15 @@
 <script setup lang="ts">
 /**
- * 高级管理入口（database-mgmt PageSpec v1.5 6.8，db-tools 集成消费，admin 专属）：
+ * 高级管理入口（database-mgmt PageSpec v1.7 6.8，db-tools 集成消费，admin 专属）：
  * 实例行/库行「高级管理」按钮 → 工具状态懒加载判定（dbtoolStore.ensureLoaded）→
  * 已装+运行中 → dbtoolOpen → window.open 新标签页（db-tools 4.4 裁定 noopener）；
  * 未装 → 引导安装弹窗（依赖就绪度+环境管理链接+到工具管理安装）；
  * 运行态 false/null → 「工具服务未运行」提示+到工具管理查看+可选重试打开（DBT_012 兜底）；
- * mongo-express boundInstanceId 绑定校验（不一致明示绑定实例+仍要打开/重新部署二选）。
+ * mongo-express boundInstanceId 绑定校验（不一致明示绑定实例+仍要打开/重新部署二选）；
+ * credentialStale===true → 打开前先出短暂提示「工具保存的登录信息与实例当前不一致，
+ * 正在自动同步，请稍候」（v1.7 步骤 7，message.info 不阻断不弹窗，同步耗时由打开按钮
+ * loading 覆盖；不提供单独「同步」按钮——同步在打开时由后端完成；entryPathStale 不在
+ * 本模块呈现——面板安全入口路径事项，专属标记归 db-tools 工具页）。
  * 引擎映射：mysql/mariadb→phpmyadmin、mongodb→mongo_express、redis 无入口（OUT，
  * 父级不渲染本组件）；readonly 负空间——父级不渲染 + 本组件角色兜底不渲染。
  * 错误分流：DBT_004→未装引导；DBT_006→配置账号密码引导；AUTH_008 拦截器双保险。
@@ -22,6 +26,7 @@ import type { DbEngine } from '@/types/enums'
 import type { DbToolItem } from '@/types/dbtool'
 import {
   DBTOOL_ACCESS_TOOLTIP,
+  DBTOOL_CREDENTIAL_STALE_HINT,
   dbtErrorText,
   depsMissingSummary,
   instanceIdentityText,
@@ -69,6 +74,11 @@ function boundIdentityOf(boundInstanceId: number): string {
 async function doOpen(tool: DbToolItem): Promise<void> {
   busy.value = true
   try {
+    // v1.7 步骤 7：登录信息待同步 → 打开前先出短暂提示（不阻断；同步在后端打开链路内
+    // 完成，耗时由本按钮 loading 覆盖；null/false 不提示——JSON null≠undefined 显式判空）
+    if (tool.credentialStale === true) {
+      message.info(DBTOOL_CREDENTIAL_STALE_HINT)
+    }
     const res = await dbtoolOpen(
       tool.toolType,
       tool.toolType === 'phpmyadmin' ? props.instanceId : undefined

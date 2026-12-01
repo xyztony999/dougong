@@ -3,13 +3,16 @@
  * （PageSpec db-tools v1.2 第 3 节颜色方案 / 4.1 / 4.3 / 4.4 / database-mgmt 6.8 引擎映射）
  * + DBT_001~012 错误码全覆盖防缺码回归锚点（api-db-tools.md v1.3 3.4）
  * + v1.2 自动 nginx 落地呈现（landingPort/autoCreated 可空纪律/访问形态/安装成功放行
- * 提示/reason 细分引导，api D-19/D-22/D-23）。
+ * 提示/reason 细分引导，api D-19/D-22/D-23）
+ * + v0.7 待同步状态三字段（entryPathStale/credentialStale/landingLoaded additive 可空）
+ * 与高级入口 credentialStale 短提示文案锚点（database-mgmt PageSpec 6.8 步骤 7）。
  */
 import { describe, expect, it } from 'vitest'
 import { DB_TOOL_TASK_ACTION, DB_TOOL_TASK_STATUS, DB_TOOL_TYPE } from '../enums'
 import type { DbToolItem } from '../dbtool'
 import {
   DBT_ERROR_TEXT,
+  DBTOOL_CREDENTIAL_STALE_HINT,
   DBTOOL_LANDING_PORT,
   DBTOOL_PAGE_INTRO,
   DBTOOL_PATH_PREFIX,
@@ -30,10 +33,11 @@ import {
   landingTag,
   openToastText,
   runningStateTag,
+  syncStateTags,
   toolForEngine
 } from '../dbtool'
 
-/** DbToolItem 测试夹具（api v1.3 全字段形状；默认=已装自动落地块形态，over 覆盖可空分支） */
+/** DbToolItem 测试夹具（api v1.9 全字段形状；默认=已装自动落地块形态，over 覆盖可空分支） */
 function toolItem(over: Partial<DbToolItem> = {}): DbToolItem {
   return {
     toolType: 'phpmyadmin',
@@ -51,6 +55,9 @@ function toolItem(over: Partial<DbToolItem> = {}): DbToolItem {
     landingPort: 18090,
     autoCreated: true,
     landingTlsPort: null,
+    entryPathStale: null,
+    credentialStale: null,
+    landingLoaded: null,
     ...over
   }
 }
@@ -376,5 +383,107 @@ describe('失败原因引导 dbtFailureGuide（v1.2，api D-22 reason 细分，P
     expect(dbtFailureGuide('面板重启中断')).toBeNull()
     expect(dbtFailureGuide(null)).toBeNull()
     expect(dbtFailureGuide('')).toBeNull()
+  })
+})
+
+describe('v0.7 tool/list 待同步状态三字段与高级入口提示（api-db-tools v1.7/v1.9 additive；database-mgmt PageSpec 6.8 步骤 7）', () => {
+  it('DBTOOL_CREDENTIAL_STALE_HINT 中性口径逐字（Gate 1 I-02 订正：不指明原因——true 含密码已改/旧档案待补登记/实例未配置登录信息）', () => {
+    expect(DBTOOL_CREDENTIAL_STALE_HINT).toBe(
+      '工具保存的登录信息与实例当前不一致，正在自动同步，请稍候'
+    )
+    expect(DBTOOL_CREDENTIAL_STALE_HINT).not.toContain('凭据')
+    expect(DBTOOL_CREDENTIAL_STALE_HINT).not.toContain('已修改')
+  })
+
+  it('三字段夹具透传（boolean|null 三态：true/false/null；JSON null≠undefined 显式判空）', () => {
+    const stale = toolItem({ toolType: 'mongo_express', credentialStale: true })
+    expect(stale.credentialStale).toBe(true)
+    expect(stale.entryPathStale).toBeNull()
+    expect(stale.landingLoaded).toBeNull()
+    const notStale = toolItem({ credentialStale: false })
+    expect(notStale.credentialStale).toBe(false) // 显式 false≠null：仅 ===true 才提示
+    const loaded = toolItem({ landingLoaded: false })
+    expect(loaded.landingLoaded).toBe(false)
+  })
+
+  it('phpmyadmin credentialStale 恒 null 语义（signon 实时取值无同步语义，api D-28⑦）', () => {
+    // 夹具默认 phpmyadmin credentialStale=null——消费方（AdvancedManageEntry）===true 才提示
+    expect(toolItem().credentialStale).toBeNull()
+    expect(toolItem().credentialStale === true).toBe(false)
+  })
+})
+
+describe('v1.5 工具卡片同步状态标记 syncStateTags（PageSpec admin/readonly 4.1 同步状态区块；api D-27/D-28/D-19⑨）', () => {
+  it('三者同时为真时并排显示（顺序=PageSpec 区块字段序）', () => {
+    const tags = syncStateTags(
+      toolItem({
+        toolType: 'mongo_express',
+        entryPathStale: true,
+        landingLoaded: false,
+        credentialStale: true
+      })
+    )
+    expect(tags.map((t) => t.key)).toEqual(['entryPathStale', 'landingLoaded', 'credentialStale'])
+    expect(tags.map((t) => t.label)).toEqual([
+      '访问配置待同步',
+      '工具配置未被 nginx 加载',
+      '连接信息待同步'
+    ])
+  })
+
+  it('entryPathStale：仅 ===true 渲染（false/null 不渲染——打开时自动跟随，api D-27 收窄语义）', () => {
+    expect(syncStateTags(toolItem({ entryPathStale: null }))).toEqual([])
+    expect(syncStateTags(toolItem({ entryPathStale: false }))).toEqual([])
+    const only = syncStateTags(toolItem({ entryPathStale: true }))
+    expect(only).toHaveLength(1)
+    expect(only[0]?.label).toBe('访问配置待同步')
+    expect(only[0]?.tooltip).toBe(
+      '访问配置需要同步（旧版本安装的工具需把内部访问地址迁到新路径，或面板安全入口路径已变更），打开工具时自动同步'
+    )
+  })
+
+  it('landingLoaded：仅 ===false 渲染（null=未装/既有面板域块/结论 partial·unknown 不下结论）；tooltip 给处理方法、只提示不搬移', () => {
+    expect(syncStateTags(toolItem({ landingLoaded: true }))).toEqual([])
+    expect(syncStateTags(toolItem({ landingLoaded: null }))).toEqual([])
+    const only = syncStateTags(toolItem({ landingLoaded: false }))
+    expect(only).toHaveLength(1)
+    expect(only[0]?.label).toBe('工具配置未被 nginx 加载')
+    expect(only[0]?.tooltip).toBe(
+      '工具访问配置文件所在目录没有被 nginx 加载，工具当前不可达；请检查 nginx 主配置的 include 设置，或手工把文件移动到已加载的目录（面板不会自动移动；站点管理页可见同一检测结果）'
+    )
+  })
+
+  it('credentialStale：仅 ===true 渲染且 tooltip 覆盖三情形（Gate 1 W-07）、用「登录信息/连接信息」不用「凭据」（W-05）', () => {
+    expect(syncStateTags(toolItem({ credentialStale: true }))).toHaveLength(1)
+    expect(syncStateTags(toolItem({ credentialStale: false }))).toEqual([])
+    expect(syncStateTags(toolItem({ credentialStale: null }))).toEqual([])
+    const tooltip = syncStateTags(
+      toolItem({ toolType: 'mongo_express', credentialStale: true })
+    )[0]?.tooltip
+    expect(tooltip).toBe(
+      '数据库的登录信息与工具记录的不一致：可能是实例密码已修改，或面板升级后尚未同步过（首次打开会自动补齐），或实例还没有配置登录信息（需先到数据库管理完成配置）；前两种情形打开工具时自动同步'
+    )
+    expect(tooltip).toContain('密码已修改')
+    expect(tooltip).toContain('面板升级后尚未同步过')
+    expect(tooltip).toContain('还没有配置登录信息')
+    expect(tooltip).not.toContain('凭据')
+  })
+
+  it('phpmyadmin credentialStale 恒 null 不渲染（signon 实时取值无同步语义）', () => {
+    expect(syncStateTags(toolItem())).toEqual([])
+  })
+
+  it('未装条目（三字段 null）不渲染任何标记', () => {
+    expect(
+      syncStateTags(
+        toolItem({
+          installed: false,
+          installedVersion: null,
+          entryPathStale: null,
+          credentialStale: null,
+          landingLoaded: null
+        })
+      )
+    ).toEqual([])
   })
 })

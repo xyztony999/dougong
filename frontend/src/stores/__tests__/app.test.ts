@@ -16,6 +16,7 @@ const listFixture: AppListData = {
       startSpec: { module: 'app', app: 'app' },
       listenPort: 8100, serviceRunning: true, serviceEnabled: true, venvExists: true,
       depsInstalled: true, portListening: true, runningTaskId: null, hasSite: false,
+      health: { enabled: false, url: null, intervalSeconds: 30, expectedStatus: 200, status: 'unknown', checkedAt: null, detail: null, latencyMs: null },
       unitFailed: false, pm2Status: null, restarts: null, memoryBytes: null,
       createdAt: '2026-11-20T00:00:00Z', createdBy: 'admin'
     }

@@ -8,6 +8,9 @@
  * v0.1.7 UX 增强：DBM_005/006 内联追加 data.reason 服务器原文（此前固定文案
  * 丢弃 reason）；DBM_005 另按引擎族呈现可操作排查指引（dbmAuthRejectedTips）——
  * 1045 不区分账户不存在/host 落空/密码不符，不再断言「用户名或密码错误」。
+ * v1.6（v0.7 迭代，api v2.5 D-29）：保存成功按引擎追加「已部署的数据库工具下次打开时
+ * 将自动使用新的登录信息」（mysql/mariadb/mongodb；redis 不追加）——告知性提示，
+ * 后台通知为服务端行为（保存返回前同步执行完毕），前端零新增调用。
  */
 import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -17,7 +20,7 @@ import { ApiError } from '@/api/http'
 import { DB_CONN_MODE } from '@/types/enums'
 import type { DbConnMode } from '@/types/enums'
 import type { CredentialsResult, DbInstanceItem } from '@/types/database'
-import { dbmAuthRejectedTips, reasonOf } from '@/types/database'
+import { dbmAuthRejectedTips, reasonOf, toolLinkageHintFor } from '@/types/database'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -134,6 +137,10 @@ async function onSubmit(): Promise<void> {
       password: form.value.password
     })
     message.success('账号密码已验证并保存')
+    // v1.6 工具联动提示（PageSpec 5.1，api v2.5 D-29）：按引擎追加告知句（redis 不追加；
+    // 后台通知为服务端行为——保存接口返回前已同步执行，前端无额外调用）
+    const linkageHint = toolLinkageHintFor(props.instance.engine, 'creds')
+    if (linkageHint !== null) message.info(linkageHint)
     emit('saved', result)
     show.value = false
   } catch (e) {

@@ -1,13 +1,15 @@
 /**
- * app-mgmt api 层 —— 16 Action 与 api-app-mgmt.md §4.3 一一对应（S7，无虚构
+ * app-mgmt api 层 —— 17 Action 与 api-app-mgmt.md v1.6 §4.3 一一对应（S7，无虚构
  * 接口）。读 5 GET（app/list·task/list·task/detail 两角色；app/env·log admin
- * 专属 ⚠️A8）；写 11 POST admin+CSRF。
+ * 专属 ⚠️A8）；写 12 POST admin+CSRF。
  */
 import { request } from './http'
 import type {
   AppCreateRequest,
   AppDeleteRequest,
   AppEnvData,
+  AppHealthSaveData,
+  AppHealthSaveRequest,
   AppListData,
   AppLogData,
   AppParamsSaveData,
@@ -80,9 +82,16 @@ export function appServiceOp(appId: number, op: 'start' | 'stop' | 'restart' | '
   return request<AppServiceOpData>(`/app/service/${op}`, { method: 'POST', body: { appId } })
 }
 
-/** appLogGet：应用日志尾部（admin 专属 ⚠️A8；档位 200/500/1000 D-11） */
+/** appHealthSave：健康检查配置保存 / 关闭（v0.7 C6，D-19~D-21；url=null 关闭；
+ *  保存即同步探测一次，探测为「异常」不使保存失败；APP_017 data.field 定位字段） */
+export function appHealthSave(req: AppHealthSaveRequest): Promise<AppHealthSaveData> {
+  return request<AppHealthSaveData>('/app/app/health', { method: 'POST', body: req })
+}
+
+/** appLogGet：应用日志尾部（admin 专属 ⚠️A8；档位 200/500/1000 D-11；v1.6 路径订正
+ *  /app/log → /app/log/tail，旧路径不留） */
 export function appLogGet(appId: number, lines?: number): Promise<AppLogData> {
-  return request<AppLogData>('/app/log', { query: { appId, lines } })
+  return request<AppLogData>('/app/log/tail', { query: { appId, lines } })
 }
 
 /** appSiteLink：建站联动（消费站点管理建站能力；站点引用值快照 D-12） */

@@ -1,13 +1,16 @@
 /**
- * cron-backup API 类型 —— 与 api-cron-backup.md v1.0 §4 对齐（唯一事实源）。
+ * cron-backup API 类型 —— 与 api-cron-backup.md v2.1 §4 对齐（唯一事实源）。
  * 三线并存一模块（PageSpec 第 1 节）：
  * - cron_job 通道投影型（零台账 D2 口径-1）：jobList 为 crontab 实况投影，
  *   jobKey=D-01 内容寻址规范串，前端作不透明引用透传（不解析不展示）；
- * - backup_job 主数据类：list 不下发 sourceItems/targetConfig 结构化定义
- *   （仅 sourceSummary/targetBrief 概要，api 4.1.4）——编辑 Drawer 回填受限为
- *   已声明的实现偏差（见 frontend/tasks.md）；
+ * - backup_job 主数据类：list 下发概要（sourceSummary/targetBrief/enabled），
+ *   结构化定义（sourceItems/targetConfig）仅在 detail 下发（v2.0 D-15——编辑
+ *   Drawer 回填的唯一来源，v1.0 时代「编辑须整体重选」的实现偏差已消除）；
  * - backup_run 业务流程类：running→success/failure（ADR-016），jobId 弱引用 +
  *   jobName 快照（D-12，任务已删历史仍可读）。
+ * v2.0 增量（v0.7 迭代，PageSpec admin/readonly v1.1）：list +enabled /
+ * sourceSummary[].engine（实例已移除时 null）；启停两动作 enable/disable
+ * （D-16 幂等，update 不触碰 enabled）；detail 读接口（两角色，D-15）。
  * 错误码 CB_001~009 文案逐条落 PageSpec 第 1 节错误处理行。
  */
 import type { ListResult } from './api'
@@ -135,10 +138,14 @@ export type BackupTargetConfig =
  * Gate 2 E1：后端 dto.go SourceItemDTO 未产出契约 ref 字段（实际 {type,path?,instanceId?,database?}），
  * 响应经 utils/cronback.ts 归一后 ref 恒为 string（不可推导时 ''，渲染层降级不崩溃）；
  * type 未知值渲染走 dictItem 兜底原值灰字（⚠️A14 口径）。
+ * v2.0：engine=db_engine 原值（api D-10/D-18；实例已移除时 null——经 utils 归一，
+ * 后端并行期字段缺失亦归 null，渲染层降级不显示引擎前缀）。
  */
 export interface BackupSourceRef {
   type: BackupSourceType | string
   ref: string
+  /** db_engine 原值（mysql/mariadb/mongodb/redis）；null=实例已被移除（api v2.0，如实呈现） */
+  engine: string | null
 }
 
 /** 最近执行结论（读时子查询派生，D-11，不落冗余列） */
@@ -156,11 +163,13 @@ export interface BackupJobListItem {
   name: string
   sourceSummary: BackupSourceRef[]
   targetType: BackupTargetType
-  /** 目标概要灰字（非结构化定义，不可回填表单） */
+  /** 目标概要灰字（非结构化定义；结构化回填走 detail，D-15） */
   targetBrief: string
   retentionCount: number
   scheduleCron: string
-  /** 调度器推算下次执行（读时派生 D-11）；null=不可推算 */
+  /** 启用标记（v2.0 D-16）：true=参与定时调度；false=停用（nextFireAt 恒 null） */
+  enabled: boolean
+  /** 调度器推算下次执行（读时派生 D-11）；null=不可推算；停用任务恒 null（D-16） */
   nextFireAt: string | null
   lastRun: BackupJobLastRun | null
 }
@@ -188,7 +197,7 @@ export interface BackupJobCreateResult {
   id: number
 }
 
-/** POST /cron/backup-job/update req（整体替换语义：值对象替换） */
+/** POST /cron/backup-job/update req（整体替换语义：值对象替换；不含 enabled——保持原值，v2.0 D-16） */
 export interface BackupJobUpdateReq extends BackupJobCreateReq {
   jobId: number
 }
@@ -196,6 +205,48 @@ export interface BackupJobUpdateReq extends BackupJobCreateReq {
 /** POST /cron/backup-job/delete req（run/产物不级联，FR-09） */
 export interface BackupJobDeleteReq {
   jobId: number
+}
+
+/**
+ * GET /cron/backup-job/detail 的 sourceItems 条目（v2.0 D-15 结构化值；编辑回填用）。
+ * 与请求侧 BackupSourceItem 的差异：database 项 +engine（读取时经 InstanceArchive
+ * 解析——引擎不冗余存储在源项内，实例已移除时 null）；database 仅在指定库时下发
+ * （无该键=整实例，与 create 请求形态一致）。
+ */
+export type BackupJobDetailSourceItem =
+  | { type: 'site_dir'; path: string }
+  | { type: 'database'; instanceId: number; database?: string; engine: string | null }
+
+/**
+ * GET /cron/backup-job/detail 响应 data（v2.0 D-15，两角色；编辑回填的唯一来源）。
+ * targetConfig 按 targetType 取对应形态（rsync 形态恒含 port——存储值 0 缺省已由
+ * 服务端归一为 22）；其余可空字段显式 null（JSON null≠TS undefined）。
+ */
+export interface BackupJobDetailData {
+  id: number
+  name: string
+  sourceItems: BackupJobDetailSourceItem[]
+  targetType: BackupTargetType
+  targetConfig: BackupTargetConfig
+  retentionCount: number
+  scheduleCron: string
+  /** 启用标记（v2.0 D-16）；编辑抽屉内只读展示（update 请求不含 enabled） */
+  enabled: boolean
+  nextFireAt: string | null
+  lastRun: BackupJobLastRun | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** POST /cron/backup-job/{enable,disable} req（v2.0 D-16；幂等——标记已一致=无操作成功） */
+export interface BackupJobToggleReq {
+  jobId: number
+}
+
+/** enable/disable 成功 data */
+export interface BackupJobToggleResult {
+  jobId: number
+  enabled: boolean
 }
 
 /** POST /cron/backup-job/run req（异步提交，D-07） */

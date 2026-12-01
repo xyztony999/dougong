@@ -4,18 +4,24 @@
  * 字段按 type 条件显隐（主字段 ≤4 + 高级选项折叠 ≤2）；三模板：
  * static=根目录必填 / php_fpm=pool 必填（候选实时读取 D-14，空清单禁用提交并如实提示）/
  * reverse_proxy=上游必填 + 高级选项（Host 头/WS 透传）。
- * SITE_007/006/008 前端预校验（n-form rules）；SITE_005 → 同域名+端口已存在 +
- * existingSiteId 查看引导；SITE_003 → 共用回滚 diff 弹窗。
+ * SITE_007/006/008 前端预校验（n-form rules）；
+ * SITE_005（v1.5 W-06）：data.unmanaged=true → 「这个站点之前被移出管理」+「查看已移出的
+ * 站点」入口（不做自动重新纳入，弹窗保持供修改域名或取消）；false → 维持「同域名+端口
+ * 站点已存在」+ existingSiteId 查看引导。
+ * SITE_020 → 提示并关闭弹窗、刷新列表以更新加载提示条（v1.4）。
+ * 成功 toast 在 coverage.fallback=true 时追加「配置已写入 {sourceDir}」核对提示（v1.4）。
+ * SITE_003 → 共用回滚 diff 弹窗。
  */
 import { computed, ref, watch } from 'vue'
 import { useDialog, useMessage } from 'naive-ui'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { phpPoolsList, siteCreate } from '@/api/site'
 import { ApiError } from '@/api/http'
+import { useSitesStore } from '@/stores/site'
 import { SITE_TYPE } from '@/types/enums'
 import type { SiteType } from '@/types/enums'
 import type { PhpPool, SiteRollbackData } from '@/types/site'
-import { fieldOfString, isSiteRollbackData } from '@/types/site'
+import { isSiteRollbackData, normalizeSiteDuplicateData } from '@/types/site'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
@@ -26,10 +32,15 @@ const emit = defineEmits<{
   created: []
   /** SITE_005 查看已有站点引导 */
   'view-site': [siteId: string]
+  /** SITE_005 unmanaged=true：查看已移出的站点（不自动重新纳入） */
+  'view-unmanaged': []
+  /** SITE_020：关闭弹窗并刷新列表（更新加载提示条） */
+  'refresh-list': []
 }>()
 
 const message = useMessage()
 const dialog = useDialog()
+const sitesStore = useSitesStore()
 const formRef = ref<FormInst | null>(null)
 const saving = ref(false)
 const rollback = ref<SiteRollbackData | null>(null)
@@ -172,7 +183,7 @@ async function onSubmit(): Promise<void> {
   saving.value = true
   try {
     const f = form.value
-    await siteCreate({
+    const data = await siteCreate({
       type: f.type,
       serverNames: f.serverNames,
       listen: f.listen,
@@ -182,26 +193,54 @@ async function onSubmit(): Promise<void> {
       hostHeader: f.type === 'reverse_proxy' && f.hostHeader !== '' ? f.hostHeader : undefined,
       websocket: f.type === 'reverse_proxy' ? f.websocket : undefined
     })
-    message.success('站点已创建并生效')
+    let toast = '站点已创建并生效'
+    // v1.4：未能按加载结论择定目录（coverage.fallback=true）时追加落点核对提示
+    if (sitesStore.coverage?.fallback === true && data.sourceDir !== undefined) {
+      toast += `；配置已写入 ${data.sourceDir}（未能确认该目录是否被 nginx 加载，请核对页面提示）`
+    }
+    message.success(toast, { duration: 8000, closable: true })
     show.value = false
     resetForm()
     emit('created')
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.is('SITE_005')) {
-        const existingSiteId = fieldOfString(e.data, 'existingSiteId')
+        const dup = normalizeSiteDuplicateData(e.data)
+        if (dup.unmanaged) {
+          // v1.5 W-06：命中「已移出管理」的站点——提示并提供入口，不自动重新纳入；
+          // 建站弹窗保持打开供修改域名或取消
+          dialog.warning({
+            title: '站点已存在',
+            content:
+              '这个站点之前被移出管理，同域名+监听端口已被它占用。可在「已移出的站点」中查看；是否重新加入管理由你在那里确认。',
+            positiveText: '查看已移出的站点',
+            negativeText: '留在本页修改',
+            onPositiveClick: () => {
+              emit('view-unmanaged')
+            }
+          })
+          return
+        }
         dialog.error({
           title: '站点已存在',
-          content: '同域名+监听端口的站点已存在（SITE_005），可直接查看已有站点。',
-          positiveText: existingSiteId !== null ? '查看已有站点' : '关闭',
+          content: '同域名+监听端口的站点已存在，可直接查看已有站点。',
+          positiveText: dup.existingSiteId !== null ? '查看已有站点' : '关闭',
           negativeText: '关闭',
           onPositiveClick: () => {
-            if (existingSiteId !== null) {
+            if (dup.existingSiteId !== null) {
               show.value = false
-              emit('view-site', existingSiteId)
+              emit('view-site', dup.existingSiteId)
             }
           }
         })
+        return
+      }
+      if (e.is('SITE_020')) {
+        // nginx 没有已加载且可写的站点目录：关闭弹窗、刷新列表以更新加载提示条
+        message.error('nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点')
+        show.value = false
+        resetForm()
+        emit('refresh-list')
         return
       }
       if (e.is('SITE_003')) {

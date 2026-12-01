@@ -33,7 +33,7 @@ import type {
   MysqlProcessItem,
   MysqlStatusData
 } from '@/types/database'
-import { MYSQL_STATUS_FIELD_TEXT, dbmErrorText } from '@/types/database'
+import { MYSQL_STATUS_FIELD_TEXT, dbmErrorText, toolLinkageHintFor } from '@/types/database'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import type { VNode } from 'vue'
 import InstanceCredentialsModal from '../components/InstanceCredentialsModal.vue'
@@ -97,6 +97,11 @@ async function onRootPassword(newPassword: string): Promise<void> {
   try {
     await mysqlRootPassword({ instanceId: instanceId.value, newPassword })
     message.success('root 密码已修改，面板账号密码已同步')
+    // v1.6 工具联动提示（PageSpec 5.5，api v2.5 D-29）：告知「已部署的数据库工具下次
+    // 打开时将自动使用新密码」；后台通知为服务端行为（保存返回前已同步执行），零新增调用。
+    // DBM_019 分支不追加（面板侧账号密码未同步，工具侧不应换用）
+    const linkageHint = toolLinkageHintFor(instance.value?.engine ?? 'mysql', 'password')
+    if (linkageHint !== null) message.info(linkageHint)
     passwordShow.value = false
   } catch (e) {
     if (e instanceof ApiError && e.is('DBM_019')) {

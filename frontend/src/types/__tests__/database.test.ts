@@ -10,6 +10,8 @@
  * A-DB13 闭环增量（2026-11-18 Gate 2 E1 修复）：⑦DBM_029 引擎操作被拒文案+reason 附加
  * （后端 ErrDBMEngineUnauthorized 改编号 DBM_029，前端映射同步）+DBM_001~029 全覆盖锚点
  * （防缺码→dbmErrorText null→toastDbm 静默吞错回归）。
+ * v0.7 增量（api v2.5/PageSpec v1.6，D0 报告 B7）：⑧toolLinkageHintFor 三写点成功提示
+ * 的引擎分叉（redis 不追加、DBM_019 分支由调用方保证不触达）。
  */
 import { describe, expect, it } from 'vitest'
 import { DB_ENGINE, MONGO_ROLE } from '../enums'
@@ -19,6 +21,8 @@ import {
   DBM_ERROR_TEXT,
   dbmAuthRejectedTips,
   dbmErrorText,
+  DBTOOL_LINKAGE_HINT_CREDS,
+  DBTOOL_LINKAGE_HINT_PASSWORD,
   docWithIdFirst,
   formatDocId,
   isMongoSystemDatabase,
@@ -26,6 +30,7 @@ import {
   reasonOf,
   rescanToastText,
   rowCellText,
+  toolLinkageHintFor,
   validateCollectionName
 } from '../database'
 import type { TableRow } from '../database'
@@ -317,5 +322,35 @@ describe('rescanToastText（v1.4 F1/D-21 merged 统计）', () => {
     expect(rescanToastText({ discovered: 0, updated: 1, merged: 2 })).toBe(
       '重新探测完成：新增 0 个实例，更新 1 个状态，清理 2 个冗余 Socket 档案'
     )
+  })
+})
+
+describe('v0.7 toolLinkageHintFor（PageSpec v1.6 5.1/5.5，api v2.5 D-29：登录信息保存成功的工具联动告知句）', () => {
+  it('creds：mysql/mariadb/mongodb → 「…新的登录信息」逐字', () => {
+    expect(toolLinkageHintFor('mysql', 'creds')).toBe(
+      '已部署的数据库工具下次打开时将自动使用新的登录信息'
+    )
+    expect(toolLinkageHintFor('mariadb', 'creds')).toBe(
+      '已部署的数据库工具下次打开时将自动使用新的登录信息'
+    )
+    expect(toolLinkageHintFor('mongodb', 'creds')).toBe(
+      '已部署的数据库工具下次打开时将自动使用新的登录信息'
+    )
+  })
+
+  it('password：mysql/mariadb/mongodb → 「…新密码」逐字（5.5 root 密码语境）', () => {
+    expect(toolLinkageHintFor('mysql', 'password')).toBe(
+      '已部署的数据库工具下次打开时将自动使用新密码'
+    )
+    expect(toolLinkageHintFor('mongodb', 'password')).toBe(
+      '已部署的数据库工具下次打开时将自动使用新密码'
+    )
+  })
+
+  it('redis 无对应集成工具 → null 不追加（5.7）；文案不含内部术语（「凭据」等）', () => {
+    expect(toolLinkageHintFor('redis', 'creds')).toBeNull()
+    expect(toolLinkageHintFor('redis', 'password')).toBeNull()
+    expect(DBTOOL_LINKAGE_HINT_CREDS).not.toContain('凭据')
+    expect(DBTOOL_LINKAGE_HINT_PASSWORD).not.toContain('凭据')
   })
 })

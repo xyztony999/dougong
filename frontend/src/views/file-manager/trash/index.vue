@@ -4,6 +4,8 @@
  * admin 全功能（还原/清空强警告）；readonly 子集——仅浏览（无清空按钮、无操作列，负空间）。
  * 无排序（deleted_at 倒序服务端固定 D-03）、无分页（全量）、无选择列（还原逐行/清空全站）；
  * trash/list 无 generatedAt——不渲染投影时刻（api 4.1.4，不虚构字段）；
+ * v1.2「来源」列（api v1.2 +source/+sourceRef，PageSpec 4A.2）：两角色可见，还原前辨认条目来自
+ * 文件管理还是站点管理（站点域名随列呈现）；来源条目还原/清空与其他条目同流程、不按来源筛选；
  * 还原 FILE_005 → 冲突决策（无「跳过全部」，api D-07）；purge=NModal 强警告终局销毁（R-17 两级确认口径）。
  */
 import { computed, h, onMounted, onUnmounted, ref } from 'vue'
@@ -14,7 +16,7 @@ import { ApiError } from '@/api/http'
 import { trashPurge, trashRestore } from '@/api/file'
 import { useAuthStore } from '@/stores/auth'
 import { useTrashStore } from '@/stores/trash'
-import { TRASH_ENTRY_TYPE, isConflictList } from '@/types/file'
+import { TRASH_ENTRY_TYPE, isConflictList, trashSourceText } from '@/types/file'
 import type { TrashEntryType, TrashItem } from '@/types/file'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { fileActionError } from '../errors'
@@ -144,6 +146,17 @@ const columns = computed<DataTableColumns<TrashItem>>(() => {
       render: (row) => formatBytes(row.size) // 删除入站时快照（目录为累计值，api 4.1.1）
     },
     { title: '删除人', key: 'operatorName', width: 140 },
+    {
+      // 来源列（v1.2 D-19/PageSpec 4A.2：两角色可见——还原前辨认「这是删站点时留下的目录」；
+      // file_manager 灰字「文件管理」、site_mgmt「站点管理 · {sourceRef}」、未登记编码原样显示）
+      title: '来源',
+      key: 'source',
+      width: 170,
+      render: (row) =>
+        row.source === 'file_manager'
+          ? h('span', { style: { opacity: '0.6' } }, trashSourceText(row.source, row.sourceRef))
+          : trashSourceText(row.source, row.sourceRef)
+    },
     { title: '删除时间', key: 'deletedAt', width: 180, render: (row) => formatDateTime(row.deletedAt) }
   ]
   if (authStore.isAdmin) {
@@ -169,7 +182,7 @@ const columns = computed<DataTableColumns<TrashItem>>(() => {
 })
 
 /** readonly 无 fixed:right 操作列（负空间；原路径列仍 fixed:left） */
-const scrollX = computed(() => (authStore.isAdmin ? 1020 : 900))
+const scrollX = computed(() => (authStore.isAdmin ? 1190 : 1070))
 
 function rowKey(row: TrashItem): number {
   return row.id

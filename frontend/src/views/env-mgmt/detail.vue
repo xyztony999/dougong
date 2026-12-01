@@ -1,4 +1,14 @@
 <script setup lang="ts">
+/**
+ * 环境设置页（PageSpec env-mgmt v1.7，路由 /env/:envType；admin+readonly 同路由
+ * 按角色渲染子集——头部操作区/保存入口/升级与切换 admin 专属，ADR-018 负空间；
+ * 「常用配置」输入框与开关对 readonly 一律 disabled）。
+ * v0.7 用户裁决落实：①停止/重启/升级到最新/切换版本四类操作二次确认（触发按钮
+ * 只开弹层，确认才发写请求）；②保存后的生效结果按 apply.outcome 分流（D-25）——
+ * failed 不弹成功、页签顶部常驻警示条 +「重启服务」（二次确认）/「稍后处理」；
+ * ③Docker daemon.json 保存前强确认（自动重启 Docker 会中断运行中容器，W-11）；
+ * ④超过读取上限的文件不可查看/编辑/保存（D-26）；⑤「保存配置」只提交改动过的项。
+ */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
@@ -17,8 +27,25 @@ import { useAuthStore } from '@/stores/auth'
 import { useEnvStore } from '@/stores/env'
 import { ENV_TYPE } from '@/types/enums'
 import type { EnvType } from '@/types/enums'
-import type { EnvItem, EnvProfileData, EnvServiceOp, EnvSettingView, EnvVersionItem } from '@/types/env'
-import { ENV_ACCENT, isRuntimeEnv, shortEnvVersion } from './envMeta'
+import type {
+  EnvApplyResult,
+  EnvItem,
+  EnvProfileData,
+  EnvServiceOp,
+  EnvSettingView,
+  EnvVersionItem,
+  EnvVersionListData
+} from '@/types/env'
+import { ENV_CONFIG_FILE_MAX_BYTES, contentByteLength } from '@/types/env'
+import {
+  ENV_ACCENT,
+  appliedToastText,
+  applyFailedTitle,
+  isRuntimeEnv,
+  shortEnvVersion,
+  skippedToastText,
+  switchRelationNote
+} from './envMeta'
 import EnvLogo from './EnvLogo.vue'
 import EnvTaskDrawer from './components/EnvTaskDrawer.vue'
 import { envTaskColumns, envTypeOptions, statusOptions } from './taskColumns'
@@ -43,8 +70,24 @@ const tab = ref<'service' | 'settings' | 'files' | 'versions'>('service')
 const item = computed<EnvItem | null>(() => profile.value?.item ?? null)
 const hasService = computed(() => profile.value?.hasService === true)
 
+/** ---- 常用配置（行式表单；只提交改动过的项） ---- */
+
 const settingsForm = ref<Record<string, string>>({})
+/** 脏检查基线 = 进入页签时的服务端回读值（保存成功重拉后随之重置） */
+const settingsBaseline = ref<Record<string, string>>({})
 const savingSettings = ref(false)
+
+/** 与基线逐项比较，只取改动过的项（v1.7：未改动的项不提交——未改动的空值或示例
+ *  占位值不再阻断保存；无改动时不发请求） */
+const settingsChanged = computed(() => {
+  const changed: Array<[string, string]> = []
+  for (const [k, v] of Object.entries(settingsForm.value)) {
+    if (settingsBaseline.value[k] !== v) changed.push([k, v])
+  }
+  return changed
+})
+
+/** ---- 配置文件（全文编辑） ---- */
 
 const fileId = ref('')
 const fileContent = ref('')
@@ -52,9 +95,63 @@ const filePath = ref('')
 const fileLoading = ref(false)
 const savingFile = ref(false)
 
+const selectedFile = computed(
+  () => profile.value?.configFiles.find((f) => f.id === fileId.value) ?? null
+)
+/** 超过读取上限（1 MiB，D-26）：不请求内容，编辑与保存禁用 */
+const fileTooLarge = computed(() => selectedFile.value?.tooLarge === true)
+
+const dockerConfirmShow = ref(false)
+
+/** ---- 版本 ---- */
+
 const versions = ref<EnvVersionItem[]>([])
+const versionsMeta = ref<EnvVersionListData | null>(null)
 const versionsLoading = ref(false)
 const installing = ref(false)
+
+/** ---- 保存后的生效结果（apply.outcome，D-25） ---- */
+
+/** 生效失败警示条（组件级状态：切页签不丢；稍后处理/下次保存成功/切换环境/离开页面清除） */
+const applyAlert = ref<{ title: string; reason: string | null } | null>(null)
+const applyRestarting = ref(false)
+
+/** 保存成功（code=0）统一按 apply.outcome 分流：
+ *  applied → 按 reload/restart 区分 toast；skipped → toast + 服务端原因（不因保存
+ *  启动服务）；failed → 不弹任何成功提示，页签顶部常驻警示条（标题按 action 区分） */
+function handleApplyResult(apply: EnvApplyResult): void {
+  if (apply.outcome === 'applied') {
+    applyAlert.value = null
+    message.success(appliedToastText(apply.action))
+    return
+  }
+  if (apply.outcome === 'skipped') {
+    applyAlert.value = null
+    message.info(skippedToastText(apply.reason))
+    return
+  }
+  applyAlert.value = { title: applyFailedTitle(apply.action), reason: apply.reason }
+}
+
+function clearApplyAlert(): void {
+  applyAlert.value = null
+}
+
+/** 警示条内「重启服务」（复用 POST /env/service/restart；触发按钮只开弹层） */
+async function onApplyRestart(): Promise<void> {
+  if (envType.value === null) return
+  applyRestarting.value = true
+  try {
+    await envServiceOp('restart', envType.value)
+    message.success('已执行')
+    applyAlert.value = null
+    await loadProfile()
+  } catch (e) {
+    handleEnvError(e) // ENV_006 → dialog.error，警示条保留
+  } finally {
+    applyRestarting.value = false
+  }
+}
 
 watch(
   () => profile.value?.settings,
@@ -62,14 +159,19 @@ watch(
     const next: Record<string, string> = {}
     for (const s of list ?? []) next[s.key] = s.value
     settingsForm.value = next
+    settingsBaseline.value = { ...next }
   }
 )
 
 watch(
   () => profile.value?.configFiles,
   (files) => {
-    const first = (files ?? []).find((f) => f.exists) ?? files?.[0]
-    fileId.value = first?.id ?? ''
+    const list = files ?? []
+    // 保存后重拉 profile 不重置用户已选中的文件（仅当未选中或选项已不在清单时取默认）
+    if (fileId.value === '' || !list.some((f) => f.id === fileId.value)) {
+      const first = list.find((f) => f.exists) ?? list[0]
+      fileId.value = first?.id ?? ''
+    }
   }
 )
 
@@ -97,6 +199,12 @@ async function loadFile(): Promise<void> {
     filePath.value = meta?.path ?? ''
     return
   }
+  if (meta.tooLarge === true) {
+    // 超过读取上限（1 MiB）：不请求内容（D-26），编辑与保存禁用，页签内警示条说明
+    fileContent.value = ''
+    filePath.value = meta.path
+    return
+  }
   fileLoading.value = true
   try {
     const data = await envConfigFile(envType.value, fileId.value)
@@ -115,8 +223,10 @@ async function loadVersions(): Promise<void> {
   try {
     const data = await envVersions(envType.value)
     versions.value = data.versions
+    versionsMeta.value = data
   } catch {
     versions.value = []
+    versionsMeta.value = null
   } finally {
     versionsLoading.value = false
   }
@@ -129,6 +239,19 @@ watch(fileId, () => {
 watch(tab, (t) => {
   if (t === 'versions') void loadVersions()
   if (t === 'files') void loadFile()
+})
+
+// 切换到其他环境（同路由不同参数，组件复用）：生效警示条属上一环境的保存结果，清除；
+// 页签回默认，由 loadProfile 按新环境重算
+watch(envType, (t, old) => {
+  if (t !== null && t !== old) {
+    clearApplyAlert()
+    versions.value = []
+    versionsMeta.value = null
+    fileId.value = ''
+    tab.value = 'service'
+    void loadProfile()
+  }
 })
 
 function handleEnvError(e: unknown): void {
@@ -169,6 +292,7 @@ function handleEnvError(e: unknown): void {
 
 const serviceBusy = ref<string | null>(null)
 
+/** 服务启停/自启（停止与重启的二次确认在模板弹层；启动无破坏性不确认） */
 async function onServiceOp(op: EnvServiceOp): Promise<void> {
   if (envType.value === null) return
   serviceBusy.value = op
@@ -183,13 +307,16 @@ async function onServiceOp(op: EnvServiceOp): Promise<void> {
   }
 }
 
+/** 保存常用配置：只提交改动过的项；无改动不发请求 */
 async function onSaveSettings(): Promise<void> {
   if (envType.value === null) return
+  const values = Object.fromEntries(settingsChanged.value)
+  if (Object.keys(values).length === 0) return
   savingSettings.value = true
   try {
-    await envSaveSettings(envType.value, settingsForm.value)
-    message.success('配置已保存')
-    await loadProfile()
+    const res = await envSaveSettings(envType.value, values)
+    handleApplyResult(res.apply)
+    await loadProfile() // 当前值以服务端回读为准，脏检查基线随之重置
   } catch (e) {
     handleEnvError(e)
   } finally {
@@ -197,18 +324,41 @@ async function onSaveSettings(): Promise<void> {
   }
 }
 
-async function onSaveFile(): Promise<void> {
+/** 「保存文件」入口：上限预检（提交内容 >1 MiB 不发请求）+ Docker daemon.json 强确认
+ *  （触发按钮只开弹层，确认弹层内的「确认保存」才执行） */
+function requestSaveFile(): void {
+  if (!authStore.isAdmin) return
+  if (fileId.value === '' || selectedFile.value?.exists !== true || fileTooLarge.value) return
+  if (contentByteLength(fileContent.value) > ENV_CONFIG_FILE_MAX_BYTES) {
+    message.error('内容超过 1 MB 上限，无法保存')
+    return
+  }
+  if (envType.value === 'docker') {
+    dockerConfirmShow.value = true
+    return
+  }
+  void doSaveFile()
+}
+
+/** 执行保存（保存后不重拉文件内容——以用户刚保存的正文为准，避免覆盖继续编辑） */
+async function doSaveFile(): Promise<void> {
   if (envType.value === null || fileId.value === '') return
   savingFile.value = true
   try {
-    await envSaveConfigFile(envType.value, fileId.value, fileContent.value)
-    message.success('文件已保存')
+    const res = await envSaveConfigFile(envType.value, fileId.value, fileContent.value)
+    handleApplyResult(res.apply)
     await loadProfile()
   } catch (e) {
     handleEnvError(e)
   } finally {
     savingFile.value = false
   }
+}
+
+/** Docker 强确认弹层内的「确认保存」（唯一执行点） */
+function onDockerConfirm(): void {
+  dockerConfirmShow.value = false
+  void doSaveFile()
 }
 
 const drawerShow = ref(false)
@@ -316,8 +466,18 @@ onUnmounted(() => {
             <template v-if="hasService && item.installed === true">
               <n-button-group size="small">
                 <n-button :loading="serviceBusy === 'start'" @click="onServiceOp('start')">启动</n-button>
-                <n-button :loading="serviceBusy === 'stop'" @click="onServiceOp('stop')">停止</n-button>
-                <n-button :loading="serviceBusy === 'restart'" @click="onServiceOp('restart')">重启</n-button>
+                <n-popconfirm @positive-click="onServiceOp('stop')">
+                  <template #trigger>
+                    <n-button :loading="serviceBusy === 'stop'">停止</n-button>
+                  </template>
+                  确认停止该服务？运行中的服务将被中断。
+                </n-popconfirm>
+                <n-popconfirm @positive-click="onServiceOp('restart')">
+                  <template #trigger>
+                    <n-button :loading="serviceBusy === 'restart'">重启</n-button>
+                  </template>
+                  确认重启该服务？服务将短暂中断。
+                </n-popconfirm>
               </n-button-group>
               <label class="autostart">
                 <span>自启</span>
@@ -364,6 +524,19 @@ onUnmounted(() => {
           </n-tab-pane>
 
           <n-tab-pane v-if="(profile?.settings.length ?? 0) > 0" name="settings" tab="常用配置">
+            <!-- 保存生效失败警示条（与「配置文件」页签共用同一状态；只读无保存入口不可达） -->
+            <n-alert v-if="applyAlert !== null" type="error" class="apply-alert" :title="applyAlert.title">
+              <div v-if="applyAlert.reason" class="apply-reason">{{ applyAlert.reason }}</div>
+              <div class="apply-actions">
+                <n-popconfirm v-if="authStore.isAdmin" @positive-click="onApplyRestart">
+                  <template #trigger>
+                    <n-button size="small" type="primary" :loading="applyRestarting">重启服务</n-button>
+                  </template>
+                  确认重启 {{ item.displayName }}？服务将短暂中断。
+                </n-popconfirm>
+                <n-button size="small" @click="clearApplyAlert">稍后处理</n-button>
+              </div>
+            </n-alert>
             <n-alert v-if="item.installed !== true" type="info" :closable="false">
               安装后可改这些常用项。
             </n-alert>
@@ -377,18 +550,26 @@ onUnmounted(() => {
                   <n-switch
                     v-if="settingControl(s) === 'switch'"
                     :value="settingsForm[s.key] === (s.options?.[0] ?? 'on')"
+                    :disabled="!authStore.isAdmin"
                     @update:value="(v: boolean) => (settingsForm[s.key] = v ? (s.options?.[0] ?? 'on') : (s.options?.[1] ?? 'off'))"
                   />
                   <n-input
                     v-else
                     v-model:value="settingsForm[s.key]"
                     size="small"
+                    :disabled="!authStore.isAdmin"
                     :placeholder="s.hint || s.key"
                   />
                 </div>
               </div>
               <div v-if="authStore.isAdmin" class="sheet-foot">
-                <n-button type="primary" :loading="savingSettings" @click="onSaveSettings">
+                <!-- 只提交改动过的项：无改动时禁用（不发请求） -->
+                <n-button
+                  type="primary"
+                  :loading="savingSettings"
+                  :disabled="settingsChanged.length === 0"
+                  @click="onSaveSettings"
+                >
                   保存配置
                 </n-button>
               </div>
@@ -396,6 +577,26 @@ onUnmounted(() => {
           </n-tab-pane>
 
           <n-tab-pane v-if="(profile?.configFiles.length ?? 0) > 0" name="files" tab="配置文件">
+            <n-alert v-if="applyAlert !== null" type="error" class="apply-alert" :title="applyAlert.title">
+              <div v-if="applyAlert.reason" class="apply-reason">{{ applyAlert.reason }}</div>
+              <div class="apply-actions">
+                <n-popconfirm v-if="authStore.isAdmin" @positive-click="onApplyRestart">
+                  <template #trigger>
+                    <n-button size="small" type="primary" :loading="applyRestarting">重启服务</n-button>
+                  </template>
+                  确认重启 {{ item.displayName }}？服务将短暂中断。
+                </n-popconfirm>
+                <n-button size="small" @click="clearApplyAlert">稍后处理</n-button>
+              </div>
+            </n-alert>
+            <n-alert
+              v-if="fileTooLarge"
+              type="warning"
+              class="file-too-large"
+              title="文件大小超过读取上限 1 MB，无法在面板中打开"
+            >
+              请在服务器上直接查看和修改。
+            </n-alert>
             <div class="editor">
               <div class="editor-bar">
                 <n-select
@@ -409,9 +610,9 @@ onUnmounted(() => {
                   v-if="authStore.isAdmin"
                   size="small"
                   type="primary"
-                  :disabled="fileId === '' || !(profile?.configFiles.find((f) => f.id === fileId)?.exists)"
+                  :disabled="fileId === '' || selectedFile?.exists !== true || fileTooLarge"
                   :loading="savingFile"
-                  @click="onSaveFile"
+                  @click="requestSaveFile"
                 >
                   保存文件
                 </n-button>
@@ -422,7 +623,7 @@ onUnmounted(() => {
                   type="textarea"
                   :rows="22"
                   class="mono editor-body"
-                  :disabled="!authStore.isAdmin || !(profile?.configFiles.find((f) => f.id === fileId)?.exists)"
+                  :disabled="!authStore.isAdmin || selectedFile?.exists !== true || fileTooLarge"
                   placeholder="文件不存在或尚未安装"
                 />
               </n-spin>
@@ -436,15 +637,22 @@ onUnmounted(() => {
                 <div class="stat-v mono" :title="item.version ?? ''">
                   {{ shortEnvVersion(item.version) || item.version || '—' }}
                 </div>
+                <div v-if="versionsMeta?.upgradeAvailable === true" class="upgrade-hint">
+                  <n-tag type="warning" size="small" :bordered="false">
+                    有新版本可升{{ versionsMeta.latest ? `：${versionsMeta.latest}` : '' }}
+                  </n-tag>
+                  <span class="upgrade-note">检测基于本机包索引，升级会先刷新索引</span>
+                </div>
               </div>
-              <n-button
+              <n-popconfirm
                 v-if="authStore.isAdmin && item.installed === true"
-                size="small"
-                :loading="installing"
-                @click="onInstall()"
+                @positive-click="onInstall()"
               >
-                升级到最新
-              </n-button>
+                <template #trigger>
+                  <n-button size="small" :loading="installing">升级到最新</n-button>
+                </template>
+                将把 {{ item.displayName }} 升级到仓库最新版，大约几分钟。
+              </n-popconfirm>
             </div>
             <n-spin :show="versionsLoading">
               <n-empty v-if="versions.length === 0" description="仓库里没有读到版本，可以直接升级到最新。" />
@@ -452,6 +660,8 @@ onUnmounted(() => {
                 <li v-for="row in versions" :key="row.version" class="ver-row" :class="{ current: row.current }">
                   <span class="ver-id">{{ row.version }}</span>
                   <n-tag v-if="row.current" type="success" size="small" :bordered="false">当前</n-tag>
+                  <!-- 切换确认：据服务端 relation 写明新旧关系（null 不虚构）；older 对
+                       数据库类环境额外提示数据格式风险 -->
                   <n-popconfirm
                     v-else-if="authStore.isAdmin"
                     @positive-click="onInstall(row.version)"
@@ -459,7 +669,10 @@ onUnmounted(() => {
                     <template #trigger>
                       <n-button size="tiny" :disabled="installing">切换</n-button>
                     </template>
-                    将切换到 {{ row.version }}，大约几分钟。
+                    <div>将切换到 {{ row.version }}，大约几分钟。</div>
+                    <div v-if="switchRelationNote(row.relation, envType) !== ''" class="switch-note">
+                      {{ switchRelationNote(row.relation, envType) }}
+                    </div>
                   </n-popconfirm>
                 </li>
               </ul>
@@ -493,6 +706,26 @@ onUnmounted(() => {
           <n-button type="error" :disabled="!uninstallOk" :loading="uninstalling" @click="onUninstall">
             确认卸载
           </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <!-- Docker daemon.json 保存前强确认（自动重启 Docker 会中断运行中的容器，除非已启用
+         live-restore；「保存文件」只打开本弹层，确认后才执行保存） -->
+    <n-modal
+      v-model:show="dockerConfirmShow"
+      preset="card"
+      title="保存 Docker 配置"
+      style="width: 460px"
+      :mask-closable="false"
+    >
+      <n-alert type="warning">
+        保存后会自动重启 Docker，正在运行的容器会中断（除非已启用 live-restore）。
+      </n-alert>
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="dockerConfirmShow = false">取消</n-button>
+          <n-button type="primary" :loading="savingFile" @click="onDockerConfirm">确认保存</n-button>
         </n-space>
       </template>
     </n-modal>
@@ -583,6 +816,23 @@ onUnmounted(() => {
 }
 .tabs {
   margin-top: 4px;
+}
+.apply-alert {
+  margin-bottom: 12px;
+}
+.apply-reason {
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.apply-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.file-too-large {
+  margin-bottom: 12px;
 }
 .stat-grid {
   display: grid;
@@ -693,6 +943,16 @@ onUnmounted(() => {
   border-radius: 12px;
   background: rgba(127, 127, 127, 0.05);
 }
+.upgrade-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.upgrade-note {
+  font-size: 12px;
+  opacity: 0.58;
+}
 .ver-list {
   list-style: none;
   margin: 0;
@@ -721,6 +981,11 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.switch-note {
+  margin-top: 4px;
+  font-size: 12.5px;
+  opacity: 0.85;
 }
 @media (max-width: 640px) {
   .hero {

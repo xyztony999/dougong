@@ -1,18 +1,22 @@
 /**
- * env-mgmt api 层 —— 10 Action 与 api-env-mgmt.md 4.1.4 一一对应（S7，无虚构接口）。
- * 读 3 GET 两角色（envList/taskList/taskDetail，ADR-018 全可看）；写 7 POST
- * admin+CSRF（envInstall/envUninstall/service×5）。
+ * env-mgmt api 层 —— 16 Action 与 api-env-mgmt.md v1.8 4.1.4 一一对应（S7，无虚构接口）。
+ * 读 7 GET 两角色（envList/envProfile/envConfigFile/envVersions/envUpgradeCheck/taskList/
+ * taskDetail，ADR-018 全可看）；写 9 POST admin+CSRF（envInstall/envUninstall/
+ * envSaveConfigFile/envSaveSettings/service×5）。
  */
 import { request } from './http'
 import type {
   EnvConfigFileContent,
   EnvListData,
   EnvProfileData,
+  EnvSaveConfigFileData,
+  EnvSaveSettingsData,
   EnvServiceOp,
   EnvServiceOpResult,
   EnvTaskCreated,
   EnvTaskDetail,
   EnvTaskListData,
+  EnvUpgradeCheckData,
   EnvVersionListData
 } from '@/types/env'
 import type { EnvTaskStatus, EnvType } from '@/types/enums'
@@ -22,8 +26,14 @@ export function envList(): Promise<EnvListData> {
   return request<EnvListData>('/env/env/list')
 }
 
+/** envUpgradeCheck：全部已装环境的新版本检测结论（C5，D-24；只读本机包索引、
+ *  服务端缓存 600s；列表页在 envList 返回后异步调用，失败静默不打扰列表） */
+export function envUpgradeCheck(): Promise<EnvUpgradeCheckData> {
+  return request<EnvUpgradeCheckData>('/env/env/upgrade-check')
+}
+
 /** envInstall：安装/升级（已装=升级幂等 D-05；异步任务 D-04；ENV_001/002/003）
- * version 可选：指定仓库版本（切换版本走同一通道） */
+ * version 可选：指定仓库版本（切换版本走同一通道，D-23） */
 export function envInstall(envType: EnvType, version?: string): Promise<EnvTaskCreated> {
   return request<EnvTaskCreated>('/env/env/install', {
     method: 'POST',
@@ -39,27 +49,32 @@ export function envConfigFile(envType: EnvType, fileId: string): Promise<EnvConf
   return request<EnvConfigFileContent>('/env/env/config-file', { query: { envType, fileId } })
 }
 
+/** envSaveConfigFile：保存环境主配置文件全文（校验失败还原 ENV_008；响应带生效结果
+ *  apply——保存成功恒 code=0，生效失败不回滚文件，D-25） */
 export function envSaveConfigFile(
   envType: EnvType,
   fileId: string,
   content: string
-): Promise<{ fileId: string; path: string }> {
-  return request('/env/env/save-config-file', {
+): Promise<EnvSaveConfigFileData> {
+  return request<EnvSaveConfigFileData>('/env/env/save-config-file', {
     method: 'POST',
     body: { envType, fileId, content }
   })
 }
 
+/** envSaveSettings：保存常用设置（清单驱动整行替换 D-22；响应带生效结果 apply，D-25） */
 export function envSaveSettings(
   envType: EnvType,
   values: Record<string, string>
-): Promise<{ envType: EnvType; keys: string[] }> {
-  return request('/env/env/save-settings', {
+): Promise<EnvSaveSettingsData> {
+  return request<EnvSaveSettingsData>('/env/env/save-settings', {
     method: 'POST',
     body: { envType, values }
   })
 }
 
+/** envVersions：仓库版本列表 + 新版本检测结论（latest/upgradeAvailable/note C5 additive；
+ *  versions[].relation 服务端按版本比较给出，v1.8 W-10） */
 export function envVersions(envType: EnvType): Promise<EnvVersionListData> {
   return request<EnvVersionListData>('/env/env/versions', { query: { envType } })
 }

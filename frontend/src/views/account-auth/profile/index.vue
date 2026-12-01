@@ -4,6 +4,7 @@ import { useMessage } from 'naive-ui'
 import type { FormInst, FormItemRule, FormRules } from 'naive-ui'
 import { passwordChange, userList } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { formatDateTime } from '@/utils/format'
 import TotpBindModal from './components/TotpBindModal.vue'
 import TotpDisableModal from './components/TotpDisableModal.vue'
 import PasskeyCard from './components/PasskeyCard.vue'
@@ -61,8 +62,11 @@ async function onPwdSubmit(): Promise<void> {
 
 /** ---- Card 2 TOTP 两步验证 ---- */
 
-/** 自身 totpEnabled 状态：经 userList 匹配自身 id（API 无 profile 详情端点，tasks.md 偏差 3） */
+/** 自身 totpEnabled 状态：经 userList 匹配自身 id（API 无 profile 详情端点，tasks.md 偏差 3）；
+ * 绑定时间 = 同一数据源的 totpConfirmedAt（v0.7 B5③，api D-12：首次动态码验证通过时间，
+ * RFC3339 → 本地时区展示；未启用或早期绑定未记录为 null 时不显示） */
 const totpEnabled = ref<boolean | null>(null)
+const totpConfirmedAt = ref<string | null>(null)
 const showBind = ref(false)
 const showDisable = ref(false)
 
@@ -73,8 +77,10 @@ async function loadTotpStatus(): Promise<void> {
     const data = await userList()
     const self = data.items.find((u) => u.id === selfId)
     totpEnabled.value = self?.totpEnabled ?? false
+    totpConfirmedAt.value = self?.totpConfirmedAt ?? null
   } catch {
     totpEnabled.value = null
+    totpConfirmedAt.value = null
     // 错误已由拦截器统一提示
   }
 }
@@ -82,11 +88,14 @@ async function loadTotpStatus(): Promise<void> {
 function onTotpEnabled(): void {
   totpEnabled.value = true
   showBind.value = false
+  // 首次动态码验证通过即产生绑定时间，重新拉取以取得 totpConfirmedAt
+  void loadTotpStatus()
 }
 
 function onTotpDisabled(): void {
   totpEnabled.value = false
   showDisable.value = false
+  totpConfirmedAt.value = null
 }
 
 onMounted(() => {
@@ -134,6 +143,9 @@ onMounted(() => {
         </template>
         <template v-else-if="totpEnabled">
           <n-tag type="success" size="small" :bordered="false">已启用</n-tag>
+          <span v-if="totpConfirmedAt !== null" class="bind-time">
+            绑定时间：{{ formatDateTime(totpConfirmedAt) }}
+          </span>
           <n-button size="small" @click="showDisable = true">解绑</n-button>
         </template>
         <template v-else>
@@ -168,6 +180,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.bind-time {
+  font-size: 12px;
+  opacity: 0.75;
 }
 .hint {
   margin: 8px 0 0;

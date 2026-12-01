@@ -80,6 +80,13 @@ defineExpose({
   write: (data: Uint8Array | string): void => {
     term?.write(data)
   },
+  /**
+   * 粘贴入口（PageSpec 4.2/4.4）：粘贴确认「继续粘贴」后经终端组件粘贴接口原样送入，
+   * 保持 bracketed paste 语义、内容不改写（onData → 上层分片下发）。
+   */
+  paste: (text: string): void => {
+    term?.paste(text)
+  },
   fit,
   dims: (): { cols: number; rows: number } => ({
     cols: term?.cols ?? 80,

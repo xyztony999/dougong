@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { NButton, NPopconfirm, NTag } from 'naive-ui'
+import { NButton, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { sessionList, sessionRevoke } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -26,7 +26,20 @@ const columns = computed<DataTableColumns<SessionListItem>>(() => {
       title: '来源',
       key: 'sourceIp',
       width: 140,
-      render: (row) => row.sourceIp ?? '—'
+      // v0.7 B5②：悬浮展示该会话的浏览器与设备信息（接口下发 userAgent 原文，api D-12）；
+      // userAgent 为 null（早期登录未记录）时不渲染悬浮、仅显示地址
+      render: (row) => {
+        const ip = row.sourceIp ?? '—'
+        if (row.userAgent === null || row.userAgent === '') return ip
+        return h(
+          NTooltip,
+          null,
+          {
+            trigger: () => h('span', ip),
+            default: () => row.userAgent
+          }
+        )
+      }
     },
     {
       title: '标记',

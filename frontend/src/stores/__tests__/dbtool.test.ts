@@ -26,7 +26,10 @@ const okPayload = {
       runningTaskId: null,
       landingPort: 18090,
       autoCreated: true,
-      landingTlsPort: null
+      landingTlsPort: null,
+      entryPathStale: null,
+      credentialStale: null,
+      landingLoaded: null
     },
     {
       toolType: 'mongo_express',
@@ -43,7 +46,10 @@ const okPayload = {
       runningTaskId: 7,
       landingPort: null,
       autoCreated: null,
-      landingTlsPort: null
+      landingTlsPort: null,
+      entryPathStale: null,
+      credentialStale: null,
+      landingLoaded: null
     }
   ],
   generatedAt: '2026-11-19T00:00:00Z'

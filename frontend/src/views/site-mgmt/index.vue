@@ -2,30 +2,44 @@
 /**
  * 站点管理列表页（PageSpec 4.1，hybrid；路由 /sites；admin+readonly 同路由按角色渲染子集）。
  * - 空态（D-01/D-15）：nginxAvailable=false → 空态引导卡（SITE_012 语义），隐藏工具栏与筛选区；
+ *   配置加载结论（coverage）与「已移出的站点」入口照常呈现（检测不依赖 nginx 二进制）；
  * - duplicates[] 非空 → NAlert warning（D-03 接管不破坏口径）；
- * - 工具栏 admin：新建站点 / 重载 nginx（NPopconfirm；SITE_004 → output 弹窗）；
- *   readonly 无管理动作入口（负空间，ADR-018）；generatedAt「扫描于 HH:mm:ss」+ 刷新两角色可见；
+ * - 配置加载目录提示（v1.4 D-22）：五态按优先级只渲染首条 + otherLoadedDirs info 可关闭；
+ * - 工具栏 admin：新建站点（ok-无可写目录时禁用并说明）/ 重载 nginx（NPopconfirm；
+ *   SITE_004 → output 弹窗）；readonly 无管理动作入口（负空间，ADR-018）；
+ * - 状态区（两角色）：扫描于 HH:mm:ss + 检测状态 tag + 「已移出的站点 (N)」（N>0）；
+ * - operList（admin）：启用/停用、源码编辑、日志 + 「更多 ▾」按来源折叠终点动作
+ *   （panel→删除站点 / existing→移出管理；点击仅打开弹窗，不自带执行）；
  * - 列表为当次扫描投影（D-01 无缓存：刷新即重新 siteList）；写动作成功后重拉列表。
  */
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
-import { NAlert, NButton, NEmpty, NPopconfirm, NTag, NTooltip } from 'naive-ui'
+import { NAlert, NButton, NDropdown, NEmpty, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import type { VNode } from 'vue'
 import { nginxReload, siteDisable, siteEnable } from '@/api/site'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useSitesStore } from '@/stores/site'
-import { CERT_STATUS, SITE_ENABLED, dictItem } from '@/types/enums'
+import { CERT_STATUS, INCLUDE_COVERAGE_STATUS, SITE_ENABLED, SITE_ORIGIN, SITE_TYPE, dictItem } from '@/types/enums'
 import type { SiteEnabled } from '@/types/enums'
 import type { SiteListItem, SiteRollbackData } from '@/types/site'
-import { fieldOfString, isSiteRollbackData } from '@/types/site'
+import {
+  coverageAlert as coverageAlertOf,
+  coverageSummaryLines,
+  fieldOfString,
+  isSiteRollbackData,
+  loadedTag,
+  otherLoadedDirsNotice
+} from '@/types/site'
 import { formatTime } from '@/utils/format'
 import { siteActionError } from './errors'
 import RollbackDiffModal from './components/RollbackDiffModal.vue'
 import SiteCreateModal from './components/SiteCreateModal.vue'
 import SiteDetailDrawer from './components/SiteDetailDrawer.vue'
+import SiteRemoveModal from './components/SiteRemoveModal.vue'
+import UnmanagedSitesModal from './components/UnmanagedSitesModal.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -63,6 +77,51 @@ function openDetailBySiteId(siteId: string): void {
   drawerInitialLog.value = false
   drawerShow.value = true
 }
+
+/** ---- 终点动作与已移出站点（v1.4 D-24~D-26：入口只打开弹窗，确认后才发写请求） ---- */
+
+const removeShow = ref(false)
+const removeTarget = ref<{ siteId: string; primaryDomain: string } | null>(null)
+const unmanagedShow = ref(false)
+
+/** operList「更多 ▾」与 Drawer 底部动作共用：target 取聚合组内首块 siteId（预检按同文件同域名全集聚合） */
+function openRemove(row: SiteListItem): void {
+  removeTarget.value = {
+    siteId: row.blocks[0]?.siteId ?? '',
+    primaryDomain: row.serverNames[0] ?? ''
+  }
+  removeShow.value = true
+}
+
+function openRemoveBySiteId(siteId: string, primaryDomain: string): void {
+  removeTarget.value = { siteId, primaryDomain }
+  removeShow.value = true
+}
+
+/** Drawer 底部终点动作：打开弹窗前先收起 Drawer（避免抽屉与弹窗叠置） */
+function onDrawerRemove(p: { siteId: string; primaryDomain: string }): void {
+  drawerShow.value = false
+  openRemoveBySiteId(p.siteId, p.primaryDomain)
+}
+
+/** ---- 配置加载目录提示（v1.4 D-22：五态按优先级只渲染首条；fallback 并入末句） ---- */
+
+const coverageAlertView = computed(() =>
+  store.coverage === null ? null : coverageAlertOf(store.coverage, store.items)
+)
+const otherDirsView = computed(() =>
+  otherLoadedDirsNotice(store.coverage?.otherLoadedDirs ?? [])
+)
+const coverageDict = computed(() =>
+  store.coverage !== null ? dictItem(INCLUDE_COVERAGE_STATUS, store.coverage.status) : null
+)
+const coverageSummary = computed(() =>
+  store.coverage !== null ? coverageSummaryLines(store.coverage) : []
+)
+/** ok-无可写目录 → 新建站点禁用（SITE_020 前置呈现） */
+const createBlocked = computed(
+  () => store.coverage !== null && store.coverage.status === 'ok' && store.coverage.writableDir === null
+)
 
 /** ---- SITE_003 / SITE_004 共用分流 ---- */
 
@@ -163,6 +222,29 @@ function certCell(row: SiteListItem): VNode {
   return inner
 }
 
+/** 来源列单元格：origin tag + 旧版建站标注；tooltip 呈现站点类型（v1.4，D-24） */
+function originCell(row: SiteListItem): VNode {
+  const originDict = dictItem(SITE_ORIGIN, row.origin)
+  const tags: VNode[] = [
+    h(NTag, { type: originDict.tag, size: 'small', bordered: false }, { default: () => originDict.label })
+  ]
+  if (row.origin === 'panel' && row.legacy) {
+    tags.push(
+      h(NTag, { size: 'small', bordered: true }, { default: () => '旧版建站' })
+    )
+  }
+  const tips: string[] = []
+  if (row.origin === 'panel' && row.legacy) {
+    tips.push('该站点由早期版本的面板创建，配置文件中没有面板标记')
+  }
+  if (row.siteType !== null) tips.push(`站点类型：${dictItem(SITE_TYPE, row.siteType).label}`)
+  if (tips.length === 0) return h('span', { class: 'origin-tags' }, tags)
+  return h(NTooltip, null, {
+    trigger: () => h('span', { class: 'origin-tags' }, tags),
+    default: () => h('span', { class: 'tip-lines' }, tips)
+  })
+}
+
 const columns = computed<DataTableColumns<SiteListItem>>(() => {
   const base: DataTableColumns<SiteListItem> = [
     /** v1.2 聚合条目行展开（D-17）：多块条目展开呈现块级清单（siteId/listen/enabled/
@@ -187,14 +269,25 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
     {
       title: '主域名',
       key: 'serverNames',
-      width: 200,
+      width: 220,
       fixed: 'left',
-      render: (row) =>
-        h(
-          NButton,
-          { text: true, type: 'primary', onClick: () => openDetail(row) },
-          { default: () => row.serverNames[0] ?? row.sourceFile }
-        )
+      render: (row) => {
+        const kids: VNode[] = [
+          h(
+            NButton,
+            { text: true, type: 'primary', onClick: () => openDetail(row) },
+            { default: () => row.serverNames[0] ?? row.sourceFile }
+          )
+        ]
+        // v1.4 加载标记：loaded=false「未被 nginx 加载」/ null「无法确认是否加载」/ true 不渲染
+        const tag = loadedTag(row.loaded)
+        if (tag !== null) {
+          kids.push(
+            h(NTag, { size: 'small', type: tag.tag, bordered: false }, { default: () => tag.label })
+          )
+        }
+        return h('span', { class: 'name-cell' }, kids)
+      }
     },
     {
       title: '全部域名',
@@ -240,6 +333,12 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
         )
     },
     {
+      title: '来源',
+      key: 'origin',
+      width: 130,
+      render: (row) => originCell(row)
+    },
+    {
       title: '来源文件',
       key: 'sourceFile',
       width: 200,
@@ -251,7 +350,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
     base.push({
       title: '操作',
       key: 'actions',
-      width: 200,
+      width: 260,
       fixed: 'right',
       render: (row) => {
         const buttons: VNode[] = []
@@ -294,6 +393,28 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
         buttons.push(
           h(NButton, { size: 'small', onClick: () => openDetail(row, true) }, { default: () => '日志' })
         )
+        // v1.4 终点动作折叠进「更多 ▾」：按站点来源只渲染一项（panel→删除站点 /
+        // existing→移出管理）；点击仅打开对应弹窗（入口不自带执行，D-25/D-26）
+        const terminalOption =
+          row.origin === 'panel'
+            ? { key: 'delete', label: '删除站点' }
+            : { key: 'unmanage', label: '移出管理' }
+        buttons.push(
+          h(
+            NDropdown,
+            {
+              options: [terminalOption],
+              trigger: 'click',
+              onSelect: (key: string) => {
+                if (key === 'delete' || key === 'unmanage') openRemove(row)
+              }
+            },
+            {
+              default: () =>
+                h(NButton, { size: 'small' }, { default: () => '更多' })
+            }
+          )
+        )
         return buttons
       }
     })
@@ -302,7 +423,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
 })
 
 /** readonly 视角无 fixed:right 操作列（负空间） */
-const scrollX = computed(() => (authStore.isAdmin ? 1550 : 1350))
+const scrollX = computed(() => (authStore.isAdmin ? 1710 : 1470))
 
 function rowKey(row: SiteListItem): string {
   /** v1.2 聚合键（D-17）：sourceFile+serverNames 全集稳定 */
@@ -331,8 +452,38 @@ onMounted(() => {
             {{ nginxUnavailableReason }}
             在本机安装并启动 nginx 后，重新进入本页会自动识别已有站点。
           </div>
+          <!-- v1.4：已移出的站点入口照常可见（清单属查看类，检测/登记不依赖 nginx 二进制） -->
+          <n-button
+            v-if="store.unmanagedItems.length > 0"
+            text
+            type="primary"
+            class="empty-unmanaged"
+            @click="unmanagedShow = true"
+          >
+            已移出的站点 ({{ store.unmanagedItems.length }})
+          </n-button>
         </template>
       </n-empty>
+    </n-card>
+
+    <!-- 配置加载目录提示（v1.4 D-22：五态按优先级只渲染首条；nginx 不可用时照常显示） -->
+    <n-card v-if="coverageAlertView !== null" size="small">
+      <n-alert
+        :type="coverageAlertView.level"
+        :title="coverageAlertView.title"
+        :show-icon="true"
+      >
+        <div class="dup-row">{{ coverageAlertView.text }}</div>
+        <div class="dup-row advice">{{ coverageAlertView.advice }}</div>
+      </n-alert>
+    </n-card>
+
+    <!-- otherLoadedDirs：面板管理范围之外的已加载目录（info 可关闭） -->
+    <n-card v-if="otherDirsView !== null" size="small">
+      <n-alert type="info" :show-icon="true" closable>
+        <div class="dup-row">{{ otherDirsView.text }}</div>
+        <div class="dup-row advice">{{ otherDirsView.advice }}</div>
+      </n-alert>
     </n-card>
 
     <template v-else>
@@ -348,7 +499,16 @@ onMounted(() => {
           />
           <n-button type="primary" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
           <div class="spacer"></div>
-          <n-button v-if="authStore.isAdmin" type="primary" @click="createShow = true">
+          <n-tooltip v-if="authStore.isAdmin && createBlocked" placement="bottom">
+            <template #trigger>
+              <!-- disabled 按钮不冒发鼠标事件，tooltip 触发器外包一层 span -->
+              <span class="blocked-wrap">
+                <n-button type="primary" :disabled="createBlocked">新建站点</n-button>
+              </span>
+            </template>
+            nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点
+          </n-tooltip>
+          <n-button v-else-if="authStore.isAdmin" type="primary" @click="createShow = true">
             新建站点
           </n-button>
           <n-popconfirm v-if="authStore.isAdmin" @positive-click="onReloadNginx">
@@ -373,7 +533,29 @@ onMounted(() => {
 
       <n-card size="small" title="站点列表">
         <template #header-extra>
-          <span class="meta"> 共 {{ store.items.length }} 个站点 · 扫描于 {{ formatTime(store.generatedAt) }} </span>
+          <div class="status-area">
+            <span class="meta"> 共 {{ store.items.length }} 个站点 · 扫描于 {{ formatTime(store.generatedAt) }} </span>
+            <!-- 检测状态 tag（两角色；tooltip 呈现 coverage 摘要） -->
+            <n-tooltip v-if="coverageDict !== null" placement="bottom-end">
+              <template #trigger>
+                <n-tag :type="coverageDict.tag" size="small" bordered>
+                  {{ coverageDict.label }}
+                </n-tag>
+              </template>
+              <span class="tip-lines">
+                <span v-for="(line, i) in coverageSummary" :key="i" class="tip-line">{{ line }}</span>
+              </span>
+            </n-tooltip>
+            <!-- v1.4 D-26：N=0 时不渲染 -->
+            <n-button
+              v-if="store.unmanagedItems.length > 0"
+              text
+              type="primary"
+              @click="unmanagedShow = true"
+            >
+              已移出的站点 ({{ store.unmanagedItems.length }})
+            </n-button>
+          </div>
         </template>
         <n-data-table
           :columns="columns"
@@ -389,12 +571,13 @@ onMounted(() => {
       </n-card>
     </template>
 
-    <!-- 详情 Drawer（6 Card；admin 编辑态 / readonly 全只读 + 日志 Tab） -->
+    <!-- 详情 Drawer（7 Card；admin 编辑态 / readonly 全只读 + 日志 Tab；底部终点动作区） -->
     <site-detail-drawer
       v-model:show="drawerShow"
       :site-id="drawerSiteId"
       :initial-log="drawerInitialLog"
       @list-changed="store.loadList()"
+      @remove="onDrawerRemove"
     />
 
     <!-- 新建站点弹窗（admin） -->
@@ -402,7 +585,21 @@ onMounted(() => {
       v-model:show="createShow"
       @created="store.loadList()"
       @view-site="openDetailBySiteId"
+      @view-unmanaged="unmanagedShow = true"
+      @refresh-list="store.loadList()"
     />
+
+    <!-- 终点动作弹窗（删除强确认 / 移出管理双形态；operList「更多 ▾」与 Drawer 底部共用） -->
+    <site-remove-modal
+      v-model:show="removeShow"
+      :target="removeTarget"
+      @done="store.loadList()"
+      @go-source="(id: string) => router.push(`/sites/${encodeURIComponent(id)}/source`)"
+      @go-certificates="router.push('/certificates')"
+    />
+
+    <!-- 已移出的站点弹窗（两角色；admin 可重新管理） -->
+    <unmanaged-sites-modal v-model:show="unmanagedShow" @changed="store.loadList()" />
 
     <!-- SITE_003 回滚 diff 弹窗（列表写动作共用） -->
     <rollback-diff-modal :data="rollback" @close="rollback = null" />
@@ -451,6 +648,35 @@ onMounted(() => {
   line-height: 1.8;
   word-break: break-all;
 }
+.dup-row.advice {
+  margin-top: 4px;
+  opacity: 0.75;
+}
+.name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.origin-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.status-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.tip-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 420px;
+}
+.tip-line {
+  word-break: break-all;
+}
 .cell-mono {
   font-family: Consolas, Menlo, monospace;
   font-size: 12px;
@@ -463,5 +689,11 @@ onMounted(() => {
   opacity: 0.65;
   max-width: 480px;
   line-height: 1.8;
+}
+.blocked-wrap {
+  display: inline-flex;
+}
+.empty-unmanaged {
+  margin-top: 8px;
 }
 </style>

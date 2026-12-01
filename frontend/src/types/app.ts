@@ -1,8 +1,9 @@
 /**
- * app-mgmt 类型层 —— DTO 与 api-app-mgmt.md §4.3 逐形状对齐（可空显式
+ * app-mgmt 类型层 —— DTO 与 api-app-mgmt.md v1.6 §4.3 逐形状对齐（可空显式
  * |null：JSON null≠undefined；实况探测失败字段 null 如实不虚构，D-01）。
+ * v0.7 增量：C6 应用健康检查（HealthView 随 app/list 下发，两角色可见）。
  */
-import type { AppRuntime, AppStartMode, AppTaskAction, AppTaskStatus } from './enums'
+import type { AppHealthStatus, AppRuntime, AppStartMode, AppTaskAction, AppTaskStatus } from './enums'
 
 /** Python 就绪度（GET /app/app/list 响应；venvSupport/pipAvailable 仅已装时非 null，D-08） */
 export interface PythonReadiness {
@@ -30,6 +31,39 @@ export interface AppStartSpec {
   script?: string
 }
 
+/**
+ * 健康检查配置与最近一次探测结论（v0.7 C6，api-app-mgmt HealthView；随 app/list
+ * 下发、两角色可见；结论为后台探测循环的内存结果——list 请求不触发实时探测）。
+ * enabled=配置了健康地址；status=最近一次探测结论（未配置或尚无结论=unknown）；
+ * detail 仅 unhealthy 时非空；latencyMs 请求失败为 null；关闭后 intervalSeconds /
+ * expectedStatus 仍回存储值供再次开启时预填。
+ */
+export interface AppHealthView {
+  enabled: boolean
+  url: string | null
+  intervalSeconds: number
+  expectedStatus: number
+  status: AppHealthStatus
+  checkedAt: string | null
+  detail: string | null
+  latencyMs: number | null
+}
+
+/** POST /app/app/health 请求（url 为 null/空=关闭健康检查；省略的数值项沿用现值） */
+export interface AppHealthSaveRequest {
+  appId: number
+  url: string | null
+  intervalSeconds?: number
+  expectedStatus?: number
+}
+
+/** POST /app/app/health 响应 data（保存即同步探测一次，结论如实体现在 health.status
+ *  ——探测为「异常」不使保存失败） */
+export interface AppHealthSaveData {
+  appId: number
+  health: AppHealthView
+}
+
 /** 应用列表条目（档案+实况投影合并；null=探测不可用如实，D-01/I-06）。
  *  ADR-033：runtime 区分 Python / Node；Node 条目的服务状态来自 PM2，另带 PM2
  *  原值状态、重启次数与内存占用（Python 条目这三项为 null；Node 条目 pm2Status
@@ -51,6 +85,8 @@ export interface AppItem {
   portListening: boolean | null
   runningTaskId: number | null
   hasSite: boolean | null
+  /** 健康结论（v0.7 C6 additive；两角色可见——配置保存才需要 admin） */
+  health: AppHealthView
   unitFailed: boolean
   pm2Status: string | null
   restarts: number | null
@@ -145,7 +181,7 @@ export interface AppTaskDetailData extends AppTaskItem {
   outputTail: string
 }
 
-/** GET /app/log 响应（admin 专属 ⚠️A8） */
+/** GET /app/log/tail 响应（admin 专属 ⚠️A8；v1.6 路径订正自两段式 /app/log，旧路径不留） */
 export interface AppLogData {
   appId: number
   unit: string
@@ -159,8 +195,10 @@ export interface AppSiteLinkData {
   note: string
 }
 
-/** APP 错误码文案表（api §3.4 APP_001~016；UI 文案人话化——不含内部术语）。
- *  APP_013 为已下线的容器运行形态的镜像校验码，码位保留不复用。 */
+/** APP 错误码文案表（api §3.4 APP_001~017；UI 文案人话化——不含内部术语）。
+ *  APP_013 为已下线的容器运行形态的镜像校验码，码位保留不复用。
+ *  APP_017 健康检查配置不合法——健康检查页签按 data.field 内联显示 data.reason，
+ *  此处文案仅作兜底（errText 通道）。 */
 export const APP_ERROR_TEXT: Record<string, string> = {
   APP_001: '应用名非法：请用小写字母、数字、连字符（不超过 32 个字符）',
   APP_002: '应用名已存在，请换一个名称',
@@ -176,5 +214,6 @@ export const APP_ERROR_TEXT: Record<string, string> = {
   APP_012: '参数校验失败',
   APP_014: '该启动方式已下线：容器化部署请到「容器管理 › 应用」创建',
   APP_015: 'Node 环境不完整，请到环境管理安装或升级 Node',
-  APP_016: 'Node 启动参数非法：入口文件须为项目内的相对路径；脚本名只允许字母、数字与 . _ : -'
+  APP_016: 'Node 启动参数非法：入口文件须为项目内的相对路径；脚本名只允许字母、数字与 . _ : -',
+  APP_017: '健康检查配置不合法'
 }

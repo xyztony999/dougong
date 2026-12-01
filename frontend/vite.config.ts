@@ -95,6 +95,11 @@ export default defineConfig({
       '/cron': {
         target: backendAddr,
         changeOrigin: true
+      },
+      // app-mgmt（api-app-mgmt.md 3.1：/app/{resource}/{action} 三段式，读 GET + 写 POST 同前缀）
+      '/app': {
+        target: backendAddr,
+        changeOrigin: true
       }
     }
   },

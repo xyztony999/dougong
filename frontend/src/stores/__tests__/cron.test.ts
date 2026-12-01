@@ -33,12 +33,14 @@ vi.mock('@/api/cron', () => ({
   jobList: vi.fn(),
   logTail: vi.fn(),
   backupJobList: vi.fn(),
+  backupJobDetail: vi.fn(),
   backupRunList: vi.fn(),
   backupRunDetail: vi.fn()
 }))
 
 import { ApiError } from '@/api/http'
 import {
+  backupJobDetail,
   backupRunDetail,
   backupRunList,
   jobList,
@@ -47,6 +49,8 @@ import {
 import { useCronStore } from '@/stores/cron'
 import { CB_ERROR_TEXT } from '@/types/cron'
 import type {
+  BackupJobDetailData,
+  BackupJobListItem,
   BackupRunDetailData,
   BackupRunListData,
   CronJobListData
@@ -56,6 +60,7 @@ const mockJobList = vi.mocked(jobList)
 const mockLogTail = vi.mocked(logTail)
 const mockRunList = vi.mocked(backupRunList)
 const mockRunDetail = vi.mocked(backupRunDetail)
+const mockBackupJobDetail = vi.mocked(backupJobDetail)
 
 function jobListData(): CronJobListData {
   return {
@@ -111,6 +116,28 @@ function detailData(overrides: Partial<BackupRunDetailData> = {}): BackupRunDeta
   }
 }
 
+/** backup-job/detail 响应夹具（v0.7 D-15：结构化定义，编辑回填/只读抽屉数据源） */
+function jobDetailData(overrides: Partial<BackupJobDetailData> = {}): BackupJobDetailData {
+  return {
+    id: 5,
+    name: 'nightly',
+    sourceItems: [
+      { type: 'site_dir', path: '/var/www/a' },
+      { type: 'database', instanceId: 3, database: 'mydb', engine: 'mysql' }
+    ],
+    targetType: 'local',
+    targetConfig: { path: '/backups' },
+    retentionCount: 7,
+    scheduleCron: '0 3 * * *',
+    enabled: true,
+    nextFireAt: null,
+    lastRun: null,
+    createdAt: '2026-11-30T00:00:00Z',
+    updatedAt: '2026-11-30T00:00:00Z',
+    ...overrides
+  }
+}
+
 /** 手动 flush 微任务队列（store 内 void 调用不返回 Promise） */
 async function flush(): Promise<void> {
   await new Promise((r) => setTimeout(r, 0))
@@ -122,6 +149,7 @@ beforeEach(() => {
   mockLogTail.mockReset()
   mockRunList.mockReset()
   mockRunDetail.mockReset()
+  mockBackupJobDetail.mockReset()
 })
 
 describe('cronStore loadJobs / loadLogTail', () => {
@@ -290,6 +318,94 @@ describe('cronStore runDetail 通道（Drawer 数据面）', () => {
     await store.loadDetail() // Drawer 组件 5s 轮询驱动
     expect(store.runDetail?.status).toBe('success')
     expect(mockRunList).toHaveBeenCalledTimes(1) // 转终态刷新一次
+  })
+})
+
+describe('cronStore backupJobDetail 通道（v0.7 D-15：编辑回填/只读抽屉共用）', () => {
+  it('成功：返回 true 且数据写入；每次拉取先清旧内容（防上一次任务数据串显）', async () => {
+    const store = useCronStore()
+    mockBackupJobDetail.mockResolvedValue(jobDetailData({ id: 5 }))
+    await expect(store.loadBackupJobDetail(5)).resolves.toBe(true)
+    expect(store.backupJobDetail?.id).toBe(5)
+    expect(store.backupDetailError).toBeNull()
+    // 第二次拉取先清旧值：在途时 backupJobDetail 为 null（Drawer loading 态防串显）
+    let release!: (v: BackupJobDetailData) => void
+    mockBackupJobDetail.mockReturnValue(
+      new Promise<BackupJobDetailData>((resolve) => {
+        release = resolve
+      })
+    )
+    const pending = store.loadBackupJobDetail(6)
+    expect(store.backupJobDetail).toBeNull() // 旧内容已清
+    expect(store.backupDetailLoading).toBe(true)
+    release(jobDetailData({ id: 6 }))
+    await pending
+    expect(store.backupJobDetail?.id).toBe(6)
+    expect(store.backupDetailLoading).toBe(false)
+  })
+
+  it('CB_004（任务已被删除）：backupDetailError 文案通道 + 重拉 backupJobList + 返回 false', async () => {
+    const store = useCronStore()
+    mockBackupJobDetail.mockRejectedValue(
+      new ApiError('CB_004', CB_ERROR_TEXT['CB_004'], null)
+    )
+    mockRunList.mockResolvedValue(runListData()) // loadRuns 备用
+    await expect(store.loadBackupJobDetail(99)).resolves.toBe(false)
+    expect(store.backupDetailError).toBe(CB_ERROR_TEXT['CB_004'])
+    expect(store.backupJobDetail).toBeNull()
+    store.clearBackupDetailError()
+    expect(store.backupDetailError).toBeNull()
+  })
+
+  it('其余错误（网络级）：吞错返回 false，不设 error 通道（拦截器统一提示）', async () => {
+    const store = useCronStore()
+    mockBackupJobDetail.mockRejectedValue(new Error('network down'))
+    await expect(store.loadBackupJobDetail(5)).resolves.toBe(false)
+    expect(store.backupDetailError).toBeNull()
+    expect(store.backupDetailLoading).toBe(false)
+  })
+
+  it('在途防抖：二次 loadBackupJobDetail 直接返回 false 不重复请求', async () => {
+    const store = useCronStore()
+    let release!: (v: BackupJobDetailData) => void
+    mockBackupJobDetail.mockReturnValue(
+      new Promise<BackupJobDetailData>((resolve) => {
+        release = resolve
+      })
+    )
+    const first = store.loadBackupJobDetail(5)
+    await expect(store.loadBackupJobDetail(5)).resolves.toBe(false)
+    expect(mockBackupJobDetail).toHaveBeenCalledTimes(1)
+    release(jobDetailData())
+    await first
+  })
+
+  it('openBackupForm/closeBackupForm/resetBackupView 配对清 detail 态（表单态与详情态同生命周期）', async () => {
+    const store = useCronStore()
+    mockBackupJobDetail.mockResolvedValue(jobDetailData())
+    await store.loadBackupJobDetail(5)
+    expect(store.backupJobDetail).not.toBeNull()
+    const jobItem: BackupJobListItem = {
+      id: 5,
+      name: 'nightly',
+      sourceSummary: [{ type: 'site_dir', ref: '/var/www/a', engine: null }],
+      targetType: 'local',
+      targetBrief: '/backups',
+      retentionCount: 7,
+      scheduleCron: '0 3 * * *',
+      enabled: true,
+      nextFireAt: null,
+      lastRun: null
+    }
+    store.openBackupForm(jobItem)
+    expect(store.backupJobDetail).toBeNull() // 打开即清（防上一次数据串显）
+    store.closeBackupForm()
+    expect(store.backupFormVisible).toBe(false)
+
+    store.openBackupForm(jobItem)
+    store.resetBackupView()
+    expect(store.backupJobDetail).toBeNull()
+    expect(store.backupDetailError).toBeNull()
   })
 })
 

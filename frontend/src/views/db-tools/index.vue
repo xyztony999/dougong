@@ -43,7 +43,8 @@ import {
   landingHint,
   landingTag,
   openToastText,
-  runningStateTag
+  runningStateTag,
+  syncStateTags
 } from '@/types/dbtool'
 import type { DictItem } from '@/types/enums'
 import type { DbInstanceItem } from '@/types/database'
@@ -501,6 +502,18 @@ onUnmounted(() => {
           <n-button size="tiny" text type="primary" @click="viewRunningTask(item.runningTaskId ?? 0)">
             查看
           </n-button>
+        </div>
+
+        <!-- 同步状态标记（v1.5，PageSpec 4.1 同步状态区块）：entryPathStale / landingLoaded=false /
+             credentialStale 三者同时为真时并排显示；null/false 不渲染；无「同步/迁移」按钮
+             （同步在打开工具时由后端完成，无对应 Action——api D-27/D-28）；两角色同等只读呈现 -->
+        <div v-if="syncStateTags(item).length > 0" class="tool-row">
+          <n-tooltip v-for="tag in syncStateTags(item)" :key="tag.key" trigger="hover">
+            <template #trigger>
+              <n-tag type="warning" size="small" :bordered="false">{{ tag.label }}</n-tag>
+            </template>
+            {{ tag.tooltip }}
+          </n-tooltip>
         </div>
 
         <!-- 访问形态区块（v1.2，landingPort/autoCreated 投影，api D-19/I-14）：

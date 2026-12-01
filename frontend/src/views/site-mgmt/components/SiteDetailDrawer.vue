@@ -1,11 +1,15 @@
 <script setup lang="ts">
 /**
  * 站点详情 Drawer（PageSpec 4.4，hybrid 宿主 site-list；width 640）。
- * 顶部：serverNames 标题 + enabled 开关（admin：NSwitch+NPopconfirm；readonly 只读 tag）。
+ * 顶部：serverNames 标题 + 来源 tag（v1.4，面板创建/存量导入+旧版建站标注）+ enabled
+ * 开关（admin：NSwitch+NPopconfirm；readonly 只读 tag）。
  * Card：基本信息（admin 编辑态 siteUpdate）/ 反向代理（admin 反代站点编辑 proxyUpdate——
  * M3 验收主场景，成功反馈含「其余站点无变化」R-16 语义）/ 证书（未纳管 orange 提示 +
- * 去证书页路由链接）/ location 只读清单 / Raw 块只读（R-07 原样保留提示 + admin 源码编辑链接）/
- * 日志（NTabs access/error + 行数 100/500/1000 + 刷新；两角色可看，readonly 唯一可操作区=刷新）。
+ * 去证书页路由链接）/ 安全响应头（v1.4 D-27：状态 tag + admin NSwitch+NPopconfirm 开关，
+ * SITE_015 内联提示并回弹）/ location 只读清单 / Raw 块只读（R-07 原样保留提示 + admin
+ * 源码编辑链接）/ 日志（NTabs access/error + 行数 100/500/1000 + 刷新；两角色可看）。
+ * 底部终点动作区（v1.4，admin only）：按来源一项（panel→删除站点 / existing→移出管理），
+ * 点击仅 emit('remove') 由宿主打开弹窗（不自带执行）。
  * SITE_003 → 共用回滚 diff 弹窗；SITE_004 → output 弹窗；SITE_011 → 日志空态如实呈现。
  */
 import { computed, nextTick, ref, watch } from 'vue'
@@ -18,14 +22,15 @@ import {
   siteDetail as fetchSiteDetail,
   siteDisable,
   siteEnable,
+  siteSecurityHeaders,
   siteUpdate
 } from '@/api/site'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
-import { CERT_STATUS, SITE_ENABLED, dictItem } from '@/types/enums'
+import { CERT_STATUS, SITE_ENABLED, SITE_ORIGIN, dictItem } from '@/types/enums'
 import type { SiteLogType } from '@/types/enums'
 import type { LogTailData, SiteDetail, SiteRollbackData } from '@/types/site'
-import { isSiteRollbackData } from '@/types/site'
+import { isSiteRollbackData, securityHeadersState, securityHeadersToast } from '@/types/site'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
@@ -39,6 +44,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 任一写动作成功（页面重拉列表投影，D-01 实况） */
   'list-changed': []
+  /** 底部终点动作（v1.4）：宿主打开删除/移出管理弹窗（本组件不自带执行） */
+  remove: [payload: { siteId: string; primaryDomain: string }]
 }>()
 
 const show = defineModel<boolean>('show', { default: false })
@@ -62,6 +69,7 @@ async function loadDetail(): Promise<void> {
   detailLoading.value = true
   detailNotFound.value = false
   detail.value = null
+  shNotHttps.value = false
   try {
     const data = await fetchSiteDetail(siteId)
     if (!show.value || props.siteId !== siteId) return // 迟到响应不写入已切换/关闭的 Drawer
@@ -261,6 +269,47 @@ function goSource(): void {
   void router.push(`/sites/${encodeURIComponent(detail.value.blocks[0]?.siteId ?? '')}/source`)
 }
 
+/** ---- 安全响应头 Card（v1.4 D-27；作用于当前所选 server 块） ---- */
+
+const shToggling = ref(false)
+/** SITE_015：站点未启用 HTTPS（内联提示；开关受控于 detail 未变更=自动回弹） */
+const shNotHttps = ref(false)
+
+const shState = computed(() =>
+  detail.value !== null ? securityHeadersState(detail.value.securityHeaders) : null
+)
+
+async function onSecurityHeaders(target: boolean): Promise<void> {
+  if (detail.value === null) return
+  const siteId = detail.value.blocks[0]?.siteId ?? ''
+  shToggling.value = true
+  shNotHttps.value = false
+  try {
+    const data = await siteSecurityHeaders(siteId, target)
+    message.success(securityHeadersToast(data.enabled, data.applied, data.removed, data.kept))
+    emit('list-changed')
+    await loadDetail() // 状态读时推导（D-27）——以重读详情为准
+  } catch (e) {
+    if (e instanceof ApiError && e.is('SITE_015')) {
+      shNotHttps.value = true
+      return
+    }
+    handleWriteError(e)
+  } finally {
+    shToggling.value = false
+  }
+}
+
+/** ---- 底部终点动作区（v1.4；按来源一项，仅通知宿主打开弹窗） ---- */
+
+function emitRemove(): void {
+  if (detail.value === null) return
+  emit('remove', {
+    siteId: detail.value.blocks[0]?.siteId ?? '',
+    primaryDomain: detail.value.serverNames[0] ?? ''
+  })
+}
+
 /** ---- location 清单（只读；结构化单 location 编辑不做——全量经源码编辑） ---- */
 
 const locationColumns: DataTableColumns<{ path: string; proxyPass?: string; fastcgiPass?: string }> = [
@@ -329,6 +378,15 @@ watch([show, () => props.siteId], ([open]) => {
           <span class="drawer-header__title" :title="detail?.blocks[0]?.siteId ?? ''">
             {{ detail?.serverNames.join(', ') ?? '站点详情' }}
           </span>
+          <!-- v1.4 来源 tag（两角色；旧版建站并列标注） -->
+          <template v-if="detail !== null">
+            <n-tag :type="dictItem(SITE_ORIGIN, detail.origin).tag" size="small" :bordered="false">
+              {{ dictItem(SITE_ORIGIN, detail.origin).label }}
+            </n-tag>
+            <n-tag v-if="detail.origin === 'panel' && detail.legacy" size="small" :bordered="true">
+              旧版建站
+            </n-tag>
+          </template>
           <!-- admin：开关语义即启停动作（确认弹层 + 响应值回写）；readonly 只读 tag -->
           <n-popconfirm
             v-if="authStore.isAdmin && detail !== null"
@@ -507,7 +565,51 @@ watch([show, () => props.siteId], ([open]) => {
             </n-alert>
           </n-card>
 
-          <!-- Card 4：location 清单（只读） -->
+          <!-- Card 4：安全响应头（v1.4 D-27；admin 开关，readonly 只读 tag） -->
+          <n-card size="small" title="安全响应头">
+            <div class="sh-row">
+              <n-tooltip v-if="shState !== null && shState.manual" placement="top">
+                <template #trigger>
+                  <n-tag type="success" size="small" :bordered="false">已开启（手工配置）</n-tag>
+                </template>
+                已存在手工编写的 HSTS 响应头，面板未改动它。
+              </n-tooltip>
+              <n-tag
+                v-else-if="shState !== null"
+                :type="shState.label === '已开启' ? 'success' : 'default'"
+                size="small"
+                :bordered="false"
+              >
+                {{ shState.label }}
+              </n-tag>
+              <template v-if="authStore.isAdmin && detail !== null">
+                <n-popconfirm @positive-click="onSecurityHeaders(!detail.securityHeaders.enabled)">
+                  <template #trigger>
+                    <n-switch
+                      size="small"
+                      :value="detail.securityHeaders.enabled"
+                      :loading="shToggling"
+                      :disabled="shToggling"
+                    />
+                  </template>
+                  {{
+                    detail.securityHeaders.enabled
+                      ? '将移除面板添加的安全响应头并重载 nginx；手工编写的同名响应头会保留。'
+                      : '将向该站点添加安全响应头并重载 nginx。'
+                  }}
+                </n-popconfirm>
+              </template>
+            </div>
+            <div class="sh-hint">
+              开启后将为该站点添加 4 项安全响应头（强制 HTTPS 访问 / 禁止类型嗅探 / 防嵌入页面 /
+              来源策略）。若某路径规则（location）内自行声明了 add_header，该路径的响应不继承站点级响应头。
+            </div>
+            <n-alert v-if="shNotHttps" type="warning" :show-icon="true" class="card-alert">
+              该站点未启用 HTTPS，无法开启安全响应头。
+            </n-alert>
+          </n-card>
+
+          <!-- Card 5：location 清单（只读） -->
           <n-card size="small" title="location 清单">
             <n-data-table
               v-if="detail.locations.length > 0"
@@ -519,7 +621,7 @@ watch([show, () => props.siteId], ([open]) => {
             <span v-else class="muted">—（无 location 块）</span>
           </n-card>
 
-          <!-- Card 5：Raw 块（只读原文；R-07 写回原样保留） -->
+          <!-- Card 6：Raw 块（只读原文；R-07 写回原样保留） -->
           <n-card size="small" title="Raw 未识别指令块">
             <template #header-extra>
               <n-button v-if="authStore.isAdmin" size="tiny" @click="goSource">源码编辑</n-button>
@@ -534,7 +636,7 @@ watch([show, () => props.siteId], ([open]) => {
             <span v-else class="muted">—（无未识别指令块）</span>
           </n-card>
 
-          <!-- Card 6：日志（两角色可看；行数选择 + 刷新） -->
+          <!-- Card 7：日志（两角色可看；行数选择 + 刷新） -->
           <n-card size="small" title="日志">
             <!-- 滚动定位锚点（operList「日志」便捷入口；零高度不影响布局） -->
             <span ref="logAnchorRef" class="log-anchor"></span>
@@ -578,6 +680,15 @@ watch([show, () => props.siteId], ([open]) => {
       </div>
 
       <rollback-diff-modal :data="rollback" @close="rollback = null" />
+      <!-- 底部终点动作区（v1.4；admin only、按来源一项；仅打开宿主弹窗，不自带执行） -->
+      <template #footer>
+        <div v-if="authStore.isAdmin && detail !== null" class="drawer-footer">
+          <n-button v-if="detail.origin === 'panel'" type="error" ghost size="small" @click="emitRemove">
+            删除站点
+          </n-button>
+          <n-button v-else size="small" @click="emitRemove">移出管理</n-button>
+        </div>
+      </template>
     </n-drawer-content>
   </n-drawer>
 </template>
@@ -694,5 +805,21 @@ watch([show, () => props.siteId], ([open]) => {
 }
 .state-block.small {
   padding: 24px 0;
+}
+.sh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sh-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  opacity: 0.6;
+}
+.drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 </style>

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * 环境管理页（PageSpec env-mgmt v1.1，hybrid；路由 /env；admin+readonly 同路由
+ * 环境管理页（PageSpec env-mgmt，hybrid；路由 /env；admin+readonly 同路由
  * 按角色渲染子集——操作区整区不渲染，ADR-018 负空间）。
- * 页头通道状态条 + 环境卡片网格（七条目 D-02 v1.1 +MongoDB：目录字段+实况+
- * 在途标记；实况三态 ⚠️A9——通道级不可用归页头横幅、条目级真错误才显
- * 「探测不可用」角标、未装含包名不在包数据库形态）+ 任务 Drawer（历史筛选
- * 列表 / 详情输出尾部 running 5s 轮询终态即停）。安装/升级 NPopconfirm（刷新
- * 索引+第三方源代配提示 ⚠️A10）；卸载强确认 NModal 两段警示（⚠️A6：本域服务
- * 实况+关联模块静态影响）+ 输入环境名锁定；服务操作组（D-09，单元全名 ⚠️A8）。
+ * 页头通道状态条 + 环境卡片网格（九条目：目录字段+实况+在途标记；实况三态
+ * ⚠️A9——通道级不可用归页头横幅、条目级真错误才显「探测不可用」角标、未装含
+ * 包名不在包数据库形态）+「有新版本可升」标记（v0.7 C5：upgrade-check 异步结论，
+ * 仅 upgradeAvailable===true 渲染，只提示不自动升级）+ 任务 Drawer（历史筛选
+ * 列表 / 详情输出尾部 running 5s 轮询终态即停）。安装 NPopconfirm；卡片只保留
+ * 「设置」「安装」「查看任务」入口（升级/卸载/服务操作在环境设置页）。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -110,6 +110,18 @@ function installedText(item: EnvItem): { text: string; type: 'default' | 'succes
   return { text: installedLabel(item.version), type: 'success', title: item.version ?? '' }
 }
 
+/** 「有新版本可升」标记（C5）：仅 upgradeAvailable===true 渲染——已是最新（false）
+ *  与无法判断（null：未装/通道不可用/检测失败或超时）一律不显示，不冒充结论 */
+function upgradeMark(item: EnvItem): { latest: string; title: string } | null {
+  const verdict = store.upgradeMap[item.envType]
+  if (verdict?.upgradeAvailable !== true) return null
+  const latest = verdict.latest ?? ''
+  return {
+    latest,
+    title: `仓库有更新的版本${latest !== '' ? ` ${latest}` : ''}；到「设置」的「版本」栏可升级。面板不会自动升级。`
+  }
+}
+
 const taskColumns = computed(() => envTaskColumns(onDrawerTaskClick))
 
 onMounted(() => {
@@ -175,6 +187,15 @@ onUnmounted(() => {
               :title="installedText(item).title || undefined"
             >
               {{ installedText(item).text }}
+            </n-tag>
+            <n-tag
+              v-if="upgradeMark(item) !== null"
+              type="warning"
+              size="small"
+              :bordered="false"
+              :title="upgradeMark(item)?.title"
+            >
+              有新版本可升
             </n-tag>
           </div>
           <div v-if="item.installed !== false && item.unitName !== ''" class="env-service">

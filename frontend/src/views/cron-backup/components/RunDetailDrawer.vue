@@ -2,8 +2,10 @@
 /**
  * 备份执行详情 Drawer（PageSpec 第 6 节；NDrawer 右侧宽 640px，两角色可见）。
  * 三 Card：执行信息（状态 Tag，running 附轮询提示）/ 备份源明细（类型 Tag+引用，
+ * database 项前置引擎显示名〔v0.7：engine null=实例已移除；MongoDB 整实例 ref「·全部库」〕，
  * 失败源以 errorMessage 文本命中 red 标注——契约仅给文本摘要，前端按 ref 文本匹配）/
- * 产物清单（success 表+行内下载 admin 专属；failure NAlert；running NSpin）。
+ * 产物清单（success 表+行内下载 admin 专属；含 mongo-*.archive.gz 时表尾还原提示 v0.7；
+ * failure NAlert；running NSpin）。
  *
  * 轮询纪律（PageSpec 第 2 节纪律表，api D-07 留 D4 落定）：Drawer 打开且
  * status=running → 每 5s 轮询 backupRunDetail，转终态即停（store 刷新一次列表）；
@@ -22,6 +24,7 @@ import { BACKUP_RUN_STATUS, BACKUP_SOURCE_TYPE, BACKUP_TRIGGER, dictItem } from 
 import type { DictItem } from '@/types/enums'
 import { CB_ERROR_TEXT } from '@/types/cron'
 import type { BackupRunDetailData, BackupRunFile } from '@/types/cron'
+import { engineDisplayLabel, sourceRefText } from '@/utils/cronback'
 import { formatBytes, formatDateTime, formatDurationMs } from '@/utils/format'
 
 /** Drawer 轮询节奏（PageSpec 第 2 节纪律表：每 5s；转终态即停/关闭即停） */
@@ -57,6 +60,13 @@ function sourceFailed(ref: string): boolean {
 function sourceDict(type: string): DictItem {
   return dictItem(BACKUP_SOURCE_TYPE, type)
 }
+
+/** 产物含 MongoDB 归档（mongo-*.archive.gz，D-17）→ 表尾还原提示呈现 */
+const hasMongoArchive = computed(() =>
+  (detail.value?.files ?? []).some(
+    (f) => f.name.startsWith('mongo-') && f.name.endsWith('.archive.gz')
+  )
+)
 
 /** ---- 轮询（组件持有定时器；store 提供数据通道与转终态列表刷新） ---- */
 let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -215,13 +225,17 @@ function fileRowKey(row: BackupRunFile): string {
           </div>
         </n-card>
 
-        <!-- Card 2 备份源明细（执行时源清单快照；失败源 red 标注） -->
+        <!-- Card 2 备份源明细（执行时源清单快照；database 项前置引擎显示名 v0.7；失败源 red 标注） -->
         <n-card size="small" title="备份源明细" class="detail-card">
           <div v-for="(s, i) in detail.sources" :key="i" class="info-row" :class="{ 'failed-source': sourceFailed(s.ref) }">
             <n-tag :type="sourceDict(s.type).tag" size="small" :bordered="false">
               {{ sourceDict(s.type).label }}
             </n-tag>
-            <span v-if="s.ref !== ''" class="mono">{{ s.ref }}</span>
+            <!-- 历史快照语义：engine=null（存量 manifest 无此字段）→ 不显示引擎前缀（非「实例已移除」） -->
+            <span v-if="s.type === 'database' && s.engine !== null" class="meta">
+              {{ engineDisplayLabel(s.engine) }}
+            </span>
+            <span v-if="s.ref !== ''" class="mono">{{ sourceRefText(s.ref) }}</span>
             <span v-if="sourceFailed(s.ref)" class="failed-mark">失败源</span>
           </div>
           <n-empty v-if="detail.sources.length === 0" description="无源清单" class="empty" />
@@ -236,6 +250,10 @@ function fileRowKey(row: BackupRunFile): string {
               :data="detail.files ?? []"
               :row-key="fileRowKey"
             />
+            <!-- MongoDB 归档还原提示（v1.1：mongodump 归档不在本轮还原范围，D-17） -->
+            <div v-if="hasMongoArchive" class="meta artifact-meta">
+              MongoDB 归档为 mongodump 格式，恢复需在服务器上使用 mongorestore，面板暂不提供还原。
+            </div>
             <div class="meta artifact-meta">
               产物总大小 {{ formatBytes(detail.artifactSize) }} · 产物路径
               <span class="mono">{{ detail.artifactPath ?? '—' }}</span>

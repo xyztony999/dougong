@@ -1,7 +1,9 @@
 /**
- * cron-backup api 层 —— 15 Action 与 api-cron-backup.md §4 一一对应（S7，无虚构接口）。
- * 读 6 GET（admin+readonly 5 + admin 专属 download 1）；写 9 POST（admin 专属 + CSRF——
+ * cron-backup api 层 —— 18 Action 与 api-cron-backup.md v2.1 §4 一一对应（S7，无虚构接口）。
+ * 读 7 GET（admin+readonly 6 + admin 专属 download 1）；写 11 POST（admin 专属 + CSRF——
  * http.ts 统一注入 X-CSRF-Token）。函数名 = PageSpec 第 2 节 Action 名。
+ * v2.0 增量（v0.7 迭代）：+backupJobDetail（GET，编辑回填唯一来源 D-15，两角色）/
+ * +backupJobEnable / +backupJobDisable（POST，幂等启停 D-16）。
  * 特殊通道：logTail 为 200+text/plain（requestText，D-04）；backupRunDownload 为
  * GET 文件流（downloadFile + 浏览器原生保存，D-10/D-16）。
  */
@@ -9,9 +11,12 @@ import type {
   BackupJobCreateReq,
   BackupJobCreateResult,
   BackupJobDeleteReq,
+  BackupJobDetailData,
   BackupJobListData,
   BackupJobRunReq,
   BackupJobRunResult,
+  BackupJobToggleReq,
+  BackupJobToggleResult,
   BackupJobUpdateReq,
   BackupRunDetailData,
   BackupRunDownloadQuery,
@@ -30,6 +35,7 @@ import type {
 } from '@/types/cron'
 import { downloadFile, request, requestText } from './http'
 import {
+  normalizeBackupJobDetail,
   normalizeBackupJobListData,
   normalizeBackupRunDetail
 } from '@/utils/cronback'
@@ -77,12 +83,22 @@ export function logTail(lines?: number): Promise<string> {
 /** ---- backup_job 主数据（api 4.1） ---- */
 
 /**
- * backupJobList：任务清单（含 nextFireAt/lastRun 读时派生回显，D-11；无分页）。
- * 响应经 cronback 归一：sourceSummary 逐项补 ref（Gate 2 E1——后端 dto.go 未产出契约 ref，
- * {type,path?,instanceId?,database?} 现状推导；后端补齐后契约分支直通零改动）。
+ * backupJobList：任务清单（含 enabled/nextFireAt/lastRun 派生回显，D-11/D-16；无分页）。
+ * 响应经 cronback 归一：sourceSummary 逐项补 ref+engine（Gate 2 E1——后端 dto.go 未产出
+ * 契约 ref，{type,path?,instanceId?,database?} 现状推导；后端补齐后契约分支直通零改动）。
  */
 export function backupJobList(): Promise<BackupJobListData> {
   return request<unknown>('/cron/backup-job/list').then(normalizeBackupJobListData)
+}
+
+/**
+ * backupJobDetail：任务完整定义（v2.0 D-15，两角色；编辑回填的唯一来源，读时派生零写副作用）。
+ * 响应经 cronback 归一：sourceItems database 项 engine 缺失 → null（并行期降级如实）。
+ */
+export function backupJobDetail(jobId: number): Promise<BackupJobDetailData> {
+  return request<unknown>('/cron/backup-job/detail', { query: { jobId } }).then(
+    normalizeBackupJobDetail
+  )
 }
 
 /** backupJobCreate：创建任务（四要素；I-06/I-07/I-09/I-10 校验服务端终审）；审计 backup_job_created */
@@ -91,11 +107,27 @@ export function backupJobCreate(req: BackupJobCreateReq): Promise<BackupJobCreat
 }
 
 /**
- * backupJobUpdate：整体替换定义（值对象替换语义，编辑=全量提交）。
+ * backupJobUpdate：整体替换定义（值对象替换语义，编辑=全量提交；不含 enabled——保持原值，D-16）。
  * 成功 data 形状契约未声明（api 4.1.4），前端不消费。
  */
 export function backupJobUpdate(req: BackupJobUpdateReq): Promise<unknown> {
   return request<unknown>('/cron/backup-job/update', { method: 'POST', body: req })
+}
+
+/**
+ * backupJobEnable：启用（v2.0 D-16，幂等——已启用无操作成功；调度自当时刻重算下次触发）。
+ * 审计 backup_job_enabled。
+ */
+export function backupJobEnable(req: BackupJobToggleReq): Promise<BackupJobToggleResult> {
+  return request<BackupJobToggleResult>('/cron/backup-job/enable', { method: 'POST', body: req })
+}
+
+/**
+ * backupJobDisable：停用（v2.0 D-16，幂等；停用不参与调度、在途执行不受影响、立即备份仍可用）。
+ * 审计 backup_job_disabled。
+ */
+export function backupJobDisable(req: BackupJobToggleReq): Promise<BackupJobToggleResult> {
+  return request<BackupJobToggleResult>('/cron/backup-job/disable', { method: 'POST', body: req })
 }
 
 /**

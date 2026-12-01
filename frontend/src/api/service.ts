@@ -1,13 +1,16 @@
 /**
- * service-mgmt api 层 —— 7 Action 与 api-service-mgmt.md 4.1.4 一一对应（S7，无虚构接口）。
- * 读 2 GET（admin+readonly，ADR-018 全可看）；写 5 POST（admin 专属 + CSRF——
+ * service-mgmt api 层 —— 8 Action 与 api-service-mgmt.md v1.2 4.1.4 一一对应（S7，无虚构接口）。
+ * 读 3 GET（admin+readonly，ADR-018 全可看；v1.2：logs 对应用管理创建的服务由服务端单元级
+ * 守卫拒绝 AUTH_008——前端仅按 canViewLogs 控制入口，D-12）；写 5 POST（admin 专属 + CSRF——
  * http.ts 统一注入 X-CSRF-Token）。函数名 = PageSpec 第 2 节 Action 名。
  */
 import type {
+  LogTailLines,
   ServiceUnitActionResult,
   ServiceUnitDetail,
   ServiceUnitEnableResult,
-  ServiceUnitListData
+  ServiceUnitListData,
+  ServiceUnitLogsData
 } from '@/types/service'
 import { request } from './http'
 
@@ -25,9 +28,24 @@ export function unitList(q: UnitListQuery = {}): Promise<ServiceUnitListData> {
   })
 }
 
-/** unitDetail：单 unit 属性快照（含 description/loadState） */
+/** unitDetail：单 unit 属性快照（含 description/loadState；v1.2 +canViewLogs） */
 export function unitDetail(name: string): Promise<ServiceUnitDetail> {
   return request<ServiceUnitDetail>('/services/unit/detail', { query: { name } })
+}
+
+/**
+ * unitLogs（v0.7 C3）：服务日志尾部读取 / 游标续读（D-10/D-11）。
+ * 首次进入 lines 缺省 200、不带 afterCursor；跟随续取带 afterCursor=上次 nextCursor
+ * （nextCursor 为 null 时省略 afterCursor——types/service.ts nextAfterCursor 决策，实现约定 ③）。
+ * GET 无 CSRF；实时跟随为前端约 2 秒一次的轮询，不建 WebSocket / 长连接（D-11）。
+ */
+export function unitLogs(
+  name: string,
+  opts: { lines?: LogTailLines; afterCursor?: string } = {}
+): Promise<ServiceUnitLogsData> {
+  return request<ServiceUnitLogsData>('/services/unit/logs', {
+    query: { name, lines: opts.lines, afterCursor: opts.afterCursor }
+  })
 }
 
 /**

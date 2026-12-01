@@ -1,5 +1,6 @@
 /**
- * account-auth api 层 —— 18 Action 与 api-account-auth.md 接口一一对应（S7，无虚构接口）。
+ * account-auth api 层 —— 29 Action 与 api-account-auth.md 接口一一对应（S7，无虚构接口；
+ * v0.7 +userCheck↔GET /auth/user/check，recoveryCount 路径订正三段式 /auth/recovery-codes/count）。
  * 命名遵循 Action 定义（PageSpec 第 2 节）。
  */
 import type { ListResult } from '@/types/api'
@@ -19,6 +20,7 @@ import type {
   TotpEnableReq,
   TotpSetupData,
   TotpVerifyReq,
+  UserCheckData,
   UserCreateReq,
   UserCreatedData,
   UserDeleteReq,
@@ -85,6 +87,14 @@ export function sessionRevoke(req: SessionRevokeReq): Promise<void> {
 
 export function userList(): Promise<ListResult<UserListItem>> {
   return request<ListResult<UserListItem>>('/auth/user/list')
+}
+
+/**
+ * 用户名可用性查询（v0.7 B5①，api D-11：GET /auth/user/check?username=，admin 专属只读探测、
+ * 不落审计、无 CSRF）。仅作失焦提示；提交时服务端唯一性校验（AUTH_011）仍为权威。
+ */
+export function userCheck(req: { username: string }): Promise<UserCheckData> {
+  return request<UserCheckData>('/auth/user/check', { query: { username: req.username } })
 }
 
 export function userCreate(req: UserCreateReq): Promise<UserCreatedData> {
@@ -211,8 +221,9 @@ export function passkeyVerify(req: { loginTicket: string; token: string; credent
 export function recoveryGenerate(): Promise<RecoveryCodesData> {
   return request<RecoveryCodesData>('/auth/recovery-codes/generate', { method: 'POST', body: {} })
 }
+/** 剩余未用恢复码数量（v0.7 路径订正：原两段式 /auth/recovery-codes 改三段式，旧路径不留） */
 export function recoveryCount(): Promise<RecoveryCountData> {
-  return request<RecoveryCountData>('/auth/recovery-codes')
+  return request<RecoveryCountData>('/auth/recovery-codes/count')
 }
 export function recoveryLogin(req: { username: string; code: string }): Promise<LoginResultData> {
   return request<LoginResultData>('/auth/session/recovery-login', { method: 'POST', body: req, silentAuth: true })

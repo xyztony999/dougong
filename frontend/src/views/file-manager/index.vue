@@ -31,9 +31,10 @@ import {
   ENTRY_SORT_FIELD,
   FILE_ERROR_TEXT,
   UPLOAD_CHUNK_SIZE,
+  chmodFailureLines,
   isConflictList
 } from '@/types/file'
-import type { EntrySortField, FileEntry } from '@/types/file'
+import type { ChmodFailureItem, EntrySortField, FileEntry } from '@/types/file'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { fileActionError } from './errors'
 import { entryIcon, isArchiveName } from './icons'
@@ -144,6 +145,13 @@ const moveShow = ref(false)
 const moveTarget = ref<FileEntry | null>(null)
 const chmodShow = ref(false)
 const chmodTarget = ref<FileEntry | null>(null)
+/** 递归 chmod 部分失败汇总（v1.2 D-17 ⑤：页面级 NAlert 呈现明细，warning 可关闭；行 mode 仍直更） */
+const chmodPartial = ref<{
+  appliedCount: number
+  skippedCount: number
+  failedCount: number
+  lines: string[]
+} | null>(null)
 const chownShow = ref(false)
 const chownTarget = ref<FileEntry | null>(null)
 const archiveShow = ref(false)
@@ -153,6 +161,21 @@ const pathScopeShow = ref(false)
 
 /** FILE_005 统一冲突决策（4.4.8；上传/移动/解压共用） */
 const pendingConflict = ref<ConflictPayload | null>(null)
+
+/** 递归 chmod 部分失败明细行（页面级 NAlert 数据源；v1.2 D-17 ⑤） */
+function onChmodPartial(
+  appliedCount: number,
+  skippedCount: number,
+  failedCount: number,
+  failures: ChmodFailureItem[]
+): void {
+  chmodPartial.value = {
+    appliedCount,
+    skippedCount,
+    failedCount,
+    lines: chmodFailureLines(failures)
+  }
+}
 
 function onAction(key: string, row: FileEntry): void {
   switch (key) {
@@ -642,7 +665,22 @@ onUnmounted(() => {
       </n-alert>
     </n-card>
 
-    <n-card v-else size="small" :title="currentTitle">
+    <!-- 递归 chmod 部分失败汇总（v1.2 D-17 ⑤：生效/跳过/失败计数 + 明细至多 20 条；warning 可关闭） -->
+    <n-card v-if="authStore.isAdmin && chmodPartial !== null" size="small">
+      <n-alert
+        type="warning"
+        :bordered="false"
+        closable
+        :title="`已生效 ${chmodPartial.appliedCount} 项，跳过 ${chmodPartial.skippedCount} 项（符号链接），失败 ${chmodPartial.failedCount} 项`"
+        @close="chmodPartial = null"
+      >
+        <ul class="chmod-partial-list">
+          <li v-for="(line, i) in chmodPartial.lines" :key="i">{{ line }}</li>
+        </ul>
+      </n-alert>
+    </n-card>
+
+    <n-card v-if="store.scopeError === null" size="small" :title="currentTitle">
       <!-- 拖拽放置（admin；readonly 监听不注册——负空间，PageSpec readonly 第 2 节） -->
       <div
         class="dropzone"
@@ -716,6 +754,7 @@ onUnmounted(() => {
         v-model:show="chmodShow"
         :entry="chmodTarget"
         @done="(path: string, mode: string) => store.applyMetaPatch(path, { mode })"
+        @partial="onChmodPartial"
       />
       <chown-modal
         v-model:show="chownShow"
@@ -841,6 +880,14 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  word-break: break-all;
+}
+/* 递归 chmod 部分失败明细（v1.2：路径 + 原因逐行） */
+.chmod-partial-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.8;
   word-break: break-all;
 }
 </style>

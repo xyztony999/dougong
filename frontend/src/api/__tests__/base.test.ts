@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { exportAuditLog } from '../auth'
 import { connectComposeLogsFollow, connectContainerLogsFollow } from '../docker'
 import { downloadFile, postDownload, postForm, request, requestText } from '../http'
-import { connectTerminalSession } from '../terminal'
+import { connectTerminalSession, connectTerminalSocket } from '../terminal'
 
 const ENTRY = '/abc12345/'
 
@@ -138,10 +138,14 @@ describe('WebSocket：连接地址带应用基址', () => {
   it('安全入口开启：终端和日志跟随都连到入口路径之下', () => {
     fakeBrowser(ENTRY)
     connectTerminalSession({ identitySource: 'panel' as never }, noEvents).close()
+    // PageSpec 4.5：容器内终端经 connectTerminalSocket 注入 WS 地址（docker-mgmt R8 消费）——
+    // 地址参数化后同样带应用基址
+    connectTerminalSocket('/docker/container/terminal-connect', { containerId: 'c9' }, noEvents).close()
     connectContainerLogsFollow({ containerId: 'c1', tail: 100 }, noLogEvents).close()
     connectComposeLogsFollow({ project: 'shop' }, noLogEvents).close()
     expect(FakeWebSocket.urls).toEqual([
       `ws://127.0.0.1:18697${ENTRY}terminal/session/connect?identitySource=panel`,
+      `ws://127.0.0.1:18697${ENTRY}docker/container/terminal-connect?containerId=c9`,
       `ws://127.0.0.1:18697${ENTRY}docker/container/logs-follow?containerId=c1&tail=100`,
       `ws://127.0.0.1:18697${ENTRY}docker/compose/logs-follow?project=shop`
     ])
@@ -150,10 +154,12 @@ describe('WebSocket：连接地址带应用基址', () => {
   it('安全入口没开启：地址和以前一样', () => {
     fakeBrowser('/')
     connectTerminalSession({ identitySource: 'panel' as never }, noEvents).close()
+    connectTerminalSocket('/docker/container/terminal-connect', { containerId: 'c9' }, noEvents).close()
     connectContainerLogsFollow({ containerId: 'c1', tail: 100 }, noLogEvents).close()
     connectComposeLogsFollow({ project: 'shop' }, noLogEvents).close()
     expect(FakeWebSocket.urls).toEqual([
       'ws://127.0.0.1:18697/terminal/session/connect?identitySource=panel',
+      'ws://127.0.0.1:18697/docker/container/terminal-connect?containerId=c9',
       'ws://127.0.0.1:18697/docker/container/logs-follow?containerId=c1&tail=100',
       'ws://127.0.0.1:18697/docker/compose/logs-follow?project=shop'
     ])

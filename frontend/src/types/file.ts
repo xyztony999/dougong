@@ -1,9 +1,10 @@
 /**
- * file-manager API 类型 —— 与 api-file-manager.md v1.0 4.1.4/4.2.4 对齐（唯一事实源）。
+ * file-manager API 类型 —— 与 api-file-manager.md v1.2 4.1.1/4.1.4/4.2.4 对齐（唯一事实源）。
  * - file_entry 为文件系统实时投影（零持久化 I-07）：list 响应恒为当次读取快照（I-06 含隐藏条目）；
  * - 无分页（D-03 全量返回 + 服务端排序）；trash/list 无 generatedAt（api 4.1.4——页面不渲染投影时刻）；
  * - 冲突决策 onConflict（D-07）：ask=预检发现冲突返回 FILE_005 data.conflicts[] 零落盘；
- * - 回收站 entryType 为内联两值域 file/directory（api 4.1.1 CHECK，与 file_type 三值不同——symlink 删除归 file）。
+ * - 回收站 entryType 为内联两值域 file/directory（api 4.1.1 CHECK，与 file_type 三值不同——symlink 删除归 file）；
+ * - v1.2：trash/list +source/+sourceRef（来源标记 D-19）；FILE_016 仅进程内契约返回、前端无映射不虚构文案。
  */
 import type { ArchiveFormat, FileEntryType } from './enums'
 
@@ -111,10 +112,62 @@ export interface EntryDeleteData {
   trashName: string
 }
 
-/** ---- 元数据（D-06 不递归；响应含刷新值供行直更） ---- */
+/** ---- 元数据（D-06 不递归；v1.1 chmod 可选递归 D-17；响应含刷新值供行直更） ---- */
 export interface EntryChmodData {
   path: string
   mode: string
+  /** v1.1 additive：是否递归生效（非递归恒 false） */
+  recursive: boolean
+  /** v1.1 additive：生效条目数（递归时含目标自身；并行期旧后端缺省按 1 归一） */
+  appliedCount: number
+  /** v1.1 additive：跳过条目数（子树内符号链接，不改动） */
+  skippedCount: number
+  /** v1.1 additive：失败子项数（>0 时仍为 200+code=0，如实汇总） */
+  failedCount: number
+  /** v1.1 additive：失败明细（至多 CHMOD_FAILURES_LIST_MAX=20 条，failedCount 为总数） */
+  failures: ChmodFailureItem[]
+}
+
+/** 递归 chmod 失败明细项（api D-17 ⑤：路径 + 原因） */
+export interface ChmodFailureItem {
+  path: string
+  reason: string
+}
+
+/** 并行期归一：additive 字段缺省时按非递归成功形状补齐（不虚构计数） */
+export function normalizeChmodData(d: EntryChmodData): EntryChmodData {
+  return {
+    path: d.path,
+    mode: d.mode,
+    recursive: d.recursive === true,
+    appliedCount: typeof d.appliedCount === 'number' ? d.appliedCount : 1,
+    skippedCount: typeof d.skippedCount === 'number' ? d.skippedCount : 0,
+    failedCount: typeof d.failedCount === 'number' ? d.failedCount : 0,
+    failures: Array.isArray(d.failures) ? d.failures : []
+  }
+}
+
+/** FILE_011（递归 chmod 清点超上限）兜底文案（PageSpec 4.4.4/第 1 节；data.reason 优先） */
+export const CHMOD_RECURSIVE_LIMIT_TEXT = '目录内条目超过 50000 项，无法一次性应用，请分目录操作'
+
+/**
+ * chmod 成功结果反馈文案（PageSpec 4.4.4）：
+ * 部分失败 → warning 汇总；递归全成功 → 「已应用到目录内全部内容：N 项」；非递归 → 「权限已修改」。
+ */
+export function chmodResultSummary(d: EntryChmodData): string {
+  const data = normalizeChmodData(d)
+  if (data.failedCount > 0) {
+    return `已生效 ${data.appliedCount} 项，跳过 ${data.skippedCount} 项（符号链接），失败 ${data.failedCount} 项`
+  }
+  if (data.recursive) {
+    return `已应用到目录内全部内容：${data.appliedCount} 项`
+  }
+  return '权限已修改'
+}
+
+/** 部分失败明细行（页面级 NAlert 呈现，至多 20 条：路径 + 原因） */
+export function chmodFailureLines(failures: ChmodFailureItem[]): string[] {
+  return failures.map((f) => `${f.path}：${f.reason}`)
 }
 
 export interface EntryChownData {
@@ -152,7 +205,7 @@ export interface EntryUnarchiveData {
   targetDir: string
 }
 
-/** ---- 回收站（trash_entry，api 4.1.1/4.1.4） ---- */
+/** ---- 回收站（trash_entry，api 4.1.1/4.1.4；v1.2 +source/+sourceRef 来源标记 D-19） ---- */
 export interface TrashItem {
   /** trashId 寻址键（不渲染为可见列，PageSpec 4A.2） */
   id: number
@@ -165,6 +218,33 @@ export interface TrashItem {
   /** 操作者快照（D-12） */
   operatorName: string
   deletedAt: string
+  /** 来源编码（v1.2 additive，TRASH_ENTRY_SOURCES；回收站「来源」列） */
+  source: string
+  /** 来源补充标识（v1.2 additive，如站点主域名；后端可空 → null，PageSpec 4A.2） */
+  sourceRef: string | null
+}
+
+/** 回收站来源编码 → 展示名（v1.2 D-19/PageSpec 第 3 节局部常量：说人话，不显示英文原值） */
+export const TRASH_ENTRY_SOURCES: Readonly<Record<string, string>> = {
+  file_manager: '文件管理',
+  site_mgmt: '站点管理'
+}
+
+/**
+ * 「来源」列文本（PageSpec 4A.2）：file_manager → 灰字「文件管理」；site_mgmt → 「站点管理」，
+ * sourceRef 非空时追加「 · {sourceRef}」（如站点主域名）；未登记编码原样显示，不虚构名称；
+ * 后端并行期字段缺失（undefined）时如实留空（additive 字段 null≠undefined 判空纪律）。
+ */
+export function trashSourceText(
+  source: string | null | undefined,
+  sourceRef: string | null | undefined
+): string {
+  const label =
+    source !== null && source !== undefined
+      ? (TRASH_ENTRY_SOURCES[source] ?? source)
+      : ''
+  const ref = sourceRef !== null && sourceRef !== undefined && sourceRef !== '' ? sourceRef : null
+  return ref !== null ? `${label} · ${ref}` : label
 }
 
 export interface TrashListData {

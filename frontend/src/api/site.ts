@@ -1,8 +1,8 @@
 /**
- * site-mgmt api 层 —— 23 Action 与 api-site-mgmt.md v2.0 4.1.4/4.2.4 一一对应（S7，无虚构接口）。
+ * site-mgmt api 层 —— 28 Action 与 api-site-mgmt.md v3.1 4.1.4/4.2.4 一一对应（S7，无虚构接口）。
  * 读 4 GET 两角色（siteList/siteDetail/logTail/certList，D0 口径 + ADR-018 全可看）；
- * admin 专属 GET 2（siteSource 编辑前置读取、phpPoolsList 建站候选）；
- * 写 12 POST（admin + CSRF——http.ts 统一注入 X-CSRF-Token）。
+ * admin 专属 GET 3（siteSource 编辑前置读取、phpPoolsList 建站候选、siteRemovePreview 移除预检 v3.0）；
+ * 写 17 POST（admin + CSRF——http.ts 统一注入 X-CSRF-Token）。
  * 函数名 = PageSpec 第 2 节 Action 名（service-mgmt/monitoring 先例）。
  */
 import type {
@@ -30,13 +30,19 @@ import type {
   PhpPoolsData,
   ProxyUpdateRequest,
   ProxyUpdateResult,
+  SecurityHeadersResult,
   SiteCreateRequest,
   SiteCreateResult,
+  SiteDeleteRequest,
+  SiteDeleteResult,
   SiteDetail,
   SiteListData,
+  SiteManageResult,
+  SiteRemovePreviewData,
   SiteSourceData,
   SiteSourceSaveResult,
   SiteToggleResult,
+  SiteUnmanageResult,
   SiteUpdateRequest,
   SiteUpdateResult
 } from '@/types/site'
@@ -91,6 +97,38 @@ export function siteEnable(siteId: string): Promise<SiteToggleResult> {
 
 export function siteDisable(siteId: string): Promise<SiteToggleResult> {
   return request<SiteToggleResult>('/sites/site/disable', { method: 'POST', body: { siteId } })
+}
+
+/**
+ * siteRemovePreview：移除预检（v3.0 D-24/D-25/D-26，admin；只读不产生副作用）——
+ * 删除与移出管理弹窗打开时调用，渲染来源/可用动作/文件共享/根目录可否移入回收站/
+ * 将解除的证书部署；真正执行时服务端按同一函数重新校验（不信任预检）。
+ */
+export function siteRemovePreview(siteId: string): Promise<SiteRemovePreviewData> {
+  return request<SiteRemovePreviewData>('/sites/site/remove-preview', { query: { siteId } })
+}
+
+/** siteDelete：删除面板创建站点（v3.0 D-25；trashRoot=true=根目录同时移入文件管理回收站） */
+export function siteDelete(req: SiteDeleteRequest): Promise<SiteDeleteResult> {
+  return request<SiteDeleteResult>('/sites/site/delete', { method: 'POST', body: req })
+}
+
+/** siteUnmanage：存量导入站点移出管理（v3.0 D-26；登记例外不改文件不 reload，SITE_019 证书守卫） */
+export function siteUnmanage(siteId: string): Promise<SiteUnmanageResult> {
+  return request<SiteUnmanageResult>('/sites/site/unmanage', { method: 'POST', body: { siteId } })
+}
+
+/** siteManage：重新纳入管理（v3.0 D-26 幂等；id 自 unmanagedItems[].id 取得） */
+export function siteManage(id: number): Promise<SiteManageResult> {
+  return request<SiteManageResult>('/sites/site/manage', { method: 'POST', body: { id } })
+}
+
+/** siteSecurityHeaders：安全响应头开关（v3.0 D-27；按 server 块，固定预设四项） */
+export function siteSecurityHeaders(siteId: string, enabled: boolean): Promise<SecurityHeadersResult> {
+  return request<SecurityHeadersResult>('/sites/site/security-headers', {
+    method: 'POST',
+    body: { siteId, enabled }
+  })
 }
 
 /** logTail：访问/错误日志尾部（lines 默认 100 上限 1000；⚠️A15 回退链穷尽 → SITE_011） */

@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useMessage } from 'naive-ui'
+import { computed, ref, watch } from 'vue'
+import { useMessage, useThemeVars } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
-import { userCreate } from '@/api/auth'
+import { CheckmarkOutline } from '@vicons/ionicons5'
+import { userCheck, userCreate } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import { PANEL_ROLE } from '@/types/enums'
 import type { PanelRole } from '@/types/enums'
 import type { UserCreateReq } from '@/types/auth'
-import { fieldErrorsToText } from '@/types/auth'
+import {
+  USERNAME_PATTERN,
+  fieldErrorsToText,
+  usernameCheckConclusion,
+  usernameCheckTrigger
+} from '@/types/auth'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -16,10 +22,26 @@ const emit = defineEmits<{
 }>()
 
 const message = useMessage()
+const themeVars = useThemeVars()
 const formRef = ref<FormInst | null>(null)
 const saving = ref(false)
-/** AUTH_011 回填字段级错误（API 无查重端点——提交时唯一性校验，tasks.md 偏差 1） */
+/** 用户名行内提示（查重已占用 / 提交 AUTH_011 兜底；错误码不出现在提示文字里） */
 const usernameFeedback = ref<string | null>(null)
+const usernameStatus = ref<'error' | undefined>(undefined)
+
+/**
+ * 失焦查重状态（PageSpec 4.1「用户名查重交互」）：idle 未查 / checking 查询中（输入框后缀
+ * 小转圈）/ available 可用（后缀绿对勾、不出文字）/ taken 已占用（内联红字 + 禁用确定）/
+ * unknown 请求失败——不显示任何查重结论、输入不阻断，提交时仍以服务端结果为准。
+ */
+type CheckState = 'idle' | 'checking' | 'available' | 'taken' | 'unknown'
+const checkState = ref<CheckState>('idle')
+/** 上一次发起查重的用户名（同一值不重复查；请求失败不记录，再次失焦可重试） */
+const lastChecked = ref<string | null>(null)
+/** 提交意图：点「确定」先于输入框失焦（mousedown 置位），本次失焦不发起查重（Gate 1 I-07） */
+const submitIntended = ref(false)
+
+const usernameTaken = computed(() => checkState.value === 'taken')
 
 interface CreateForm {
   username: string
@@ -28,8 +50,6 @@ interface CreateForm {
 }
 
 const form = ref<CreateForm>({ username: '', password: '', role: 'readonly' })
-
-const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{1,32}$/
 
 const rules: FormRules = {
   username: [
@@ -48,9 +68,67 @@ const roleOptions = (Object.keys(PANEL_ROLE) as PanelRole[]).map((value) => ({
   value
 }))
 
+/** 用户修改用户名后清掉查重结论与行内提示，重新失焦再查（PageSpec 4.1「反馈·已占用」） */
+watch(
+  () => form.value.username,
+  () => {
+    if (checkState.value !== 'idle' && checkState.value !== 'checking') checkState.value = 'idle'
+    if (usernameFeedback.value !== null) {
+      usernameFeedback.value = null
+      usernameStatus.value = undefined
+    }
+  }
+)
+
+/** 失焦查重（B5①）：提交期间跳过；值非空且格式预检通过且与上次查询值不同才发请求 */
+function onUsernameBlur(): void {
+  if (submitIntended.value || saving.value) {
+    submitIntended.value = false
+    return
+  }
+  const current = form.value.username
+  if (!usernameCheckTrigger(current, lastChecked.value)) return
+  void runCheck(current)
+}
+
+async function runCheck(checked: string): Promise<void> {
+  checkState.value = 'checking'
+  try {
+    const data = await userCheck({ username: checked })
+    // 竞态处理：响应返回时输入框的值已变化，丢弃该次响应（只认与当前值一致的结论）
+    const conclusion = usernameCheckConclusion(form.value.username, checked, data.available)
+    if (conclusion === null) return
+    checkState.value = conclusion
+    lastChecked.value = checked
+    if (conclusion === 'taken') {
+      usernameFeedback.value = '用户名已被使用'
+      usernameStatus.value = 'error'
+    } else {
+      usernameFeedback.value = null
+      usernameStatus.value = undefined
+    }
+  } catch {
+    // 请求失败（网络/限流）：不显示查重结论（既不说可用也不说已占用），不记录本次查询值
+    if (form.value.username === checked && checkState.value === 'checking') {
+      checkState.value = 'unknown'
+    }
+  }
+}
+
+function markSubmitIntent(): void {
+  submitIntended.value = true
+}
+
+function clearUsernameHint(): void {
+  usernameFeedback.value = null
+  usernameStatus.value = undefined
+}
+
 function resetForm(): void {
   form.value = { username: '', password: '', role: 'readonly' }
-  usernameFeedback.value = null
+  checkState.value = 'idle'
+  lastChecked.value = null
+  clearUsernameHint()
   formRef.value?.restoreValidation()
 }
 
@@ -71,7 +149,10 @@ async function onSubmit(): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.is('AUTH_011')) {
-        usernameFeedback.value = '用户名已存在（AUTH_011）'
+        // 提交兜底：查重通过后仍可能撞名（探测与提交之间有竞态窗口），服务端判定为权威
+        usernameFeedback.value = '用户名已存在'
+        usernameStatus.value = 'error'
+        checkState.value = 'idle'
       } else if (e.is('AUTH_012')) {
         const fields = fieldErrorsToText(e.data)
         message.error(`参数校验失败${fields !== null ? `：${fields}` : ''}`)
@@ -80,6 +161,7 @@ async function onSubmit(): Promise<void> {
     }
   } finally {
     saving.value = false
+    submitIntended.value = false
   }
 }
 </script>
@@ -94,8 +176,23 @@ async function onSubmit(): Promise<void> {
     @update:show="onClose"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="用户名" path="username" :feedback="usernameFeedback ?? undefined">
-        <n-input v-model:value="form.username" placeholder="登录用户名" />
+      <n-form-item
+        label="用户名"
+        path="username"
+        :feedback="usernameFeedback ?? undefined"
+        :validation-status="usernameStatus"
+      >
+        <n-input v-model:value="form.username" placeholder="登录用户名" @blur="onUsernameBlur">
+          <template #suffix>
+            <n-spin v-if="checkState === 'checking'" :size="14" />
+            <n-icon
+              v-else-if="checkState === 'available'"
+              :component="CheckmarkOutline"
+              :color="themeVars.successColor"
+              :size="18"
+            />
+          </template>
+        </n-input>
       </n-form-item>
       <n-form-item label="初始密码" path="password">
         <n-input
@@ -112,7 +209,15 @@ async function onSubmit(): Promise<void> {
     <template #footer>
       <div class="footer">
         <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">确定</n-button>
+        <n-button
+          type="primary"
+          :loading="saving"
+          :disabled="usernameTaken"
+          @mousedown="markSubmitIntent"
+          @click="onSubmit"
+        >
+          确定
+        </n-button>
       </div>
     </template>
   </n-modal>
