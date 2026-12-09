@@ -31,7 +31,10 @@ type Service struct {
 	// 可经 Options 覆写——测试环境无关性（CI runner 可能装有 nginx）。
 	defaultAccessLog string
 	defaultErrorLog  string
-	clock            func() time.Time
+	// panelFP v3.2（D0 §4）：panel-core 当前面板证书指纹供给（cert/list
+	// installedOnPanel 指纹比对数据源；nil=能力不可用，全部行如实 false）。
+	panelFP PanelCertFingerprinter
+	clock   func() time.Time
 }
 
 // Options 是路径派生覆盖项（缺省由 DataDir 派生；测试注入用）。
@@ -47,6 +50,9 @@ type Options struct {
 	// fileSvc）；nil 时 site/delete 的 trashRoot 路径按 SITE_018 保护性拒绝
 	//（fail-closed——面板自身不直接删除网站根目录，I-18）。
 	TrashIntake TrashIntake
+	// PanelCertFingerprinter v3.2：panel-core 当前面板证书指纹供给（cert/list
+	// installedOnPanel 比对数据源；nil 时全部行如实 false——fail-closed 不虚构）。
+	PanelCertFingerprinter PanelCertFingerprinter
 }
 
 // New 构造服务；clock 为 nil 用 time.Now（白盒测试可覆写）。
@@ -59,6 +65,7 @@ func New(gw NginxGateway, phpfpmGw PhpFpmGateway, acmeGw AcmeGateway,
 	s := &Service{
 		gw: gw, phpfpm: phpfpmGw, acme: acmeGw, store: store, audit: auditRec,
 		trash: opts.TrashIntake, dataDir: dataDir, clock: time.Now, dnsVault: opts.DnsVault,
+		panelFP: opts.PanelCertFingerprinter,
 	}
 	s.backupRoot = orDefault(opts.BackupRoot, filepath.Join(dataDir, BackupDirName))
 	s.defaultAccessLog = orDefault(opts.DefaultAccessLog, NginxDefaultAccessLog)

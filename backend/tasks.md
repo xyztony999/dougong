@@ -1932,3 +1932,101 @@
 - RED 证据（修复前 make test-linux PKG=./internal/config）："abc"/"10x" 两用例 Load 成功（静默回退，cfg 仍是文件值 10/2048）；"-1"/"-3" 虽失败但报错为 terminal.paste_confirm_lines -1 must be...，不含环境变量名——4 子用例全红。修复后同命令全绿。
 - 文档：`api-terminal.md` §3.4 配置项表两行（terminal.paste_confirm_lines / _chars）写明环境变量不可解析或负数启动失败；更新记录最新一行（v1.5）末尾追加「代码对齐订正（不升版本，2026-12-01）」注记。不升版本，其余未动。
 - 验证：gofmt -l 空；go build ./... OK；go vet 0 命中；make test-linux PKG=./internal/config 全绿；make test 全量「全部通过（60 个包）」。
+
+
+## v0.7.0 补发增量（panel-core + site-mgmt，2026-12-01，api-panel-core.md v3.4 / api-site-mgmt.md v3.2；面板访问证书生命周期 F1~F9，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md；Gate 1 报告 05-reports/gate1-v070-panel-cert-2026-12-01.md）
+
+- [x] T01 · panel-core 域名一致性统一判定（D-P26）：`certDomains(certPEM)` 解析 SAN 全集 + `domainCovered`（SAN 含 bind_domain，大小写不敏感；未绑定域名视为相符）——cert/status 推算、cert/request 防重、cert/deploy 覆盖校验与续期调度四处共用。
+- [x] T02 · GET /panel/cert/status 扩展：+`bindDomain`、`cert.domainMismatch`、`cert.certDomains`（additive）。
+- [x] T03 · POST /panel/cert/request 防重按域名（F2/D-P26②）：仅 acme 源且 valid/expiring_soon 且 SAN 覆盖当前绑定域名 → PANEL_011；不符放行替换式重签。
+- [x] T04 · POST /panel/cert/deploy（F3/D-P26③）：经 site-mgmt OHS `GetForPanelInstall` 取行与材料（行不存在 → CERT_001 复用）；valid/expiring_soon + 材料配对 + 域名覆盖校验，否则 PANEL_015（data={certDomains, bindDomain 可 null}）；panel_cert 整行替换（source 随证书行）+ https_mode 联动 + 同事务审计 `panel_cert_deployed`；响应 +`restartRequired`。
+- [x] T05 · POST /panel/cert/detach（F4）：删 panel_cert 行 + https_mode=off（一律 off 不降自签）+ 同事务审计 `panel_cert_detached`；无行且已 off 幂等零写零审计；无行非 off 残留态仅置 off 并审计；CLI cert-detach 共用同一 service 层。
+- [x] T06 · detail https 组（F6①/D-P26⑤）：Bootstrap 记录启动时 https_mode；`https.bootMode` / `https.restartPending` 派生下发。
+- [x] T07 · 续期跳过（F7/D-P26④）：runPanelRenewalPass 对域名不符的 expiring_soon acme 证书不发起（不落 last_error，仅日志）；「bind_domain 未绑定」既有失败路径保留。
+- [x] T08 · PanelCertFingerprinter 指纹供给（D-P26⑥）：`CurrentPanelCertFingerprint`——panel_cert 叶证书 DER SHA-256 十六进制；无行/材料不可解返回空（消费方如实 false）。
+- [x] T09 · site-mgmt：cert/list 条目 +`installedOnPanel`（CertPanelInstalledResolver：逐行读证书材料算指纹与注入的 panel-core 指纹比对；读不到材料/false）+ OHS `GetForPanelInstall`（source/domains/status 推算/cert+key PEM；acme=托管文件成对读；imported=origin_path 与扫描到的 ssl_certificate_key；读不到 → 明确错误）。
+- [x] T10 · CLI（F8/D-P26）：`dougong https-off` / `dougong cert-detach`（--yes / --no-restart 互斥、systemd 下默认询问后 systemctl restart dougong〔参数数组〕、非 systemd 只改配置并提示、审计来源 cli：panel_https_forced_off / panel_cert_detached）；`dougong info` +「实际监听」行（本机端口 TLS 握手探测 ≤2s，TLS 附 SAN 与有效期，明文写明，不通如实提示）；交互救援菜单 12→14 项。
+- [x] T11 · errcode PANEL_015 CERT_NOT_INSTALLABLE + 审计动作码三枚（consts.go）+ api 路由两条 + main 装配（指纹注入 site-mgmt、RecordReader 适配注入 panel）。
+- [x] T12 · 测试（先红后绿）：防重按域名 / domainMismatch 三态 / deploy 成功（acme+imported）与四类拒绝 / detach 成功+幂等+残留态 / detail restartPending / 续期跳过 / installedOnPanel / GetForPanelInstall / CLI 三命令与 info 三态探测 / 菜单两项 / 审计码落库。
+- [x] T13 · 自验：gofmt / go build（win+GOOS=linux）/ go vet / make test 全量 / make check-noshell / T07 扫描。
+
+
+
+### R-V070 补发实现报告（2026-12-01，panel-core + site-mgmt「面板访问证书生命周期」后端；同文为子代理最终报告）
+
+**1. 逐模块实现清单**
+
+- panel-core：
+  - 新增端点 2 个：`POST /panel/cert/deploy {certId}`（admin+CSRF，D-P26③/F3）、`POST /panel/cert/detach`（admin+CSRF，无 req，D-P26④/F4）。
+  - `GET /panel/cert/status` additive 扩展：+`bindDomain`（null=未绑定）、`cert.domainMismatch`、`cert.certDomains`（SAN 全集，PEM 不可解为空数组；cert=null 时对象恒 null、mismatch 恒 false）。
+  - `cert/request` 防重按域名（D-P26②/F2）：仅 acme 源且推算 valid/expiring_soon **且 SAN 覆盖当前绑定域名** → PANEL_011；不符放行替换式重签；SAN 未知（材料不可解析）不满足覆盖 → 放行。
+  - `PanelCertDeployer`（certdeploy.go）：cert/deploy 校验链 = OHS 读取（行不存在 → CERT_001 复用 site-mgmt 码族；材料读取失败 → 日志+PANEL_015 防探测）→ 状态 ∈{valid,expiring_soon} → CertPairValidator 配对 → SAN 覆盖（未绑定视为通过）→ 违反 PANEL_015（data={certDomains, bindDomain 可 null}）；执行单事务 panel_cert 整行替换（source 随证书行 acme/imported，last_error=NULL）+ https_mode 联动 + 同事务审计 `panel_cert_deployed`（detail={certId, source, httpsModeBefore, httpsModeAfter}）；响应 {cert, httpsMode, restartRequired}。
+  - `cert/detach` 三态：有行 → 删行+置 off+同事务审计 `panel_cert_detached`（detail={httpsModeBefore}）；无行且已 off → 幂等零写零审计；无行非 off（残留态）→ 仅置 off 并审计；响应 {httpsMode:"off", restartRequired}。CLI cert-detach 与 HTTP 同一 service 层（certDetachChange 共享，审计 entry 由通道构造）。
+  - detail https 组 additive：+`bootMode`（Bootstrap 记录的启动时 https_mode，A-P3 监听形态据此决定）、+`restartPending`（当前配置 ≠ 启动时模式，派生不落库）。
+  - 续期跳过（F7）：runPanelRenewalPass 对 expiring_soon 且 SAN 不含绑定域名的 acme 证书不发起（不落 last_error，INFO 日志）；「bind_domain 未绑定」既有失败路径保留。
+  - `PanelCertFingerprinter` 供给：`CurrentPanelCertFingerprint`（叶证书 DER SHA-256 小写 hex；无行/材料不可解返回空串，消费方如实 false）；消费 site-mgmt OHS `PanelCertRecordReader.GetForPanelInstall`（消费方接口+镜像载荷 PanelInstallRecord，main 适配器注入）。
+  - CLI（cmd/dougong/cli_rescue.go）：`dougong https-off [-yes|-no-restart]`（HTTPSOffViaCLI：置 off 证书保留、审计 `panel_https_forced_off` source=cli detail={httpsModeBefore}、已 off 幂等零写零审计）与 `dougong cert-detach [-yes|-no-restart]`（CertDetachViaCLI）；重启交互=systemd 环境（`systemctl list-unit-files dougong.service --no-legend` 输出非空）默认询问〔y/N〕后 `systemctl restart dougong`（参数数组），-yes 跳问、-no-restart 与非 systemd 只改配置+手工重启提示，重启失败退出码 1「配置已保存，但重启失败：{原因}」；两标志互斥、多余参数退出码 2。`dougong info` +「实际监听」行：按 listen_scope/address/port 选探测地址（通配/未指定 → 127.0.0.1），2s 预算内先 TLS 握手（附 SAN 域名+有效期）再明文 HTTP 探测（HEAD / HTTP/1.0 响应行判定），端口不通如实提示——修 D0 P6/R7「配置态 vs 进程实况」。交互救援菜单 12→14 项（12 关闭面板 HTTPS / 13 解除面板证书，交互 y 确认后复用命令函数、重启询问沿同一输入流）。
+  - errcode：+PANEL_015 CERT_NOT_INSTALLABLE；consts：+审计动作码三枚（panel_cert_deployed / panel_cert_detached〔web+cli 双源〕/ panel_https_forced_off）。
+- site-mgmt：
+  - `GET /sites/cert/list` 条目 +`installedOnPanel:boolean`（CertPanelInstalledResolver，certpanel.go：行证书〔acme=storage_path、imported=origin_path〕读文件解析叶证书算 DER SHA-256 指纹，与注入的 panel-core 指纹〔Options.PanelCertFingerprinter，消费方接口〕比对；供给不可用/空/行材料不可读 → 如实 false；零持久化列）。
+  - OHS 提供方 `GetForPanelInstall(certID)` → PanelInstallRecord{source, domains, status〔D-08 推算+imported 刷新〕, certPem, keyPem}：acme=托管目录成对文件（storage_path 与 -key.pem 命名约定）；imported=origin_path 与扫描到的站点配置 ssl_certificate_key；行不存在 → CERT_001；材料不可定位/不可读 → 明确错误（消费方映射 PANEL_015）。只读不改写（I-04），最小暴露单方法。
+- 共享接线：main.go（siteSvc Options+PanelCertFingerprinter=panelSvc；panelSvc.SetCertRecordReader(panelCertRecordReader 适配器)；CLI 分发 +https-off/cert-detach 与用法注释）；errcode/panel.go、panel consts.go；api/panel routes（11→13）+handler 两条。
+
+**2. 文件清单**
+
+- 新增：backend/internal/service/panel/certdeploy.go、certlifecycle_test.go；backend/internal/service/sitemgmt/certpanel.go、certpanel_test.go；backend/cmd/dougong/cli_rescue.go、cli_certlifecycle_test.go。
+- 修改：backend/internal/errcode/panel.go；backend/internal/service/panel/{consts.go, dto.go, service.go, acme.go, acme_test.go}；backend/internal/service/sitemgmt/{ports.go, service.go, dto.go, certsvc.go}；backend/internal/api/panel/{routes.go, handler.go, module_test.go}；backend/cmd/dougong/{cli.go, cli_menu.go, main.go}；backend/tasks.md。
+- 共享接线改动点：main.go 三处（指纹注入、RecordReader 适配注入、CLI 分发与用法注释）；errcode/panel.go 一条；api/panel routes 两行+注释。零迁移（panel_cert/panel_config 结构不变），零枚举取值变更，未改设计文档。
+
+**3. 测试（新增 15 个测试函数 + 3 个既有用例适配；先红后绿证据见下）**
+
+- panel/certlifecycle_test.go：TestRequestCertGuardDomainAware（不符放行重签/同域名覆盖 PANEL_011/SAN 未知放行）、TestCertStatusDomainFields（相符/不符/未绑定三态+certDomains+cert=null）、TestCertDeploySuccess（acme+imported 双源成功：整行替换/https_mode 联动/审计四要素/restartRequired/未绑定放行）、TestCertDeployRejections（CERT_001/状态不可用/配对失败/域名不覆盖含 data 载荷/通道未装配 fail-closed）、TestCertDetachStates（常规删除+审计/幂等零写零审计/残留态仅置 off 并审计）、TestDetailHTTPSBootAndRestartPending（bootMode 记录+restartPending 派生）、TestRenewalSkipsMismatchedDomain（跳过不落 last_error/相符正常续期）、TestCurrentPanelCertFingerprint（无行空/有行=DER SHA-256/坏材料空）。
+- sitemgmt/certpanel_test.go：TestCertListInstalledOnPanel（A 真其余假/B 真其余假/空指纹全假/供给错误全假/材料不可读如实 false）、TestGetForPanelInstall（acme 成对文件/imported origin+扫描 key/CERT_001/证书与私钥缺失明确错误）。
+- cmd/dougong/cli_certlifecycle_test.go：TestCLIHTTPSOff（-no-restart 只改配置+审计 source=cli/-yes systemd 跳问重启参数数组/询问 N 不重启/非 systemd 提示/幂等不询问/重启失败退出码 1/两标志互斥与多余参数）、TestCLICertDetach（解除+审计+重启询问/幂等/互斥）、TestCLIInfoActualListen（TLS 附 SAN+有效期/明文/无监听三态+探测地址回环选择）、TestCLIMenuRescueItems（菜单两项渲染/12 确认后执行/13 幂等提示/非 y 取消）。
+- api/panel/module_test.go：TestCertDeployDetachGuards（AUTH_008 越界/AUTH_003 CSRF/AUTH_012 certId 缺失/未装配 PANEL_015/CERT_001/状态不可用 PANEL_015/成功形态/detach HTTP 形态）。
+- 既有用例适配：acme_test.go TestRequestCertGuards 与 TestPanelRenewalPass{ExpiringSoon,SkipsAndFails} 的 PANEL_011/续期用例改 seedAcmePair 直插真实 SAN 材料——防重与续期按域名判定后，不可解析材料的 OLD-PEM 行不再视为「覆盖绑定域名」（语义正确变化，非回归）。
+- **先红后绿证据（变异检验，实跑 make test-linux）**：MUTATION-A 防重退化为只看状态 → `--- FAIL: TestRequestCertGuardDomainAware ... mismatched cert must allow re-request: PANEL_011`；MUTATION-B 续期跳过旁路 → `--- FAIL: TestRenewalSkipsMismatchedDomain ... must skip renewal (calls=1)`；MUTATION-C installedOnPanel 旁路恒 false → `--- FAIL: TestCertListInstalledOnPanel ... row A installedOnPanel = false, want true`；MUTATION-D deploy 域名覆盖校验旁路 → `--- FAIL: TestCertDeployRejections ... want PANEL_015, got nil`。四处恢复后全绿。首轮联跑另暴露三处测试侧预置错误（imported 用例证书域名未覆盖绑定域名被 PANEL_015 拒/B 行指纹误用固定串/genPairPEM 30 天恰落 expiring_soon 阈值），均为测试问题非实现缺陷。
+
+**4. 验证命令与结果（2026-12-01 实跑；测试一律经 make 入口，未直接 go test）**
+
+- `gofmt -l ./internal ./cmd`（backend/ 下）→ 输出空、退出码 0。
+- `go build ./...` → OK；`GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./...` → OK。
+- `go vet ./...` → 0 命中。
+- `make test`（仓库根=交叉编译+WSL，Linux 语义）→ 「结果：全部通过（60 个包）」，FAIL 0。
+- 单包复核 `make test-linux PKG=./internal/service/panel`、`.../sitemgmt`、`.../api/panel`、`./cmd/dougong` → 均 PASS。
+- `make check-noshell` → 扫描 358 文件；阻断 0、复核 0、已豁免 1（cronx/runner.go:145 既有 A-C2）。
+- T07（backend-rules §8 逐项，限本轮改动文件）：G-01 新增 exec.Command 0 处（systemctl 复用既有 execSystemctl 参数数组通道）；G-02 Sprintf SQL 0；G-03 硬编码凭据 0；G-04 命中均为注释（certsvc.go/scanner.go/remove.go 既有）；G-05 新增 panic 0；G-06 新增 goroutine 0（info 探测为同步短连接、2s 预算）；G-07 build/vet/test 全绿；G-08 新增用户可见文案逐条人工读（PANEL_015 消息、certId 字段提示、CLI 两命令全部输出、info 实际监听三态、菜单 12/13 确认问句）：无内部编号/emoji/感叹号、说清原因与出路（「证书页中的证书本身不受影响」按 ER-04 从「证书表行保留」改写）。
+
+**5. 入口可达性核对表（后端侧；前端 R-V070 并行落码）**
+
+- 证书页行「安装到面板」→ POST /panel/cert/deploy {certId}（admin+CSRF）→ 响应 restartRequired 提示重启；PANEL_015 两态文案（data.certDomains/bindDomain 数据源）。
+- 证书页行/面板证书卡「从面板解除」→ POST /panel/cert/detach（admin+CSRF）→ {httpsMode:"off", restartRequired}；面板场景不经 /sites/cert/undeploy（CERT_006 订正已登记）。
+- 设置页证书卡警示与「为当前域名申请」→ GET /panel/cert/status（bindDomain/domainMismatch/certDomains）+ POST /panel/cert/request（不符放行替换式）。
+- 设置页待重启横幅 → GET /panel/config/detail https.bootMode/restartPending（两角色可看）。
+- 证书页行 installedOnPanel 角标/「从面板解除」显隐数据源 → GET /sites/cert/list（两角色只读）。
+- CLI：`dougong https-off|cert-detach [-yes|-no-restart]` → systemd 询问（stdin y/N）→ systemctl restart；救援菜单 12/13 → 交互 y 确认 → 同一命令函数。
+
+**6. 设计偏差与裁定（编号接 panel A-P 序列 / sitemgmt A-SM 序列）**
+
+- A-P30：PANEL_015 的 errcode message 采用「所选证书无法安装到面板：证书尚未签发成功或已失效，或其覆盖的域名不包含面板当前绑定的域名」——文档说明列括注内的 valid/expiring_soon 状态名属内部枚举，按 G-08/ER-04 不直出；两态分流文案的权威在响应 code+data（前端固定两态单句）。
+- A-P31：域名覆盖判定为「SAN 与 bind_domain 大小写不敏感全等」，泛域名 SAN（*.domain）不自动展开——沿 HostGuard D-P12「从紧防误绑」同口径；wildcard 证书安装到面板会被拒（PANEL_015），如需放开在 domainCovered 一处扩并同步测试。
+- A-P32：cert/deploy 对「读取通道未装配」fail-closed 返回 PANEL_015（data.bindDomain 如实、certDomains 空数组）——文档未指定装配缺失态；拒绝比放行安全，与「材料不可读」同属证书不可用语义；生产 main 恒装配，该态仅测试/裁配可达。
+- A-P33：CurrentPanelCertFingerprint 对 panel_cert 材料不可解析返回空串并记日志（不返回错误）——指纹供给是 cert/list 的只读旁路数据源，单行坏材料不应拖垮证书页；消费方对空指纹恒 false，语义为「无法确认已安装」。
+- A-P34：GetForPanelInstall 的 imported 私钥路径取自扫描到的站点配置 ssl_certificate_key（任务书口径「扫描到的对应私钥路径」）；同一证书被多站点引用取扫描序首个；扫描不可得/配置未指明 key → 材料不可定位错误（消费方呈现「证书尚未签发成功或已失效」引导重装材料）。
+- A-SM24：CertPanelInstalledResolver 在 cert/list 内联实现（certpanel.go 私有方法 + ports.go 消费方接口 + Options 注入），未另立导出领域服务类型——与既有 referencedSites（certcalc.go 私有函数）同型；设计名以文件头注释登记。
+- A-P35：CLI 重启询问输入流——cliMenu 将自身 bufio.Reader 回填 env.stdin（12/13 项的确认与重启询问沿同一流顺序消费）；非交互（EOF/管道）一律视为 N（不重启、打手工提示），符合救援命令「配置必已保存」的安全边界。
+
+**7. 未完成项与交接 / 给 Gate 2 的提示**
+
+- 前端并行消费点（契约已全数落码）：cert/status 的 bindDomain/domainMismatch/certDomains；detail.https.bootMode/restartPending；cert/deploy 响应 restartRequired 与 PANEL_015 data{certDomains, bindDomain 可 null}；cert/list 条目 installedOnPanel；审计页三枚新动作码释义（字典 173 见 api-account-auth v2.5 §3.4；前端 auditActionLabel 需随增至 173——Gate 1 W-06 交接句）。
+- 给 Gate 2：①防重按域名使 PANEL_011 触发面收窄——「换域名后申请被拒」应复现为：新域名申请放行、签发成功即替换 panel_cert 并联动 https_mode=acme；②cert/detach 幂等（无行+已 off 零审计）与残留态（无行非 off 仅置 off 并审计）建议实机各走一遍；③CLI info「实际监听」探测的是本机面板端口（探测地址固定回环），反向代理/CDN 形态下与浏览器所见协议无冲突——文案区分配置态/进程实况已锁测试；④A-P31 wildcard 口径如需放开须同步 domainCovered 注释与 TestRequestCertGuardDomainAware。
+- 范围外未动：设计文档（本轮零修改）、其他子代理工程化包、v0.7 主体既有行为（UpdateConfig 的 bindDomain 变更仍不触碰 panel_cert/https_mode——本轮只补呈现字段，按任务书口径）。
+
+**8. CHANGELOG 素材**
+
+- 新增：证书页可将已有证书一键安装为面板访问证书（证书来源随证书带入，HTTPS 模式自动联动；HTTPS 关闭状态下安装会提示重启面板服务后生效）；解除面板证书不再报「该站点未部署此证书」——证书页与设置页均有「从面板解除」，面板 HTTPS 随之关闭（证书本身与证书页条目不受影响，重复操作不会重复写记录）。
+- 新增：设置页与证书页会如实提示「证书与当前绑定的域名不符」（换域名后的旧证书），并可直接为新域名重新申请证书（不再被「已有有效的 ACME 证书」拒绝；新证书签发成功即替换旧证书）；域名不符的旧证书不再被自动续期。
+- 新增：设置页在 HTTPS 模式改动后未重启期间常驻提示「HTTPS 模式的修改在重启面板服务后生效，当前仍在按旧模式提供服务」（并显示启动时模式）。
+- 新增：两条紧急救援命令 `dougong https-off` 与 `dougong cert-detach`（--yes 跳过询问 / --no-restart 只改配置；服务器为 systemd 时默认询问后自动重启面板服务，否则提示手工重启），交互式管理菜单同步新增第 12/13 项——面板因证书/域名问题无法访问时可从服务器终端自救；两条命令均写入审计日志。
+- 修复：`dougong info` 新增「实际监听」一行，现场探测面板端口当前是 HTTPS 还是明文（TLS 时附证书域名与有效期）——此前只显示数据库配置，运行中改动未重启时会出现「显示 off 实际仍是 HTTPS」的误导。
+- 升级注意：本次为零数据库结构变更的补发；/panel/cert/status、/panel/config/detail、/sites/cert/list 为 additive 字段扩展（旧前端不受影响）；升级后如面板正卡在「旧域名证书 + 新绑定域名」状态，可在证书页对新域名证书点「安装到面板」，或用救援命令修复。

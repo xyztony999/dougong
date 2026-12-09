@@ -27,8 +27,9 @@ func NewModule(auth *authsvc.Service, svc *panelsvc.Service) *Module {
 // Prefix 挂载前缀 /panel。
 func (m *Module) Prefix() string { return "/panel" }
 
-// Register 注册 11 接口（api v3.0 §3.3 权限矩阵：GET 4 项两角色，POST 7 项
-// admin+CSRF——v0.7 +config/update-session；D-P11 全部要求会话、无公开端点）。
+// Register 注册 13 接口（api v3.4 §3.3 权限矩阵：GET 4 项两角色，POST 9 项
+// admin+CSRF——v0.7 +config/update-session；v3.4 +cert/deploy·cert/detach；
+// D-P11 全部要求会话、无公开端点）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -47,6 +48,8 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	write.POST("/config/upload-certificate", m.h.UploadCertificate)
 	write.POST("/cert/request", m.h.CertRequest)
 	write.POST("/cert/retry-renewal", m.h.RetryRenewal)
+	write.POST("/cert/deploy", m.h.CertDeploy) // v3.4（D-P26/F3）
+	write.POST("/cert/detach", m.h.CertDetach) // v3.4（D-P26/F4）
 	write.POST("/system/update-check", m.h.UpdateCheck)
 }
 

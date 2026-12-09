@@ -257,21 +257,24 @@ type CertListData struct {
 	GeneratedAt string     `json:"generatedAt"`
 }
 
-// CertItem 是证书清单项。
+// CertItem 是证书清单项（v3.2：+installedOnPanel——行证书指纹〔DER SHA-256〕
+// 与 panel-core 当前证书指纹比对得出；「安装到面板 / 从面板解除」行操作与
+// 行内详情的数据源，两角色可见）。
 type CertItem struct {
-	ID              int64     `json:"id"`
-	PrimaryDomain   string    `json:"primaryDomain"`
-	Domains         []string  `json:"domains"`
-	Issuer          string    `json:"issuer"`
-	Source          string    `json:"source"`
-	Status          string    `json:"status"`
-	Challenge       *string   `json:"challenge,omitempty"`
-	NotBefore       *string   `json:"notBefore,omitempty"`
-	NotAfter        *string   `json:"notAfter,omitempty"`
-	OriginPath      *string   `json:"originPath,omitempty"`
-	LastError       *string   `json:"lastError,omitempty"`
-	ReferencedSites []SiteRef `json:"referencedSites"`
-	CreatedAt       string    `json:"createdAt"`
+	ID               int64     `json:"id"`
+	PrimaryDomain    string    `json:"primaryDomain"`
+	Domains          []string  `json:"domains"`
+	Issuer           string    `json:"issuer"`
+	Source           string    `json:"source"`
+	Status           string    `json:"status"`
+	Challenge        *string   `json:"challenge,omitempty"`
+	NotBefore        *string   `json:"notBefore,omitempty"`
+	NotAfter         *string   `json:"notAfter,omitempty"`
+	OriginPath       *string   `json:"originPath,omitempty"`
+	LastError        *string   `json:"lastError,omitempty"`
+	ReferencedSites  []SiteRef `json:"referencedSites"`
+	InstalledOnPanel bool      `json:"installedOnPanel"`
+	CreatedAt        string    `json:"createdAt"`
 }
 
 // SiteRef 是引用站点的推导结果（D-11）。

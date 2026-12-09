@@ -15,6 +15,8 @@
 //	dougong reset-password -username <u>      重置密码（新密码仅经 DOUGONG_INIT_PASSWORD）
 //	dougong rename-user -username <old> -new <new> 强制改面板用户名（紧急救援）
 //	dougong unbind-domain                     解除域名绑定（紧急，恢复 IP 直连访问）
+//	dougong https-off [-yes|-no-restart]      强制关闭面板 HTTPS（紧急救援，v3.4）
+//	dougong cert-detach [-yes|-no-restart]    解除面板证书（紧急救援，v3.4）
 //	dougong set-port <port>                   改监听端口（1024..65535，重启生效）
 //	dougong entrypath show|regen|off          安全入口查看/重生成/关闭
 //	dougong service start|stop|restart|status systemctl 治理 dougong.service
@@ -126,7 +128,7 @@ func main() {
 	explicitStart := false
 	if len(args) > 0 {
 		switch args[0] {
-		case "status", "info", "reset-password", "rename-user", "unbind-domain", "disable-2fa", "visit-urls", "set-port", "entrypath", "service":
+		case "status", "info", "reset-password", "rename-user", "unbind-domain", "disable-2fa", "visit-urls", "https-off", "cert-detach", "set-port", "entrypath", "service":
 			os.Exit(runCLI(args, newCLIEnv()))
 		case "start", "serve":
 			// 显式启动别名（systemd ExecStart 推荐 dougong start）；剥离后走启动路径。
@@ -345,7 +347,15 @@ func run(args []string) error {
 			// 文件管理的回收站——消费 file-manager TrashIntake（CheckTrashable
 			// 预检 / TrashDirectory 执行；接口定义在提供方）。
 			TrashIntake: fileSvc,
+			// v3.4（D-P26⑥/D0 §4）：面板证书指纹供给——cert/list 逐行「已安装到
+			// 面板」指纹比对数据源（panelSvc 实现其消费契约，main 装配注入，
+			// 与 TrashIntake 同型、不引入包级循环）。
+			PanelCertFingerprinter: panelSvc,
 		})
+	// v3.4（D-P26③/F3）：panel-core cert/deploy 的证书行与材料只读读取通道
+	// ——site-mgmt OHS PanelCertRecordReader（接口定义在消费方 panel，main
+	// 以适配器注入 siteSvc 实现；与 AcmeGateway/IncludeDetector 同型装配）。
+	panelSvc.SetCertRecordReader(panelCertRecordReader{svc: siteSvc})
 	// v0.7（D-25 PANEL_OWNED_DIRS）：面板自身目录注入 file-manager 回收站保护
 	// 集（取值权威在本模块；对自身及上下级恒拒 FILE_016 reason=protected）。
 	fileSvc.SetPanelOwnedDirs(sitesvc.PanelOwnedDirs(cfg.Sites.ConfRoot, panelDataDir))
@@ -901,6 +911,28 @@ func panelListenPort(addr string) (uint16, error) {
 		return 0, fmt.Errorf("parse listen port %q: %w", portStr, err)
 	}
 	return uint16(p), nil
+}
+
+// panelCertRecordReader 是 panelsvc.PanelCertRecordReader 消费契约的 main 装配
+// 适配器（v3.4 D-P26③：site-mgmt OHS GetForPanelInstall → panel 消费方镜像
+// 载荷；结构转换在此一处，两侧包不互相 import）。
+type panelCertRecordReader struct {
+	svc *sitesvc.Service
+}
+
+// GetForPanelInstall 透传证书行实况与材料（行不存在时 CERT_001 原样透传）。
+func (a panelCertRecordReader) GetForPanelInstall(ctx context.Context, certID int64) (panelsvc.PanelInstallRecord, error) {
+	rec, err := a.svc.GetForPanelInstall(ctx, certID)
+	if err != nil {
+		return panelsvc.PanelInstallRecord{}, err
+	}
+	return panelsvc.PanelInstallRecord{
+		Source:  rec.Source,
+		Domains: rec.Domains,
+		Status:  rec.Status,
+		CertPEM: rec.CertPEM,
+		KeyPEM:  rec.KeyPEM,
+	}, nil
 }
 
 // runInit 实现 `dougong init` CLI 子命令（AuthService.InitViaCLI 服务消费方）。

@@ -53,11 +53,16 @@ type CertSummary struct {
 	NotAfter  *time.Time `json:"notAfter"`
 }
 
-// HTTPSView 面板自身 HTTPS 组（证书材料热读取即时生效，D-P06）。
+// HTTPSView 面板自身 HTTPS 组（v3.4 D-P26 订正 A-P3：https_mode 任何切换均为
+// 「配置即时保存、监听随重启生效」——bootMode=进程启动时读取的模式（TLS/明文
+// 监听形态据此决定），restartPending=当前配置 ≠ 启动时模式（改模式后未重启
+// 期间 true，重启后消失，不落库）。
 type HTTPSView struct {
-	Mode       string       `json:"mode"`
-	Cert       *CertSummary `json:"cert"`
-	EffectMode string       `json:"effectMode"`
+	Mode           string       `json:"mode"`
+	BootMode       string       `json:"bootMode"`
+	RestartPending bool         `json:"restartPending"`
+	Cert           *CertSummary `json:"cert"`
+	EffectMode     string       `json:"effectMode"`
 }
 
 // UpdateCheckView 更新检查开关组（默认关，R-09/I-P05）。
@@ -177,19 +182,27 @@ type UpdateCheckResult struct {
 
 // CertStatusResult GET /panel/cert/status 响应：cert=null 即未配置证书；
 // status 由读时推算（D-P13：source≠acme 时 null——自签/导入无续期语义）。
+// v3.4（D-P26/F1，additive）：bindDomain=panel_config.bind_domain 当前值
+// （null=未绑定，恒下发便于消费方单次取全）。
 type CertStatusResult struct {
-	Cert *CertStatusCert `json:"cert"`
-	Acme CertAcmeInfo    `json:"acme"`
+	Cert       *CertStatusCert `json:"cert"`
+	Acme       CertAcmeInfo    `json:"acme"`
+	BindDomain *string         `json:"bindDomain"`
 }
 
 // CertStatusCert 面板证书状态视图（I-P06：仅摘要与失败原因，无 PEM 材料）。
+// v3.4（D-P26/F1，additive）：certDomains=证书 SAN 全集（解析自 cert_pem，
+// 不可解析为空数组）；domainMismatch=SAN 不包含当前 bind_domain（无绑定域名
+// 视为相符；true 表示「证书属于旧域名，需要为新域名单独申请」）。
 type CertStatusCert struct {
-	Source    string     `json:"source"`
-	Status    *string    `json:"status"`
-	Issuer    *string    `json:"issuer"`
-	NotBefore *time.Time `json:"notBefore"`
-	NotAfter  *time.Time `json:"notAfter"`
-	LastError *string    `json:"lastError"`
+	Source         string     `json:"source"`
+	Status         *string    `json:"status"`
+	Issuer         *string    `json:"issuer"`
+	NotBefore      *time.Time `json:"notBefore"`
+	NotAfter       *time.Time `json:"notAfter"`
+	LastError      *string    `json:"lastError"`
+	DomainMismatch bool       `json:"domainMismatch"`
+	CertDomains    []string   `json:"certDomains"`
 }
 
 // CertAcmeInfo ACME 概要（domain=bind_domain 当前值，null=未绑定；
@@ -234,4 +247,32 @@ type CurrentStatusData struct {
 // NotAfterData PANEL_011 data.notAfter 载荷（既有 acme 证书有效期至）。
 type NotAfterData struct {
 	NotAfter time.Time `json:"notAfter"`
+}
+
+// InstallableCertData PANEL_015 data 载荷（v3.4 D-P26/F3）：bindDomain 可为
+// null（未绑定域名时不产生域名不符态）；certDomains=候选证书 SAN 全集。
+type InstallableCertData struct {
+	CertDomains []string `json:"certDomains"`
+	BindDomain  *string  `json:"bindDomain"`
+}
+
+// CertDeployRequest POST /panel/cert/deploy 入参（site-mgmt certificate 行 id）。
+type CertDeployRequest struct {
+	CertID int64 `json:"certId"`
+}
+
+// CertDeployResult POST /panel/cert/deploy 响应（v3.4 D-P26③）：restartRequired
+// =联动后 https_mode ≠ 启动时模式（A-P3——HTTPS 关闭状态下安装证书不会立即
+// 开启 TLS 监听，需重启生效）。
+type CertDeployResult struct {
+	Cert            CertAcmeResultCert `json:"cert"`
+	HTTPSMode       string             `json:"httpsMode"`
+	RestartRequired bool               `json:"restartRequired"`
+}
+
+// CertDetachResult POST /panel/cert/detach 响应（v3.4 D-P26④）：restartRequired
+// =off ≠ 启动时模式（重启前 TLS 监听若在跑则继续按启动时方式提供服务）。
+type CertDetachResult struct {
+	HTTPSMode       string `json:"httpsMode"`
+	RestartRequired bool   `json:"restartRequired"`
 }

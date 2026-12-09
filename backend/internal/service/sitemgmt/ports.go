@@ -76,3 +76,12 @@ type AcmeGateway interface {
 type AuditRecorder interface {
 	Record(ctx context.Context, e audit.Entry) error
 }
+
+// PanelCertFingerprinter 是 panel-core 当前面板证书指纹供给的消费方契约
+// （v3.2 面板证书生命周期增量，D0 §4 跨模块约束：证书表行「已安装到面板」
+// 由指纹比对得出——本模块 cert/list 逐行计算行证书指纹〔叶证书 DER 的
+// SHA-256 十六进制〕与其比对；不新增持久化列。实现为 panelsvc.Service，
+// main 装配期注入；无证书行/材料不可解返回空串，逐行比对如实落 false）。
+type PanelCertFingerprinter interface {
+	CurrentPanelCertFingerprint(ctx context.Context) (string, error)
+}

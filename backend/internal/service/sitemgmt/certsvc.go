@@ -53,6 +53,9 @@ func (s *Service) CertList(ctx context.Context, source, status string) (*CertLis
 		return nil, err
 	}
 	now := s.clock()
+	// v3.2（D0 §4/§4.1.4）：installedOnPanel 逐行指纹比对——当前面板指纹一次
+	// 取得（供给不可用/空 → 全部行 false），行材料读时解析。
+	panelFP := s.panelCertFingerprint(ctx)
 	items := make([]CertItem, 0, len(rows))
 	for _, row := range rows {
 		c := s.computeCert(row, now)
@@ -63,19 +66,20 @@ func (s *Service) CertList(ctx context.Context, source, status string) (*CertLis
 			continue
 		}
 		items = append(items, CertItem{
-			ID:              row.ID,
-			PrimaryDomain:   row.PrimaryDomain,
-			Domains:         nonEmpty(row.Domains),
-			Issuer:          c.Issuer,
-			Source:          row.Source,
-			Status:          c.Status,
-			Challenge:       row.Challenge,
-			NotBefore:       timePtrStr(c.NotBefore),
-			NotAfter:        timePtrStr(c.NotAfter),
-			OriginPath:      row.OriginPath,
-			LastError:       row.LastError,
-			ReferencedSites: referencedSites(managed, row),
-			CreatedAt:       formatTS(row.CreatedAt),
+			ID:               row.ID,
+			PrimaryDomain:    row.PrimaryDomain,
+			Domains:          nonEmpty(row.Domains),
+			Issuer:           c.Issuer,
+			Source:           row.Source,
+			Status:           c.Status,
+			Challenge:        row.Challenge,
+			NotBefore:        timePtrStr(c.NotBefore),
+			NotAfter:         timePtrStr(c.NotAfter),
+			OriginPath:       row.OriginPath,
+			LastError:        row.LastError,
+			ReferencedSites:  referencedSites(managed, row),
+			InstalledOnPanel: s.installedOnPanel(panelFP, row),
+			CreatedAt:        formatTS(row.CreatedAt),
 		})
 	}
 	sortCertItems(items)

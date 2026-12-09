@@ -38,6 +38,8 @@ const menuBanner = `================ 斗拱面板管理 ================
   9) 启动面板服务
  10) 停止面板服务
  11) 紧急关闭两步验证（清除动态码/passkey/恢复码）
+ 12) 关闭面板 HTTPS（紧急救援）
+ 13) 解除面板证书（紧急救援）
   0) 退出
 ==============================================`
 
@@ -57,6 +59,7 @@ func cliMenu(env cliEnv, in io.Reader) int {
 	defer stop()
 
 	reader := bufio.NewReader(in)
+	env.stdin = reader // v3.4 救援命令（12/13）的重启询问沿同一输入流顺序消费
 	for {
 		fmt.Fprintln(env.stdout, menuBanner)
 		fmt.Fprint(env.stdout, "请输入编号: ")
@@ -91,6 +94,10 @@ func cliMenu(env cliEnv, in io.Reader) int {
 			cliService(ctx, env, []string{"stop"})
 		case "11":
 			menuDisableSecondFactors(ctx, env, reader)
+		case "12": // v3.4（D-P26/F8）：https-off，交互确认后默认询问并重启面板服务
+			menuHTTPSOff(ctx, env, reader)
+		case "13": // v3.4（D-P26/F8）：cert-detach，交互确认后默认询问并重启面板服务
+			menuCertDetach(ctx, env, reader)
 		case "":
 			// 空回车：重印菜单
 		default:
@@ -165,4 +172,24 @@ func menuDisableSecondFactors(ctx context.Context, env cliEnv, reader *bufio.Rea
 		return
 	}
 	cliDisableSecondFactors(ctx, env, []string{"-username", username, "-yes"})
+}
+
+// menuHTTPSOff 菜单 12（v3.4）：输入 y 确认后复用 cliHttpsOff（无旗标——
+// 默认路径在 systemd 下询问是否立即重启，非 systemd 只改配置并提示）。
+func menuHTTPSOff(ctx context.Context, env cliEnv, reader *bufio.Reader) {
+	if confirm := prompt(env, reader, "确认关闭面板 HTTPS？（证书保留，重启后以明文提供服务）输入 y 继续: "); confirm != "y" && confirm != "Y" {
+		fmt.Fprintln(env.stdout, "已取消")
+		return
+	}
+	cliHTTPSOff(ctx, env, nil)
+}
+
+// menuCertDetach 菜单 13（v3.4）：输入 y 确认后复用 cliCertDetach（无旗标——
+// 默认路径在 systemd 下询问是否立即重启，非 systemd 只改配置并提示）。
+func menuCertDetach(ctx context.Context, env cliEnv, reader *bufio.Reader) {
+	if confirm := prompt(env, reader, "确认解除面板证书？（HTTPS 一并关闭；证书页中的证书本身不受影响）输入 y 继续: "); confirm != "y" && confirm != "Y" {
+		fmt.Fprintln(env.stdout, "已取消")
+		return
+	}
+	cliCertDetach(ctx, env, nil)
 }

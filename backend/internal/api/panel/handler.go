@@ -5,6 +5,7 @@ package panel
 import (
 	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
+	"github.com/dougong/dougong/internal/errcode"
 	panelsvc "github.com/dougong/dougong/internal/service/panel"
 	"github.com/gin-gonic/gin"
 )
@@ -149,6 +150,48 @@ func (h *Handler) RetryRenewal(c *gin.Context) {
 		return
 	}
 	res, err := h.svc.RetryRenewal(c.Request.Context(), id)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// CertDeploy POST /panel/cert/deploy（admin，v3.4 D-P26/F3）：证书表已有证书
+// 安装到面板（PANEL_015 不可安装 / CERT_001 不存在语义见 service）。
+func (h *Handler) CertDeploy(c *gin.Context) {
+	var req panelsvc.CertDeployRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	if req.CertID <= 0 { // 单必填字段（I-05：AUTH_012 fields 通道）
+		response.FailWith(c, errcode.ErrValidation.WithFields(errcode.FieldError{
+			Field: "certId", Message: "certId 必填且须为正整数"}))
+		return
+	}
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	res, err := h.svc.CertDeploy(c.Request.Context(), id, req.CertID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// CertDetach POST /panel/cert/detach（admin，v3.4 D-P26/F4）：解除面板证书
+// （删 panel_cert 行 + https_mode=off；无前置条件，幂等语义见 service）。
+func (h *Handler) CertDetach(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	res, err := h.svc.CertDetach(c.Request.Context(), id)
 	if err != nil {
 		response.Fail(c, err)
 		return

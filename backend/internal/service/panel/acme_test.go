@@ -428,9 +428,10 @@ func TestRequestCertGuards(t *testing.T) {
 		}
 	}
 	env.nginx.unavail = nil
-	// PANEL_011：已有 valid acme 证书。
+	// PANEL_011：已有 valid acme 证书且 SAN 覆盖当前绑定域名（v3.4 防重按域名，
+	// D-P26②——SAN 判定要求真实可解析证书材料，seedAcmePair 直插）。
 	now := time.Now()
-	env.seedAcmeCert(t, now.Add(60*24*time.Hour), nil)
+	env.seedAcmePair(t, []string{"panel.example.com"}, now.Add(60*24*time.Hour), nil)
 	_, err = env.svc.RequestCert(ctx, adminActor())
 	wantSymbol(t, err, "PANEL_011")
 	if errors.As(err, &ec) {
@@ -758,7 +759,9 @@ func TestPanelRenewalPassExpiringSoon(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	env.bindDomain(t, "panel.example.com")
-	env.seedAcmeCert(t, now.Add(10*24*time.Hour), nil) // expiring_soon
+	// expiring_soon 且 SAN 覆盖绑定域名（v3.4 域名相符前置：seedAcmePair 直插
+	// 真实证书材料——SAN 未知/不符的证书不进入续期，见 certlifecycle_test.go）。
+	env.seedAcmePair(t, []string{"panel.example.com"}, now.Add(10*24*time.Hour), nil)
 	env.acme.result = issueResultOf(now)
 
 	env.svc.runPanelRenewalPass(ctx)
@@ -787,13 +790,13 @@ func TestPanelRenewalPassSkipsAndFails(t *testing.T) {
 	env.bindDomain(t, "panel.example.com")
 
 	// 非到期窗口（valid）与失败态：不发起签发。
-	env.seedAcmeCert(t, now.Add(60*24*time.Hour), nil)
+	env.seedAcmePair(t, []string{"panel.example.com"}, now.Add(60*24*time.Hour), nil)
 	env.svc.runPanelRenewalPass(ctx)
 	if env.acme.calls != 0 {
 		t.Fatalf("valid cert must not trigger renewal")
 	}
 	// expiring_soon + 续期失败 → last_error 落库（renew_failed 呈现）。
-	env.seedAcmeCert(t, now.Add(10*24*time.Hour), nil)
+	env.seedAcmePair(t, []string{"panel.example.com"}, now.Add(10*24*time.Hour), nil)
 	env.acme.err = errors.New("ca rejected")
 	env.svc.runPanelRenewalPass(ctx)
 	cert, err := env.svc.st.Cert().Get(ctx)

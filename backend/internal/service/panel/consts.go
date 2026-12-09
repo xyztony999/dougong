@@ -50,6 +50,23 @@ const (
 	ActionPanelSessionTimeoutChanged = "panel_session_timeout_changed"
 )
 
+// 面板证书生命周期审计动作码（v3.4，D-P26；中文释义已同步 api-account-auth
+// §3.4 字典 170→173）。
+const (
+	// ActionPanelCertDeployed cert/deploy 安装面板证书（change，
+	// object_type=panel_cert，source=web，detail={certId, source,
+	// httpsModeBefore, httpsModeAfter}）。
+	ActionPanelCertDeployed = "panel_cert_deployed"
+	// ActionPanelCertDetached 解除面板证书（change，object_type=panel_cert，
+	// web/cli 双源共用码，detail={httpsModeBefore}——HTTP cert/detach 与 CLI
+	// cert-detach 共用，来源字段区分）。
+	ActionPanelCertDetached = "panel_cert_detached"
+	// ActionPanelHTTPSForcedOff CLI https-off 强制关闭面板 HTTPS（change，
+	// object_type=panel_config，source=cli，detail={httpsModeBefore}——与面板内
+	// https_mode 手动切换落 panel_config_changed 区分救援场景）。
+	ActionPanelHTTPSForcedOff = "panel_https_forced_off"
+)
+
 // 面板证书 ACME 常量（v2.0，api §3.4 业务常量表，ADR-029）。
 const (
 	// AcmeTimeout ACME 签发/续期同步等待上限，超时即失败（D-P13；

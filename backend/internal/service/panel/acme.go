@@ -32,31 +32,44 @@ var acmeMu sync.Mutex
 
 // CertStatus GET /panel/cert/status（两角色）：面板证书状态视图（来源/推算
 // 状态/失败原因/ACME 概要，D-P13）；cert=null 即未配置证书；查看类不审计。
+// v3.4（D-P26/F1，additive）：bindDomain 恒下发；cert.domainMismatch=证书 SAN
+// 不包含当前 bind_domain（无绑定域名视为相符，cert=null 恒 false）、
+// cert.certDomains=证书 SAN 全集（不可解析为空数组）——true 表示「证书属于
+// 旧域名，需要为新域名单独申请」，设置页与证书页据此警示并启用申请入口。
 func (s *Service) CertStatus(ctx context.Context) (*CertStatusResult, error) {
 	cfg, err := s.st.Config().Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("panel: cert status get config: %w", err)
 	}
+	bindDomain := derefString(cfg.BindDomain)
 	res := &CertStatusResult{
-		Acme: CertAcmeInfo{Domain: cfg.BindDomain, Challenge: ChallengePanelCert, AutoRenew: true},
+		Acme:       CertAcmeInfo{Domain: cfg.BindDomain, Challenge: ChallengePanelCert, AutoRenew: true},
+		BindDomain: bindDomainPtr(bindDomain),
 	}
 	cert, err := s.st.Cert().Get(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return res, nil // 未配置证书（cert=null）
+		return res, nil // 未配置证书（cert=null → domainMismatch 恒 false）
 	}
 	if err != nil {
 		return nil, fmt.Errorf("panel: cert status get cert: %w", err)
 	}
 	issuer := liveIssuer(cert.Issuer, cert.CertPEM)
+	domains := certDomainsOf(cert.CertPEM)
+	if domains == nil {
+		domains = []string{} // SAN 不可解如实空数组（不虚构）
+	}
+	mismatch := !domainCovered(domains, bindDomain)
 	if st := CalcCertStatus(cert, s.now()); st != "" {
 		res.Cert = &CertStatusCert{
 			Source: cert.Source, Status: &st, Issuer: issuer,
 			NotBefore: cert.NotBefore, NotAfter: cert.NotAfter, LastError: cert.LastError,
+			DomainMismatch: mismatch, CertDomains: domains,
 		}
 	} else {
 		res.Cert = &CertStatusCert{ // source≠acme：status=null（无续期语义，D-P13）
 			Source: cert.Source, Issuer: issuer,
 			NotBefore: cert.NotBefore, NotAfter: cert.NotAfter, LastError: cert.LastError,
+			DomainMismatch: mismatch, CertDomains: domains,
 		}
 	}
 	return res, nil
@@ -73,8 +86,11 @@ func (s *Service) RequestCert(ctx context.Context, actor *authsvc.Identity) (*Ce
 	if err != nil {
 		return nil, err // PANEL_007
 	}
-	// 防重（PANEL_011）：source=acme 且推算 ∈ {valid, expiring_soon}（renew_failed/
-	// expired 不阻塞重新申请；self_signed/imported 行=替换式放行；无行=放行）。
+	// 防重（PANEL_011，v3.4 修订按域名判定 D-P26②/F2）：source=acme 且推算
+	// ∈ {valid, expiring_soon} **且 SAN 覆盖当前绑定域名** 才拦截（已有可用
+	// 证书再申请无意义，防 CA 配额浪费）；域名不符（换绑定域名后的旧证书）
+	// 放行——替换式重新签发并替换旧证书（I-P10 单行替换）。renew_failed/
+	// expired 不阻塞重新申请；self_signed/imported 行=替换式放行；无行=放行。
 	cert, cerr := s.st.Cert().Get(ctx)
 	switch {
 	case cerr != nil && !errors.Is(cerr, sql.ErrNoRows):
@@ -82,10 +98,13 @@ func (s *Service) RequestCert(ctx context.Context, actor *authsvc.Identity) (*Ce
 	case cerr == nil && cert.Source == storepanel.CertSourceAcme:
 		if st := CalcCertStatus(cert, s.now()); st == storepanel.CertStatusValid ||
 			st == storepanel.CertStatusExpiringSoon {
-			if cert.NotAfter != nil {
-				return nil, errcode.ErrAcmeCertExists.WithData(NotAfterData{NotAfter: *cert.NotAfter})
+			if domainCovered(certDomainsOf(cert.CertPEM), domain) {
+				if cert.NotAfter != nil {
+					return nil, errcode.ErrAcmeCertExists.WithData(NotAfterData{NotAfter: *cert.NotAfter})
+				}
+				return nil, errcode.ErrAcmeCertExists
 			}
-			return nil, errcode.ErrAcmeCertExists
+			// 域名不符：放行（替换式重签，修复换域名后申请被误拒 D0 P2/R2）。
 		}
 	}
 
@@ -206,8 +225,10 @@ func (s *Service) RunPanelRenewalScheduler(ctx context.Context) error {
 }
 
 // runPanelRenewalPass 单轮调度：读证书行与 bind_domain，expiring_soon 的 acme
-// 证书发起单次续期（4.1.3 同一通道）；成功/失败均写审计 panel_cert_renewed
-// （source=system，R-03）；nginx 不可用（PANEL_008 语义）记 last_error 跳过。
+// 证书发起单次续期（4.1.3 同一通道）；域名不符（SAN 不含 bind_domain）跳过
+// 不发起（v3.4 F7/D-P26④，不落 last_error）；成功/失败均写审计
+// panel_cert_renewed（source=system，R-03）；nginx 不可用（PANEL_008 语义）
+// 记 last_error 跳过。
 func (s *Service) runPanelRenewalPass(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil { // 单轮 panic 隔离（调度循环存活）
@@ -234,6 +255,15 @@ func (s *Service) runPanelRenewalPass(ctx context.Context) {
 	if domain == "" { // 续期域名=bind_domain（4.1.3 输入）；未绑定即无法续期，如实落 last_error
 		reason := "bind_domain 未绑定，无法自动续期"
 		s.recordRenewalFailure(ctx, nil, ActionPanelCertRenewed, "", reason)
+		return
+	}
+	// v3.4 域名相符前置（D-P26④/F7）：证书 SAN 不含当前 bind_domain（换绑定
+	// 域名后的旧证书）不进入续期——避免继续给旧域名续期数月；不符态不落
+	// last_error（非续期失败），由 cert/status 的 domainMismatch 呈现并引导
+	// 「为当前域名申请」（替换式）。
+	if !domainCovered(certDomainsOf(cert.CertPEM), domain) {
+		slog.InfoContext(ctx, "panel: renewal skipped for domain mismatch",
+			"boundDomain", domain)
 		return
 	}
 	res, failErr := s.runAcmeIssuance(ctx, domain)

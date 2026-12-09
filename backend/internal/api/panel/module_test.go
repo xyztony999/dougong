@@ -3,6 +3,7 @@ package panel
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/dougong/dougong/internal/api"
 	authapi "github.com/dougong/dougong/internal/api/auth"
 	"github.com/dougong/dougong/internal/api/middleware"
+	"github.com/dougong/dougong/internal/errcode"
 	auditsvc "github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	panelsvc "github.com/dougong/dougong/internal/service/panel"
@@ -696,4 +698,95 @@ func doWithHost(t *testing.T, ts *httptest.Server, method, path string, body any
 		t.Fatalf("decode envelope %s %s: %v (body=%s)", method, path, err, raw)
 	}
 	return env
+}
+
+// ---- v3.4 增量：cert/deploy / cert/detach（D-P26/F3/F4）----
+
+type fakePanelRecordReader struct {
+	rec panelsvc.PanelInstallRecord
+	err error
+}
+
+func (f *fakePanelRecordReader) GetForPanelInstall(_ context.Context, certID int64) (panelsvc.PanelInstallRecord, error) {
+	if f.err != nil {
+		return panelsvc.PanelInstallRecord{}, f.err
+	}
+	return f.rec, nil
+}
+
+func TestCertDeployDetachGuards(t *testing.T) {
+	app := newTestApp(t)
+	admin := initWizardAndLogin(t, app)
+
+	// 建 readonly：写接口越界 AUTH_008。
+	env, _ := do(t, app.ts, "POST", "/auth/user/create", map[string]any{
+		"username": "watcher", "password": testCred, "role": "readonly",
+	}, &admin, true)
+	wantCode(t, env, "0")
+	ro := login(t, app, "watcher")
+
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{"certId": 1}, &ro, true)
+	wantCode(t, env, "AUTH_008")
+	env, _ = do(t, app.ts, "POST", "/panel/cert/detach", nil, &ro, true)
+	wantCode(t, env, "AUTH_008")
+
+	// admin 缺 CSRF → AUTH_003。
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{"certId": 1}, &admin, false)
+	wantCode(t, env, "AUTH_003")
+
+	// certId 缺失/非法 → AUTH_012 fields.certId（I-05）。
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{}, &admin, true)
+	wantCode(t, env, "AUTH_012")
+	if !strings.Contains(string(env.Data), "certId") {
+		t.Fatalf("AUTH_012 data must name certId: %s", env.Data)
+	}
+
+	// 读取通道未装配 → PANEL_015 fail-closed（data.certDomains/bindDomain 形态）。
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{"certId": 3}, &admin, true)
+	wantCode(t, env, "PANEL_015")
+
+	// 装配真实配对替身：状态不可用 → PANEL_015；行不存在 → CERT_001。
+	certPEM, keyPEM, _, err := panelsvc.IssueSelfSigned(cryptorand.Reader, time.Now())
+	if err != nil {
+		t.Fatalf("issue test pair: %v", err)
+	}
+	reader := &fakePanelRecordReader{}
+	app.svc.SetCertRecordReader(reader)
+
+	reader.err = errcode.ErrCertNotFound
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{"certId": 404}, &admin, true)
+	wantCode(t, env, "CERT_001")
+
+	reader.err = nil
+	reader.rec = panelsvc.PanelInstallRecord{Source: "imported", Status: "expired",
+		CertPEM: certPEM, KeyPEM: keyPEM}
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{"certId": 5}, &admin, true)
+	wantCode(t, env, "PANEL_015")
+
+	reader.rec.Status = "valid"
+	env, _ = do(t, app.ts, "POST", "/panel/cert/deploy", map[string]any{"certId": 5}, &admin, true)
+	wantCode(t, env, "0")
+	var deployRes struct {
+		HTTPSMode       string `json:"httpsMode"`
+		RestartRequired bool   `json:"restartRequired"`
+	}
+	if err := json.Unmarshal(env.Data, &deployRes); err != nil ||
+		deployRes.HTTPSMode != "imported" || !deployRes.RestartRequired {
+		t.Fatalf("deploy data = %s", env.Data)
+	}
+
+	// detach：无前置条件，任何模式可解除；重复调用幂等（零写零审计语义由
+	// service 层测试锚定，此处锁定 HTTP 形态）。
+	env, _ = do(t, app.ts, "POST", "/panel/cert/detach", nil, &admin, true)
+	wantCode(t, env, "0")
+	var detachRes struct {
+		HTTPSMode       string `json:"httpsMode"`
+		RestartRequired bool   `json:"restartRequired"`
+	}
+	if err := json.Unmarshal(env.Data, &detachRes); err != nil ||
+		detachRes.HTTPSMode != "off" {
+		t.Fatalf("detach data = %s", env.Data)
+	}
+	env, _ = do(t, app.ts, "POST", "/panel/cert/detach", nil, &admin, true)
+	wantCode(t, env, "0")
 }

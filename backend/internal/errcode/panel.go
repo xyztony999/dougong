@@ -39,4 +39,10 @@ var (
 	// ErrConfigFileWriteFailed PANEL_014 update-session 写配置文件失败（v3.0，
 	// D-P23）；data.reason；配置文件保持原值。
 	ErrConfigFileWriteFailed = New("PANEL_014", "会话时长保存失败，配置文件保持原值")
+	// ErrCertNotInstallable PANEL_015 证书无法安装到面板（v3.4，D-P26/F3）：
+	// cert/deploy 前置校验——证书当前不可用（状态非 valid/expiring_soon、材料
+	// 不可读、配对校验失败）或其覆盖域名不含当前绑定域名；data={certDomains,
+	// bindDomain}（bindDomain 可为 null——未绑定域名时服务端视为相符，不产生
+	// 域名不符拒绝态）。
+	ErrCertNotInstallable = New("PANEL_015", "所选证书无法安装到面板：证书尚未签发成功或已失效，或其覆盖的域名不包含面板当前绑定的域名")
 )

@@ -66,6 +66,18 @@ type Service struct {
 	// v0.7 访问频次与可信代理只读透传（D-P24/D-P25）：main 从 internal/config
 	// 加载后注入；配置文件项、重启生效、无写接口。
 	limits AccessLimits
+	// v3.4 面板证书生命周期（D-P26）：cert/deploy 的证书行与材料读取通道
+	// （site-mgmt OHS，main 装配期 SetCertRecordReader 注入；nil=fail-closed）；
+	// bootHTTPSMode=进程启动时读取的 https_mode（Bootstrap 记录，A-P3：监听的
+	// TLS/明文形态据此决定，detail.https.bootMode/restartPending 派生源）。
+	certReader    PanelCertRecordReader
+	bootHTTPSMode string
+}
+
+// SetBootHTTPSMode 记录进程启动时的 https_mode（A-P3/D-P26⑤：监听形态只在
+// 启动时决定；main 装配不可用时 Bootstrap 已自动记录，此方法供显式对齐/测试）。
+func (s *Service) SetBootHTTPSMode(mode string) {
+	s.bootHTTPSMode = mode
 }
 
 // SessionConfigStore 配置文件会话两键读取与原子写（api §4.1.5 v3.0 仓储契约，
@@ -223,6 +235,9 @@ func (s *Service) Bootstrap(ctx context.Context) (storepanel.Config, error) {
 		return storepanel.Config{}, fmt.Errorf("panel: bootstrap get: %w", err)
 	}
 	s.startup = ListenBinding{Scope: cfg.ListenScope, Address: derefString(cfg.ListenAddress), Port: cfg.ListenPort}
+	// v3.4（D-P26⑤/A-P3）：启动时 https_mode 记录——TLS/明文监听形态据此决定，
+	// detail.https.bootMode 与 cert/deploy·detach 的 restartRequired 派生源。
+	s.bootHTTPSMode = cfg.HTTPSMode
 	return cfg, nil
 }
 
@@ -268,9 +283,11 @@ func (s *Service) buildDetail(ctx context.Context, cfg storepanel.Config, client
 			EffectMode: EffectImmediate, // HostGuard 下一请求即用（D-P12/D-P16）
 		},
 		HTTPS: HTTPSView{
-			Mode:       cfg.HTTPSMode,
-			Cert:       certSummary,
-			EffectMode: EffectImmediate, // 证书材料热读取即时生效（D-P06）
+			Mode:           cfg.HTTPSMode,
+			BootMode:       s.bootHTTPSMode,
+			RestartPending: cfg.HTTPSMode != s.bootHTTPSMode, // A-P3：监听形态随重启生效（D-P26⑤）
+			Cert:           certSummary,
+			EffectMode:     EffectImmediate, // 证书材料热读取即时生效（D-P06）
 		},
 		UpdateCheck:    UpdateCheckView{Enabled: cfg.UpdateCheck, EffectMode: EffectImmediate},
 		Lang:           LangView{Value: cfg.Lang, Supported: SupportedLangs, EffectMode: EffectImmediate},

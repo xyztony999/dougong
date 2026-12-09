@@ -97,6 +97,7 @@ type cliEnv struct {
 	getenv     func(string) string // 默认 os.Getenv（DOUGONG_INIT_PASSWORD）
 	systemctl  systemctlRunner     // 默认 execSystemctl
 	stdout     io.Writer           // 默认 os.Stdout
+	stdin      io.Reader           // 默认 os.Stdin（v3.4 救援命令重启询问输入）
 	operator   string              // 变更审计 actor 标签（终端操作者）
 }
 
@@ -108,6 +109,7 @@ func newCLIEnv() cliEnv {
 		getenv:     os.Getenv,
 		systemctl:  execSystemctl,
 		stdout:     os.Stdout,
+		stdin:      os.Stdin,
 		operator:   cliOperator(),
 	}
 }
@@ -164,8 +166,12 @@ func runCLI(args []string, env cliEnv) int {
 		return cliDisableSecondFactors(ctx, env, rest)
 	case "visit-urls":
 		return cliVisitURLs(ctx, env, rest)
+	case "https-off": // v3.4 救援扩展（D-P26/F8）
+		return cliHTTPSOff(ctx, env, rest)
+	case "cert-detach": // v3.4 救援扩展（D-P26/F8）
+		return cliCertDetach(ctx, env, rest)
 	default:
-		fmt.Fprintf(env.stdout, "AUTH_012: 参数错误 — 未知子命令 %q（可用：status / info / reset-password / rename-user / unbind-domain / disable-2fa / visit-urls / set-port / entrypath / service）\n", args[0])
+		fmt.Fprintf(env.stdout, "AUTH_012: 参数错误 — 未知子命令 %q（可用：status / info / reset-password / rename-user / unbind-domain / disable-2fa / visit-urls / https-off / cert-detach / set-port / entrypath / service）\n", args[0])
 		return cliExitUsage
 	}
 }
@@ -311,7 +317,10 @@ func cliStatus(ctx context.Context, env cliEnv, _ []string) int {
 }
 
 // cliInfo `dougong info`（读）：版本（ldflags，同 /panel/system/version 数据源）
-// + 监听地址:端口 + 安全入口路径（开关+值）+ HTTPS 模式 + 数据目录路径。
+// + 监听地址:端口 + 安全入口路径（开关+值）+ HTTPS 模式 + 数据目录路径 +
+// 实际监听（v3.4，D-P26/F6③：对本机监听端口做一次现场探测——TLS 握手尝试
+// 失败再以明文 HTTP 探测，超时 2 秒；本行区分「配置态」（HTTPS 模式行）与
+// 「进程实况」（实际监听行）——运行中改 https_mode 不撤监听，A-P3 随重启生效）。
 func cliInfo(ctx context.Context, env cliEnv, _ []string) int {
 	svc, err := openCLIServices(ctx, env)
 	if err != nil {
@@ -339,7 +348,28 @@ func cliInfo(ctx context.Context, env cliEnv, _ []string) int {
 	fmt.Fprintf(env.stdout, "安全入口: %s\n", entryState)
 	fmt.Fprintf(env.stdout, "HTTPS 模式: %s\n", pc.HTTPSMode)
 	fmt.Fprintf(env.stdout, "数据目录: %s\n", filepath.Dir(svc.cfg.DBPath))
+	fmt.Fprintf(env.stdout, "实际监听: %s\n", probeListenSummary(probeListen(probeTargetFor(pc), probeListenTimeout)))
 	return cliExitOK
+}
+
+// probeListenSummary 探测结论 → 面向用户的「实际监听」行文本（D0 P6/R7：
+// TLS 附当前证书覆盖域名与有效期；明文写明；探测不到如实说明）。
+func probeListenSummary(p listenProbe) string {
+	switch p.Kind {
+	case "tls":
+		line := "HTTPS（TLS）"
+		if len(p.Domains) > 0 {
+			line += "，证书域名: " + strings.Join(p.Domains, ", ")
+		}
+		if p.NotAfter != "" {
+			line += "；有效期至 " + p.NotAfter
+		}
+		return line
+	case "plain":
+		return "HTTP（明文）"
+	default:
+		return "未能探测（服务未运行或端口不通）"
+	}
 }
 
 // cliResetPassword `dougong reset-password -username <name>`（写）：新密码仅经
