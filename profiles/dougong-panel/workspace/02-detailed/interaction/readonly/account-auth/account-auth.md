@@ -6,7 +6,7 @@
 | 状态 | 稳定 |
 | 最后更新 | 2026-11-30（v1.7 随 admin v1.9：自助 Action recoveryCount 路径订正为 GET /auth/recovery-codes/count〔两角色同等自助，路径同 admin 第 2 节〕；数据源 api v2.2；Action/负空间零变化） |
 | 用户类型 | readonly |
-| 唯一数据源 | 02-detailed/api/api-account-auth.md v2.4 |
+| 唯一数据源 | 02-detailed/api/api-account-auth.md v2.5 |
 | 公共页定义 | 复用 admin 文档（../admin/account-auth/account-auth.md 第 5.1/5.2/5.3 节）：初始化向导、登录页、个人安全设置 |
 | 边界依据 | ADR-018：全可看（含审计日志）+ 禁一切变更 + 禁 Web 终端 + 禁上传下载 |
 | 组件体系 | Vue 3 + Naive UI（同 admin 文档） |
@@ -52,7 +52,7 @@
 
 ### 4.3 审计日志（audit-log-list，只读视图）— 路由 /audit-logs
 
-- 查询条件/表格列/分页/详情 JSON 弹窗：与 admin 版 4.3 一致（含审计查看，ADR-018；v1.6：动作筛选选项与释义 tooltip 随 admin 4.3「审计动作码中文释义」扩展——表外码原样显示；2026-12-01 Gate 1 W-01：释义表收齐全量 170 码、筛选改 filterable+tag〔表外码可自由输入〕，同 admin 4.3）。
+- 查询条件/表格列/分页/详情 JSON 弹窗：与 admin 版 4.3 一致（含审计查看，ADR-018；v1.6：动作筛选选项与释义 tooltip 随 admin 4.3「审计动作码中文释义」扩展——表外码原样显示；2026-12-01 Gate 1 W-01：释义表收齐全量 170 码、筛选改 filterable+tag〔表外码可自由输入〕，同 admin 4.3；**2026-12-01 Gate 1 订正，不升版本（W-06）：随 api v2.5 字典增至 173 码**——+panel-core 面板证书生命周期三码（panel_cert_deployed / panel_cert_detached / panel_https_forced_off），只读呈现语义不变）。
 - **差异**：无工具栏（无「导出 CSV」——解释性决策：导出视为数据取出，从紧把握，FL 附录B）。
 
 ## 第 5 节 表单页
@@ -94,6 +94,6 @@
 | v1.4 | 2026-11-28 | structural | 随 admin v1.6 恢复码降级：公共页引用自动承载——恢复码移出分段条，经「登录遇到问题？用恢复码登录」进入独立恢复态（两角色同等自助）；Action/负空间零变化 |
 | v1.5 | 2026-11-30 | interface_added / field_added | v0.7 迭代增量 D4 随 admin v1.7（数据源 api-account-auth.md v2.0 §4.7，B5/E1）：**负空间 5→6（+userCheck 用户名可用性查重，admin 专属——防用户名枚举）**；4.2 在线会话来源列悬浮查看浏览器与设备信息同 admin（userAgent 后端下发，null 不渲染）；公共页引用自动承载——登录页访问频次超限提示（scope=auth 页面级「尝试次数过多，请在 N 秒后重试」倒计时、登录入口禁用、不自动重试、与账户锁定文案可区分；两角色同受认证入口更严阈值约束）、个人安全设置 TOTP 绑定时间展示（totpConfirmedAt 后端下发）；第 8 节自查 2 同步；3 只读 Action 与 10 自助 Action 不变（面板会话面 21 接口 = 15 两角色/自助 + 6 负空间）；字典/路由零变化。另：本表 v1.4 行此前排在 v1.3 行之前，本轮订正为时间顺序 |
 | v1.6 | 2026-11-30 | rule_added | 随 admin v1.8（数据源 api-account-auth.md v2.1 3.4「审计动作码中文释义」）：4.3 审计日志动作筛选选项与列 tooltip 释义扩展自动承载（+14 个其他模块码；表外码原样显示、不虚构）；Action/负空间/字典枚举/路由零变化（面板会话面 21 接口 = 15 + 6 不变） |
-| v1.7 | 2026-11-30 | interface_changed | 随 admin v1.9 / api v2.2：自助 Action recoveryCount 路径订正为 GET /auth/recovery-codes/count（原 GET /auth/recovery-codes 两段式；两角色同等自助，第 2 节引 admin 第 2 节定义自动承载，路径同改）；旧路径不留；Action/负空间/字典枚举/路由零变化（面板会话面 21 接口 = 15 + 6 不变）；2026-12-01 Gate 1 订正（不升版本）：I-03 头部「可见页面」补 user-list（只读视图，正文 4.1 与第 7 节既有）、Action 表补 initCheck/initWizard「由公共页引用覆盖，不单列」注；I-08 负空间 userCheck 理由订正（同 api D-11）；数据源指针随 api v2.3；W-07 4.2 差异行字段名同步为 current（对齐 api 4.2.4）；2026-12-01 Gate 1 W-01 落实（不升版本）：4.3 动作筛选随 admin 改 filterable+tag、释义表收齐全量 170 码（只读呈现语义不变）；数据源指针随 api v2.4 |
+| v1.7 | 2026-11-30 | interface_changed | 随 admin v1.9 / api v2.2：自助 Action recoveryCount 路径订正为 GET /auth/recovery-codes/count（原 GET /auth/recovery-codes 两段式；两角色同等自助，第 2 节引 admin 第 2 节定义自动承载，路径同改）；旧路径不留；Action/负空间/字典枚举/路由零变化（面板会话面 21 接口 = 15 + 6 不变）；2026-12-01 Gate 1 订正（不升版本）：I-03 头部「可见页面」补 user-list（只读视图，正文 4.1 与第 7 节既有）、Action 表补 initCheck/initWizard「由公共页引用覆盖，不单列」注；I-08 负空间 userCheck 理由订正（同 api D-11）；数据源指针随 api v2.3；W-07 4.2 差异行字段名同步为 current（对齐 api 4.2.4）；2026-12-01 Gate 1 W-01 落实（不升版本）：4.3 动作筛选随 admin 改 filterable+tag、释义表收齐全量 170 码（只读呈现语义不变）；数据源指针随 api v2.4；2026-12-01 Gate 1 订正（不升版本，W-06）：数据源指针随 api v2.5、释义计数随字典 170→173 码（+panel-core 面板证书生命周期三码），只读呈现语义不变 |
 
 > FX 清单执行方式同 admin 文档第 9 节注记（清单文件未随 payload 发布，按 9 节结构落实 + 第 8 节自查；全量留待 Gate 1）。

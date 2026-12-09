@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.5 |
+| 版本 | v1.6 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.5 Gate 1 订正：field_added——建站弹窗接入 SITE_005 data.unmanaged〔W-06〕；W-05 / W-08 / W-03 / W-04 与 I-06 订正；Action 零变化〔28〕。v1.4 v0.7 迭代 D4：Action 23→28（+移除预检 / 删除站点 / 移出管理 / 重新管理 / 安全响应头开关）；站点列表增来源与加载状态列、配置加载目录提示、已移出站点入口；删除强确认与移出管理；站点详情增「安全响应头」区块） |
+| 最后更新 | 2026-12-01（v1.6 面板证书生命周期增量（数据源 api-site-mgmt.md v3.2 + api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F3~F5）：证书页顶部 +「面板访问证书」卡（来源 / 覆盖域名 / 有效期 / 与当前绑定域名是否相符 / 当前 HTTPS 模式与待重启；操作含「为当前域名申请」「安装已有证书」「从面板解除」——跨模块消费 panel-core 接口）；证书行 +「已安装到面板」标识与「安装到面板」「从面板解除」行操作（cert/list 条目 +installedOnPanel 指纹比对；面板解除不再走按站点寻址的「解除部署」，CERT_006 面板场景订正）；**跨模块 Action +5**（panelCertStatus / panelConfigDetail / panelCertRequest / panelCertDeploy / panelCertDetach，本模块自有 28 Action 零变化）） |
 | 用户类型 | admin |
-| 唯一数据源 | 02-detailed/api/api-site-mgmt.md v3.1 |
+| 唯一数据源 | 02-detailed/api/api-site-mgmt.md v3.2（本模块接口）；「面板访问证书」卡与行操作另消费 02-detailed/api/api-panel-core.md v3.4（跨模块，见第 2 节注） |
 | 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；不使用 vue3-engine 栈 Scm* 组件）；Monaco Editor（nginx 语法高亮，idea.md §5.3 选型） |
-| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-site-mgmt.md v3.1 D-01~D-27）+ ADR-018/024 + FL v1.4 + PRD v1.4 FR-01~34 + d0-clarification-v0.7-iteration-2026-11-30.md A1/A2/B1/C8 推导，标注于各节；v1.4 强确认沿 app-mgmt 删除先例（两段警示 + 输入锁定，⚠️A5/D-07） |
+| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-site-mgmt.md v3.2 D-01~D-27；v1.6 面板访问证书卡另依据 api-panel-core.md v3.4 D-P26 与 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F3~F5）+ ADR-018/024 + FL v1.5 + PRD v1.4 FR-01~34 + d0-clarification-v0.7-iteration-2026-11-30.md A1/A2/B1/C8 推导，标注于各节；v1.4 强确认沿 app-mgmt 删除先例（两段警示 + 输入锁定，⚠️A5/D-07） |
 
 ## 第 1 节 模块元信息
 
@@ -55,8 +55,13 @@
 | dnsCredList | GET | /sites/dns-credential/list | cert-list（DNS 凭证管理弹窗） | admin | — |
 | dnsCredCreate | POST | /sites/dns-credential/create | cert-list（DNS 凭证管理弹窗） | admin | ✓ |
 | dnsCredDelete | POST | /sites/dns-credential/delete | cert-list（DNS 凭证管理弹窗） | admin | ✓ |
+| panelCertStatus | GET | /panel/cert/status | cert-list「面板访问证书」卡（v1.6 新增，跨模块=panel-core） | admin+readonly | — |
+| panelConfigDetail | GET | /panel/config/detail | cert-list「面板访问证书」卡（https 组：当前模式 / 启动时模式 / 待重启；v1.6 新增，跨模块=panel-core） | admin+readonly | — |
+| panelCertRequest | POST | /panel/cert/request | cert-list「面板访问证书」卡「为当前域名申请」（v1.6 新增，跨模块=panel-core） | admin | ✓ |
+| panelCertDeploy | POST | /panel/cert/deploy | cert-list 行操作「安装到面板」与卡「安装已有证书」（v1.6 新增，跨模块=panel-core） | admin | ✓ |
+| panelCertDetach | POST | /panel/cert/detach | cert-list 行操作「从面板解除」与卡内按钮（v1.6 新增，跨模块=panel-core） | admin | ✓ |
 
-> S7 一致性：28 Action 与 api-site-mgmt.md v3.1 28 接口一一对应（无未覆盖接口、无虚构接口；cert/request 单接口覆盖三挑战方式——challenge 参数区分；certRetryRenewal 前端不再渲染独立按钮由 certRenew 统一承载、Action 与契约保留；v1.4 新增 siteRemovePreview/siteDelete/siteUnmanage/siteManage/siteSecurityHeaders 五项——site/list 响应扩展〔coverage / unmanagedItems / 条目 origin·legacy·siteType·loaded〕与 site/detail 扩展〔securityHeaders〕不新增 Action）。
+> S7 一致性：28 Action 与 api-site-mgmt.md v3.2 28 接口一一对应（无未覆盖接口、无虚构接口；cert/request 单接口覆盖三挑战方式——challenge 参数区分；certRetryRenewal 前端不再渲染独立按钮由 certRenew 统一承载、Action 与契约保留；v1.4 新增 siteRemovePreview/siteDelete/siteUnmanage/siteManage/siteSecurityHeaders 五项——site/list 响应扩展〔coverage / unmanagedItems / 条目 origin·legacy·siteType·loaded〕与 site/detail 扩展〔securityHeaders〕不新增 Action；**v1.6：cert/list 条目 +installedOnPanel 不新增 Action**）。**v1.6 跨模块 Action +5**（panelCertStatus / panelConfigDetail / panelCertRequest / panelCertDeploy / panelCertDetach）——与 api-panel-core.md v3.4 接口一一对应（其一接口多页面消费：panel-core 设置页 PageSpec 另有同名 Action，属不同页面实例），本模块自有 28 Action 零变化；页面只消费、不复制实现（D0 §4）。
 
 ## 第 3 节 字典 Key 清单
 
@@ -210,6 +215,17 @@
 
 **权限**：admin+readonly 可见（ADR-018 全可看）；全部变更按钮 admin 专属。
 
+**面板访问证书卡（v1.6 新增，页面顶部常驻；数据源=panelCertStatus + panelConfigDetail，跨模块消费 panel-core 接口——本页只消费、不复制实现，api-panel-core.md v3.4 D-P26/F5；两角色可见，写操作 admin 专属）**：
+
+| 元素 | 组件 | 说明 |
+|------|------|------|
+| 卡标题 | NText bold + NTag | 「面板访问证书」+ 当前 HTTPS 模式 tag（panelConfigDetail.https.mode 映射：关闭 gray / 自签 blue / 导入证书 green / ACME blue）；restartPending=true 时并列 orange NTag「待重启」（NTooltip「HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的方式提供服务」） |
+| 来源 | 只读文本 | panelCertStatus.cert.source 映射：ACME 证书 / 手动导入 / 自签生成；无证书（cert=null）→ 整卡提示「面板尚未配置证书」gray 态 |
+| 覆盖域名 | 只读文本 | cert.certDomains 逗号拼接（证书实际覆盖的域名；空 →「—」） |
+| 有效期至 | 只读文本 | cert.notAfter（本地时区；30 天内橙色提示，同证书列表口径） |
+| 与当前绑定域名是否相符 | NTag + 条件警示 | domainMismatch=false → green NTag「相符」；true → red NTag「不符」+ 下方 NAlert warning「当前证书属于旧域名 {certDomains}，与绑定域名 {bindDomain} 不符，浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书」（数据源 cert.bindDomain；无绑定域名时恒「相符」且不警示，api v3.4 判定口径） |
+| 操作 | 按钮组 | ①「为当前域名申请」（admin；domainMismatch=true 时渲染，与 panel-core 设置页同一动作语义：loading 同步等待 ≤120s「正在为新域名 {bindDomain} 签发证书（经 nginx 验证域名，最长约 2 分钟）」；成功 toast「证书已签发并替换，面板 HTTPS 使用新域名的证书」+ 刷新本卡与 certList——替换式，域名不符时不受「已有有效证书」拦截，api v3.4 F2）；②「安装已有证书」（admin；打开选择弹窗：certList 数据源仅列 valid / expiring_soon 行，**行级禁用与证书行「安装到面板」按钮同款——已安装到面板或域名不覆盖当前绑定域名时禁用 + tooltip；面板未绑定域名时不按域名禁用〔后端视为相符，Gate 1 W-07 订正〕**→ 选中确认 → panelCertDeploy {certId}，成功 toast「证书已安装到面板」+ 刷新本卡与 certList；CERT_001→「证书不存在，请刷新后重试」；PANEL_015→固定两态文案「证书不适用于当前绑定的域名」/「证书尚未签发成功或已失效」）；③「从面板解除」（admin；panelCertStatus.cert 存在时渲染，NPopconfirm「解除后面板 HTTPS 将关闭（不换用自签证书）；下方证书记录不受影响。重启面板服务前，面板仍按启动时的方式提供服务」→ panelCertDetach → toast「已解除面板证书，HTTPS 已关闭（重启面板服务后生效）」+ 刷新本卡与 certList）——readonly 三按钮均不渲染 |
+
 **查询条件**（对应 api cert/list query 参数）：
 
 | 条件 | 字段 | 组件 | 查询方式 |
@@ -222,7 +238,7 @@
 | 列 | 字段 | 组件 | 宽度 | 配置 |
 |----|------|------|------|------|
 | 序号 | — | index | 60 | — |
-| 主域名 | primaryDomain | link | 180 fixed:left | 点击打开只读详情 NModal（数据源=行数据，api 无证书详情接口——不虚构请求） |
+| 主域名 | primaryDomain | link | 180 fixed:left | 点击打开只读详情 NModal（数据源=行数据，api 无证书详情接口——不虚构请求）；**v1.6：installedOnPanel=true 时域名后并列 blue NTag「已安装到面板」**（NTooltip「这张证书当前正被面板 HTTPS 使用」——cert/list 指纹比对，api v3.2；行内详情 Modal 同步呈现该标识） |
 | 域名 | domains | tag 组 | 160 | 首域名 + `+N`；NTooltip 全集 |
 | 签发者 | issuer | text | 140 | — |
 | 来源 | source | dict cert_source | 90 | — |
@@ -248,8 +264,10 @@
 
 | 按钮 | Action | 交互 |
 |------|--------|------|
+| 安装到面板（v1.6 新增） | panelCertDeploy | 仅 source ∈ {acme, imported} 且 status ∈ {valid, expiring_soon} 行渲染；**禁用规则（Gate 1 W-07 订正，服务端校验为权威）**：installedOnPanel=true → 渲染为禁用 + tooltip「这张证书已安装到面板」（主域名列「已安装到面板」tag 并列）；面板已绑定域名（certStatus.bindDomain 非空）且行 domains 不含它 → 禁用 + tooltip「证书不适用于当前绑定的域名」；**面板未绑定域名（bindDomain=null）→ 不按域名禁用**（后端视为相符、允许安装）；NPopconfirm「把这张证书安装到面板？面板将改用该证书提供 HTTPS（重启面板服务后对新域名的监听生效）」→ panelCertDeploy {certId} → 成功 toast「证书已安装到面板」+ 刷新 certList 与「面板访问证书」卡；CERT_001 →「证书不存在，请刷新后重试」；PANEL_015 → 固定两态文案「证书不适用于当前绑定的域名」/「证书尚未签发成功或已失效」（api-panel-core v3.4 D-P26/F3；单句不依赖 data 两值非空） |
+| 从面板解除（v1.6 新增） | panelCertDetach | 仅 installedOnPanel=true 行渲染；NPopconfirm「解除后面板 HTTPS 将关闭（不换用自签证书）；这条证书记录与文件都不受影响。重启面板服务前，面板仍按启动时的方式提供服务」→ panelCertDetach → 成功 toast「已解除面板证书，HTTPS 已关闭（重启面板服务后生效）」+ 刷新 certList 与「面板访问证书」卡（api-panel-core v3.4 D-P26/F4；**面板解除不走「解除部署」**——那是按站点寻址的站点部署解除，面板不是站点，误用会报 CERT_006〔v1.6 订正 D0 P4/R4〕） |
 | 部署 | certDeploy | NModal：选择目标站点（siteList 数据源，仅 enabled 站点）→ 确认；CERT_002（非 valid/expiring_soon）提示 data.currentStatus；成功 toast「已部署并重载生效」 |
-| 解除部署 | certUndeploy | NModal：选择引用站点（referencedSites 数据源）→ 确认（文案「将恢复该站点为部署前原证书引用」——api D-11 恢复原值语义）；CERT_006 → 如实提示「该站点未部署此证书」 |
+| 解除部署 | certUndeploy | NModal：选择引用站点（referencedSites 数据源）→ 确认（文案「将恢复该站点为部署前原证书引用」——api D-11 恢复原值语义）；CERT_006 → 如实提示「该站点未部署此证书」（**v1.6 注**：本操作只面向「部署到站点」的引用解除；面板在用证书的解除走上方「从面板解除」） |
 | 更新证书 | certRenew（acme 行）| v1.1：NPopconfirm（valid/expiring_soon 行文案「立即向 ACME 续期并替换部署，约 1~2 分钟」；renew_failed 行展示 lastError 摘要）→ 同步等待终态（loading 文案同申请 ≤120s）；成功 toast「证书已更新并重新部署」；失败 CERT_004 呈现 reason+迁移后状态（valid 行失败提示「原证书仍有效，已记录失败原因」，D-18 分流）；本按钮取代原「续期重试」（certRetryRenewal Action 保留兼容） |
 | 替换证书文件 | certReplace（imported 行） | v1.1 新增：NModal 粘贴新证书 PEM（NInput textarea，≤1MiB 前端预校验）→ 提示「将备份原文件后写回源站路径并重载 nginx（私钥不在替换范围——续期同 key 场景；更换私钥请经源码/文件管理通道）」→ 成功呈现新有效期/签发者/域名（域名差异如实展示不阻断，D-18）；CERT_008 内联「PEM 解析失败」；SITE_004 语义同全局 |
 | 删除 | certDelete | NPopconfirm 强确认（文案区分来源：acme=「将删除证书与托管文件及其续期任务」/ imported=「仅解除面板管理关系，不删除源站证书文件」——api I-04/⚠️A16）；CERT_005 → NModal 列出引用站点清单 + 「去解除部署」引导（不可强制删除）。v1.4：`referencedSites` 为空且 source=imported 的行，确认文案改为「这条证书记录当前没有任何站点引用，删除只会从面板移除这条记录，不影响任何文件」（历史上由面板自有配置误导入的重复记录按此清理，api D-23；面板不自动删除） |
@@ -324,7 +342,7 @@
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-site-mgmt.md v3.1 接口一一对应（S7） | ✅ 28/28 全映射，无虚构（cert/request 单接口覆盖三挑战方式；certRenew/certReplace v1.1、dnsCred×3 v1.2、siteRemovePreview/siteDelete/siteUnmanage/siteManage/siteSecurityHeaders v1.4 新增；certRetryRenewal 保留不再渲染独立按钮；list/detail 响应扩展不新增 Action） |
+| 1 | Action ↔ api-site-mgmt.md v3.2 接口一一对应（S7） | ✅ 28/28 全映射，无虚构（cert/request 单接口覆盖三挑战方式；certRenew/certReplace v1.1、dnsCred×3 v1.2、siteRemovePreview/siteDelete/siteUnmanage/siteManage/siteSecurityHeaders v1.4 新增；certRetryRenewal 保留不再渲染独立按钮；list/detail 响应扩展不新增 Action；v1.6 installedOnPanel 不新增 Action）；**v1.6 跨模块 Action 5 项**（panelCertStatus/panelConfigDetail/panelCertRequest/panelCertDeploy/panelCertDetach）与 api-panel-core.md v3.4 接口一一对应（D0 §4：只消费、不复制实现） |
 | 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 10/10（site_type/site_enabled/cert_source/acme_challenge/cert_status/site_log_type/panel_role/dns_provider + v1.4 新增 site_origin/include_coverage_status，取值逐字对齐 api 3.4）；site_origin 与 include_coverage_status 已入池（04-business-enum.md） |
 | 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ |
 | 4 | ADR-018 边界：readonly 按钮隐藏由前端 role 判断 + 后端 AUTH_008 双保险；site-source 路由级 roles 守卫 | ✅ |
@@ -341,6 +359,7 @@
 | 15 | 按来源分流终点动作，界面不并列两个入口；readonly 同步负空间（v1.4） | ✅ 4.1 operList / 4.4 底部；readonly 文档第 2 节负空间 19→24 |
 | 16 | 配置加载目录提示覆盖 ok-有未加载站点 / ok-无可写目录 / partial / unknown / otherLoadedDirs 五态，文案为自然语言并给出处理方法；面板不代改主配置（v1.4，⚠️A21） | ✅ 4.1 全局提示 |
 | 17 | 用户可见文案无内部术语（纳管/凭据/治理/落点/回显/幂等/落地块 等不出现于 v1.4 新增文案；新增文案以「面板创建 / 存量导入 / 移出管理 / 重新管理 / 安全响应头 / 配置文件 / 网站根目录」表述） | ✅ 4.1/4.4 v1.4 新增段落（既有 v1.0 文案中的「未纳管」等历史用词不在本轮改动范围，记录于批次报告范围外发现） |
+| 18 | 面板访问证书的呈现与操作完整（v1.6）：顶部卡（来源 / 覆盖域名 / 有效期 / 是否相符 / 当前 HTTPS 模式与待重启）数据源与动作齐备；行级「已安装到面板」tag、「安装到面板 / 从面板解除」行操作按 installedOnPanel 与状态分流；面板解除与站点「解除部署」两条路径明确区分（CERT_006 误用订正，D0 P4/R4）；域名不符警示与「为当前域名申请」替换式口径与 panel-core 设置页一致；readonly 卡片只读可见、写操作全负空间 | ✅ 4.2 面板访问证书卡 + operList |
 
 ## 第 9 节 文档版本与变更记录
 
@@ -352,6 +371,7 @@
 | v1.3 | 2026-11-23 | 增量 | 宝塔式重组 D4（ADR-033）：/sites 由单页站点列表改为三分栏——「网站」（既有内容原样迁入）/「Python 项目」/「Node 项目」（嵌入 app-mgmt 项目面板）；分栏由地址栏参数 tab 持久化；Action 与既有交互零变化 |
 | v1.4 | 2026-11-30 | interface_added / interface_changed / enum_added | v0.7 迭代 D4（数据源 api-site-mgmt.md v3.0，D0 A1/A2/B1/C8）：**Action 23→28**（+siteRemovePreview GET /sites/site/remove-preview〔admin〕/ siteDelete / siteUnmanage / siteManage / siteSecurityHeaders，后四项 POST admin+CSRF）；**site-list**：来源列（site_origin + 旧版建站标注）、域名后加载标记、配置加载目录提示五态（ok-有未加载站点 / ok-无可写目录 / partial / unknown / otherLoadedDirs）、状态区（检测状态 tag + 「已移出的站点 (N)」入口）、operList「更多 ▾」按来源折叠终点动作；**删除站点强确认**（NModal 两段警示 + 根目录范围开关默认保留 + 输入主域名解锁；不可删除情形与根目录不可删原因如实呈现）；**移出管理弹窗**（面板证书守卫引导）；**已移出的站点弹窗**（两角色可看，admin 可重新管理）；**Drawer**：标题来源 tag、新增「安全响应头」Card（7 Card；NSwitch + NPopconfirm，nginx 继承规则固定提示）、底部终点动作区；证书列表删除行零引用口径；新建站点 SITE_020 处理；错误处理 +SITE_015~020；字典 +site_origin/include_coverage_status（10 Key）；第 8 节自查 12→17 项；S7 28/28。**2026-11-30 用户裁决修订（不另升版本）**：删除站点强确认的根目录处理由「同时删除（不可恢复）」改为「同时把网站根目录移入回收站」（可在文件管理的回收站还原）；预检字段 rootRemovable → rootTrashable（+Cause/Message），请求字段 deleteRoot → trashRoot；预检不通过只禁用开关；新增「站点删除成立但根目录未移入回收站」的常驻告警呈现与「前往文件管理 / 回收站」引导。Gate 1 订正（2026-11-30，v1.5 内承载）：v1.4 行内「待主会话写入枚举池」已于 v1.5 改为已入池 |
 | v1.5 | 2026-11-30 | field_added / rule_changed | Gate 1 订正（05-reports/gate1-v07-site-mgmt-2026-11-30.md，主会话裁定；数据源 api-site-mgmt.md v3.1）。**field_added**（W-06）：建站弹窗接入 SITE_005 data.unmanaged——为 true 时提示「这个站点之前被移出管理」+「查看已移出的站点」入口（不做自动重新纳入），为 false 维持「同域名+端口站点已存在」；**订正**：W-05 加载提示 partial 分支改读 coverage.reason（服务端给定的自然语言原因）；W-08 回收站还原文案补前提（不在文件管理管理范围内时需先调整管理范围）；I-06 删除弹窗——SITE_004 后「确认删除」禁用直到重新输入、root_trash_skipped 明确走通用 warnings 分支、trashId / trashOriginalPath / trashSize / deletedBlockIds / reloaded 标注仅日志 / 调试用；W-03 第 3 节注与第 8 节 #2 改为已入池；W-04 FX 注计数 12 → 17 项；数据源指针 v3.1。Action 零变化（28），S7 28/28；**代码对齐补记（不升版本，2026-12-01）**：4.4 详情抽屉块级切换的边界明确（当前块初值、开关取所选块 enabled、全部按 siteId 的操作作用于所选块、清单区两角色可见、写请求期间禁用切换）——v1.1 D-17 的「块清单区 + 块级切换」此前未落码（抽屉操作固定作用于聚合组首块），随 v0.7.0 补发落码（2026-12-01） |
+| v1.6 | 2026-12-01 | interface_added / rule_changed | 面板证书生命周期增量 D4（数据源 api-site-mgmt.md v3.2 + api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F3~F5）：**Action 28→33**（自有 28 零变化 + 跨模块 5 项 panelCertStatus / panelConfigDetail / panelCertRequest / panelCertDeploy / panelCertDetach，均挂 cert-list 页）；**证书页顶部 +「面板访问证书」卡**（来源 / 覆盖域名 / 有效期 / 与当前绑定域名是否相符〔domainMismatch 警示与「为当前域名申请」替换式入口〕/ 当前 HTTPS 模式与待重启 tag；操作「为当前域名申请」「安装已有证书」「从面板解除」；两角色可看、写操作 admin）；**证书行**——主域名列 +「已安装到面板」tag（cert/list 条目 +installedOnPanel 指纹比对）、operList +「安装到面板」（valid/expiring_soon 且域名覆盖时可点）与「从面板解除」（installedOnPanel 行）；**订正**——面板证书的解除不再走按站点寻址的「解除部署」（CERT_006 面板场景误用，D0 P4/R4；「解除部署」注仅面向站点部署关系）；第 1 节错误处理沿用既有码 + 跨模块 CERT_001/PANEL_015 分流文案；第 8 节自查 17→18 项；字典/路由零变化；readonly v1.5 同步（卡只读可见、负空间 24→26）；**Gate 1 订正（不升版本，2026-12-01，W-07）**：行操作「安装到面板」禁用规则订正——installedOnPanel 行改为「渲染为禁用 + tooltip」（原「不渲染」）以与卡内弹窗同款；面板未绑定域名（bindDomain=null）时不按域名禁用（后端视为相符）；卡内「安装已有证书」弹窗补同款行级禁用；PANEL_015 文案统一为固定两态单句（「证书不适用于当前绑定的域名」/「证书尚未签发成功或已失效」）；**主会话订正（2026-12-01，不升版本）**：域名不符警示文案与 panel-core 设置页 Card 4 统一为「当前证书属于旧域名 {certDomains}，与绑定域名 {bindDomain} 不符，浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书」——两页同一句话，D0 §4 口径不变 |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（find 验证仅命中无关的 java-microservice 后端清单；分册仅列编号范围），本节按分册 9 节结构逐节落实，并以第 8 节 17 项全局一致性自查替代可机械执行部分（account-auth/monitoring/service-mgmt/file-manager 四模块同先例）；全量 141 项留待 Gate 1 validation 执行。
 

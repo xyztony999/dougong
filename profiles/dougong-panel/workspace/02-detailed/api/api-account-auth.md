@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.4 |
+| 版本 | v2.5 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-01（v2.4 Gate 1 W-01 落实：3.4 审计动作码中文释义字典 50→**170 码全量收齐**〔14 份 API 文档声明的全部动作码 + 1 个仅代码声明码 backup_run_interrupted，monitoring 无审计动作无行〕；应用字典产出 7 条释义改写与主会话 4 条裁定〔file_deleted=删除文件；env_bootstrap=完成环境安装后配置、instance_bootstrapped=创建数据库管理账号双留；dns_credential_created/deleted=新增/删除 DNS 凭证——沿用界面弹窗用词，字典稿「服务商密钥」改回；app_service_op=操作面板应用服务〕；dbt_credential_refreshed=「同步数据库连接信息」对齐 db-tools W-05 文案口径；引导语改「已收齐」；admin PageSpec 4.3 动作筛选改 filterable+tag〔W-01 建议②〕；零接口/零 DDL/零枚举变更） |
+| 最后更新 | 2026-12-01（v2.5 面板证书生命周期增量登记：3.4 审计动作码中文释义字典 170→**173**——panel-core 面板证书生命周期三码（panel_cert_deployed=安装证书到面板 / panel_cert_detached=解除面板证书 / panel_https_forced_off=强制关闭面板 HTTPS，动作码权威声明见 api-panel-core.md v3.4 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.4 见更新记录） |
 | 输入 | prd-account-auth.md v1.3（完备性检查通过：G 5/5、T 适用 5/5、N 4/4；FR-01~26，v1.3 +B5 三项小修 +FR-26 访问频次认证侧）、domain-model.md v1.0、d0-clarification-account-auth.md、d0-clarification-v0.7-iteration-2026-11-30.md（B5/E1）、api-panel-core.md v3.0/v3.2（D-P24/D-P25 限流与来源地址解析〔v3.2：可信代理键名与默认值〕；D-P23 会话时长设置） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02/ADR-019）；鉴权=RBAC 两角色边界矩阵（ADR-018） |
 
@@ -198,7 +198,7 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 
 **业务常量**（审计细粒度动作码，非枚举池条目）：`login_success / login_failed / account_locked / account_unlocked / logout / force_logout / user_created / user_deleted / password_reset / password_changed / totp_enabled / totp_disabled / init_completed / audit_exported / audit_purged / webauthn_registered / webauthn_deleted / username_changed（panel-core CLI 救援，source=cli） / second_factor_disabled（panel-core CLI disable-2fa 紧急关闭两步验证：清除动态码/passkey/恢复码，security，source=cli，v2.5 增量） / recovery_codes_generated（生成恢复码，security；v2.1 补记——service/auth/recovery.go 落码已有、此前文档漏列）`（action 列存此码，category 存 audit_action 枚举）。
 
-**审计动作码中文释义（跨模块汇总字典，v2.1 新增、v2.4 收齐全量；审计日志页「动作」列 tooltip 与筛选项标签的唯一数据源）**：action 列下发各模块动作码原值，前端按本表映射为自然语言释义；**表外码原样显示动作码、不虚构释义**（已收齐——170 码：14 份 API 文档声明的全部动作码 + 1 个仅代码声明码〔backup_run_interrupted，归 cron-backup，其 API 侧声明由批4 补登〕；后续新增动作码时同步本表；登记口径=码、释义、所属模块三列，所属模块为纯模块名）。
+**审计动作码中文释义（跨模块汇总字典，v2.1 新增、v2.4 收齐全量、v2.5 随 panel-core 面板证书生命周期增量续登三码；审计日志页「动作」列 tooltip 与筛选项标签的唯一数据源）**：action 列下发各模块动作码原值，前端按本表映射为自然语言释义；**表外码原样显示动作码、不虚构释义**（已收齐——173 码：14 份 API 文档声明的全部动作码 + 1 个仅代码声明码〔backup_run_interrupted，归 cron-backup，其 API 侧声明由批4 补登〕+ v2.5 panel-core 面板证书生命周期三码；后续新增动作码时同步本表；登记口径=码、释义、所属模块三列，所属模块为纯模块名）。
 
 | 所属模块 | 动作码 | 中文释义 |
 |---------|--------|---------|
@@ -222,12 +222,15 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 | account-auth | username_changed | 修改用户名 |
 | account-auth | webauthn_deleted | 删除 passkey |
 | account-auth | webauthn_registered | 注册 passkey |
+| panel-core | panel_cert_deployed | 安装证书到面板 |
+| panel-core | panel_cert_detached | 解除面板证书 |
 | panel-core | panel_cert_renewal_retried | 重试证书续期 |
 | panel-core | panel_cert_renewed | 续期面板证书 |
 | panel-core | panel_cert_requested | 申请面板证书 |
 | panel-core | panel_cert_updated | 更新面板证书 |
 | panel-core | panel_config_changed | 修改面板配置 |
 | panel-core | panel_entry_path_regenerated | 重新生成安全入口路径 |
+| panel-core | panel_https_forced_off | 强制关闭面板 HTTPS |
 | panel-core | panel_session_timeout_changed | 修改会话时长 |
 | db-tools | dbt_credential_refreshed | 同步数据库连接信息 |
 | db-tools | dbt_credential_rotated | 更换工具访问密码 |
@@ -811,6 +814,7 @@ CREATE TABLE IF NOT EXISTS init_state (
 | v2.2 | 2026-11-30 | interface_changed / rule_changed | 用户裁决落实轮（M2 口径订正）：**interface_changed：GET /auth/recovery-codes → GET /auth/recovery-codes/count**（两段式改三段式，符合 G1-08；资源段与 `POST /auth/recovery-codes/generate` 同族、动作段 count 对应剩余数量语义；请求/响应形状不变；**前后端同版本发布，旧路径不留**——3.3 矩阵/4.1.4 清单/§4.6 表同步；§4.6 +「路径订正与调用点登记」段：后端 routes.go:57 路由注册、webauthn_handler.go:144 注释、前端 api/auth.ts:214-215 封装、RecoveryCard.vue:8/:20 调用方）；HTTP 接口数不变 29（路径变更非增删）；**rule_changed：D-14 可信代理键名**随 api-panel-core.md v3.2 更新——配置文件顶层 `trusted_proxies`（原 ratelimit.trusted_proxies），默认信任本机回环地址；本模块零实现变更（仍经 gin ClientIP() 同采）；零 DDL/零新错误码/零枚举变更；M1~M5 增量重跑通过（M2 例外清零）；**2026-11-30 订正（不升版）**：①文档头「接口规约」与 D-07 由「无激活技术栈 / 无激活栈 profile」改为 go-vue3 现状口径（沿 api-docker-mgmt.md / api-terminal.md 写法）；②3.4 审计动作码中文释义字典 +2 码——app-mgmt 的 app_health_updated（修改健康检查设置：健康检查配置保存或关闭）/ env-mgmt 的 env_config_updated（保存环境配置：配置文件或常用设置保存），字典 48→50 | 3.3/3.4/4.1.4/4.6/1.3（D-07、D-14）/6.1 |
 | v2.3 | 2026-12-01 | rule_added | Gate 1 订正轮（05-reports/gate1-v07-account-auth-2026-11-30.md，主会话裁定）：**W-08（rule_added，按 6.3「规则微调升 MINOR」升 v2.3）会话时长对已签发会话的生效语义**——绝对时长按「当前配置」上限约束：生效到期时间 = min(签发时算定的 expires_at, created_at + 当前配置 absolute_timeout)；调小时长后重启面板时已超出新时长的会话即失效，调大时长不延长已签发会话（expires_at 落库值不回写）；空闲时限每次请求按当前配置重算（滑动语义不变）；落点：4.2.1 字段表 expires_at 行 + I-11、4.2.4 会话续期说明、3.4 配置项两行、§4.7 +设置页文案契约（「修改后重启生效；调小会让已超出新时长的登录失效，调大不影响已登录的会话」——文案 UI 落点在 PageSpec panel-core Card 7，与 api-panel-core D-P23 同一句随 panel-core Gate 1 轮同步）。**Gate 1 订正（不升版本）**：W-04 正文 6 处 api-panel-core.md v3.0→v3.2（1.2⑤/D-10 注/D-13/3.1 中间件链/3.4 RATE_LIMITED 行/3.4 配置项行；头部输入行 v3.0/v3.2 并列不动，domain-model 指针归主会话统一处理）；I-08 D-11 与 3.3 矩阵对 readonly 不开放的理由改为「新增用户为管理员专属操作，只读角色无界面入口」（删去对 readonly 不成立的「用户名枚举探测面」）；I-12 D-13① 补「认证入口同时消耗 global 与 auth 两桶，任一耗尽即拒」；W-01 字典全量合并待复核者产出字典表后另行升版 | 4.2.1/4.2.4/3.4/4.7/1.2/1.3（D-10/D-11/D-13）/3.1/3.3/6.1 |
 | v2.4 | 2026-12-01 | rule_added | Gate 1 W-01 落实（主会话裁定：字典全量覆盖；输入=Gate 1 复核者产出的全量字典表〔14 份 API 文档声明扫描 + 后端代码旁证，git HEAD 9ce95e3〕）：**3.4「审计动作码中文释义」50 码 → 170 码全量收齐**——新增 119 个文档已声明码 + 1 个仅代码声明码 backup_run_interrupted（归 cron-backup，其 API 侧声明由批4 补登，本轮未动 cron-backup 文档）；monitoring 无审计动作码无行；app_site_linked 为 app-mgmt/docker-mgmt 双模块同码、单行登记（所属模块列「app-mgmt / docker-mgmt」）；**应用 7 条既有释义改写**（account_locked 锁定账户 / account_unlocked 解除账户锁定 / dbt_task_finished 结束数据库工具任务 / dbt_credential_rotated 更换工具访问密码 / dbt_credential_refreshed / site_unmanaged 移出站点管理 / site_managed 重新管理站点——动词开头、去内部术语）；**主会话 4 条裁定落定**：①file_deleted=「删除文件」（取用户界面动作，不取「移入回收站」结果表述）；②env_bootstrap=「完成环境安装后配置」与 instance_bootstrapped=「创建数据库管理账号」两条均保留、不合并（分属环境侧与数据库侧的两次审计事实）；③dns_credential_created/deleted=「新增 DNS 凭证」「删除 DNS 凭证」——沿用界面弹窗用词「凭证」（禁用词映射仅约束「凭据」，字典稿误作「DNS 服务商密钥」予以改回）；④app_service_op=「操作面板应用服务」（启动/停止/重启三合一，op 参数区分，不拆码）；**dbt_credential_refreshed 释义定「同步数据库连接信息」**（对齐 db-tools W-05 用户文案口径，不采字典稿「同步数据库账号密码」）；所属模块列统一为纯模块名（I-13 过程性批注清理）；引导语「其他模块存量码由所属批次续登」改「已收齐（170 码…）」；配套 admin PageSpec 4.3「动作」筛选改 NSelect filterable+tag（字典作建议项、表外码可自由输入——W-01 建议②采纳；PageSpec 侧不升版记订正）；零接口/零 DDL/零错误码/零枚举变更；M1~M5 增量重跑通过 | 3.4/6.1 |
+| v2.5 | 2026-12-01 | rule_added | 面板证书生命周期增量登记（输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md、api-panel-core.md v3.4 3.4 动作码声明）：**3.4 审计动作码中文释义字典 170→173**——+panel_cert_deployed（安装证书到面板）/ +panel_cert_detached（解除面板证书；web/cli 双源共用码）/ +panel_https_forced_off（强制关闭面板 HTTPS，服务器命令救援），释义说人话、所属模块=panel-core、按既有字典序插入；本模块零接口/零 DDL/零错误码/零枚举变更（动作码权威声明与审计 detail 结构在 api-panel-core.md v3.4 3.4，本表为界面呈现映射）；**Gate 1 订正（不升版本，2026-12-01，05-reports/gate1-v070-panel-cert-2026-12-01.md）**：W-01 6.3 版本号规则改写为 env-mgmt/app-mgmt 同口径（additive 接口/字段新增升 MINOR、删除或改语义升 MAJOR、已发布版本不追溯重编）；W-06 交接句归 api 侧同轮落 PageSpec account-auth（前端常量 AUDIT_ACTION_TEXT/auditActionLabel 随本表增至 173） | 3.4/6.1/6.3 |
 
 ### 6.2 变更类型词汇表
 
@@ -828,4 +832,4 @@ CREATE TABLE IF NOT EXISTS init_state (
 
 ### 6.3 版本号规则
 
-语义化版本：vMAJOR.MINOR——结构/接口增删改升 MAJOR；字段/枚举/规则微调升 MINOR；本文档随模块迭代在 6.1 追加行。
+语义化版本：vMAJOR.MINOR——**修订（Gate 1 W-01，2026-12-01，与 env-mgmt/app-mgmt 同口径）**：接口新增（additive，不破坏既有调用）升 MINOR；删除接口或改变既有语义（不兼容）升 MAJOR；字段/枚举/规则微调升 MINOR；已发布版本不追溯重编；本文档随模块迭代在 6.1 追加行。本轮 v2.4→v2.5 为字典条目新增（规则层），按修订后规则升 MINOR。

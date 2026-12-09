@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.7 |
+| 版本 | v1.8 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.7 随 admin v1.7：访问频次卡片可信代理默认值与环境变量覆盖标注同 admin 可见；数据源 api v3.2；Action/负空间零变化） |
+| 最后更新 | 2026-12-01（v1.8 随 admin v1.8 / api v3.4 面板证书生命周期增量：域名不符警示与「域名不符」tag、HTTPS 待重启横幅与「监听待重启」角标均只读可见（查看类信息，ADR-018 全可看）；负空间 7→9（+certDeployToPanel / certDetach）；Action/字典/路由零变化） |
 | 用户类型 | readonly |
-| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.3 |
+| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.4 |
 | 公共页定义 | 复用 admin 文档（../admin/panel-core/panel-core.md 第 7 节）：框架级行为（菜单渲染/首访 HTTPS 提示/入口前缀寻址〔服务端注入 `<base>` + 前端相对寻址，v1.4〕/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击，v1.4/访问频次超限的全局提示，v1.5） |
 | 边界依据 | ADR-018：全可看（设置项当前值全部可见，含安全入口路径值——FL 附录B 决策）+ 禁一切变更 + 禁 Web 终端 + 禁上传下载 |
 | 组件体系 | Vue 3 + Naive UI（同 admin 文档） |
@@ -30,7 +30,7 @@
 | menuList | GET | /panel/menu/list | 框架侧边菜单 | 服务端已按角色过滤（api D-P07），前端直接渲染 |
 | versionGet | GET | /panel/system/version | about | 与 admin 一致 |
 
-**负空间（readonly 不可见 Action，7 个，对应 api 3.3 权限矩阵 ✗ 项 + ADR-018）**：configUpdate（含域名绑定/解绑字段）/ **sessionUpdate（会话时长修改，v1.5 新增负空间）** / entryPathRegenerate / certUpload / certRequest / certRetryRenewal / updateCheckRun——前端按 role===admin 隐藏入口 + 后端 AUTH_008 双保险；越界直达请求返回 403 语义页提示边界原因。特别地：更新检查「手动触发」、面板证书「申请」与「手动重试续期」对 readonly 不可见（产生外呼/变更的动作从变更边界从紧把握，FL 附录B 解释性决策 + api 权限矩阵从紧注）；各开关与状态查看态本身可见（控件禁用而非隐藏）；访问频次上限对两角色均为只读展示（配置文件项，admin 亦无页面修改入口，v1.5）。
+**负空间（readonly 不可见 Action，9 个，对应 api 3.3 权限矩阵 ✗ 项 + ADR-018；v1.8：7→9）**：configUpdate（含域名绑定/解绑字段）/ **sessionUpdate（会话时长修改，v1.5 新增负空间）** / entryPathRegenerate / certUpload / certRequest / certRetryRenewal / **certDeployToPanel（安装面板证书，v1.8 新增负空间）** / **certDetach（解除面板证书，v1.8 新增负空间）** / updateCheckRun——前端按 role===admin 隐藏入口 + 后端 AUTH_008 双保险；越界直达请求返回 403 语义页提示边界原因。特别地：更新检查「手动触发」、面板证书「申请」「手动重试续期」「安装」「解除」对 readonly 不可见（产生外呼/变更的动作从变更边界从紧把握，FL 附录B 解释性决策 + api 权限矩阵从紧注）；各开关与状态查看态本身可见（控件禁用而非隐藏）；访问频次上限对两角色均为只读展示（配置文件项，admin 亦无页面修改入口，v1.5）。
 
 ## 第 3 节 字典 Key 清单
 
@@ -44,7 +44,7 @@
 
 ### 5.1 面板设置（settings，只读渲染）— 路由 /settings
 
-页面级横幅（pendingRestart 警示 / 会话时长待重启警示〔v1.5〕/ HTTP 明文建议）与 admin 一致——均为全局状态展示，非变更操作。
+页面级横幅（pendingRestart 警示 / 会话时长待重启警示〔v1.5〕/ HTTP 明文建议 / **HTTPS 待重启警示〔v1.8：「HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的方式提供服务」，detail.https.restartPending 驱动，查看类信息两角色一致〕**）与 admin 一致——均为全局状态展示，非变更操作。
 
 与 admin 版 5.1 的差异（9 Card 逐项，v1.5：8→9）：
 
@@ -54,8 +54,8 @@
 | 安全入口 | 开关 disabled（查看开关状态）；路径值完整可见（ADR-018 全可看，FL 附录B 决策：收紧属 ADR-018 修订事项）；无「重新生成路径」按钮 |
 | 域名绑定（v1.1） | 当前绑定状态可见（detail.bindDomain.value，null=NTag「未绑定」）；输入框 disabled；无「绑定」「解绑」按钮（负空间：configUpdate） |
 | 访问频次（v1.5 新增） | 与 admin 完全一致（本就只读展示：阈值、可信代理、本次来源地址与核对提示全部可见；admin 亦无写入口，无差异）；v1.7：可信代理默认值（本机回环地址）与「由启动环境变量指定」标注同样可见 |
-| HTTPS 设置 | 模式下拉 disabled（四态含 acme 可见）；证书导入区不渲染（无 PEM 输入框）；证书摘要（来源/颁发者/有效期）可见；无「导入证书」「保存」按钮 |
-| 面板证书（v1.1） | certStatus 只读渲染：ACME 域名/挑战方式/自动续期说明/证书摘要（来源+状态 tag/颁发者/有效期）/lastError 可见；无「申请证书」「手动重试续期」按钮（负空间：外呼触发从紧，见第 2 节） |
+| HTTPS 设置 | 模式下拉 disabled（四态含 acme 可见；启动时模式 bootMode 与待重启警示〔v1.8〕可见）；证书导入区不渲染（无 PEM 输入框）；证书摘要（来源/颁发者/有效期）与**域名不符警示（v1.8：domainMismatch=true 时可见，查看类）**；无「导入证书」「保存」「为当前域名申请」「安装已有证书」「解除面板证书」按钮（负空间见第 2 节） |
+| 面板证书（v1.1） | certStatus 只读渲染：ACME 域名/挑战方式/自动续期说明（含不符证书不自动续期，v1.8）/证书摘要（来源+状态 tag+**域名不符 tag〔v1.8〕**/颁发者/有效期）/lastError 可见；无「申请证书」「手动重试续期」按钮（负空间：外呼触发从紧，见第 2 节） |
 | 面板参数 | 语言下拉 disabled（当前值 zh-CN 可见）；无「保存」按钮 |
 | 会话时长（v1.5 由「会话参数」更名并改为可编辑） | 当前生效值（易读单位）与待重启生效值、环境变量锁定态提示均可见（ADR-018 全可看）；两项输入框 disabled 且不渲染单位选择（无编辑能力）；无「保存」按钮（负空间：sessionUpdate） |
 | 更新检查 | 开关状态可见（disabled NSwitch）；无「检查更新」按钮（负空间：外呼触发从紧，见第 2 节） |
@@ -81,7 +81,7 @@
 | # | 检查 | 结果 |
 |---|------|------|
 | 1 | Action 与 admin 文档/API 文档一致，无 readonly 专属虚构接口 | ✅ 4 个只读 Action（configDetail/certStatus/menuList/versionGet）均为 admin 文档子集（v1.5：configDetail 响应新增的 session/rateLimit 组两角色同等可见） |
-| 2 | 负空间 7 个 Action 与 api 3.3 权限矩阵 ✗ 项逐项对应 | ✅ 第 2 节（v1.5：+sessionUpdate） |
+| 2 | 负空间 9 个 Action 与 api 3.3 权限矩阵 ✗ 项逐项对应 | ✅ 第 2 节（v1.5：+sessionUpdate；v1.8：+certDeployToPanel/certDetach） |
 | 3 | 只读视图与 admin 视图共用 Card/字段定义（无字段差异、仅控件禁用与按钮差异） | ✅ 第 5 节（9 Card，v1.5：+访问频次只读行；会话时长行订正为可编辑 Card 的只读差异） |
 | 4 | 安全入口路径值可见性已标注依据（ADR-018 全可看 + FL 附录B） | ✅ 第 5.1 节 |
 | 5 | 更新检查/面板证书申请/手动重试触发负空间已标注依据（FL 附录B 解释性决策 + 外呼从紧） | ✅ 第 2/5.1 节 |
@@ -100,5 +100,6 @@
 | v1.5 | 2026-11-30 | interface_added / structural | 增量 D4 随 admin v1.5（数据源 api v3.0 D-P23/D-P24/D-P25，v0.7 迭代 B6/E1）：**负空间 6→7（+sessionUpdate 会话时长修改，admin 专属）**——「会话参数」Card 更名为「会话时长」：readonly 可见当前生效值（易读单位）、待重启生效值与锁定态提示，输入禁用、无「保存」按钮；差异表 8→9 Card（+访问频次只读行——两角色同为只读展示，无差异）；页面级横幅 +会话时长待重启警示（全局状态展示）；第 7 节 +访问频次超限的全局提示（两角色一致，RATE_LIMITED）；第 2 节补访问频次对两角色均只读的口径；4 只读 Action 不变（4 读 + 7 负空间 = 面板 11 接口全集）；字典/路由零变化；第 8 节自查 1/2/3 同步 |
 | v1.6 | 2026-11-30 | rule_changed | 随 admin v1.6 / api v3.1：数据源指针更新（D-P15 HTTP-01 验证入口只注入已被 nginx 加载的配置文件、PANEL_008 说明扩展——证书申请与重试为 admin 专属动作，readonly 负空间不变，证书摘要只读渲染〔lastError 可见〕不受影响）；Action/负空间/字典/路由零变化 |
 | v1.7 | 2026-11-30 | field_added | 随 admin v1.7 / api v3.2：访问频次卡片可信代理默认值改为本机回环地址（127.0.0.1、::1）并如实展示，+trustedProxiesFromEnv 标注（由启动环境变量指定时可见）；只读展示语义不变，无写入口；Action/负空间/字典/路由零变化；2026-12-01 Gate 1 订正（不升版本）：I-02 第 3 节字典 Key 清单补列 cert_status（v1.0 起漏列，页面 4.x 证书状态 tag 实际用之）；数据源指针随 api v3.3 |
+| v1.8 | 2026-12-01 | interface_changed | 随 admin v1.8 / api v3.4（面板证书生命周期增量，d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**负空间 7→9（+certDeployToPanel / certDetach，admin 专属变更动作）**；可看项 +域名不符警示（HTTPS Card 警示条与面板证书 Card「域名不符」tag，certStatus.cert.domainMismatch 驱动，查看类信息 ADR-018 全可看）与 HTTPS 待重启警示横幅（detail.https.restartPending）及启动时模式（bootMode）展示；自动续期说明补「证书与绑定域名不符时不自动续期」；只读 Action 4 不变（4 读 + 9 负空间 = 面板 13 接口全集）；字典/路由零变化；第 8 节自查第 2 项同步 |
 
 > FX 清单执行方式同 admin 文档第 9 节注记（清单文件未随 payload 发布，按 9 节结构落实 + 第 8 节自查；全量留待 Gate 1）。

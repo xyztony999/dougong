@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.7 |
+| 版本 | v1.8 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.7 用户裁决落实：Card 9 可信代理呈现——默认值（本机回环地址 127.0.0.1、::1）如实展示、「由启动环境变量指定」标注、手工登记与不内置 CDN 地址段的说明；修改方式说明同步配置键位置；Action/字典/路由零变化；数据源 api v3.2） |
+| 最后更新 | 2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
 | 用户类型 | admin（框架级行为：菜单渲染/首访 HTTPS 提示/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击/安全入口前缀寻址/访问频次超限的全局提示在本节定义，readonly 文档引用本文） |
-| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.3 |
+| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.4 |
 | 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约 + R-09/R-10 + ADR-018 + FL v1.6 + ADR-028/029 + v0.7 D0（A3/B6/E1）推导，标注于各节 |
 
@@ -19,7 +19,7 @@
 | 页面类型 | 全部 config（无 Tab 切换/左树右表/拖拽画布场景；设置页多 Card 内联表单沿用 profile-self 惯例） | 分册 2.2；api-account-auth 5.3 先例 |
 | UI 框架 | Naive UI（NForm/NSelect/NSwitch/NInputNumber/NAlert/NTag/NModal/NPopconfirm/NCode） | 栈版本表 |
 | 状态管理 | Pinia：panelStore（configDetail/pendingRestart/menuTree）、枚举常量 store（与 account-auth 共用 enums.ts） | 栈版本表 |
-| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（复用 account-auth 拦截器）、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）、AUTH_012→fields 逐字段提示、PANEL_001→custom 地址必填、PANEL_002→证书解析/配对失败、PANEL_003→需先导入/申请对应来源证书、PANEL_004→"更新检查未开启"、PANEL_005→"版本源不可达"（不自动重试，api D-P09）、PANEL_006→语言取值不支持、PANEL_007→"请先绑定域名再申请证书"、PANEL_008→"nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）"，另有 data.reason 时在固定文案后追加展示后端原因（v1.6：api v3.1 新增分支「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」）、PANEL_009→ACME 签发/续期失败原因展示（不自动重试，api D-P13）、PANEL_010→证书状态不允许该操作、PANEL_011→"已有有效 ACME 证书，续期请用重试"；**v1.5 新增**：PANEL_013→"会话时长由服务启动环境变量指定，无法在页面修改"（Card 7 页面级，api D-P23）、PANEL_014→"配置文件写入失败：{data.reason}"（Card 7 页面级）；**跨模块公共码 RATE_LIMITED**→拦截器全局提示「请求过于频繁，请 {data.retryAfterSeconds} 秒后再试」（api D-P24；HTTP 状态为 429，包络仍按 code 解析——不触发 404 分支）；scope=auth 时登录页作页面级倒计时处理（PageSpec account-auth 第 5.2 节，本模块不重复提示） | api 3.4 |
+| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（复用 account-auth 拦截器）、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）、AUTH_012→fields 逐字段提示、PANEL_001→custom 地址必填、PANEL_002→证书解析/配对失败、PANEL_003→需先导入/申请对应来源证书、PANEL_004→"更新检查未开启"、PANEL_005→"版本源不可达"（不自动重试，api D-P09）、PANEL_006→语言取值不支持、PANEL_007→"请先绑定域名再申请证书"、PANEL_008→"nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）"，另有 data.reason 时在固定文案后追加展示后端原因（v1.6：api v3.1 新增分支「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」）、PANEL_009→ACME 签发/续期失败原因展示（不自动重试，api D-P13）、PANEL_010→证书状态不允许该操作、PANEL_011→"已有有效 ACME 证书，续期请用重试"（v1.8：该码仅在证书域名与绑定域名相符时出现——域名不符时申请直接放行替换式，不再拦截）；**v1.5 新增**：PANEL_013→"会话时长由服务启动环境变量指定，无法在页面修改"（Card 7 页面级，api D-P23）、PANEL_014→"配置文件写入失败：{data.reason}"（Card 7 页面级）；**v1.8 新增；Gate 1 W-07 订正**：PANEL_015→固定两态文案（单句、不依赖 data 两值非空）——域名不符→「证书不适用于当前绑定的域名」（tooltip 可补「证书覆盖 {certDomains}；当前绑定 {bindDomain}」；bindDomain=null 时不会出现本态），证书不可用→「证书尚未签发成功或已失效」（Card 4「安装已有证书」弹窗内联）；**跨模块公共码 RATE_LIMITED**→拦截器全局提示「请求过于频繁，请 {data.retryAfterSeconds} 秒后再试」（api D-P24；HTTP 状态为 429，包络仍按 code 解析——不触发 404 分支）；scope=auth 时登录页作页面级倒计时处理（PageSpec account-auth 第 5.2 节，本模块不重复提示） | api 3.4 |
 
 ## 第 2 节 Action 定义（与 API 一一对应）
 
@@ -33,11 +33,13 @@
 | certStatus | GET | /panel/cert/status | settings·面板证书 Card | admin+readonly | — |
 | certRequest | POST | /panel/cert/request | settings·面板证书 Card | admin | ✓ |
 | certRetryRenewal | POST | /panel/cert/retry-renewal | settings·面板证书 Card | admin | ✓ |
+| certDeployToPanel | POST | /panel/cert/deploy | settings·HTTPS Card「安装已有证书」弹窗（v1.8 新增） | admin | ✓ |
+| certDetach | POST | /panel/cert/detach | settings·HTTPS Card「解除面板证书」（v1.8 新增） | admin | ✓ |
 | menuList | GET | /panel/menu/list | 框架侧边菜单（全局） | admin+readonly（服务端过滤） | — |
 | versionGet | GET | /panel/system/version | about | admin+readonly | — |
 | updateCheckRun | POST | /panel/system/update-check | settings·更新检查 Card | admin | ✓ |
 
-> S7 一致性：11 Action 与 api-panel-core.md v3.3 11 接口一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知）无接口即无 Action，见第 7 节框架行为注记。
+> S7 一致性：13 Action 与 api-panel-core.md v3.4 13 接口一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session；v1.8：+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知）无接口即无 Action，见第 7 节框架行为注记。
 
 ## 第 3 节 字典 Key 清单
 
@@ -91,6 +93,7 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | detail.pendingRestart=true | NAlert type=warning「监听配置已修改，重启服务后生效（systemctl restart dougong）」——关闭横幅不可手动消除，重启后随 pendingRestart=false 自动消失（api D-P02 派生标识） |
 | detail.session.pending !== null（v1.5 新增） | NAlert type=warning「会话时长已修改，重启服务后生效（systemctl restart dougong）」——与监听横幅各自独立判定、可同时出现；重启后随 pending=null 自动消失（api D-P23 派生标识，不落库） |
 | location.protocol==='http:' 且 detail.https.mode==='off' | NAlert type=info「当前使用 HTTP 明文连接，建议启用 HTTPS（设置页下方可配置）」——FR-07「建议但不强制」口径；HTTPS 模式非 off 时不展示 |
+| detail.https.restartPending=true（v1.8 新增） | NAlert type=warning「HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的{HTTPS / HTTP 明文}方式提供服务」——不可手动消除，重启后随 restartPending=false 自动消失（api v3.4 detail.https.bootMode/restartPending，A-P3；与监听横幅、会话时长横幅各自独立判定、可同时出现） |
 
 **页面分组与顺序（v1.2 重排，v0.1.2 用户反馈第 7 项；v1.5 +Card 9）**：9 Card 语义编号不变（Card 1~9），**呈现顺序按四分组重排**并加分组标题（NText depth=3 分组小节标题，视觉层级：分组标题—Card 两级）：
 
@@ -148,17 +151,21 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 | 字段/元素 | 组件 | 说明 |
 |----------|------|------|
-| HTTPS 模式 | NSelect（https_mode） | off/self_signed/imported/acme 四态（R-10 三态 + v1.1 增量 acme，api D-P14） |
+| HTTPS 模式 | NSelect（https_mode） | off/self_signed/imported/acme 四态（R-10 三态 + v1.1 增量 acme，api D-P14）；v1.8 生效口径订正（A-P3）：保存后配置即时生效、监听随重启生效——detail.https.restartPending=true 时 Card 顶部 NAlert warning「HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的方式提供服务」（与页面级横幅同源，两处呈现；启动时模式由 detail.https.bootMode 展示于模式行旁内联 hint） |
+| └ 域名不符警示（v1.8 新增） | NAlert warning（条件渲染） | certStatus.cert.domainMismatch=true 且 certStatus.bindDomain 非空时渲染：「当前证书属于旧域名 {certDomains 逗号拼接}，与绑定域名 {bindDomain} 不符，浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书」——数据源 certStatus（api v3.4 D-P26/F1；readonly 同样可见）；相符或未绑定域名时不渲染 |
 | └ 模式说明 | 内联 hint | self_signed→「保存后系统自动生成自签证书」；imported→展开证书导入区；acme→「ACME 证书在下方『面板证书』Card 申请，申请成功后自动启用（勿在此手选）」 |
 | └ 证书 PEM | NInput type=textarea（monospace） | certPem；仅 imported 展开 |
 | └ 私钥 PEM | NInput type=textarea（monospace，粘贴态遮罩） | keyPem；仅 imported 展开；保存成功后清空不回显（api I-P06 零下发）。遮罩用 CSS（-webkit-text-security）只改显示不改值，多行粘贴的换行原样保留，附「显示私钥/隐藏私钥」开关临时核对。**必须多行文本域**：v0.5.0 前实现误用单行 password 框，粘贴多行 PEM 时换行被浏览器折成空格致导入失败，v0.5.1 回归本设计 |
 | └ 当前证书摘要 | 只读描述列表 | cert 存在时展示：来源 tag（panel_cert_source）/颁发者/有效期（notAfter 过期临近橙色提示）；无「查看私钥」入口（api 3.3 脱敏） |
 
 **按钮**：
-- `保存`（configUpdate {httpsMode}）：to imported 前置校验证书已导入（PANEL_003→提示「请先导入证书与私钥」）；to acme 前置校验 panel_cert.source=acme 且未过期（PANEL_003→提示「请先在下方『面板证书』Card 申请 ACME 证书」，api D-P14）；to self_signed 成功 toast「已保存，自签证书已生成」（api D-P06 即时生效）；to off 直接生效。
+- `保存`（configUpdate {httpsMode}）：to imported 前置校验证书已导入（PANEL_003→提示「请先导入证书与私钥」）；to acme 前置校验 panel_cert.source=acme 且未过期（PANEL_003→提示「请先在下方『面板证书』Card 申请 ACME 证书」，api D-P14）；to self_signed 成功 toast「已保存，自签证书已生成」（api D-P06 即时生成落库）；to off 成功 toast「已保存。HTTPS 将在重启面板服务后关闭」（**v1.8 订正（A-P3）**：原「to off 直接生效」表述作废——任何模式切换均为配置即时保存、监听随重启生效，重启提示见上方横幅与 Card 顶部警示）。
 - `导入证书`（certUpload {certPem, keyPem}，仅 imported 展开区可见）：PANEL_002→「证书解析失败或与私钥不配对，请检查 PEM 内容」（R-14）；后端解析前对 PEM 容错重排——粘贴产生的空白坏格式（标记与正文挤在一行、base64 夹空格）去掉空白按 64 折行后再解析，只修空白不放宽配对校验（v0.5.1）；**导入即启用**（v0.5.2 拍板）：后端同事务把 https_mode 切到 imported，成功 toast「证书已导入并启用」+ 摘要刷新 +「上传证书」卡片显示「正在使用」（TLS 热读取库里证书，导入后实际即用这张，模式标签与之一致；此前导入不改模式致「自签证书 正在使用」谎报、且「重新生成自签」会覆盖导入证书）。
+- `为当前域名申请`（certRequest，**v1.8 新增**，仅域名不符警示渲染时可用）：与 Card 5「申请证书」同一动作与 loading 语义（同步等待 ≤120s、文案「正在为新域名 {bindDomain} 签发证书（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面」）——域名不符时后端放行替换式重签（api v3.4 D-P26/F2，PANEL_011 在此场景不出现）；成功 toast「证书已签发并替换，HTTPS 使用新域名的证书」+ 刷新 certStatus 与 configDetail（域名不符警示随新证书消失）。
+- `安装已有证书`（**v1.8 新增；Gate 1 W-07 预禁规则订正**）：打开 NModal 选择证书——数据源=GET /sites/cert/list（网站管理证书清单跨模块消费；仅列 valid / expiring_soon 行，域名列辅助核对）；**行级禁用（与网站管理证书页行按钮同款，服务端校验为权威）**：installedOnPanel=true → 禁用 + tooltip「这张证书已安装到面板」；面板已绑定域名（certStatus.bindDomain 非空）且该行 domains 不含它 → 禁用 + tooltip「证书不适用于当前绑定的域名」；**面板未绑定域名（bindDomain=null）→ 不按域名禁用**（后端视为相符、允许安装，说明文案「未绑定域名，任何有效证书均可安装」）→ 选中后确认「把这张证书安装到面板？面板将改用该证书提供 HTTPS（重启面板服务后对新域名的监听生效）」→ certDeployToPanel {certId}；成功 toast「证书已安装到面板」+ 刷新 certStatus/configDetail；CERT_001→「证书不存在，请刷新后重试」；PANEL_015→两态文案（见第 1 节错误处理）。面板已有证书时按钮文案「更换面板证书」。
+- `解除面板证书`（certDetach，**v1.8 新增**，panel_cert 存在时渲染）：NPopconfirm 强确认「解除后面板 HTTPS 将关闭（不换用自签证书）；网站管理中的证书记录不受影响。重启面板服务前，面板仍按启动时的方式提供服务」→ certDetach → 成功 toast「已解除面板证书，HTTPS 已关闭（重启面板服务后生效）」+ 刷新 certStatus/configDetail；Card 5 摘要回「未配置证书」。
 
-即时生效；Card 角标「即时生效」。
+配置保存即时生效、监听随重启生效（v1.8 订正，A-P3）；Card 角标「即时生效」旁待重启期间并列 NTag「监听待重启」(orange)（detail.https.restartPending 驱动）。
 
 #### Card 5 面板证书（cert ACME，v1.1 新增）
 
@@ -168,12 +175,12 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 |----------|------|------|
 | ACME 域名 | 只读文本 + 状态 | certStatus.acme.domain（=bind_domain 当前值）；未绑定时 NAlert info「请先在上方『域名绑定』Card 绑定域名」+ 锚点链接 |
 | 挑战方式 | 只读文本 | 固定 http_01（经服务器已有 nginx 验证，api 3.4 常量；DNS-01 二期不展示） |
-| 自动续期 | 只读 hint | 「ACME 证书到期前 30 天自动续期（每日后台调度，失败不自动轰炸）；失败后可手动重试」（api 4.1.3/D-P13） |
-| 证书摘要 | 只读描述列表 | cert=null→NTag「未配置证书」(gray)；存在→来源 tag（panel_cert_source，acme=blue）/状态 tag（cert_status，仅 acme 来源显示）/颁发者/有效期（notAfter 30 天内橙色）；**无「查看私钥」入口**（api I-P06） |
+| 自动续期 | 只读 hint | 「ACME 证书到期前 30 天自动续期（每日后台调度，失败不自动轰炸）；失败后可手动重试」（api 4.1.3/D-P13）；**v1.8 追加**：「证书与绑定域名不符时不自动续期（不为旧域名续期），请为新域名重新申请」 |
+| 证书摘要 | 只读描述列表 | cert=null→NTag「未配置证书」(gray)；存在→来源 tag（panel_cert_source，acme=blue）/状态 tag（cert_status，仅 acme 来源显示）/**域名不符 tag（v1.8：certStatus.cert.domainMismatch=true 时并列 red NTag「域名不符」，NTooltip「这张证书属于域名 {certDomains}，与当前绑定的 {bindDomain} 不符；需要为新域名单独申请」——api v3.4 D-P26/F1，readonly 同样可见）**/颁发者/有效期（notAfter 30 天内橙色）；**无「查看私钥」入口**（api I-P06） |
 | 上次失败原因 | NAlert error（条件渲染） | cert.lastError（renew_failed 时展示，排障口径 FR-18） |
 
 **按钮**：
-- `申请证书`（certRequest，admin；未绑定域名时禁用——PANEL_007 前端预判）：**loading 同步等待态**（api D-P13 同步终态 ≤120s：按钮 loading + 文案「正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面」）；PANEL_008→固定文案「nginx 不可用或 80 端口未监听，无法完成域名验证」，有 data.reason 时在其后追加展示后端原因（v1.6：api v3.1 起含「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」——引导检查 nginx 主配置，不自动改 include）；PANEL_009→展示 data.reason（不自动重试）；PANEL_011→「已有有效 ACME 证书（{notAfter} 到期），续期请使用下方重试」；成功→摘要刷新 + toast「证书已签发，HTTPS 已切换为 ACME 证书（记入审计）」（https_mode 联动 acme，api D-P14，同时刷新 configDetail）。
+- `申请证书`（certRequest，admin；未绑定域名时禁用——PANEL_007 前端预判；**v1.8：域名不符（domainMismatch=true）时可用**——替换式为新域名重新签发并替换旧证书，按钮旁 hint「将为当前绑定的 {bindDomain} 重新签发并替换旧证书」）：**loading 同步等待态**（api D-P13 同步终态 ≤120s：按钮 loading + 文案「正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面」）；PANEL_008→固定文案「nginx 不可用或 80 端口未监听，无法完成域名验证」，有 data.reason 时在其后追加展示后端原因（v1.6：api v3.1 起含「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」——引导检查 nginx 主配置，不自动改 include）；PANEL_009→展示 data.reason（不自动重试）；PANEL_011→「已有有效 ACME 证书（{notAfter} 到期），续期请使用下方重试」（**v1.8：该码仅证书域名相符时出现**——不符时申请直接放行，api v3.4 D-P26/F2）；成功→摘要刷新 + toast「证书已签发，HTTPS 已切换为 ACME 证书（记入审计）」（https_mode 联动 acme，api D-P14，同时刷新 configDetail；域名不符时文案「证书已签发并替换，HTTPS 使用新域名的证书」）。
 - `手动重试续期`（certRetryRenewal，admin；仅 cert.source=acme 且 status=renew_failed 时可见）：loading 同步等待态同上；成功/失败反馈同申请（PANEL_010 在本可见条件下不会触发，兜底提示「当前状态无需重试」）。
 
 即时生效；Card 角标「即时生效」。
@@ -283,12 +290,12 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-panel-core.md 接口一一对应（S7） | ✅ 11/11 接口全映射，无虚构（v1.1：+certStatus/certRequest/certRetryRenewal；v1.5：+sessionUpdate；域名绑定/解绑并入 configUpdate 无独立接口） |
+| 1 | Action ↔ api-panel-core.md 接口一一对应（S7） | ✅ 13/13 接口全映射，无虚构（v1.1：+certStatus/certRequest/certRetryRenewal；v1.5：+sessionUpdate；v1.8：+certDeployToPanel/certDetach；域名绑定/解绑并入 configUpdate 无独立接口） |
 | 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 5/5（https_mode/listen_scope/panel_cert_source/cert_status/config_effect_mode）+ panel_role 复用；https_mode 与 panel_cert_source 取值随池扩展 acme；lang/布尔项非枚举已注明 |
 | 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ |
 | 4 | key_pem/私钥材料不回显不持久化（api I-P06）；检查结果过程数据不落本地存储 | ✅ 5.1 Card 4/5 |
 | 5 | ADR-018 边界：readonly 禁用渲染 + 后端 AUTH_008/PANEL_* 双保险 | ✅（负空间明细见 readonly 文档第 2 节） |
-| 6 | PANEL_001~014 + AUTH_008/012 + 跨模块公共码 RATE_LIMITED 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理行（v1.5：+PANEL_013/014、+RATE_LIMITED） |
+| 6 | PANEL_001~015 + AUTH_008/012 + CERT_001（复用）+ 跨模块公共码 RATE_LIMITED 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理行（v1.5：+PANEL_013/014、+RATE_LIMITED；v1.8：+PANEL_015 按域名不符 / 证书不可用区分文案、CERT_001→「证书不存在，请刷新后重试」） |
 | 7 | 字典数据源偏差（无 dict/batch，前端常量）已声明 | ✅ 第 3 节 |
 | 8 | 无 📎 Scm* 组件（无 vue3-engine 栈 profile，Naive UI 等价映射） | ✅ |
 | 9 | 无列表页/查询区/表格列的诚实性声明（单例配置无台账） | ✅ 第 4 节 |
@@ -302,6 +309,7 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 17 | 访问频次只读展示如实（v1.5）：Card 9 无任何写入口（配置文件项）；展示生效阈值、可信代理、本次来源地址并提示反向代理/CDN 部署的核对方法；不虚构可修改能力；v1.7：可信代理默认值（本机回环地址）如实展示、环境变量覆盖态可见、不内置 CDN 地址段如实说明 | ✅ 5.1 Card 9 |
 | 18 | 访问频次超限的全局提示（v1.5）：拦截器按包络 code 分流（HTTP 429 不误入 404 分支）、不自动重试、scope=auth 交登录页页面级处理不重复提示 | ✅ 第 7 节 |
 | 19 | 入口路径变更后的依赖方同步只作一句话说明（v1.5），不新增 Action、不呈现失败细节（后端尽力送达，依赖方自行补齐） | ✅ 5.1 Card 2 |
+| 20 | 面板证书生命周期呈现完整（v1.8）：域名不符警示（Card 4/5 两处 + readonly 可见）、「为当前域名申请」不符时可用（替换式，PANEL_011 不出现于不符场景）、「安装已有证书 / 解除面板证书」入口齐备、HTTPS 待重启三处呈现（页面级横幅 + Card 4 顶部警示 + 「监听待重启」角标）与 bootMode 展示、续期 hint 注明不符证书不自动续期 | ✅ 5.1 Card 4/5、页面级横幅表 |
 
 ## 第 9 节 文档版本与变更记录
 
@@ -315,5 +323,6 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | v1.5 | 2026-11-30 | interface_added / structural / copy_revision | 增量 D4（v0.7 迭代，数据源 api-panel-core.md v3.0 D-P21/D-P23/D-P24/D-P25，输入 prd v1.8、FL v1.4、d0-clarification-v0.7-iteration-2026-11-30.md A3/B6/E1）：**+1 Action（sessionUpdate ↔ POST /panel/config/update-session，S7 10→11）**；**Card 7「会话参数」改为「会话时长」可编辑**（B6：数值 + 单位〔分钟/小时/天〕编辑、人类可读单位展示、前端预检、NPopconfirm 确认链路、需重启生效四处标注、环境变量锁定态禁用；原「只读透传 + 维护方式说明」表述移除——不再出现「account-auth」「D-P08」等内部术语）；**+Card 9 访问频次只读展示**（E1：阈值/可信代理/本次来源地址 + 反向代理与 CDN 核对提示，无写入口）；设置页 Card 8→9（四分组重排不变，「网络与访问」组末尾 +Card 9）；页面级横幅 +「会话时长已修改，重启服务后生效」；Card 2 安全入口三个动作成功提示追加依赖方自动同步一句（A3）；第 7 节 +「访问频次超限提示」框架行为行（拦截器对 RATE_LIMITED 的全局提示，HTTP 429 不误入 404 分支，不自动重试）；第 1 节错误处理 +PANEL_013/PANEL_014/RATE_LIMITED；第 3 节 config_effect_mode 用途注（session 组）；第 8 节自查 15→19 项（第 11 项「只读透传」表述订正为「只读展示无按钮」）；readonly v1.5 同步（+sessionUpdate 负空间、Card 7/9 只读差异） |
 | v1.6 | 2026-11-30 | copy_revision / rule_changed | 订正与登记（数据源 api-panel-core.md v3.1）：**5.2 关于页**「检查更新」入口所在卡片编号订正为 Card 8 更新检查（原误记 Card 6 面板参数；Card 8 既有「检查更新」按钮定义不变，无双入口）；**5.1 Card 5 申请证书 / 手动重试续期** PANEL_008 呈现补充——api v3.1 D-P15 起 HTTP-01 验证入口只注入已被 nginx 加载的配置文件，无已加载候选时新增失败原因「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」，前端在固定文案后追加展示后端原因、不自动改 include；第 1 节错误处理同步；Action/字典/路由/负空间零变化（S7 11↔11）；readonly v1.6 同步数据源指针；依据指针同步 FL v1.5 |
 | v1.7 | 2026-11-30 | field_added / copy_revision | 用户裁决落实（数据源 api-panel-core.md v3.2 D-P25）：**Card 9 访问频次**——可信代理默认值改为本机回环地址（127.0.0.1、::1，展示为「本机回环地址（默认）」），其余为手工登记的代理/CDN 地址段；+trustedProxiesFromEnv 呈现（true 时 NTag「由启动环境变量指定」+ tooltip 说明改配置文件不生效）；「本次识别的来源地址」提示补充「同机反向代理默认已可信，CDN 或其他代理需手工登记、面板不内置」；「修改方式说明」改为上限在访问频次（ratelimit）节、可信代理在配置文件顶层 trusted_proxies（环境变量 DOUGONG_TRUSTED_PROXIES 逗号分隔亦可）；第 8 节自查第 17 项同步；Action/字典/路由/负空间零变化（S7 11↔11）；readonly v1.7 同步；2026-11-30 订正（不升版）：头部「组件体系」由「无激活栈 profile」改为 go-vue3 现状口径（沿 PageSpec docker-mgmt 写法）；2026-12-01 Gate 1 订正（不升版本）：W-08 Card 7 修改方式说明补「调小时长会让已超出新时长的登录失效，调大不影响已登录的会话」（文案契约 api-account-auth.md v2.3 §4.7、规则 api-panel-core.md v3.3 D-P23）；W-03 确认方式行 FL 指针 v1.6、数据源指针随 api v3.3 |
+| v1.8 | 2026-12-01 | interface_added / rule_changed / copy_revision | 面板证书生命周期增量 D4（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach，S7 13/13）；**Card 4 HTTPS 设置**——+域名不符警示（certStatus.cert.domainMismatch 驱动，文案「证书属于旧域名，需要为新域名单独申请」）、+「为当前域名申请」（不符时可用，与 Card 5 申请同一动作与 loading 语义）、+「安装已有证书」弹窗（跨模块消费 GET /sites/cert/list 选证书 → certDeployToPanel；CERT_001/PANEL_015 分流）、+「解除面板证书」（NPopconfirm 强确认，解除后 HTTPS 关闭不降自签）；生效口径订正（A-P3）——「to off 直接生效」改「配置即时保存、监听随重启生效」，页面级横幅 +restartPending 行、Card 4 顶部警示与「监听待重启」角标、bootMode 内联展示；**Card 5 面板证书**——证书摘要 +域名不符 red tag（readonly 同样可见）、申请按钮不符时可用（hint 注明替换式）、PANEL_011 仅相符场景出现、自动续期 hint 注明不符证书不自动续期（F7）；第 1 节错误处理 +PANEL_015（按 data 区分文案）/CERT_001；第 8 节自查 19→20 项；字典/路由零变化；readonly v1.8 同步（负空间 7→9）；**Gate 1 订正（不升版本，2026-12-01，W-07）**：PANEL_015 文案模板改为固定两态单句（「证书不适用于当前绑定的域名」/「证书尚未签发成功或已失效」，不依赖 data 两值非空，bindDomain=null 不会出现不符态）；「安装已有证书」弹窗补行级禁用规则（已安装/域名不覆盖→禁用+tooltip；面板未绑定域名→不按域名禁用，服务端校验为权威） |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（本次 find 复核：payload 下无 design/front-spec checklist，frontend-specs 仅存在于未激活的栈 profile vue3-engine/react-vite 下），本节按分册 9 节结构逐节落实，并以第 8 节 12 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
