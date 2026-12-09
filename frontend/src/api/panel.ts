@@ -1,8 +1,10 @@
 /**
- * panel-core api 层 —— 11 Action 与 api-panel-core.md v3.3 接口一一对应（S7，无虚构接口）。
+ * panel-core api 层 —— 13 Action 与 api-panel-core.md v3.4 接口一一对应（S7，无虚构接口）。
  * 命名遵循 Action 定义（PageSpec 第 2 节；v1.1 增量 +certStatus/certRequest/certRetryRenewal，
  * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口；
- * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23）。
+ * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23；
+ * v3.4 增量 +certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach
+ * ——D-P26 面板证书生命周期；网站管理证书页跨模块消费本模块函数（api-site-mgmt.md v3.2 消费登记）。
  */
 import type {
   CertUploadData,
@@ -10,6 +12,9 @@ import type {
   EntryPathRegeneratedData,
   MenuListData,
   PanelCertActionResultData,
+  PanelCertDeployData,
+  PanelCertDeployReq,
+  PanelCertDetachData,
   PanelCertStatusData,
   PanelConfigDetail,
   PanelConfigUpdateReq,
@@ -69,6 +74,26 @@ export function certRequest(): Promise<PanelCertActionResultData> {
 /** renew_failed 手动重试（admin；进入 4.1.3 同一通道，同步终态同上） */
 export function certRetryRenewal(): Promise<PanelCertActionResultData> {
   return request<PanelCertActionResultData>('/panel/cert/retry-renewal', { method: 'POST' })
+}
+
+/**
+ * 证书表已有证书安装到面板（v3.4 新增，D-P26/F3：admin+CSRF；panel_cert 整行替换 +
+ * https_mode 联动 acme/imported）。服务端校验为权威：证书行存在（CERT_001，复用
+ * site-mgmt 码族）、状态 valid/expiring_soon 且材料配对有效、域名覆盖当前绑定域名
+ * （PANEL_015，data={certDomains, bindDomain}——前端固定两态文案，bindDomain=null
+ * 时不产生域名不符态）。
+ */
+export function certDeployToPanel(req: PanelCertDeployReq): Promise<PanelCertDeployData> {
+  return request<PanelCertDeployData>('/panel/cert/deploy', { method: 'POST', body: req })
+}
+
+/**
+ * 解除面板证书（v3.4 新增，D-P26/F4：admin+CSRF；删 panel_cert 行 + https_mode 一律置 off
+ * 不降自签——自签仍令浏览器告警；证书表行不动，两张表无外键）。无前置域名/状态条件，
+ * 幂等（无行且已 off 零写入零审计）。
+ */
+export function certDetach(): Promise<PanelCertDetachData> {
+  return request<PanelCertDetachData>('/panel/cert/detach', { method: 'POST' })
 }
 
 /** ---- menu（D-P07：服务端按角色过滤，前端不二次过滤） ---- */

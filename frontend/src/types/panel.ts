@@ -1,8 +1,13 @@
 /**
- * panel-core 业务类型 —— 与 api-panel-core.md v3.3 请求/响应字段逐字对齐（F02）。
+ * panel-core 业务类型 —— 与 api-panel-core.md 请求/响应字段逐字对齐（F02）。
  * detail 九分组结构 = api 4.1.4 GET /panel/config/detail data（v2.0 +bindDomain 组，
- * v3.0 session 组扩为可编辑 + 新增 rateLimit 组——D-P23/D-P24/D-P25）；
+ * v3.0 session 组扩为可编辑 + 新增 rateLimit 组——D-P23/D-P24/D-P25；
+ * v3.4 https 组 +bootMode/restartPending——A-P3「配置即时保存、监听随重启生效」的
+ * 待重启派生标识，D-P26/F6）；
  * update 为部分字段集语义（api 4.1.4：仅提交本 Card 字段；session 字段经独立接口 update-session）。
+ * v3.4 面板证书生命周期（D-P26）：cert/status +bindDomain 与 cert.{domainMismatch, certDomains}、
+ * +cert/deploy 与 cert/detach 两接口及其呈现纯函数（Gate 1 W-08：domainMismatch/certDomains
+ * 只由 cert/status 下发，detail 不带——页面一律从 cert/status 取数）。
  */
 import type {
   ConfigEffectMode,
@@ -12,7 +17,7 @@ import type {
   PanelCertStatus
 } from './enums'
 
-/** 错误码标识（api 3.4；PANEL_001~PANEL_014，AUTH_* 复用 account-auth 码族；v2.0 +PANEL_007~011、v3.0 +PANEL_013/014） */
+/** 错误码标识（api 3.4；PANEL_001~PANEL_015，AUTH_* 复用 account-auth 码族；v2.0 +PANEL_007~011、v3.0 +PANEL_013/014、v3.4 +PANEL_015） */
 export type PanelErrorCode =
   | 'PANEL_001'
   | 'PANEL_002'
@@ -27,11 +32,14 @@ export type PanelErrorCode =
   | 'PANEL_011'
   | 'PANEL_013'
   | 'PANEL_014'
+  | 'PANEL_015'
 
 /**
  * 拦截器统一提示文案（PageSpec 第 1 节错误处理行文案逐字）。
  * PANEL_009/010/011 不在此列——需 data.reason/notAfter/currentStatus 联动文案，
  * 由面板证书 Card 页面级处理（PageSpec 5.1 Card 5），避免拦截器无数据双提示。
+ * PANEL_015 同样不在此列——固定两态文案（域名不符 / 证书不可用）由安装入口按
+ * 发起时所选行判态后内联呈现（panelCertDeployDeniedText，Gate 1 W-07 订正）。
  */
 export const PANEL_ERROR_TEXT: Readonly<Record<string, string>> = {
   PANEL_001: '监听范围为自定义时必须填写合法的监听地址',
@@ -81,6 +89,10 @@ export interface PanelBindDomainConfig {
 
 export interface PanelHttpsConfig {
   mode: HttpsMode
+  /** v3.4（A-P3/D-P26-F6）：进程启动时读取的 https_mode——TLS/明文监听形态据此决定，随重启生效 */
+  bootMode: HttpsMode
+  /** v3.4：当前配置 mode ≠ 启动时 bootMode（改模式后未重启期间 true；派生展示态不落库，重启后自动消失） */
+  restartPending: boolean
   cert: PanelCertSummary | null
   effectMode: ConfigEffectMode
 }
@@ -193,7 +205,9 @@ export interface CertUploadData {
 
 /** ---- GET /panel/cert/status（v2.0 新增，两角色——面板证书状态视图，D-P13） ---- */
 
-/** 证书行（cert=null 即未配置证书）；status 读时惰性推算——source≠acme 时为 null（自签/导入无续期语义）；lastError=renew_failed 落库态（首次申请失败无行不落库，D-P13） */
+/** 证书行（cert=null 即未配置证书）；status 读时惰性推算——source≠acme 时为 null（自签/导入无续期语义）；lastError=renew_failed 落库态（首次申请失败无行不落库，D-P13）。
+ * v3.4（D-P26/F1）：domainMismatch=证书 SAN 不包含当前 bind_domain（无绑定域名视为相符，cert=null 恒 false）；
+ * certDomains=证书 SAN 全集（解析自 cert_pem；cert=null 时空数组）——只由 cert/status 下发（Gate 1 W-08） */
 export interface PanelCertStatusItem {
   source: PanelCertSource
   status: PanelCertStatus | null
@@ -201,6 +215,8 @@ export interface PanelCertStatusItem {
   notBefore: string | null
   notAfter: string | null
   lastError: string | null
+  domainMismatch: boolean
+  certDomains: string[]
 }
 
 /** ACME 概要：domain=bind_domain 当前值（未绑定为 null）；挑战固定 http_01；autoRenew 固定 true（每日后台调度内置，4.1.3） */
@@ -213,6 +229,8 @@ export interface PanelCertAcmeSummary {
 export interface PanelCertStatusData {
   cert: PanelCertStatusItem | null
   acme: PanelCertAcmeSummary
+  /** v3.4：panel_config.bind_domain 当前值（与 acme.domain 同值，恒下发便于消费方单次取全） */
+  bindDomain: string | null
 }
 
 /** ---- POST /panel/cert/request · /panel/cert/retry-renewal（v2.0 新增，admin；响应 data 同形态，api 4.1.4） ---- */
@@ -227,6 +245,29 @@ export interface PanelCertActionResultData {
     notAfter: string | null
   }
   httpsMode: 'acme'
+}
+
+/** ---- POST /panel/cert/deploy（v3.4 新增，D-P26/F3：证书表已有证书安装到面板，admin） ---- */
+
+/** certId = site-mgmt 证书表行 id（证书页「安装到面板」或设置页「安装已有证书」触发） */
+export interface PanelCertDeployReq {
+  certId: number
+}
+
+/** panel_cert 整行替换 + https_mode 联动（acme→acme / imported→imported） */
+export interface PanelCertDeployData {
+  cert: PanelCertSummary
+  httpsMode: HttpsMode
+  /** 联动后 https_mode ≠ 启动时模式（A-P3：HTTPS 关闭状态下安装不会立即开启 TLS 监听，需重启生效） */
+  restartRequired: boolean
+}
+
+/** ---- POST /panel/cert/detach（v3.4 新增，D-P26/F4：解除面板证书——删 panel_cert 行 + https_mode 一律置 off 不降自签；证书表行不动） ---- */
+
+export interface PanelCertDetachData {
+  httpsMode: 'off'
+  /** off ≠ 启动时模式（重启前 TLS 监听若在跑则继续按启动时方式提供服务） */
+  restartRequired: boolean
 }
 
 /** ---- GET /panel/menu/list（D-P07：构建期登记 + 服务端按角色过滤） ---- */
@@ -444,4 +485,117 @@ export function rateLimitedHint(data: unknown): string | null {
   if (seconds === null) return null
   if (seconds <= 0) return '请求过于频繁，请稍后再试'
   return `请求过于频繁，请 ${seconds} 秒后再试`
+}
+
+/** ---- 面板证书生命周期呈现纯函数（v3.4 D-P26，设置页 Card 4/5 与网站管理证书页共用） ---- */
+
+/** 「面板访问证书」卡的来源文案（PageSpec site-mgmt 4.2：ACME 证书 / 手动导入 / 自签生成） */
+export const PANEL_CERT_SOURCE_TEXT: Readonly<Record<PanelCertSource, string>> = {
+  self_signed: '自签生成',
+  imported: '手动导入',
+  acme: 'ACME 证书'
+}
+
+/** 证书覆盖域名 → 展示文本（逗号拼接；空集/null →「—」） */
+export function certDomainsText(domains: ReadonlyArray<string> | null | undefined): string {
+  const list = domains ?? []
+  return list.length > 0 ? list.join(', ') : '—'
+}
+
+/** 域名相符判定（api D-P26 口径的前端同构）：证书 SAN 包含绑定域名即相符；无绑定域名视为相符 */
+export function certCoversDomain(
+  domains: ReadonlyArray<string>,
+  bindDomain: string | null | undefined
+): boolean {
+  if (bindDomain === null || bindDomain === undefined || bindDomain === '') return true
+  return domains.includes(bindDomain)
+}
+
+/** 域名不符警示全文（设置页 Card 4 警示条与证书页卡共用，文案按 D0 §4 口径逐字） */
+export function certMismatchAlertText(
+  certDomains: ReadonlyArray<string>,
+  bindDomain: string | null | undefined
+): string {
+  return (
+    `当前证书属于旧域名 ${certDomainsText(certDomains)}，与绑定域名 ${bindDomain ?? ''} 不符，` +
+    '浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书'
+  )
+}
+
+/** 证书摘要旁「域名不符」tag 的 tooltip（PageSpec Card 5 v1.8） */
+export function certMismatchTagText(
+  certDomains: ReadonlyArray<string>,
+  bindDomain: string | null | undefined
+): string {
+  return (
+    `这张证书属于域名 ${certDomainsText(certDomains)}，与当前绑定的 ${bindDomain ?? ''} 不符；` +
+    '需要为新域名单独申请'
+  )
+}
+
+/** 启动时按哪种方式在服务（bootMode → 「HTTPS」/「HTTP 明文」） */
+export function httpsBootServiceText(bootMode: HttpsMode | null | undefined): string {
+  return bootMode === 'off' ? 'HTTP 明文' : 'HTTPS'
+}
+
+/** 页面级 HTTPS 待重启横幅文案（v3.4 F6/A-P3：含启动时按哪种方式在服务，重启后随 restartPending=false 消失） */
+export function httpsRestartBannerText(bootMode: HttpsMode | null | undefined): string {
+  return `HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的${httpsBootServiceText(bootMode)}方式提供服务`
+}
+
+/** cert/deploy 与 cert/detach 成功 toast（PageSpec 固定文案；重启语义随确认文案与待重启横幅呈现） */
+export const PANEL_CERT_INSTALL_TOAST = '证书已安装到面板'
+export const PANEL_CERT_DETACH_TOAST = '已解除面板证书，HTTPS 已关闭（重启面板服务后生效）'
+
+/**
+ * PANEL_015 前端固定两态文案（Gate 1 W-07 订正：单句、不依赖 data 两值非空）。
+ * 按发起安装时所选行的域名与当前绑定域名判态——域名不符（仅 bindDomain 非空时可能出现）
+ * →「证书不适用于当前绑定的域名」；证书不可用（状态非 valid/expiring_soon、材料不可读、
+ * 配对失败）→「证书尚未签发成功或已失效」。bindDomain 为空时不会出现不符态。
+ */
+export const PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH = '证书不适用于当前绑定的域名'
+export const PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE = '证书尚未签发成功或已失效'
+
+/** 「安装已有证书」弹窗行级预禁与证书行「安装到面板」按钮同款规则（Gate 1 W-07 订正；
+ * 服务端校验为权威）：已安装到面板 → 禁用；面板已绑定域名且证书不覆盖 → 禁用；
+ * 面板未绑定域名 → 不按域名禁用（后端视为相符、允许安装） */
+export interface PanelInstallRowState {
+  disabled: boolean
+  /** 禁用原因（tooltip 文案）；未禁用时 null */
+  tooltip: string | null
+}
+
+export const PANEL_INSTALL_ROW_CONFIRM_TEXT =
+  '把这张证书安装到面板？面板将改用该证书提供 HTTPS（重启面板服务后对新域名的监听生效）'
+export const PANEL_INSTALL_ROW_INSTALLED_TOOLTIP = '这张证书已安装到面板'
+export const PANEL_INSTALL_ROW_MISMATCH_TOOLTIP = PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH
+/** 弹窗内面板未绑定域名时的说明文案（W-07：不按域名禁用，改为说明） */
+export const PANEL_INSTALL_NO_BIND_HINT = '未绑定域名，任何有效证书均可安装'
+
+export function panelInstallRowState(
+  row: { installedOnPanel: boolean; domains: ReadonlyArray<string> },
+  bindDomain: string | null | undefined
+): PanelInstallRowState {
+  if (row.installedOnPanel) {
+    return { disabled: true, tooltip: PANEL_INSTALL_ROW_INSTALLED_TOOLTIP }
+  }
+  if (!certCoversDomain(row.domains, bindDomain)) {
+    return { disabled: true, tooltip: PANEL_INSTALL_ROW_MISMATCH_TOOLTIP }
+  }
+  return { disabled: false, tooltip: null }
+}
+
+export function panelCertDeployDeniedText(
+  row: { domains: ReadonlyArray<string> } | null,
+  bindDomain: string | null | undefined
+): string {
+  if (row !== null && !certCoversDomain(row.domains, bindDomain)) {
+    return PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH
+  }
+  return PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE
+}
+
+/** 「解除面板证书」强确认文案（设置页卡与网站管理证书页卡按各自 PageSpec 传入差异句，前缀共用） */
+export function panelCertDetachConfirmText(contextSentence: string): string {
+  return `解除后面板 HTTPS 将关闭（不换用自签证书）；${contextSentence}重启面板服务前，面板仍按启动时的方式提供服务`
 }

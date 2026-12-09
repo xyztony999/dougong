@@ -3,18 +3,28 @@ import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { ApiError } from '@/api/http'
-import { certRequest, certRetryRenewal, certUpload, configUpdate } from '@/api/panel'
+import { certDetach, certRequest, certRetryRenewal, certUpload, configUpdate } from '@/api/panel'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelStore } from '@/stores/panel'
+import AppPanelCertInstallModal from '@/components/AppPanelCertInstallModal.vue'
 import {
   CONFIG_EFFECT_MODE,
+  HTTPS_MODE,
   PANEL_CERT_SOURCE,
   PANEL_CERT_STATUS,
   dictItem
 } from '@/types/enums'
 import type { HttpsMode } from '@/types/enums'
 import type { PanelConfigDetail } from '@/types/panel'
-import { PANEL_ERROR_TEXT, certIssuerText } from '@/types/panel'
+import {
+  PANEL_CERT_DETACH_TOAST,
+  PANEL_ERROR_TEXT,
+  certIssuerText,
+  certMismatchAlertText,
+  certMismatchTagText,
+  httpsRestartBannerText,
+  panelCertDetachConfirmText
+} from '@/types/panel'
 import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{ detail: PanelConfigDetail }>()
@@ -88,6 +98,41 @@ const lastError = computed(() => {
 
 const issuerText = computed(() => certIssuerText(cert.value?.issuer ?? statusCert.value?.issuer))
 
+/** ---- v3.4 面板证书生命周期（api D-P26；数据源 cert/status——domainMismatch/certDomains 只在该接口下发，Gate 1 W-08） ---- */
+
+/** certStatus.bindDomain（与 detail.bindDomain.value 同值，恒下发便于单次取全） */
+const statusBindDomain = computed(() => panelStore.certStatusData?.bindDomain ?? null)
+
+/** 域名不符（证书 SAN 不含当前绑定域名；无绑定域名视为相符——cert.domainMismatch 判定口径） */
+const mismatchActive = computed(() => statusCert.value?.domainMismatch === true)
+
+/** Card 4 域名不符警示：domainMismatch=true 且绑定域名非空时渲染（无绑定域名恒相符不警示） */
+const mismatchAlertVisible = computed(
+  () => mismatchActive.value && statusBindDomain.value !== null && statusBindDomain.value !== ''
+)
+const mismatchAlertBody = computed(() =>
+  certMismatchAlertText(statusCert.value?.certDomains ?? [], statusBindDomain.value)
+)
+
+/** 证书摘要旁「域名不符」tag（readonly 同样可见）与 tooltip */
+const mismatchTagTooltip = computed(() =>
+  certMismatchTagText(statusCert.value?.certDomains ?? [], statusBindDomain.value)
+)
+
+/** HTTPS 待重启派生态（A-P3：配置即时保存、监听随重启生效；detail.https.restartPending 驱动） */
+const httpsRestartPending = computed(() => props.detail.https.restartPending === true)
+const restartBanner = computed(() => httpsRestartBannerText(props.detail.https.bootMode))
+const bootModeLabel = computed(() => dictItem(HTTPS_MODE, props.detail.https.bootMode).label)
+
+/** 「安装已有证书」入口：面板已有证书时文案「更换面板证书」 */
+const installButtonLabel = computed(() => (cert.value !== null ? '更换面板证书' : '安装已有证书'))
+const installShow = ref(false)
+const detaching = ref(false)
+/** 解除面板证书强确认（证书表证书记录不受影响的口径按本页 PageSpec） */
+const detachConfirm = computed(() =>
+  panelCertDetachConfirmText('网站管理中的证书记录不受影响。')
+)
+
 function hasUsableAcmeCert(): boolean {
   const c = cert.value
   if (c === null || c.source !== 'acme' || c.notAfter === null) return false
@@ -104,7 +149,8 @@ const canEnableImported = computed(
 const canEnableAcme = computed(
   () => hasUsableAcmeCert() && props.detail.https.mode !== 'acme'
 )
-const showAcmeRequest = computed(() => !hasUsableAcmeCert())
+// 域名不符时同样可申请（v1.8：替换式为新域名重新签发并替换旧证书，不受「已有有效证书」拦截）
+const showAcmeRequest = computed(() => !hasUsableAcmeCert() || mismatchActive.value)
 const replacingImport = ref(false)
 
 watch(selected, () => {
@@ -123,10 +169,12 @@ async function applyMode(target: HttpsMode): Promise<void> {
   savingMode.value = true
   try {
     await configUpdate({ httpsMode: target })
-    if (target === 'self_signed') message.success('已启用自签证书')
-    else if (target === 'off') message.success('已关闭 HTTPS')
-    else if (target === 'imported') message.success('已启用导入的证书')
-    else message.success('已启用 Let\'s Encrypt')
+    // A-P3（v3.4 订正）：模式切换=配置即时保存、监听随重启生效——to off 的关闭与
+    // 「明文→TLS」的开启都待重启；是否待重启由 detail.https.restartPending 横幅如实呈现
+    if (target === 'self_signed') message.success('已保存，自签证书已生成')
+    else if (target === 'off') message.success('已保存。HTTPS 将在重启面板服务后关闭')
+    else if (target === 'imported') message.success('已保存，已启用导入的证书')
+    else message.success("已保存，已启用 Let's Encrypt")
     await panelStore.loadConfig()
   } catch {
     // 拦截器已提示
@@ -200,20 +248,49 @@ function onActionError(err: unknown): void {
 }
 
 const requesting = ref(false)
-const WAIT_HINT = '正在签发，经 nginx 验证域名，最长约 2 分钟'
+const WAIT_HINT = '正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面'
+/** 域名不符替换式签发的同步等待文案（v1.8 Card 4/5：明示为新域名签发） */
+const waitHint = computed(() => {
+  if (requesting.value && mismatchAlertVisible.value && acmeDomain.value !== null) {
+    return `正在为新域名 ${acmeDomain.value} 签发证书（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面`
+  }
+  return WAIT_HINT
+})
 
 async function onRequest(): Promise<void> {
   if (requesting.value) return
   requesting.value = true
   try {
     await certRequest()
-    message.success('证书已签发，HTTPS 已切换')
+    // 域名不符时为替换式重签（api v3.4 D-P26/F2：PANEL_011 防重只拦域名相符场景）
+    if (mismatchActive.value) message.success('证书已签发并替换，HTTPS 使用新域名的证书')
+    else message.success('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）')
     await Promise.all([panelStore.loadCertStatus(), panelStore.loadConfig()])
   } catch (err) {
     onActionError(err)
   } finally {
     requesting.value = false
   }
+}
+
+/** 解除面板证书（v3.4 D-P26/F4：NPopconfirm 强确认 → certDetach；证书表证书记录不受影响） */
+async function onDetach(): Promise<void> {
+  if (detaching.value) return
+  detaching.value = true
+  try {
+    await certDetach()
+    message.success(PANEL_CERT_DETACH_TOAST)
+    await Promise.all([panelStore.loadCertStatus(), panelStore.loadConfig()])
+  } catch {
+    // 拦截器已提示
+  } finally {
+    detaching.value = false
+  }
+}
+
+/** 「安装已有证书」弹窗成功回调（弹窗只发一个写请求；刷新副作用归调用方持有） */
+async function onInstallDone(): Promise<void> {
+  await Promise.all([panelStore.loadCertStatus(), panelStore.loadConfig()])
 }
 
 const retrying = ref(false)
@@ -252,8 +329,23 @@ function onSelectTile(mode: HttpsMode): void {
 <template>
   <n-card title="HTTPS">
     <template #header-extra>
+      <n-tag
+        v-if="httpsRestartPending"
+        type="warning"
+        size="small"
+        :bordered="false"
+        class="ml"
+      >
+        监听待重启
+      </n-tag>
       <n-tag :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>
+
+    <!-- A-P3（v3.4）：HTTPS 模式的修改配置即时保存、监听随重启生效——待重启期间常驻警示
+         （与页面级横幅同源，两处呈现；重启后随 restartPending=false 自动消失） -->
+    <n-alert v-if="httpsRestartPending" type="warning" :closable="false" class="block-alert">
+      {{ restartBanner }}
+    </n-alert>
 
     <div class="status-band">
       <div class="status-kicker">当前证书</div>
@@ -274,6 +366,12 @@ function onSelectTile(mode: HttpsMode): void {
           >
             {{ certStatusTag.label }}
           </n-tag>
+          <n-tooltip v-if="mismatchActive" trigger="hover">
+            <template #trigger>
+              <n-tag type="error" size="small" :bordered="false" class="ml">域名不符</n-tag>
+            </template>
+            {{ mismatchTagTooltip }}
+          </n-tooltip>
         </div>
         <div>
           <span class="k">颁发者</span>
@@ -288,6 +386,45 @@ function onSelectTile(mode: HttpsMode): void {
         </div>
       </div>
     </div>
+
+    <!-- 域名不符警示（v1.8 Card 4：certStatus.cert.domainMismatch 驱动，readonly 同样可见；
+         「为当前域名申请」替换式重签，与 Card 5 同一动作与 loading 语义） -->
+    <n-alert
+      v-if="mismatchAlertVisible"
+      type="warning"
+      title="证书域名与绑定域名不符"
+      :closable="false"
+      class="block-alert"
+    >
+      {{ mismatchAlertBody }}
+      <n-button
+        v-if="authStore.isAdmin"
+        size="small"
+        type="primary"
+        :loading="requesting"
+        class="goto-bind"
+        @click="onRequest"
+      >
+        为当前域名申请
+      </n-button>
+    </n-alert>
+
+    <!-- 面板证书安装 / 解除入口（v1.8；admin 专属，readonly 无操作入口） -->
+    <div v-if="authStore.isAdmin" class="panel-cert-actions">
+      <n-button size="small" :disabled="detaching" @click="installShow = true">
+        {{ installButtonLabel }}
+      </n-button>
+      <n-popconfirm v-if="cert !== null" @positive-click="onDetach">
+        <template #trigger>
+          <n-button size="small" type="error" ghost :loading="detaching" :disabled="requesting">
+            解除面板证书
+          </n-button>
+        </template>
+        {{ detachConfirm }}
+      </n-popconfirm>
+    </div>
+
+    <div v-if="httpsRestartPending" class="hint">启动时模式：{{ bootModeLabel }}（重启面板服务后按上方所选模式监听）</div>
 
     <div class="tiles" role="listbox" :aria-disabled="!authStore.isAdmin">
       <button
@@ -393,8 +530,18 @@ function onSelectTile(mode: HttpsMode): void {
       <div v-else class="acme-meta">
         <div><span class="k">域名</span><span class="mono">{{ acmeDomain }}</span></div>
         <div><span class="k">验证</span>HTTP-01（走本机 nginx 80 端口）</div>
-        <div><span class="k">续期</span>到期前 30 天自动续，失败后可手动重试</div>
+        <div>
+          <span class="k">续期</span>到期前 30 天自动续，失败后可手动重试<template
+            v-if="mismatchActive"
+          >；证书与绑定域名不符时不自动续期（不为旧域名续期），请为新域名重新申请</template>
+        </div>
       </div>
+      <p
+        v-if="mismatchActive && authStore.isAdmin && domainBound"
+        class="hint"
+      >
+        将为当前绑定的 {{ acmeDomain }} 重新签发并替换旧证书
+      </p>
       <n-alert v-if="lastError !== null" type="error" title="上次续期失败" :closable="false">
         {{ lastError }}
       </n-alert>
@@ -428,8 +575,15 @@ function onSelectTile(mode: HttpsMode): void {
           申请证书
         </n-button>
       </div>
-      <p v-if="requesting || retrying" class="wait-hint">{{ WAIT_HINT }}</p>
+      <p v-if="requesting || retrying" class="wait-hint">{{ waitHint }}</p>
     </div>
+
+    <!-- 「安装已有证书」弹窗（v1.8；共享组件，数据源 GET /sites/cert/list——网站管理证书清单跨模块消费） -->
+    <app-panel-cert-install-modal
+      v-model:show="installShow"
+      :bind-domain="statusBindDomain"
+      @done="onInstallDone"
+    />
   </n-card>
 </template>
 
@@ -440,6 +594,15 @@ function onSelectTile(mode: HttpsMode): void {
   border-radius: 8px;
   border: 1px solid var(--n-border-color);
   background: var(--n-color-embedded, rgba(127, 127, 127, 0.08));
+}
+.block-alert {
+  margin-bottom: 12px;
+}
+.panel-cert-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
 }
 .status-kicker {
   font-size: 12px;

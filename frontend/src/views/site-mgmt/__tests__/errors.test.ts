@@ -92,8 +92,10 @@ describe('W-1 类型对齐静态断言（编译期契约，防类型漂移回归
       source: 'acme',
       status: 'valid',
       referencedSites: [],
+      installedOnPanel: false,
       createdAt: '2026-11-15T00:00:00Z'
     }
     expect(c.status).toBe('valid')
+    expect(c.installedOnPanel).toBe(false)
   })
 })

@@ -4,8 +4,11 @@
  * 查询条件仅 API 真实参数（source/status）；主域名 link → 行内只读详情 Modal（数据源=行数据，
  * api 无证书详情接口——不虚构请求）；expiring_soon 行整行橙色浅底；renew_failed 行状态附
  * lastError NTooltip（FR-24 排障呈现，readonly 保留）。
- * operList（admin）：部署/解除部署/续期重试（仅 renew_failed）/删除（NPopconfirm 强确认，
- * 文案区分来源 I-04/⚠️A16）；CERT_005 → NModal 引用站点清单 +「去解除部署」引导。
+ * operList（admin）：安装到面板 / 从面板解除（v1.6 面板证书生命周期——跨模块调 panel-core
+ * cert/deploy·cert/detach，面板解除不走按站点寻址的「解除部署」，CERT_006 面板场景订正）/
+ * 部署/解除部署/更新证书/替换证书文件/删除（NPopconfirm 强确认，文案区分来源 I-04/⚠️A16）；
+ * CERT_005 → NModal 引用站点清单 +「去解除部署」引导。
+ * 页面顶部「面板访问证书」卡（PanelCertCard）为 v1.6 新增，数据源跨模块消费 panel-core 只读接口。
  */
 import { computed, h, onMounted, onUnmounted, ref } from 'vue'
 import { useDialog, useMessage } from 'naive-ui'
@@ -13,11 +16,22 @@ import { NButton, NModal, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import type { VNode } from 'vue'
 import { certDelete, certRenew } from '@/api/site'
+import { certDetach, certDeployToPanel } from '@/api/panel'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useCertsStore, useSitesStore } from '@/stores/site'
+import { usePanelStore } from '@/stores/panel'
 import { ACME_CHALLENGE, CERT_SOURCE, CERT_STATUS, dictItem } from '@/types/enums'
 import type { CertSource, CertStatus } from '@/types/enums'
+import {
+  PANEL_CERT_DETACH_TOAST,
+  PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH,
+  PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE,
+  PANEL_CERT_INSTALL_TOAST,
+  PANEL_INSTALL_ROW_CONFIRM_TEXT,
+  certCoversDomain,
+  panelInstallRowState
+} from '@/types/panel'
 import type { CertItem, SiteRollbackData } from '@/types/site'
 import { fieldOfString, isCertSitesData, isSiteRollbackData } from '@/types/site'
 import { formatDateTime, formatTime } from '@/utils/format'
@@ -29,10 +43,12 @@ import CertReplaceModal from './components/CertReplaceModal.vue'
 import CertRequestModal from './components/CertRequestModal.vue'
 import CertUndeployModal from './components/CertUndeployModal.vue'
 import DnsCredentialsModal from './components/DnsCredentialsModal.vue'
+import PanelCertCard from './components/PanelCertCard.vue'
 
 const authStore = useAuthStore()
 const certsStore = useCertsStore()
 const sitesStore = useSitesStore()
+const panelStore = usePanelStore()
 const message = useMessage()
 const dialog = useDialog()
 
@@ -94,6 +110,65 @@ const referencedCert = ref<CertItem | null>(null)
 function onWriteDone(): void {
   void certsStore.loadList()
   void sitesStore.loadList() // 站点列表证书状态列联动（D-11 实时推导）
+}
+
+/** ---- v1.6 面板证书生命周期：面板安装关系变化后的刷新（证书清单 + 「面板访问证书」卡数据源） ---- */
+
+function onPanelWriteDone(): void {
+  void certsStore.loadList()
+  void panelStore.loadCertStatus()
+  void panelStore.loadConfig()
+}
+
+/** 面板当前绑定域名（certStatus.bindDomain——行操作「安装到面板」禁用规则的判据） */
+const panelBindDomain = computed(() => panelStore.certStatusData?.bindDomain ?? null)
+
+/** 「安装到面板」（panelCertDeploy）：确认框（panelCertDeploy 只弹确认，确认后一个写请求） */
+const panelInstallingId = ref<number | null>(null)
+
+async function onInstallToPanel(row: CertItem): Promise<void> {
+  if (panelInstallingId.value !== null) return
+  panelInstallingId.value = row.id
+  try {
+    await certDeployToPanel({ certId: row.id })
+    message.success(PANEL_CERT_INSTALL_TOAST)
+    onPanelWriteDone()
+  } catch (e) {
+    if (e instanceof ApiError && e.is('CERT_001')) {
+      message.error('证书不存在，请刷新后重试')
+      onPanelWriteDone()
+      return
+    }
+    if (e instanceof ApiError && e.is('PANEL_015')) {
+      // 固定两态单句按发起行判态（Gate 1 W-07：不依赖 data 两值非空）
+      message.error(
+        certCoversDomain(row.domains, panelBindDomain.value)
+          ? PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE
+          : PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH
+      )
+      return
+    }
+    handleRowError(e)
+  } finally {
+    panelInstallingId.value = null
+  }
+}
+
+/** 「从面板解除」（panelCertDetach）：仅 installedOnPanel 行渲染；不走按站点寻址的「解除部署」 */
+const panelDetachingId = ref<number | null>(null)
+
+async function onDetachFromPanel(row: CertItem): Promise<void> {
+  if (panelDetachingId.value !== null) return
+  panelDetachingId.value = row.id
+  try {
+    await certDetach()
+    message.success(PANEL_CERT_DETACH_TOAST)
+    onPanelWriteDone()
+  } catch (e) {
+    handleRowError(e)
+  } finally {
+    panelDetachingId.value = null
+  }
 }
 
 /** CERT_003 查看已有证书引导（api 无证书详情接口——清单行数据源，不虚构请求）。
@@ -188,12 +263,29 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
       key: 'primaryDomain',
       width: 180,
       fixed: 'left',
-      render: (row) =>
-        h(
+      render: (row) => {
+        const link = h(
           NButton,
           { text: true, type: 'primary', onClick: () => (detailCert.value = row) },
           { default: () => row.primaryDomain }
         )
+        // v1.6：installedOnPanel=true → blue NTag「已安装到面板」（指纹比对，两角色可见）
+        if (row.installedOnPanel) {
+          return h(NTooltip, null, {
+            trigger: () =>
+              h('span', { class: 'domain-tags' }, [
+                link,
+                h(
+                  NTag,
+                  { size: 'small', type: 'info', bordered: false },
+                  { default: () => '已安装到面板' }
+                )
+              ]),
+            default: () => '这张证书当前正被面板 HTTPS 使用'
+          })
+        }
+        return link
+      }
     },
     {
       title: '域名',
@@ -271,10 +363,66 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
     base.push({
       title: '操作',
       key: 'actions',
-      width: 220,
+      width: 330,
       fixed: 'right',
       render: (row) => {
         const buttons: VNode[] = []
+        // v1.6「安装到面板」（panelCertDeploy）：valid/expiring_soon 行渲染；禁用规则与
+        // 「安装已有证书」弹窗同款（panelInstallRowState，服务端校验为权威）；确认类按钮
+        // 不自带执行——点按钮只弹确认框，确认后发一个写请求
+        if (row.status === 'valid' || row.status === 'expiring_soon') {
+          const state = panelInstallRowState(row, panelBindDomain.value)
+          const installBtn = h(
+            NButton,
+            {
+              size: 'small',
+              type: 'primary',
+              ghost: true,
+              disabled: state.disabled || panelInstallingId.value !== null,
+              loading: panelInstallingId.value === row.id
+            },
+            { default: () => '安装到面板' }
+          )
+          const installTrigger =
+            state.tooltip !== null
+              ? h(NTooltip, null, {
+                  trigger: () => h('span', { class: 'btn-holder' }, [installBtn]),
+                  default: () => state.tooltip
+                })
+              : installBtn
+          buttons.push(
+            h(
+              NPopconfirm,
+              { onPositiveClick: () => void onInstallToPanel(row) },
+              { trigger: () => installTrigger, default: () => PANEL_INSTALL_ROW_CONFIRM_TEXT }
+            )
+          )
+        }
+        // v1.6「从面板解除」（panelCertDetach）：仅 installedOnPanel 行；面板解除不走「解除部署」
+        if (row.installedOnPanel) {
+          buttons.push(
+            h(
+              NPopconfirm,
+              { onPositiveClick: () => void onDetachFromPanel(row) },
+              {
+                trigger: () =>
+                  h(
+                    NButton,
+                    {
+                      size: 'small',
+                      type: 'warning',
+                      ghost: true,
+                      loading: panelDetachingId.value === row.id,
+                      disabled: panelInstallingId.value !== null
+                    },
+                    { default: () => '从面板解除' }
+                  ),
+                default: () =>
+                  '解除后面板 HTTPS 将关闭（不换用自签证书）；这条证书记录与文件都不受影响。重启面板服务前，面板仍按启动时的方式提供服务'
+              }
+            )
+          )
+        }
         buttons.push(
           h(NButton, { size: 'small', type: 'primary', ghost: true, onClick: () => openDeploy(row) }, { default: () => '部署' })
         )
@@ -357,7 +505,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
 })
 
 /** readonly 视角无 fixed:right 操作列 */
-const scrollX = computed(() => (authStore.isAdmin ? 1380 : 1160))
+const scrollX = computed(() => (authStore.isAdmin ? 1490 : 1160))
 
 /** expiring_soon 行整行橙色浅底（PageSpec 4.2） */
 function rowClassName(row: CertItem): string {
@@ -381,6 +529,10 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
+    <!-- 「面板访问证书」卡（v1.6 新增，页面顶部常驻；跨模块消费 panel-core 只读接口，
+         两角色可见，卡内写操作 admin 专属；changed → 刷新证书清单联动「已安装到面板」标识） -->
+    <panel-cert-card @changed="onPanelWriteDone" />
+
     <!-- 查询区（readonly 同可筛选）+ 工具栏（admin：申请证书） -->
     <n-card size="small">
       <div class="controls-row">
@@ -527,6 +679,9 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+.btn-holder {
+  display: inline-block;
 }
 :deep(.cert-expiring-row) td {
   background-color: rgba(240, 160, 32, 0.09);

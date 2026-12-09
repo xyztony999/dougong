@@ -5,7 +5,12 @@
  *   formatSessionTimeout 人类可读换算 / pickSessionUnit 整除最大单位与取整标注 /
  *   checkSessionDraft 预检（正整数、1 分钟..30 天、空闲 ≤ 绝对）/ sessionSeconds /
  *   sessionSaveToast 幂等分叉 / sessionSaveErrorText PANEL_013·014 分流 /
- *   trustedProxyTags 本机回环默认合并标注 / rateLimitedHint·rateLimitedScope。
+ *   trustedProxyTags 本机回环默认合并标注 / rateLimitedHint·rateLimitedScope；
+ * - v0.7.0 补发增量（api-panel-core.md v3.4 D-P26，面板证书生命周期）：certDomainsText /
+ *   PANEL_CERT_SOURCE_TEXT / certCoversDomain / certMismatchAlertText·certMismatchTagText /
+ *   httpsBootServiceText·httpsRestartBannerText（detail.https.bootMode/restartPending，A-P3）/
+ *   panelInstallRowState（安装预禁同款规则，Gate 1 W-07）/ panelCertDeployDeniedText
+ *   （PANEL_015 固定两态单句）/ panelCertDetachConfirmText。
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -14,9 +19,23 @@ import {
   SESSION_UNIT_DAY,
   SESSION_UNIT_HOUR,
   SESSION_UNIT_MINUTE,
+  PANEL_CERT_DETACH_TOAST,
+  PANEL_CERT_INSTALL_TOAST,
+  PANEL_CERT_SOURCE_TEXT,
+  PANEL_INSTALL_NO_BIND_HINT,
+  PANEL_INSTALL_ROW_CONFIRM_TEXT,
+  certCoversDomain,
+  certDomainsText,
   certIssuerText,
+  certMismatchAlertText,
+  certMismatchTagText,
   checkSessionDraft,
   formatSessionTimeout,
+  httpsBootServiceText,
+  httpsRestartBannerText,
+  panelCertDeployDeniedText,
+  panelCertDetachConfirmText,
+  panelInstallRowState,
   pickSessionUnit,
   rateLimitedHint,
   rateLimitedScope,
@@ -237,5 +256,135 @@ describe('RATE_LIMITED（跨模块公共码，拦截器全局提示）', () => {
     expect(rateLimitedScope({ scope: 'auth' })).toBe('auth')
     expect(rateLimitedScope(null)).toBeNull()
     expect(rateLimitedScope({})).toBeNull()
+  })
+})
+
+describe('certDomainsText + PANEL_CERT_SOURCE_TEXT（v0.7.0 补发，cert/status 扩展字段呈现）', () => {
+  it('certDomainsText：逗号拼接；空集/null →「—」', () => {
+    expect(certDomainsText(['a.com', 'b.com'])).toBe('a.com, b.com')
+    expect(certDomainsText([])).toBe('—')
+    expect(certDomainsText(null)).toBe('—')
+    expect(certDomainsText(undefined)).toBe('—')
+  })
+
+  it('PANEL_CERT_SOURCE_TEXT：证书页卡来源文案（ACME 证书 / 手动导入 / 自签生成）', () => {
+    expect(PANEL_CERT_SOURCE_TEXT.acme).toBe('ACME 证书')
+    expect(PANEL_CERT_SOURCE_TEXT.imported).toBe('手动导入')
+    expect(PANEL_CERT_SOURCE_TEXT.self_signed).toBe('自签生成')
+  })
+})
+
+describe('certCoversDomain + 域名不符文案（api D-P26/F1：SAN 不含绑定域名=不符，无绑定域名视为相符）', () => {
+  it('certCoversDomain：无绑定域名恒相符；包含/不包含', () => {
+    expect(certCoversDomain(['a.com'], null)).toBe(true)
+    expect(certCoversDomain(['a.com'], '')).toBe(true)
+    expect(certCoversDomain(['a.com'], 'a.com')).toBe(true)
+    expect(certCoversDomain(['a.com'], 'b.com')).toBe(false)
+  })
+
+  it('certMismatchAlertText：Card 4 警示条全文（「需要为新域名单独申请证书」口径）', () => {
+    expect(certMismatchAlertText(['old.example.com'], 'new.example.com')).toBe(
+      '当前证书属于旧域名 old.example.com，与绑定域名 new.example.com 不符，浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书'
+    )
+  })
+
+  it('certMismatchTagText：证书摘要旁「域名不符」tag tooltip', () => {
+    expect(certMismatchTagText(['old.example.com'], 'new.example.com')).toBe(
+      '这张证书属于域名 old.example.com，与当前绑定的 new.example.com 不符；需要为新域名单独申请'
+    )
+  })
+})
+
+describe('httpsBootServiceText + httpsRestartBannerText（detail.https.bootMode/restartPending，A-P3）', () => {
+  it('bootMode=off → HTTP 明文；其余 → HTTPS', () => {
+    expect(httpsBootServiceText('off')).toBe('HTTP 明文')
+    expect(httpsBootServiceText('acme')).toBe('HTTPS')
+    expect(httpsBootServiceText('self_signed')).toBe('HTTPS')
+    expect(httpsBootServiceText('imported')).toBe('HTTPS')
+    expect(httpsBootServiceText(null)).toBe('HTTPS')
+  })
+
+  it('横幅全文含「重启面板服务后生效」与启动时的服务方式', () => {
+    expect(httpsRestartBannerText('acme')).toBe(
+      'HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的HTTPS方式提供服务'
+    )
+    expect(httpsRestartBannerText('off')).toBe(
+      'HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的HTTP 明文方式提供服务'
+    )
+  })
+})
+
+describe('panelInstallRowState（「安装已有证书」弹窗行级预禁 = 证书行「安装到面板」同款，Gate 1 W-07）', () => {
+  const row = (over: Partial<{ installedOnPanel: boolean; domains: string[] }> = {}) => ({
+    installedOnPanel: false,
+    domains: ['a.com'],
+    ...over
+  })
+
+  it('已安装到面板 → 禁用 +「这张证书已安装到面板」', () => {
+    expect(panelInstallRowState(row({ installedOnPanel: true }), 'a.com')).toEqual({
+      disabled: true,
+      tooltip: '这张证书已安装到面板'
+    })
+  })
+
+  it('已绑定域名且证书不覆盖 → 禁用 +「证书不适用于当前绑定的域名」', () => {
+    expect(panelInstallRowState(row({ domains: ['b.com'] }), 'a.com')).toEqual({
+      disabled: true,
+      tooltip: '证书不适用于当前绑定的域名'
+    })
+  })
+
+  it('已绑定域名且覆盖 → 不禁用（tooltip null）', () => {
+    expect(panelInstallRowState(row(), 'a.com')).toEqual({ disabled: false, tooltip: null })
+  })
+
+  it('面板未绑定域名 → 不按域名禁用（后端视为相符、允许安装）', () => {
+    expect(panelInstallRowState(row({ domains: ['b.com'] }), null)).toEqual({
+      disabled: false,
+      tooltip: null
+    })
+    expect(panelInstallRowState(row({ domains: ['b.com'] }), '')).toEqual({
+      disabled: false,
+      tooltip: null
+    })
+  })
+
+  it('弹窗确认文案与未绑定说明、成功 toast 常量（PageSpec 逐字）', () => {
+    expect(PANEL_INSTALL_ROW_CONFIRM_TEXT).toBe(
+      '把这张证书安装到面板？面板将改用该证书提供 HTTPS（重启面板服务后对新域名的监听生效）'
+    )
+    expect(PANEL_INSTALL_NO_BIND_HINT).toBe('未绑定域名，任何有效证书均可安装')
+    expect(PANEL_CERT_INSTALL_TOAST).toBe('证书已安装到面板')
+    expect(PANEL_CERT_DETACH_TOAST).toBe('已解除面板证书，HTTPS 已关闭（重启面板服务后生效）')
+  })
+})
+
+describe('panelCertDeployDeniedText（PANEL_015 前端固定两态单句，Gate 1 W-07：不依赖 data 两值非空）', () => {
+  it('域名不符（bindDomain 非空且行不覆盖）→「证书不适用于当前绑定的域名」', () => {
+    expect(panelCertDeployDeniedText({ domains: ['old.com'] }, 'new.com')).toBe(
+      '证书不适用于当前绑定的域名'
+    )
+  })
+
+  it('证书不可用（覆盖相符 / bindDomain=null / 行缺失）→「证书尚未签发成功或已失效」', () => {
+    expect(panelCertDeployDeniedText({ domains: ['a.com'] }, 'a.com')).toBe(
+      '证书尚未签发成功或已失效'
+    )
+    expect(panelCertDeployDeniedText({ domains: ['a.com'] }, null)).toBe(
+      '证书尚未签发成功或已失效'
+    )
+    expect(panelCertDeployDeniedText(null, 'a.com')).toBe('证书尚未签发成功或已失效')
+  })
+})
+
+describe('panelCertDetachConfirmText（解除强确认，前缀共用 + 场景句注入）', () => {
+  it('设置页场景句 / 证书页场景句', () => {
+    expect(panelCertDetachConfirmText('网站管理中的证书记录不受影响。')).toBe(
+      '解除后面板 HTTPS 将关闭（不换用自签证书）；网站管理中的证书记录不受影响。重启面板服务前，面板仍按启动时的方式提供服务'
+    )
+    expect(panelCertDetachConfirmText('下方证书记录不受影响。')).toBe(
+      '解除后面板 HTTPS 将关闭（不换用自签证书）；下方证书记录不受影响。重启面板服务前，面板仍按启动时的方式提供服务'
+    )
   })
 })

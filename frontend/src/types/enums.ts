@@ -508,8 +508,9 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = {
 }
 
 /**
- * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.4 §3.4
- * 「审计动作码中文释义」170 码全量，v0.7 Gate 1 W-01 落实；PageSpec account-auth 第 3 节
+ * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.5 §3.4
+ * 「审计动作码中文释义」173 码全量；v0.7 Gate 1 W-01 落实 170 码，v0.7.0 补发 W-06 随
+ * api v2.5 增至 173——+panel-core 面板证书生命周期三码；PageSpec account-auth 第 3 节
  * auditActionLabel 行）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
  * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
@@ -535,13 +536,16 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = {
   username_changed: '修改用户名',
   webauthn_deleted: '删除 passkey',
   webauthn_registered: '注册 passkey',
-  // panel-core（7）
+  // panel-core（10；v0.7.0 补发 +3：面板证书生命周期，api-panel-core.md v3.4）
+  panel_cert_deployed: '安装证书到面板',
+  panel_cert_detached: '解除面板证书',
   panel_cert_renewal_retried: '重试证书续期',
   panel_cert_renewed: '续期面板证书',
   panel_cert_requested: '申请面板证书',
   panel_cert_updated: '更新面板证书',
   panel_config_changed: '修改面板配置',
   panel_entry_path_regenerated: '重新生成安全入口路径',
+  panel_https_forced_off: '强制关闭面板 HTTPS',
   panel_session_timeout_changed: '修改会话时长',
   // db-tools（7）
   dbt_credential_refreshed: '同步数据库连接信息',

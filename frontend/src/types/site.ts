@@ -11,8 +11,9 @@
  *   unmanagedItems（移出管理清单 D-26），detail +securityHeaders（D-27），
  *   +remove-preview / delete / unmanage / manage / security-headers 五接口；
  *   SITE_005 data 增 unmanaged（v3.1）；
- * - v0.8：详情抽屉「server 块级切换」补落（D-17 代码对齐补记）——呈现层纯函数
- *   currentBlockOf / applyToggleResult（当前块解析与启停响应按块回写）。
+ * - v0.7.0：详情抽屉「server 块级切换」补落（D-17 代码对齐补记）——呈现层纯函数
+ *   currentBlockOf / applyToggleResult（当前块解析与启停响应按块回写）；
+ * - v3.2：cert/list 条目 +installedOnPanel（指纹比对「已安装到面板」，F5）。
  */
 import type {
   AcmeChallenge,
@@ -279,6 +280,8 @@ export interface CertItem {
   /** renew_failed 失败原因（FR-24 排障呈现） */
   lastError?: string | null
   referencedSites: CertReferencedSite[]
+  /** v3.2（面板证书生命周期 F5）：行证书指纹与面板当前证书一致（「已安装到面板」，指纹比对读时判定、无持久化列；文件不可读时如实 false） */
+  installedOnPanel: boolean
   createdAt: string
 }
 
@@ -777,7 +780,7 @@ export function securityHeadersToast(
   return enabled ? '已开启安全响应头并生效' : '已关闭安全响应头并生效'
 }
 
-/** ---- v0.8 增量（D-17 块级切换，PageSpec 4.4 代码对齐补记）：详情抽屉当前块纯函数 ---- */
+/** ---- v0.7.0 增量（D-17 块级切换，PageSpec 4.4 代码对齐补记）：详情抽屉当前块纯函数 ---- */
 
 /**
  * 详情抽屉「当前块」解析：按 siteId 从 blocks[] 取块级子项——顶部启停开关与证书 Card

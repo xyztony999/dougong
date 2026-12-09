@@ -134,8 +134,8 @@ describe('③ TOTP 绑定时间（B5③，api D-12）', () => {
 })
 
 describe('④ 审计动作码字典（W-01：tooltip 同源 + 筛选 filterable+tag）', () => {
-  it('字典：enums.ts 为唯一数据源，标注 api-account-auth.md v2.4 §3.4', () => {
-    expect(enumsSource).toContain('api-account-auth.md v2.4 §3.4')
+  it('字典：enums.ts 为唯一数据源，标注 api-account-auth.md v2.5 §3.4（v0.7.0 补发 W-06：170→173，指针随字典版本）', () => {
+    expect(enumsSource).toContain('api-account-auth.md v2.5 §3.4')
     expect(enumsSource).toMatch(/export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>>/)
   })
 

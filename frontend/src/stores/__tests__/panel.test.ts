@@ -31,7 +31,7 @@ const DETAIL: PanelConfigDetail = {
   listen: { scope: 'all', address: null, port: 44300, effectMode: 'restart_required' },
   entryPath: { enabled: false, path: null, effectMode: 'immediate' },
   bindDomain: { value: null, effectMode: 'immediate' },
-  https: { mode: 'off', cert: null, effectMode: 'immediate' },
+  https: { mode: 'off', bootMode: 'off', restartPending: false, cert: null, effectMode: 'immediate' },
   updateCheck: { enabled: false, effectMode: 'immediate' },
   lang: { value: 'zh-CN', supported: ['zh-CN'], effectMode: 'immediate' },
   session: {
@@ -52,10 +52,11 @@ const DETAIL: PanelConfigDetail = {
   pendingRestart: false
 }
 
-/** certStatus fixture（api 4.1.4 v2.0：未绑定域名 + 未配置证书 + ACME 概要） */
+/** certStatus fixture（api 4.1.4 v2.0：未绑定域名 + 未配置证书 + ACME 概要；v3.4 +bindDomain） */
 const CERT_STATUS_EMPTY: PanelCertStatusData = {
   cert: null,
-  acme: { domain: null, challenge: 'http_01', autoRenew: true }
+  acme: { domain: null, challenge: 'http_01', autoRenew: true },
+  bindDomain: null
 }
 
 const MENU: PanelMenuItem[] = [
@@ -146,9 +147,12 @@ describe('panelStore · loadCertStatus 面板证书流（v2.0，PageSpec 5.1 Car
       issuer: "Let's Encrypt R11",
       notBefore: '2026-11-01T00:00:00Z',
       notAfter: '2027-01-30T00:00:00Z',
-      lastError: null
+      lastError: null,
+      domainMismatch: false,
+      certDomains: ['panel.example.com']
     },
-    acme: { domain: 'panel.example.com', challenge: 'http_01', autoRenew: true }
+    acme: { domain: 'panel.example.com', challenge: 'http_01', autoRenew: true },
+    bindDomain: 'panel.example.com'
   }
 
   it('成功：certStatusData 落位、loading 复位、无错误态', async () => {

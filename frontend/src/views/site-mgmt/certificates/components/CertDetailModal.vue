@@ -50,7 +50,19 @@ const referencedText = computed(() => {
 <template>
   <n-modal v-model:show="show" preset="card" title="证书详情" style="width: 560px">
     <n-descriptions v-if="cert !== null" :column="1" label-placement="left" bordered size="small">
-      <n-descriptions-item label="主域名">{{ cert.primaryDomain }}</n-descriptions-item>
+      <n-descriptions-item label="主域名">
+        {{ cert.primaryDomain }}
+        <!-- v1.6：installedOnPanel=true → 行内详情同步呈现「已安装到面板」标识（指纹比对） -->
+        <n-tag
+          v-if="cert.installedOnPanel"
+          type="info"
+          size="small"
+          :bordered="false"
+          class="ml"
+        >
+          已安装到面板
+        </n-tag>
+      </n-descriptions-item>
       <n-descriptions-item label="域名（SAN）">{{ cert.domains.join(', ') }}</n-descriptions-item>
       <n-descriptions-item label="签发者">{{ cert.issuer !== '' ? cert.issuer : '—' }}</n-descriptions-item>
       <n-descriptions-item label="来源">
@@ -89,6 +101,9 @@ const referencedText = computed(() => {
 .footer {
   display: flex;
   justify-content: flex-end;
+}
+.ml {
+  margin-left: 8px;
 }
 .muted {
   opacity: 0.55;
