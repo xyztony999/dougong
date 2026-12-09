@@ -1,5 +1,5 @@
 /**
- * v0.8 site-mgmt 详情抽屉「server 块级切换」测试（源码断言，remove-entry.test.ts 先例）——
+ * v0.7.0 site-mgmt 详情抽屉「server 块级切换」测试（源码断言，remove-entry.test.ts 先例）——
  * PageSpec 4.4「v1.1 聚合条目」与「块级切换边界（2026-12-01 代码对齐补记）」五条边界逐条
  * 断言在代码里真实落地，缺任一环即失败：
  *

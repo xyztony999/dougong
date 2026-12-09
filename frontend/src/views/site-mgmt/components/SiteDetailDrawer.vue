@@ -3,7 +3,7 @@
  * 站点详情 Drawer（PageSpec 4.4，hybrid 宿主 site-list；width 640）。
  * 顶部：serverNames 标题 + 来源 tag（v1.4，面板创建/存量导入+旧版建站标注）+ enabled
  * 开关（admin：NSwitch+NPopconfirm；readonly 只读 tag）。
- * server 块级切换（v0.8，D-17 代码对齐补记五条边界）：多块聚合条目（blocks>1）在
+ * server 块级切换（v0.7.0，D-17 代码对齐补记五条边界）：多块聚合条目（blocks>1）在
  * 标题/开关之下、Card 之上渲染「server 块清单」区（只读行：siteId/监听/启停/证书引用，
  * 当前块高亮；两角色可见可切换）——点击某块只重发 detail 与日志（GET 读操作，不写任何
  * 配置）；「当前块」初值=打开抽屉时传入的 siteId（列表行=组内首块，展开块清单点击=该块）；
@@ -75,7 +75,7 @@ const detailLoading = ref(false)
 /** SITE_002 站点不存在（面板外改动） */
 const detailNotFound = ref(false)
 /**
- * 当前块 siteId（v0.8 D-17 块级切换）：初值=打开抽屉时传入的 siteId（边界①）；全部
+ * 当前块 siteId（v0.7.0 D-17 块级切换）：初值=打开抽屉时传入的 siteId（边界①）；全部
  * 按 siteId 寻址的读/写操作与块级呈现均取此值。切换块只改它并重发 detail（GET 读操作）。
  */
 const currentSiteId = ref('')
@@ -385,7 +385,7 @@ function onLogLinesChange(): void {
   void loadLog()
 }
 
-/** ---- server 块清单与块级切换（v0.8 D-17；PageSpec 4.4 代码对齐补记五条边界） ---- */
+/** ---- server 块清单与块级切换（v0.7.0 D-17；PageSpec 4.4 代码对齐补记五条边界） ---- */
 
 /** 当前块（边界②：开关与证书 Card 取块级字段，非组级聚合值） */
 const currentBlock = computed<SiteBlock | null>(() => currentBlockOf(detail.value, currentSiteId.value))
@@ -506,7 +506,7 @@ watch([show, () => props.siteId], ([open]) => {
         />
         <n-spin v-else-if="detailLoading && detail === null" class="state-block" />
         <template v-else-if="detail !== null">
-          <!-- server 块清单区（v0.8 D-17；边界④：仅多块条目渲染，两角色可见可切换——查看类；
+          <!-- server 块清单区（v0.7.0 D-17；边界④：仅多块条目渲染，两角色可见可切换——查看类；
                行呈现 blocks[] 的 siteId/监听/启停/证书引用，当前块高亮；点击切换=重发 detail 读操作） -->
           <div v-if="detail.blocks.length > 1" class="block-picker">
             <div class="block-picker__head">

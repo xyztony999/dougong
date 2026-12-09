@@ -190,6 +190,8 @@ describe('terminalStore.createSession 返回标签句柄（容器窗口持有标
     vi.restoreAllMocks()
   })
 
+  // 用例体内 resetModules 后动态 import 整个 terminal store（强制重新转译）——耗时取决于转译而非
+  // 逻辑，机器繁忙时可达数秒；单独放宽超时，避免全量并行时撞 5s 默认预算
   it('endpoint 注入时返回新标签 id，标题写入 tab.title（主机流程零变化）', async () => {
     vi.resetModules()
     vi.doMock('@/api/terminal', () => {
@@ -235,7 +237,7 @@ describe('terminalStore.createSession 返回标签句柄（容器窗口持有标
     // 主机流程（缺省 endpoint）同样返回 id
     const hostId = store.createSession('panel_run_user', '')
     expect(store.tabs.find((t) => t.id === hostId)).toBeDefined()
-  })
+  }, 30000)
 })
 
 describe('后端路由注册（跨层断言，R8 报告预留：终端两端点 ↔ 后端 dockermgmt 路由）', () => {

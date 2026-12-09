@@ -6,7 +6,7 @@
  * - SITE_005 data.unmanaged 收窄与归一（v3.1 W-06；后端并行期缺省 false）
  * - 安全响应头状态与结果文案（D-27）
  * - 新增错误码文案锚点（SITE_015~020）
- * v0.8 增量：详情抽屉「当前块」纯函数（D-17 块级切换——currentBlockOf / applyToggleResult）
+ * v0.7.0 增量：详情抽屉「当前块」纯函数（D-17 块级切换——currentBlockOf / applyToggleResult）
  */
 import { describe, expect, it } from 'vitest'
 import type { SiteEnabled } from '@/types/enums'
@@ -244,7 +244,7 @@ describe('新增错误码文案锚点（SITE_015~020，PageSpec 第 1 节）', (
   })
 })
 
-/** ---- v0.8：详情抽屉「server 块级切换」纯函数（D-17 代码对齐补记） ---- */
+/** ---- v0.7.0：详情抽屉「server 块级切换」纯函数（D-17 代码对齐补记） ---- */
 
 const mkBlock = (siteId: string, enabled: SiteEnabled, certRef: string | null = null): SiteBlock => ({
   siteId,
@@ -275,7 +275,7 @@ const mkDetail = (over: Partial<SiteDetail> = {}): SiteDetail => ({
   ...over
 })
 
-describe('详情抽屉当前块解析 currentBlockOf（v0.8 D-17）', () => {
+describe('详情抽屉当前块解析 currentBlockOf（v0.7.0 D-17）', () => {
   it('按 siteId 取 blocks[] 对应块（块级字段，非组级聚合值）', () => {
     const d = mkDetail()
     const b = currentBlockOf(d, '/etc/nginx/conf.d/a.conf#1')
@@ -291,7 +291,7 @@ describe('详情抽屉当前块解析 currentBlockOf（v0.8 D-17）', () => {
   })
 })
 
-describe('启停写响应按块回写 applyToggleResult（v0.8 边界②）', () => {
+describe('启停写响应按块回写 applyToggleResult（v0.7.0 边界②）', () => {
   it('回写落到响应 siteId 所指块，并重算组级 enabled（任一块生效）', () => {
     const d = mkDetail()
     const r: SiteToggleResult = { siteId: '/etc/nginx/conf.d/a.conf#1', enabled: 'enabled' }

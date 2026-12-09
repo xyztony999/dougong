@@ -250,7 +250,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
   const base: DataTableColumns<SiteListItem> = [
     /** v1.2 聚合条目行展开（D-17）：多块条目展开呈现块级清单（siteId/listen/enabled/
      * 证书引用）；单块条目展开图标同样可用（结构统一）。
-     * v0.8 块级切换（PageSpec 4.4 边界①后半句）：点击某块 → 打开详情抽屉并定位到该块。 */
+     * v0.7.0 块级切换（PageSpec 4.4 边界①后半句）：点击某块 → 打开详情抽屉并定位到该块。 */
     {
       type: 'expand',
       renderExpand: (row) =>
