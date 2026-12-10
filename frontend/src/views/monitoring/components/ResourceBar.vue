@@ -6,7 +6,7 @@
  * 并行拉取（allSettled：单模块不可用〔如未装 Docker〕不阻断其余，置 — 不虚构）。
  * readonly 同可看（ADR-018 列表全可看）。
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import {
@@ -23,6 +23,12 @@ import { appList } from '@/api/app'
 import { envList } from '@/api/env'
 
 const router = useRouter()
+
+/** 概览布局偏好（api v1.3）：被隐藏的模块入口不再渲染（隐藏≠权限变更，仅视图层） */
+const props = defineProps<{ hiddenModules?: Set<string> }>()
+const visibleCells = computed(() =>
+  props.hiddenModules === undefined ? cells.value : cells.value.filter((c) => !props.hiddenModules?.has(c.key))
+)
 
 interface Cell {
   key: string
@@ -77,7 +83,7 @@ function go(path: string): void {
   <n-card size="small" :bordered="true" class="resource-bar">
     <div class="row">
       <button
-        v-for="c in cells"
+        v-for="c in visibleCells"
         :key="c.key"
         type="button"
         class="cell"

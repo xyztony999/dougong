@@ -1,9 +1,14 @@
-// Package monitoring 是系统监控模块 HTTP 传输层（4 只读 GET 接口，薄壳：
-// 绑定 → service → 包络响应；业务逻辑一律在 service，api-monitoring.md §3.1/§4）。
+// Package monitoring 是系统监控模块 HTTP 传输层（v1.3 起四只读 GET + 布局偏好
+// GET/PUT 一对，薄壳：绑定 → service → 包络响应；业务逻辑一律在 service，
+// api-monitoring.md §3.1/§4）。
 package monitoring
 
 import (
+	"io"
+
+	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
+	"github.com/dougong/dougong/internal/errcode"
 	monsvc "github.com/dougong/dougong/internal/service/monitoring"
 	"github.com/gin-gonic/gin"
 )
@@ -40,7 +45,7 @@ func (h *Handler) History(c *gin.Context) {
 }
 
 // TopProcesses GET /monitoring/processes/top（admin+readonly）：TOP 进程清单
-// （最新轮，≤10 降序，I-06）。
+// （最新轮，≤50 降序，I-06；v1.3 起 TopN 10→50，前端默认仍展示 10）。
 func (h *Handler) TopProcesses(c *gin.Context) {
 	data, err := h.svc.TopProcesses(c.Request.Context())
 	if err != nil {
@@ -54,6 +59,43 @@ func (h *Handler) TopProcesses(c *gin.Context) {
 // （静态+运行信息单响应，§4.2.4）。
 func (h *Handler) SystemInfo(c *gin.Context) {
 	data, err := h.svc.SystemInfo(c.Request.Context())
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// GetLayout GET /monitoring/layout（admin+readonly，按用户）：概览布局偏好——
+// 无偏好返回全显默认序（v1.3，d0-clarification-monitoring-layout-2026-12-10.md）。
+func (h *Handler) GetLayout(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	data, err := h.svc.GetLayout(c.Request.Context(), id.UserID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// PutLayout POST /monitoring/layout（CsrfGuard 写组；动作名沿用 Put 语义）：保存概览布局偏好——
+// 体积与形状校验在 service（AUTH_012 字段级）；视图偏好不写审计（D0 §2）。
+func (h *Handler) PutLayout(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, monsvc.LayoutValueMaxBytes+1))
+	if err != nil {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	data, err := h.svc.SetLayout(c.Request.Context(), id.UserID, raw)
 	if err != nil {
 		response.Fail(c, err)
 		return

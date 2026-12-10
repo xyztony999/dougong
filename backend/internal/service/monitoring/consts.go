@@ -11,8 +11,9 @@ const (
 	SampleInterval = 3 * time.Second
 	// BufferCapacity 环形缓冲容量（1440 条 1min 粒度 ≈ 24h，满后滚动淘汰）。
 	BufferCapacity = 1440
-	// TopN TOP 进程条数（按 cpuPercent 降序，I-06）。
-	TopN = 10
+	// TopN TOP 进程条数（按 cpuPercent 降序，I-06；v1.3 起 10→50——概览条数选择
+	// 10/25/50 需要服务端返回更多候选，前端默认仍切片展示 10）。
+	TopN = 50
 	// sysfsNetDevicePrefix 物理网卡主判据入口（v1.1 D-09②：存在
 	// /sys/class/net/{name}/device 即物理网卡——回环、网桥、veth、bond、
 	// VLAN 子接口、tun/tap/wg 均无此入口，一并排除）。

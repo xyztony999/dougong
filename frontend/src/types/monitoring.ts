@@ -152,3 +152,36 @@ export function nicListView(net: MetricsSnapshot['net'] | undefined): NicListVie
   if (net.interfaces.length === 0) return { kind: 'empty' }
   return { kind: 'items', rows: net.interfaces }
 }
+
+/** ---- 概览布局偏好（api v1.3：GET/POST /monitoring/layout，按用户存取） ---- */
+
+export type MonitorCardID = 'compute' | 'storage' | 'system' | 'processes'
+export type MonitorModuleID = 'sites' | 'databases' | 'containers' | 'apps' | 'envs'
+
+export interface MonitorLayoutItem {
+  id: MonitorCardID | MonitorModuleID
+  hidden: boolean
+}
+
+export interface MonitorLayoutData {
+  v: number
+  cards: MonitorLayoutItem[]
+  modules: MonitorLayoutItem[]
+}
+
+/** 卡片注册表（id → 卡名/说明；顺序=默认展示顺序，与服务端 layoutCardIDs 同源同值） */
+export const MONITOR_CARDS: ReadonlyArray<{ id: MonitorCardID; label: string; hint: string }> = [
+  { id: 'compute', label: '算力', hint: 'CPU、内存与负载' },
+  { id: 'storage', label: '存储与网络', hint: '磁盘容量、IO 与网卡明细' },
+  { id: 'system', label: '系统信息', hint: '发行版、内核、主机名与运行时长' },
+  { id: 'processes', label: 'TOP 进程', hint: '按 CPU 排序的进程列表' }
+]
+
+/** 统计条模块入口注册表（隐藏≠权限变更：仅隐藏概览上的统计块与直达链接） */
+export const MONITOR_MODULES: ReadonlyArray<{ id: MonitorModuleID; label: string }> = [
+  { id: 'sites', label: '网站' },
+  { id: 'databases', label: '数据库' },
+  { id: 'containers', label: '容器' },
+  { id: 'apps', label: '项目' },
+  { id: 'envs', label: '环境' }
+]

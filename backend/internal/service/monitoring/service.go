@@ -9,13 +9,20 @@ import (
 // Service 是系统监控只读查询门面（api §4.1.4/§4.2.4 四接口的业务承载）：
 // 快照/TOP 同源于实时层最新槽位（一次内存读），history 只读环形缓冲投影；
 // 参数枚举校验统一收敛于此（ParamsGuard 职责，MON_001~003 映射，R-14）。
+// v1.3 起携带用户偏好仓库（概览布局 GET/PUT；nil 仅存在于未装配的测试构造）。
 type Service struct {
-	buf *MetricsBuffer
+	buf   *MetricsBuffer
+	prefs PrefStore
 }
 
 // NewService 构造监控服务（缓冲随服务创建；采集链路由 main 经 NewCollector
-// 单独编排启动）。
+// 单独编排启动）。布局偏好仓库未注入——需要布局接口时用 NewServiceWithPrefs。
 func NewService() *Service { return &Service{buf: NewMetricsBuffer()} }
+
+// NewServiceWithPrefs 构造监控服务并注入用户偏好仓库（main 装配；迁移 028）。
+func NewServiceWithPrefs(prefs PrefStore) *Service {
+	return &Service{buf: NewMetricsBuffer(), prefs: prefs}
+}
 
 // Buffer 暴露进程内缓冲（api §4.1.5 MetricsBuffer 契约）：采集链路单写者写入，
 // 查询侧只读；测试经此注入确定性数据。

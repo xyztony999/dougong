@@ -101,6 +101,7 @@ import (
 	storedbtools "github.com/dougong/dougong/internal/store/dbtools"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
 	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	storemon "github.com/dougong/dougong/internal/store/monitoring"
 	storepanel "github.com/dougong/dougong/internal/store/panel"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
 
@@ -272,9 +273,9 @@ func run(args []string) error {
 			}},
 	)
 
-	// monitoring：零持久化监控服务（ADR-014 无表无 DDL；缓冲随服务创建，采集
-	// 链路下方以后台任务启动）。菜单登记对齐 PageSpec 第 7 节路由（A-M12）。
-	monSvc := monitoringsvc.NewService()
+	// monitoring：监控服务（ADR-014 监控指标零持久化不变；v1.3 起携带用户视图
+	// 偏好仓库——概览布局存 user_pref 表，迁移 028）。菜单登记对齐 PageSpec 第 7 节路由（A-M12）。
+	monSvc := monitoringsvc.NewServiceWithPrefs(storemon.NewPrefRepo(db))
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "monitoring", Title: "监控概览", Path: "/monitoring",
 			Icon: "pulse", Order: 100, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},

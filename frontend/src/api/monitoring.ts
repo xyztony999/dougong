@@ -7,7 +7,8 @@ import type {
   MetricsHistoryQuery,
   MetricsSnapshot,
   ProcessesTopData,
-  SystemInfoData
+  SystemInfoData,
+  MonitorLayoutData,
 } from '@/types/monitoring'
 import { request } from './http'
 
@@ -39,4 +40,14 @@ export function processesTop(): Promise<ProcessesTopData> {
 /** 系统信息（静态 + 运行时长单响应；进入页面一次 + 60s 慢轮询） */
 export function systemInfo(): Promise<SystemInfoData> {
   return request<SystemInfoData>('/monitoring/system/info')
+}
+
+/** 概览布局偏好（按用户读取；无偏好返回全显默认序） */
+export function getMonitorLayout(): Promise<MonitorLayoutData> {
+  return request<MonitorLayoutData>('/monitoring/layout')
+}
+
+/** 保存概览布局偏好（POST 走 CsrfGuard，http 层自动注入 token；返回归一化后的布局） */
+export function saveMonitorLayout(data: MonitorLayoutData): Promise<MonitorLayoutData> {
+  return request<MonitorLayoutData>('/monitoring/layout', { method: 'POST', body: data })
 }

@@ -18,6 +18,7 @@ import (
 	monsvc "github.com/dougong/dougong/internal/service/monitoring"
 	"github.com/dougong/dougong/internal/store"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storemon "github.com/dougong/dougong/internal/store/monitoring"
 )
 
 // 测试口令占位（程序内生成语义的固定串，非真实凭据；仅 :memory: 测试库）。
@@ -71,7 +72,7 @@ func newTestApp(t *testing.T) *testApp {
 	authSvcObj := authsvc.New(repo, hasher, authsvc.NewTotpService(nil), authsvc.DefaultSessionPolicy())
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
 
-	monSvc := monsvc.NewService()
+	monSvc := monsvc.NewServiceWithPrefs(storemon.NewPrefRepo(db))
 	server := api.NewServer()
 	server.RegisterModules(
 		authapi.NewModule(authSvcObj, auditSvc, false),
@@ -132,9 +133,15 @@ func login(t *testing.T, app *testApp, username string) session {
 		t.Fatalf("login decode: %v (body=%s)", err, raw)
 	}
 	wantCode(t, env, "0")
+	var data struct {
+		CSRFToken string `json:"csrfToken"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		t.Fatalf("login data: %v (body=%s)", err, raw)
+	}
 	for _, c := range resp.Cookies() {
 		if c.Name == authsvc.SessionCookieName {
-			return session{cookie: c.Value}
+			return session{cookie: c.Value, csrf: data.CSRFToken}
 		}
 	}
 	t.Fatal("login response missing session cookie")

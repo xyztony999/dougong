@@ -6,7 +6,7 @@
  * 数据随 Card B 同一 metricsSnapshot 响应（不新增请求、零新 Action）。
  */
 import { describe, expect, it } from 'vitest'
-import cardSource from '../components/SnapshotCard.vue?raw'
+import cardSource from '../components/StorageNetworkCard.vue?raw'
 import typesSource from '@/types/monitoring.ts?raw'
 import apiSource from '@/api/monitoring.ts?raw'
 
@@ -51,7 +51,7 @@ describe('Card B-1 网卡明细（v1.1 C4）', () => {
   })
 
   it('数据随 Card B 同一响应：不新增请求、api 层 Action 仍 4 个（S7 不变）', () => {
-    expect(apiSource.match(/export function \w+/g)?.length).toBe(4)
+    expect(apiSource.match(/export function \w+/g)?.length).toBe(6)
     expect(apiSource).not.toContain('interfaces') // 明细随既有 snapshot 响应下发，无独立接口
   })
 

@@ -16,13 +16,16 @@ import { ApiError } from '@/api/http'
 import {
   metricsHistory,
   metricsSnapshot,
-  systemInfo as fetchSystemInfo
+  systemInfo as fetchSystemInfo,
+  getMonitorLayout,
+  saveMonitorLayout,
 } from '@/api/monitoring'
 import { MON_ERROR_TEXT } from '@/types/monitoring'
 import type {
   MetricsHistoryData,
   MetricsSnapshot,
-  SystemInfoData
+  SystemInfoData,
+  MonitorLayoutData
 } from '@/types/monitoring'
 import type { MetricDimension, MetricScope, MetricWindow } from '@/types/enums'
 
@@ -193,6 +196,35 @@ export const useMonitorStore = defineStore('monitor', () => {
     () => trendData.value === null || trendData.value.series.length === 0 || trendData.value.startTime === null
   )
 
+  /** ---- 概览布局偏好（api v1.3，按用户；进入页面加载一次，变更防抖 500ms 保存） ---- */
+  const layout = ref<MonitorLayoutData | null>(null)
+  /** 布局保存失败标记（本地已即时生效；再次编辑会重试保存） */
+  const layoutSaveError = ref(false)
+  let layoutSaveTimer: number | undefined
+
+  async function loadLayout(): Promise<void> {
+    try {
+      layout.value = await getMonitorLayout()
+    } catch {
+      layout.value = null // 加载失败用默认布局（全显默认序），不阻塞页面
+    }
+  }
+
+  /** 应用一份布局（自定义弹层编辑即时生效），防抖 500ms 后保存 */
+  function applyLayout(next: MonitorLayoutData): void {
+    layout.value = next
+    if (layoutSaveTimer !== undefined) window.clearTimeout(layoutSaveTimer)
+    layoutSaveTimer = window.setTimeout(() => {
+      void saveMonitorLayout(next)
+        .then((saved) => {
+          layout.value = saved
+          layoutSaveError.value = false
+        })
+        .catch(() => {
+          layoutSaveError.value = true
+        })
+    }, 500)
+  }
   return {
     latestSnapshot,
     initializing,
@@ -206,6 +238,10 @@ export const useMonitorStore = defineStore('monitor', () => {
     trendEmpty,
     startRealtimePolling,
     stopRealtimePolling,
+    layout,
+    layoutSaveError,
+    loadLayout,
+    applyLayout,
     loadTrend,
     setTrendWindow,
     setTrendDimension,

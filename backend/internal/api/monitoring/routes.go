@@ -25,7 +25,7 @@ func NewModule(auth *authsvc.Service, svc *monsvc.Service) *Module {
 // Prefix 挂载前缀 /monitoring。
 func (m *Module) Prefix() string { return "/monitoring" }
 
-// Register 注册 4 接口（§3.3 权限矩阵：全部两角色同等可用，ADR-018 全可看）。
+// Register 注册 6 接口（§3.3 权限矩阵：全部两角色同等可用，ADR-018 全可看）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -36,6 +36,11 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	sess.GET("/metrics/history", m.h.History)
 	sess.GET("/processes/top", m.h.TopProcesses)
 	sess.GET("/system/info", m.h.SystemInfo)
+
+	// 布局偏好（v1.3，按用户读写自身视图；变更 POST 走 CsrfGuard，R-02）。
+	sess.GET("/layout", m.h.GetLayout)
+	write := sess.Group("", middleware.CsrfGuard())
+	write.POST("/layout", m.h.PutLayout)
 }
 
 // 编译期断言：Module 实现 api.Module 契约。
