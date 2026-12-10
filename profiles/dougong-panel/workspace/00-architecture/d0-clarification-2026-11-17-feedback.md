@@ -1,7 +1,7 @@
 # D0 需求澄清报告：v0.1.4 用户实测反馈混合轮（env-mgmt / database-mgmt）
 
 > 引擎 design 阶段 D0 产物（2026-11-17，增量澄清）。v0.1.4 发布后用户服务器
-> （***REMOVED***，Ubuntu noble，apt 通道）实测反馈 3 项：2 项缺陷修复
+> （面板，Ubuntu noble，apt 通道）实测反馈 3 项：2 项缺陷修复
 > （D-lite 直修）+ 1 项功能增量（MongoDB 管理，走 D1-D4 增量设计轮）。
 
 ## 1. 反馈项结构化

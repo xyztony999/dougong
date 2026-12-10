@@ -42,7 +42,7 @@ func TestConnArgsProtocolTCP(t *testing.T) {
 // v0.1.4 用户反馈「@ 破坏 DSN」假设对 CLI 通道不成立的实证锚点）。
 func TestClassifyRunSentinels(t *testing.T) {
 	auth := classifyRun(fmt.Errorf("exit 1"),
-		"ERROR 1045 (28000): Access denied for user 'example'@'localhost' (using password: YES)", "")
+		"ERROR 1045 (28000): Access denied for user 'demo_user'@'localhost' (using password: YES)", "")
 	if !errors.Is(auth, ErrAuthRejected) {
 		t.Fatalf("access denied want ErrAuthRejected, got %v", auth)
 	}

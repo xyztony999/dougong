@@ -738,7 +738,7 @@ func TestSetCredentialsSentinelMappingRegression(t *testing.T) {
 	inst := e.seedInstance(t, storedb.EngineMySQL)
 	actor := testActor()
 	req := CredentialsRequest{
-		InstanceID: inst.ID, Username: "example", Password: "***REMOVED***",
+		InstanceID: inst.ID, Username: "demo_user", Password: "demo@pass:1",
 		ConnMode: strPtrOf("tcp"), Host: strPtrOf("localhost"), Port: intPtrOf(3306),
 	}
 
@@ -766,7 +766,7 @@ func TestSetCredentialsSentinelMappingRegression(t *testing.T) {
 	if err != nil || data.ConnState != "reachable" {
 		t.Fatalf("special-char password should save: %+v %v", data, err)
 	}
-	if e.mysql.lastCreds.Password != "***REMOVED***" || e.mysql.lastCreds.Username != "example" {
+	if e.mysql.lastCreds.Password != "demo@pass:1" || e.mysql.lastCreds.Username != "demo_user" {
 		t.Fatalf("creds must reach gateway verbatim: %+v", e.mysql.lastCreds)
 	}
 }

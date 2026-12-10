@@ -110,7 +110,7 @@ env-mgmt 引导结果回写任务台账（bootstrap_status/note 随终态同事�
 
 栈规则：G-01~G-07 / F-01~F-05 本轮改动面 0 违例；AL-001~005 契约零差（bootstrap_status 五方同值：池/DDL CHECK/后端 store 常量/前端 BOOTSTRAP_STATUS/双 PageSpec）。CI 第 7 起预防：引导类测试全注入化（fakeMySQLBoot/fakeRedisBoot/fakeMongoBoot/fakeBoot + dbredis 纯函数），零 runner 实况引擎依赖。
 
-## 6. 实机冒烟清单（发布后 Linux 目标环境 ***REMOVED*** 验证）
+## 6. 实机冒烟清单（发布后在用户服务器的 Linux 目标环境验证）
 
 1. apt 装 MySQL → 引导经 socket root auth_socket 建 dougong@localhost → 面板数据库管理 TCP 验证可治理（skip-name-resolve 默认 OFF）。
 2. apt 装 Redis → CONFIG SET requirepass + REWRITE 持久化 → 重启 redis 密码仍在 → 面板可治理；bind 127.0.0.1 校验。

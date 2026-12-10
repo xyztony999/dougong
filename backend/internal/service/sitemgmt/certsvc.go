@@ -620,7 +620,7 @@ func wrapServerRedirect(t *nginxx.Tree, ch *nginxx.Node) error {
 }
 
 // serverBlockMatches server_name 与申请域名相关（精确命中，或泛域名条目
-// 覆盖某申请域名，如 *.example.com 覆盖 proxy2.example.com）。
+// 覆盖某申请域名，如 *.example.com 覆盖 a.example.com）。
 func serverBlockMatches(block *nginxx.Node, domSet map[string]bool) bool {
 	for _, ch := range block.Children {
 		if ch.Kind != nginxx.KindDirective || !strings.EqualFold(ch.Name, "server_name") {

@@ -103,7 +103,7 @@ describe('dbmErrorText（DBM_005/006 v0.1.7 UX 增强）', () => {
   it('DBM_005 文案不再断言密码错 + reason 附加（实拍 1045 回归锚点）', () => {
     expect(dbmErrorText('DBM_005', null)).toBe('认证被拒：账户、host 或密码未通过服务器验证')
     const reason =
-      "authentication rejected: ERROR 1045 (28000): Access denied for user 'example'@'localhost' (using password: YES)"
+      "authentication rejected: ERROR 1045 (28000): Access denied for user 'demo_user'@'localhost' (using password: YES)"
     expect(dbmErrorText('DBM_005', { reason })).toBe(
       `认证被拒：账户、host 或密码未通过服务器验证：${reason}`
     )
