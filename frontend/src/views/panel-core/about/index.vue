@@ -61,9 +61,16 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
 
 <template>
   <div class="page">
+    <div class="hero">
+      <img class="hero-logo" :src="logoSrc" alt="斗拱 Dougong" />
+      <div class="hero-copy">
+        <div class="hero-name">斗拱 Dougong</div>
+        <div class="hero-slogan">嵌入你的服务器，而不是重装它</div>
+      </div>
+    </div>
+
     <div class="grid">
       <n-card title="版本信息" size="small" :loading="loading" class="card">
-        <img class="about-logo" :src="logoSrc" alt="斗拱 Dougong" />
         <template v-if="version !== null">
           <div class="version">{{ version.version }}</div>
           <n-descriptions label-placement="left" :column="1" bordered size="small" class="desc">
@@ -102,14 +109,19 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
       </n-card>
 
       <n-card title="项目" size="small" class="card wide">
-        <div class="slogan">斗拱 Dougong · 嵌入你的服务器，而不是重装它</div>
         <p class="blurb">
           一个装在服务器上的运维面板：建站、数据库、文件、容器、定时任务都在同一处管理，数据留在你自己的机器上。
           开源、无遥测，以 GPL-3.0 发布。
         </p>
+        <div class="stack">
+          <span class="stack-label">技术栈</span>
+          <span class="mono">Go、Vue 3、Naive UI、SQLite</span>
+        </div>
         <div class="links">
           <n-button text type="primary" tag="a" :href="repoUrl" target="_blank" rel="noreferrer">开源地址</n-button>
           <n-button text type="primary" tag="a" :href="repoUrl + '/issues'" target="_blank" rel="noreferrer">问题反馈</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl + '/releases'" target="_blank" rel="noreferrer">版本历史</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl + '/blob/main/CONTRIBUTING.md'" target="_blank" rel="noreferrer">参与贡献</n-button>
           <n-tag size="small" :bordered="false">GPL-3.0</n-tag>
         </div>
       </n-card>
@@ -120,6 +132,27 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
 <style scoped>
 .page {
   max-width: 880px;
+  margin: 0 auto;
+}
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.hero-logo {
+  width: 44px;
+  height: 44px;
+}
+.hero-name {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.hero-slogan {
+  font-size: 13px;
+  opacity: 0.75;
+  margin-top: 2px;
 }
 .grid {
   display: grid;
@@ -128,12 +161,6 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
 }
 .card.wide {
   grid-column: 1 / -1;
-}
-.about-logo {
-  width: 44px;
-  height: 44px;
-  display: block;
-  margin-bottom: 12px;
 }
 .version {
   font-family: var(--dg-font-mono);
@@ -150,17 +177,20 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
   font-size: 13px;
   opacity: 0.6;
 }
-.slogan {
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
 .blurb {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   max-width: 60ch;
   font-size: 13px;
   line-height: 1.7;
   opacity: 0.85;
+}
+.stack {
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.stack-label {
+  opacity: 0.6;
+  margin-right: 8px;
 }
 .links {
   display: flex;

@@ -21,13 +21,19 @@ function templateOf(src: string): string {
 }
 
 describe('关于页：三卡布局与运行环境字段', () => {
-  it('三卡齐全：版本信息 / 运行环境 / 项目；项目卡给开源地址与问题反馈', () => {
+  it('品牌行 + 三卡齐全；项目卡给四个外链与技术栈行', () => {
     const t = templateOf(aboutSource)
-    for (const s of ['版本信息', '运行环境', '项目', 'Go 版本', '操作系统', '架构', '已运行', '开源地址', '问题反馈', 'GPL-3.0']) {
+    for (const s of ['斗拱 Dougong', '嵌入你的服务器，而不是重装它', '版本信息', '运行环境', '项目', 'Go 版本', '操作系统', '架构', '已运行',
+                     '开源地址', '问题反馈', '版本历史', '参与贡献', 'GPL-3.0', '技术栈']) {
       expect(t).toContain(s)
     }
     expect(aboutSource).toContain('target="_blank"')
+    expect(aboutSource).toContain('/releases')
+    expect(aboutSource).toContain('CONTRIBUTING.md')
     expect(aboutSource).toContain('formatUptime')
+    // 版本列居中：容器限宽且水平居中
+    expect(aboutSource).toContain('max-width: 880px')
+    expect(aboutSource).toContain('margin: 0 auto')
   })
 
   it('运行环境字段三方同源：types ↔ 后端 VersionInfo ↔ 页面渲染', () => {
