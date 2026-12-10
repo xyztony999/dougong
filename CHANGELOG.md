@@ -2,6 +2,41 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.7.4 - 2026-12-11
+
+体验修整版本：加载指示统一、环境详情加载占位，以及监控概览重排版与概览自定义（用户实测反馈）。
+
+### 变更内容
+
+**面板**
+- 加载指示统一为「整环 + 固定缺口」的经典旋转形态：原先的弧长伸缩动画在截图中总像半弧；系统开启「减少动态效果」时转圈仍保持旋转
+- 环境详情页在数据加载期间显示完整高度的占位区，加载转圈不再被折叠的容器裁成半弧
+
+**监控概览**
+- 重排版：实时快照大卡拆为「算力」（CPU、内存、负载）与「存储与网络」（磁盘、IO、网卡明细）两张等宽卡，与系统信息三栏并排（窄屏自动折叠）；TOP 进程列宽更紧凑
+- TOP 进程条数可选（10/25/50 行），数据仍随快照同源刷新不新增请求
+- 新增「自定义」：卡片显隐与拖拽排序（附上移/下移按钮，键盘与触屏可用）、统计条模块入口（网站/数据库/容器/项目/环境）显隐——布局按账号记忆，admin 与 readonly 各自保存自己的视图；入口隐藏只影响概览展示，不改变模块权限
+
+### 安装与升级
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.7.4
+```
+
+### 升级注意
+
+- 新增一张用户偏好表（迁移 028，首次启动自动创建，按账号存概览布局）；既有表结构与数据不变
+- 无其它配置变更；升级会自动重启一次面板服务
+- 本版本包含 v0.7.3 的全部内容
+- 从源码自行构建需要 Go 1.26.12 及以上（以 `backend/go.mod` 为准）
+- 发布包附带 Sigstore 签名（`*.sigstore.json`）。签名需手动校验（安装脚本只做 sha256 校验）：
+  ```bash
+  cosign verify-blob sha256sums.txt --bundle sha256sums.txt.sigstore.json \
+    --certificate-identity "https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/v0.7.4" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+  ```
+
 ## v0.7.3 - 2026-12-10
 
 界面修整版本：关于页版式调整与内容充实（v0.7.2 上线后用户反馈）。
