@@ -3,7 +3,7 @@
 **模块**：env-mgmt（增量，上轮 v1.0 全链 done / Gate 1 WARN 已确认）
 **检查时间**：2026-11-17（/pipeline 增量轮，session 轨）
 **基线版本**：api-env-mgmt.md v1.0→v1.1 · prd-env-mgmt.md v1.0→v1.1 · PageSpec admin/readonly v1.0→v1.1 · 枚举池 04-business-enum.md env_type 行（六值→七值）
-**输入来源**：v0.1.2 用户服务器（***REMOVED***）实机冒烟反馈 3 项（缺陷 1 enable nginx DBus InvalidArgs；缺陷 2 四卡片误显「探测不可用」；需求 3 补 MongoDB）
+**输入来源**：v0.1.2 用户服务器实机冒烟反馈 3 项（缺陷 1 enable nginx DBus InvalidArgs；缺陷 2 四卡片误显「探测不可用」；需求 3 补 MongoDB）
 
 ## 一、增量范围与根因登记
 

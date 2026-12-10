@@ -52,7 +52,7 @@
 
 | # | 事项 | 说明/建议 |
 |---|------|----------|
-| W1 | 实联冒烟归 Linux 目标机（环境绑定如实声明，沿上轮口径） | 建议在 ***REMOVED*** 验证清单：①nginx enable/disable+start（全名修复）②四卡片三态呈现（未装环境显「未安装」灰）③dpkg-query 三态实机复核 ④MongoDB 安装（代配→索引→mongodb-org 装毕 mongod.service 实况）⑤任务输出尾部含 [vendor-repo] 行+审计 env_repo_configured 落账 |
+| W1 | 实联冒烟归 Linux 目标机（环境绑定如实声明，沿上轮口径） | 建议在用户服务器验证清单：①nginx enable/disable+start（全名修复）②四卡片三态呈现（未装环境显「未安装」灰）③dpkg-query 三态实机复核 ④MongoDB 安装（代配→索引→mongodb-org 装毕 mongod.service 实况）⑤任务输出尾部含 [vendor-repo] 行+审计 env_repo_configured 落账 |
 | W2 | 工作区存在本轮之外未提交改动 | main.go 菜单图标、MainLayout.vue/403.vue/firewall/index.vue/site-mgmt/index.vue 小改——非本轮引入未触碰；发布打包前需确认归属并一并处置 |
 | W3 | 支持矩阵边界如实失败（设计口径 W1 确认） | RHEL10/fedora、Ubuntu bionic、Debian trixie 等矩阵外组合=任务 failed 明示原因零写入；MySQL apt 系在 Debian12 无 mysql-server（官方源不代配拍板）失败如实呈现于输出尾部 |
 
