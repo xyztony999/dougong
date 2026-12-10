@@ -1,0 +1,221 @@
+package envmgmt
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/dougong/dougong/internal/adapter/envpack"
+	"github.com/dougong/dougong/internal/errcode"
+	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+)
+
+// 可用版本列表与指定版本（api-env-mgmt.md D-31，v1.9 用户裁决增补）：五通道版本
+// 来源——distro 复用环境本体的 ListVersions（只读本机索引不联网）与 dpkg/rpm
+// 比较；pip 经 pip index versions（沿 pip 自身源配置，联网）；npm/bun/pnpm 直连
+// npm 源包元数据（源=tools.npm_registry，与安装命令同源）。联网查询属 R-09
+// 用户主动例外——用户打开版本选择时才查这一个包，清单页不自动逐包检测。
+
+// PackageVersionDTO versions[] 项（relation 相对当前已装版本：newer/same/older；
+// 未装或比较不了为 null）。
+type PackageVersionDTO struct {
+	Version  string  `json:"version"`
+	Relation *string `json:"relation"`
+}
+
+// PackageVersionsData GET /env/package/versions 响应（versions 新→旧、≤100）。
+type PackageVersionsData struct {
+	EnvType     string `json:"envType"`
+	Manager     string `json:"manager"`
+	PackageName string `json:"packageName"`
+	// Current 当前已装版本；未装或查询不到为 null（relation 全部 null）。
+	Current     *string             `json:"current"`
+	Latest      *string             `json:"latest"`
+	Versions    []PackageVersionDTO `json:"versions"`
+	Note        *string             `json:"note"`
+	GeneratedAt string              `json:"generatedAt"`
+}
+
+// PackageVersions GET /env/package/versions（PackageVersionLister，D-31）：查看类
+// 不写审计；查询失败/超时、包在源里不存在 → ENV_013 data.reason。
+func (s *Service) PackageVersions(ctx context.Context, envType, manager, packageName string) (*PackageVersionsData, error) {
+	pc, ec := s.resolvePackageContext(ctx, envType, manager)
+	if ec != nil {
+		return nil, ec
+	}
+	if !validatePackageName(pc.manager, packageName) {
+		return nil, errcodeInvalidPackageName("")
+	}
+	current := ""
+	if v, installed := s.installedPackageVersion(ctx, pc, packageName); installed {
+		current = v
+	}
+	cctx, cancel := context.WithTimeout(ctx, PkgVersionQueryTimeout)
+	defer cancel()
+	var list []string
+	var latest string
+	fail := func(reason string) (*PackageVersionsData, error) {
+		return nil, errcode.ErrEnvPackageVersionListFailed.WithData(map[string]any{
+			"envType": envType, "manager": pc.manager, "packageName": packageName, "reason": reason})
+	}
+	switch pc.manager {
+	case storeenv.ManagerDistro:
+		vers, err := s.pack.ListVersions(cctx, pc.family, packageName)
+		if err != nil {
+			return fail("查询仓库可用版本失败：" + firstLineOf(err.Error()))
+		}
+		list = s.orderDistroVersions(cctx, pc.family, vers)
+		if len(list) == 0 {
+			return fail("仓库里没有这个包的可用版本，请确认包名")
+		}
+		latest = list[0]
+	case storeenv.ManagerPip:
+		vers, err := s.pack.PipListVersions(cctx, packageName)
+		if err != nil {
+			// pip 对「包在源里不存在」与「源不可达」报同一句 No matching distribution
+			// found——失败原因只能如实合写（附 pip 的输出尾行）。
+			detail := "pip 命令执行失败"
+			var pe *envpack.PipIndexError
+			if errors.As(err, &pe) && pe.Detail != "" {
+				detail = pe.Detail
+			}
+			return fail("包在 pip 源里不存在，或源不可达：" + detail)
+		}
+		list, latest = vers, vers[0]
+	default: // npm / bun / pnpm 三通道共用 npm 源包元数据
+		reg, err := s.pack.NpmRegistryVersions(cctx, packageName)
+		switch {
+		case errors.Is(err, envpack.ErrPackageNotFound):
+			return fail("npm 源里没有这个包，请确认包名")
+		case err != nil:
+			return fail("查询 npm 源失败：" + firstLineOf(err.Error()))
+		}
+		list = reverseStrings(reg.Versions)
+		if len(list) == 0 {
+			return fail("npm 源里没有这个包的可用版本")
+		}
+		latest = reg.Latest
+	}
+	data := &PackageVersionsData{
+		EnvType: envType, Manager: pc.manager, PackageName: packageName,
+		Versions:    make([]PackageVersionDTO, 0, len(list)),
+		GeneratedAt: formatTS(s.clock()),
+	}
+	if current != "" {
+		data.Current = &current
+	}
+	if latest != "" {
+		data.Latest = &latest
+	}
+	if note := truncateVersions(&list); note != "" {
+		data.Note = &note
+	}
+	for _, v := range list {
+		data.Versions = append(data.Versions, PackageVersionDTO{
+			Version: v, Relation: s.packageVersionRelation(cctx, pc, current, v)})
+	}
+	return data, nil
+}
+
+// truncateVersions 新→旧截取到 PkgVersionsMax（超出在 note 说明）；返回注记（空串=无）。
+func truncateVersions(list *[]string) string {
+	if len(*list) <= PkgVersionsMax {
+		return ""
+	}
+	*list = (*list)[:PkgVersionsMax]
+	return fmt.Sprintf("可用版本超过 %d 个，仅显示最新的 %d 个", PkgVersionsMax, PkgVersionsMax)
+}
+
+// orderDistroVersions 仓库版本列表规整为新→旧：apt-cache madison 本身新→旧；
+// dnf|yum list --showduplicates 输出旧→新（按输出序反转）。末尾以一次版本比较
+// 自检（首项不比末项新则整体翻转）——顺序假设在实机上不成立时也不致倒置。
+func (s *Service) orderDistroVersions(ctx context.Context, family string, vers []string) []string {
+	if len(vers) < 2 {
+		return vers
+	}
+	out := vers
+	if family != "apt" {
+		out = reverseStrings(vers)
+	}
+	if cmp, err := s.pack.CompareVersions(ctx, family, out[0], out[len(out)-1]); err == nil && cmp < 0 {
+		out = reverseStrings(out)
+	}
+	return out
+}
+
+// packageVersionRelation 版本相对当前已装版本的新旧关系（编译期结果值
+// newer/same/older；未装或比较不了 → nil）：distro 沿 D-23 的 dpkg/rpm 比较、
+// npm 系按 semver、pip 按点分数字段简化比较。
+func (s *Service) packageVersionRelation(ctx context.Context, pc *packageContext, current, v string) *string {
+	if current == "" {
+		return nil
+	}
+	out := ""
+	if v == current {
+		out = "same"
+	} else {
+		var cmp int
+		var ok bool
+		switch pc.manager {
+		case storeenv.ManagerDistro:
+			cmp, ok = s.compareDistro(ctx, pc.family, v, current)
+		case storeenv.ManagerPip:
+			cmp, ok = comparePipSimple(v, current)
+		default:
+			cmp, ok = envpack.CompareSemver(v, current)
+		}
+		if !ok {
+			return nil
+		}
+		switch {
+		case cmp > 0:
+			out = "newer"
+		case cmp < 0:
+			out = "older"
+		default:
+			out = "same"
+		}
+	}
+	return &out
+}
+
+func (s *Service) compareDistro(ctx context.Context, family, v1, v2 string) (int, bool) {
+	cmp, err := s.pack.CompareVersions(ctx, family, v1, v2)
+	return cmp, err == nil
+}
+
+// comparePipSimple pip 版本的点分数字段简化比较（PEP 440 的 epoch/预发布/本地
+// 版本等形态比较不了 → ok=false，relation=null 不虚构）。
+func comparePipSimple(a, b string) (int, bool) {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		an, aErr := strconv.Atoi(as[i])
+		bn, bErr := strconv.Atoi(bs[i])
+		if aErr != nil || bErr != nil {
+			return 0, false
+		}
+		if an != bn {
+			if an < bn {
+				return -1, true
+			}
+			return 1, true
+		}
+	}
+	switch {
+	case len(as) < len(bs):
+		return -1, true
+	case len(as) > len(bs):
+		return 1, true
+	}
+	return 0, true
+}
+
+func reverseStrings(in []string) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[len(in)-1-i] = v
+	}
+	return out
+}

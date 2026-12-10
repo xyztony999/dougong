@@ -3,6 +3,7 @@ package envmgmt
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -38,6 +39,22 @@ type session struct{ cookie, csrf string }
 
 func newTestApp(t *testing.T) *testApp {
 	t.Helper()
+	return newTestAppWith(t, func(db *sql.DB) *envsvc.Service {
+		// 通道探测注入恒失败：CI Linux runner 预装 apt，真实探测会击穿
+		// TestInstallChannelUnavailable 的「通道不可用」假设（Windows 开发机
+		// 恰好成立属环境巧合）；注入后断言环境无关，实联归 Linux 冒烟。
+		return envsvc.New(
+			envpack.NewGatewayWithProbe(func(string) (string, error) {
+				return "", errors.New("probe disabled in tests")
+			}),
+			sysd.NewGateway(0), storeenv.New(db), envsvc.Options{})
+	})
+}
+
+// newTestAppWith 以自定义环境管理服务组装全栈（包与扩展接口测试注入可用的
+// 通道探测与伪执行器，见 package_test.go）。
+func newTestAppWith(t *testing.T, buildEnv func(db *sql.DB) *envsvc.Service) *testApp {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := store.Open(":memory:")
 	if err != nil {
@@ -58,14 +75,7 @@ func newTestApp(t *testing.T) *testApp {
 	}
 	authSvcObj := authsvc.New(repo, hasher, authsvc.NewTotpService(nil), authsvc.DefaultSessionPolicy())
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
-	// 通道探测注入恒失败：CI Linux runner 预装 apt，真实探测会击穿
-	// TestInstallChannelUnavailable 的「通道不可用」假设（Windows 开发机
-	// 恰好成立属环境巧合）；注入后断言环境无关，实联归 Linux 冒烟。
-	envSvc := envsvc.New(
-		envpack.NewGatewayWithProbe(func(string) (string, error) {
-			return "", errors.New("probe disabled in tests")
-		}),
-		sysd.NewGateway(0), storeenv.New(db), envsvc.Options{})
+	envSvc := buildEnv(db)
 	server := api.NewServer()
 	server.RegisterModules(
 		authapi.NewModule(authSvcObj, auditSvc, false),

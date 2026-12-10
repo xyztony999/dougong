@@ -66,8 +66,9 @@ func TestInFlightMutex(t *testing.T) {
 	}
 }
 
-// TestFailRunningAll 重启恢复（I-04：running→failed「面板重启中断」；pending
-// 不受影响——恢复语义由调用方决定，repo 层只按 running 终态化）。
+// TestFailRunningAll 重启恢复（I-04：running 与遗留 pending 一并终态化为 failed
+// 「面板重启中断」——worker 重启后不续跑 pending，不终态化会永久占住该环境的
+// 在途互斥；v1.9 Gate 1 订正 W-11）。
 func TestFailRunningAll(t *testing.T) {
 	s := openTestDB(t)
 	ctx := context.Background()
@@ -75,16 +76,24 @@ func TestFailRunningAll(t *testing.T) {
 	id2, _ := s.Task().Create(ctx, Task{EnvType: EnvRedis, Action: ActionInstall, RequestedBy: "admin"})
 	_ = s.Task().MarkRunning(ctx, id1)
 	n, err := s.Task().FailRunningAll(ctx, "面板重启中断")
-	if err != nil || n != 1 {
-		t.Fatalf("fail running all: n=%d err=%v, want 1（仅 running）", n, err)
+	if err != nil || n != 2 {
+		t.Fatalf("fail running all: n=%d err=%v, want 2（running + 遗留 pending）", n, err)
 	}
 	g1, _ := s.Task().GetByID(ctx, id1)
 	g2, _ := s.Task().GetByID(ctx, id2)
 	if g1.Status != TaskFailed || g1.Error == nil || *g1.Error != "面板重启中断" {
 		t.Fatalf("running 恢复行 = %+v, want failed+原因", g1)
 	}
-	if g2.Status != TaskPending {
-		t.Fatalf("pending 行被误恢复: %+v", g2)
+	if g2.Status != TaskFailed || g2.Error == nil || *g2.Error != "面板重启中断" || g2.FinishedAt == nil {
+		t.Fatalf("遗留 pending 恢复行 = %+v, want failed+原因+终态时间", g2)
+	}
+	// 恢复后该环境的在途互斥即释放。
+	if inflight, err := s.Task().InFlight(ctx, EnvRedis); err != nil || inflight != nil {
+		t.Fatalf("恢复后 in-flight = %+v err=%v, want nil", inflight, err)
+	}
+	// 终态行不再被二次恢复。
+	if n, err := s.Task().FailRunningAll(ctx, "面板重启中断"); err != nil || n != 0 {
+		t.Fatalf("二次恢复: n=%d err=%v, want 0", n, err)
 	}
 }
 

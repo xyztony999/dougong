@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,12 @@ type Service struct {
 	cfs        configFS         // 配置文件 IO（测试注入；生产 os/exec）
 	pinVersion sync.Map         // taskID → 指定版本（面板重启时在途任务会标 failed，不必落库）
 	upgCache   *upgradeCache    // C5 新版本检测结论缓存（D-24：TTL 600s + 单飞合并）
+	// panelUsage 面板依赖包卸载警示的在用判定读契约（v1.9 D-30；nil=未装配 →
+	// 保守按在用）。启动期经 SetPanelUsage 注入，其后只读。
+	panelUsage PanelUsageGateway
+	// goos 运行平台（runtime.GOOS）——仅 profile.packageSupported 一个字段用到
+	// （非 Linux 隐藏「包与扩展」页签，D-32），接口侧不做平台特判。
+	goos string
 }
 
 // Options 构造选项（taskOutput 为测试注入钩子，生产用默认内存 ring；Bootstrap
@@ -60,7 +67,7 @@ type Options struct {
 // New 构造服务。
 func New(pack *envpack.Gateway, sysdGw SysdGateway, store *storeenv.Store, opts Options) *Service {
 	s := &Service{pack: pack, sysd: sysdGw, store: store, clock: time.Now, taskOutput: opts.TaskOutput, bootstrap: opts.Bootstrap,
-		upgCache: newUpgradeCache()}
+		upgCache: newUpgradeCache(), goos: runtime.GOOS}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -127,8 +134,10 @@ var Catalog = []CatalogEntry{
 		// phpMyAdmin 必需扩展（v0.1.15 实机修复：仅装 php-fpm 缺扩展致 DBT_001）。
 		// apt 用元包（拉默认版本扩展）；RHEL 系 mysqli 经 php-mysqlnd，zip/curl 多内置
 		// 于 php-common（best-effort 安装，缺失发行版包不阻断主包，worker 记日志）。
+		// v0.7.1 订正（api D-30 代码对齐）：apt 系首项原写 php-mysqli——Ubuntu/Debian
+		// 官方源无此包（真实元包为 php-mysql），自 v0.1.15 起一直 best-effort 失败。
 		ExtraPkgsByFamily: map[string][]string{
-			"apt": {"php-mysqli", "php-mbstring", "php-zip", "php-gd", "php-curl"},
+			"apt": {"php-mysql", "php-mbstring", "php-zip", "php-gd", "php-curl"},
 			"dnf": {"php-mysqlnd", "php-mbstring", "php-gd"},
 			"yum": {"php-mysqlnd", "php-mbstring", "php-gd"},
 		}},
@@ -430,7 +439,14 @@ func (s *Service) createTask(ctx context.Context, actor *authsvc.Identity, envTy
 	if inflight, err := tx.Task().InFlight(ctx, envType); err != nil {
 		return 0, fmt.Errorf("envmgmt: in-flight check: %w", err)
 	} else if inflight != nil {
-		return 0, errcodeTaskInFlight(inflight.ID)
+		return 0, errcodeTaskInFlightScoped(inflight.ID, "env")
+	}
+	// 环境级与包级双向互斥（v1.9 I-14）：同环境在途包任务（任一管理器）同样
+	// 拒绝——同一包管理器通道不能并发变更。
+	if inflight, err := tx.PackageTask().InFlightByEnv(ctx, envType); err != nil {
+		return 0, fmt.Errorf("envmgmt: package in-flight check: %w", err)
+	} else if inflight != nil {
+		return 0, errcodeTaskInFlightScoped(inflight.ID, "package")
 	}
 	id, err := tx.Task().Create(ctx, storeenv.Task{
 		EnvType: envType, Action: action, RequestedBy: actorName(actor),

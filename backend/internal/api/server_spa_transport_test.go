@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"testing/fstest"
 
 	"github.com/dougong/dougong/internal/api/middleware"
+	"github.com/dougong/dougong/web"
 )
 
 // 内嵌前端页面文件的传输规则（api D-P19）。用确定性的内存文件系统替换内嵌 dist，
@@ -24,10 +26,12 @@ import (
 
 // 夹具内容。strings.Repeat 不是常量表达式，只能用 var。
 var (
-	spaFixtureJS    = "const a = 1;\n" + strings.Repeat("// compressible filler line for the transport test\n", 60)
-	spaFixtureTiny  = "const t = 1;\n"
-	spaFixtureSVG   = "<svg>" + strings.Repeat("<!-- filler -->", 200) + "</svg>"
-	spaFixtureTTF   = strings.Repeat("fontbytes", 300)
+	spaFixtureJS   = "const a = 1;\n" + strings.Repeat("// compressible filler line for the transport test\n", 60)
+	spaFixtureTiny = "const t = 1;\n"
+	spaFixtureSVG  = "<svg>" + strings.Repeat("<!-- filler -->", 200) + "</svg>"
+	spaFixtureTTF  = strings.Repeat("fontbytes", 300)
+	// woff2 文件头魔数：嗅探时不像文本，内容类型只能靠扩展名映射。
+	spaFixtureWoff2 = "wOF2" + strings.Repeat("fontbytes", 300)
 	spaFixtureBin   = strings.Repeat("binary00", 300)
 	spaFixtureIndex = "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n  </head>\n  <body><div id=\"app\"></div><script type=\"module\" src=\"./assets/app-abc123.js\"></script></body>\n</html>"
 	spaAssetCache   = "public, max-age=31536000, immutable"
@@ -38,14 +42,15 @@ func useSPAFixture(t *testing.T) *Server {
 	t.Helper()
 	prev := spaFS
 	spaFS = fstest.MapFS{
-		"index.html":             {Data: []byte(spaFixtureIndex)},
-		"favicon.svg":            {Data: []byte("<svg/>")},
-		"assets/app-abc123.js":   {Data: []byte(spaFixtureJS)},
-		"assets/UPPER-ABC123.JS": {Data: []byte(spaFixtureJS)},
-		"assets/tiny-abc123.js":  {Data: []byte(spaFixtureTiny)},
-		"assets/logo-abc123.svg": {Data: []byte(spaFixtureSVG)},
-		"assets/font-abc123.ttf": {Data: []byte(spaFixtureTTF)},
-		"assets/data-abc123.bin": {Data: []byte(spaFixtureBin)},
+		"index.html":               {Data: []byte(spaFixtureIndex)},
+		"favicon.svg":              {Data: []byte("<svg/>")},
+		"assets/app-abc123.js":     {Data: []byte(spaFixtureJS)},
+		"assets/UPPER-ABC123.JS":   {Data: []byte(spaFixtureJS)},
+		"assets/tiny-abc123.js":    {Data: []byte(spaFixtureTiny)},
+		"assets/logo-abc123.svg":   {Data: []byte(spaFixtureSVG)},
+		"assets/font-abc123.ttf":   {Data: []byte(spaFixtureTTF)},
+		"assets/font-abc123.woff2": {Data: []byte(spaFixtureWoff2)},
+		"assets/data-abc123.bin":   {Data: []byte(spaFixtureBin)},
 	}
 	t.Cleanup(func() { spaFS = prev })
 	return newSPAServer("/env")
@@ -142,6 +147,36 @@ func TestServeSPAAssetTransport(t *testing.T) {
 				t.Fatalf("gzip did not shrink the file: %d -> %d", len(tc.want), w.Body.Len())
 			}
 		})
+	}
+}
+
+// TestServeSPAWoff2Font 界面字体（woff2）：类型固定 font/woff2、不随平台变；不再 gzip
+// （woff2 已是压缩格式，再压只费 CPU）；同样走内容哈希的长期缓存。
+func TestServeSPAWoff2Font(t *testing.T) {
+	// 各平台的类型库不一样（Windows 注册表是旧名、WSL 里已是新名、精简系统上没有）：
+	// 先把它改坏，验证面板自己的登记能盖过平台结果。
+	mime.AddExtensionType(".woff2", "application/octet-stream")
+	web.RegisterMimeTypes()
+
+	s := useSPAFixture(t)
+	t.Cleanup(web.RegisterMimeTypes) // 不把改坏的映射留给后面的测试
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		w := spaDo(s, method, "/assets/font-abc123.woff2", "gzip, deflate, br", nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200 (body %q)", method, w.Code, w.Body.String())
+		}
+		if ct := w.Header().Get("Content-Type"); ct != "font/woff2" {
+			t.Fatalf("%s Content-Type = %q, want font/woff2", method, ct)
+		}
+		if enc := w.Header().Get("Content-Encoding"); enc != "" {
+			t.Fatalf("%s Content-Encoding = %q, want none (woff2 is already compressed)", method, enc)
+		}
+		if cc := w.Header().Get("Cache-Control"); cc != spaAssetCache {
+			t.Fatalf("%s Cache-Control = %q, want %q", method, cc, spaAssetCache)
+		}
+		if method == http.MethodGet && w.Body.String() != spaFixtureWoff2 {
+			t.Fatalf("body mismatch: len=%d want len=%d", w.Body.Len(), len(spaFixtureWoff2))
+		}
 	}
 }
 

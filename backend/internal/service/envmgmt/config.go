@@ -147,7 +147,10 @@ type EnvProfileData struct {
 	HasService  bool             `json:"hasService"`
 	ConfigFiles []ConfigFileView `json:"configFiles"`
 	Settings    []SettingView    `json:"settings"`
-	GeneratedAt string           `json:"generatedAt"`
+	// PackageSupported 该环境是否提供「包与扩展」管理（v1.9 D-32：Linux 且环境
+	// 属于 php_fpm/python/node 才渲染页签；非 Linux 不显示，接口侧仍如实拒绝）。
+	PackageSupported bool   `json:"packageSupported"`
+	GeneratedAt      string `json:"generatedAt"`
 }
 
 // ConfigFileContentData GET /env/env/config-file。
@@ -480,7 +483,8 @@ func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileDa
 	hasService := len(entry.UnitByFamily) > 0 || len(entry.UnitPatternByFamily) > 0
 	return &EnvProfileData{
 		Item: item, HasService: hasService, ConfigFiles: files, Settings: settings,
-		GeneratedAt: formatTS(s.clock()),
+		PackageSupported: s.goos == "linux" && packageManagersByEnv[envType] != nil,
+		GeneratedAt:      formatTS(s.clock()),
 	}, nil
 }
 

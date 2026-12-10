@@ -230,14 +230,20 @@ func (s *Service) finishTask(ctx context.Context, taskID int64, status string, t
 	return tx.Commit()
 }
 
-// RecoverInFlight 启动恢复（I-04：running→failed「面板重启中断」；main 启动
-// 时调用一次——pending 任务不恢复执行〔包管理器中断态不安全〕，一并终态化）。
+// RecoverInFlight 启动恢复（I-04/I-15：running 与遗留 pending → failed「面板
+// 重启中断」；main 启动时调用一次——pending 任务不恢复执行〔包管理器中断态不
+// 安全〕，一并终态化；环境任务与包任务两表同构扫描）。
 func (s *Service) RecoverInFlight(ctx context.Context) {
 	const reason = "面板重启中断"
 	if n, err := s.store.Task().FailRunningAll(ctx, reason); err != nil {
 		slog.Error("envmgmt: recover in-flight", "err", err)
 	} else if n > 0 {
 		slog.Warn("envmgmt: recovered in-flight tasks after restart", "count", n)
+	}
+	if n, err := s.store.PackageTask().FailRunningAll(ctx, reason); err != nil {
+		slog.Error("envmgmt: recover in-flight package tasks", "err", err)
+	} else if n > 0 {
+		slog.Warn("envmgmt: recovered in-flight package tasks after restart", "count", n)
 	}
 }
 

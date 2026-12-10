@@ -1,4 +1,4 @@
-// Package envmgmt 是环境管理（env-mgmt）模块 HTTP 传输层（10 接口薄壳：
+// Package envmgmt 是环境管理（env-mgmt）模块 HTTP 传输层（23 接口薄壳：
 // 绑定 → service → 包络；业务逻辑一律在 service，api-env-mgmt.md §3.1/§4.1.4）。
 package envmgmt
 
@@ -29,9 +29,10 @@ func NewModule(auth *authsvc.Service, svc *envsvc.Service) *Module {
 // Prefix 挂载前缀 /env。
 func (m *Module) Prefix() string { return "/env" }
 
-// Register 注册 16 接口（§3.3 权限矩阵：env/list·profile·config-file·versions·
-// upgrade-check·task/list·task/detail 两角色（ADR-018 全可看）；install/uninstall/
-// save-config-file/save-settings/service 全家 admin+CSRF）。
+// Register 注册接口（§3.3 权限矩阵：env/list·profile·config-file·versions·
+// upgrade-check·task/list·task/detail 与 package/list·versions·package-task/
+// list·detail 两角色（ADR-018 全可看）；env/install/uninstall/save-config-file/
+// save-settings/service 与 package/install·upgrade·uninstall 全家 admin+CSRF）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
@@ -57,6 +58,16 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 
 	readBoth.GET("/task/list", m.taskList)
 	readBoth.GET("/task/detail", m.taskDetail)
+
+	// v1.9 包与扩展管理（D-27~D-32）：清单/可用版本/包任务两角色可看（ADR-018
+	// 全可看）；安装/升级/卸载 admin+CSRF。
+	readBoth.GET("/package/list", m.packageList)
+	readBoth.GET("/package/versions", m.packageVersions)
+	readBoth.GET("/package-task/list", m.packageTaskList)
+	readBoth.GET("/package-task/detail", m.packageTaskDetail)
+	write.POST("/package/install", m.packageInstall)
+	write.POST("/package/upgrade", m.packageUpgrade)
+	write.POST("/package/uninstall", m.packageUninstall)
 }
 
 type envRequest struct {

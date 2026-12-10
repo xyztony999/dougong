@@ -42,10 +42,37 @@ const (
 	BootstrapSucceeded = "succeeded"
 	BootstrapFailed    = "failed"
 	BootstrapSkipped   = "skipped"
+
+	// package_manager 取值域（v1.9 包与扩展管理，api D-27；与 04-business-enum
+	// package_manager 枚举同值；env_package_task.manager CHECK 兜底）。
+	ManagerNpm    = "npm"
+	ManagerBun    = "bun"
+	ManagerPnpm   = "pnpm"
+	ManagerPip    = "pip"
+	ManagerDistro = "distro"
 )
 
 // ErrTaskNotFound 任务不存在（ENV_005 语义）。
 var ErrTaskNotFound = errors.New("store/envmgmt: task not found")
+
+// PackageTask 对应 env_package_task 一行（聚合根 env_package_task，api §4.3.1；
+// v1.9：status/action 取值域复用 Task，四态机同构）。
+type PackageTask struct {
+	ID           int64
+	EnvType      string
+	Manager      string
+	Action       string
+	PackageNames []string // 目标包名（单包一项；批量卸载多项）
+	Version      string   // 目标版本；空串=未指定（D-31）
+	Status       string
+	OutputTail   string
+	Error        *string
+	RequestedBy  string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
+}
 
 // Task 对应 env_install_task 一行（聚合根 env_install_task，api §4.1.1）。
 type Task struct {
@@ -110,6 +137,9 @@ func New(db *sql.DB) *Store { return &Store{db: db} }
 // Task 返回任务仓储。
 func (s *Store) Task() *TaskRepo { return &TaskRepo{x: s.db} }
 
+// PackageTask 返回包任务仓储（v1.9）。
+func (s *Store) PackageTask() *PackageRepo { return &PackageRepo{x: s.db} }
+
 // BeginTx 开启事务视图（任务创建+发起审计 / 终态+审计 同事务）。
 type TxStore struct{ tx *sql.Tx }
 
@@ -139,3 +169,6 @@ func (t *TxStore) Rollback() error {
 
 // Task 返回事务内任务仓储。
 func (t *TxStore) Task() *TaskRepo { return &TaskRepo{x: t.tx} }
+
+// PackageTask 返回事务内包任务仓储（双层互斥跨两表判定在同一事务内，I-14）。
+func (t *TxStore) PackageTask() *PackageRepo { return &PackageRepo{x: t.tx} }

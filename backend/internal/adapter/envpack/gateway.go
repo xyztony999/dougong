@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/user"
 	"strings"
 	"time"
 )
@@ -51,6 +52,12 @@ type Gateway struct {
 	writeFile func(string, []byte, fs.FileMode) error
 	mkdirAll  func(string, fs.FileMode) error
 	httpGet   func(ctx context.Context, url string) ([]byte, error)
+
+	// v1.9 包与扩展管理注入点（packages.go，D-31/D-32）：环境变量读取 / 主目录
+	// 回退 / npm 源包元数据下载——测试全伪化，零实况依赖。
+	getenv      func(string) string
+	userHome    func() string
+	registryGet func(ctx context.Context, url string) ([]byte, error)
 
 	// npmRegistry npm 源镜像（ADR-033：Node 环境随装 PM2 用；main 装配注入
 	// cfg.Tools.NpmRegistry，空=npm 默认源）。
@@ -94,6 +101,11 @@ type VendorIO struct {
 	WriteFile func(string, []byte, fs.FileMode) error
 	MkdirAll  func(string, fs.FileMode) error
 	HTTPGet   func(ctx context.Context, url string) ([]byte, error)
+	// v1.9 包与扩展管理注入点（nil 回退生产实现）：环境变量读取、主目录回退
+	// （pnpm/bun 全局目录解析）、npm 源包元数据下载（可用版本查询）。
+	RegistryGet func(ctx context.Context, url string) ([]byte, error)
+	Getenv      func(string) string
+	UserHome    func() string
 }
 
 // NewGatewayWithVendorIO 以自定义探测/执行/代配 IO 构造（nil 参数回退生产）。
@@ -114,6 +126,15 @@ func NewGatewayWithVendorIO(probe func(string) (string, error),
 		if vio.HTTPGet != nil {
 			g.httpGet = vio.HTTPGet
 		}
+		if vio.RegistryGet != nil {
+			g.registryGet = vio.RegistryGet
+		}
+		if vio.Getenv != nil {
+			g.getenv = vio.Getenv
+		}
+		if vio.UserHome != nil {
+			g.userHome = vio.UserHome
+		}
 	}
 	return g
 }
@@ -127,9 +148,21 @@ func newGateway() *Gateway {
 		writeFile: func(path string, data []byte, mode fs.FileMode) error {
 			return os.WriteFile(path, data, mode)
 		},
-		mkdirAll: os.MkdirAll,
-		httpGet:  fetchURL,
+		mkdirAll:    os.MkdirAll,
+		httpGet:     fetchURL,
+		getenv:      os.Getenv,
+		userHome:    currentUserHome,
+		registryGet: fetchRegistryDoc,
 	}
+}
+
+// currentUserHome 当前用户口令库登记的主目录（HOME 缺失时的回退；解析不出
+// 返回空串——调用方按「无法确定」如实处理）。
+func currentUserHome() string {
+	if u, err := user.Current(); err == nil {
+		return u.HomeDir
+	}
+	return ""
 }
 
 // DetectChannel 探测包管理器通道（D-03：apt → dnf → yum 择一；LookPath

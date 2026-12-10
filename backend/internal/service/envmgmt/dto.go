@@ -35,8 +35,15 @@ const (
 	AuditActionEnvServiceRestarted = "env_service_restarted"
 	AuditActionEnvServiceEnabled   = "env_service_enabled"
 	AuditActionEnvServiceDisabled  = "env_service_disabled"
-	ObjectTypeEnvTask              = "env_install_task"
-	ObjectTypeEnv                  = "env"
+	// v1.9 包与扩展管理四个审计动作码（api §3.4；发起与终态各一次，批量卸载
+	// 不逐包记——任务是审计对象，与 env_task_finished 粒度一致）。
+	AuditActionEnvPackageInstallStarted   = "env_package_install_started"
+	AuditActionEnvPackageUpgradeStarted   = "env_package_upgrade_started"
+	AuditActionEnvPackageUninstallStarted = "env_package_uninstall_started"
+	AuditActionEnvPackageTaskFinished     = "env_package_task_finished"
+	ObjectTypeEnvTask                     = "env_install_task"
+	ObjectTypeEnvPackageTask              = "env_package_task"
+	ObjectTypeEnv                         = "env"
 )
 
 // ---- DTO（api §4.1.4）----
@@ -294,8 +301,11 @@ func errcodeInvalidEnvType() *errcode.Error { return errcode.ErrEnvInvalidType }
 func errcodeChannelUnavailable(reason string) *errcode.Error {
 	return errcode.ErrEnvChannelUnavailable.WithData(map[string]any{"reason": reason})
 }
-func errcodeTaskInFlight(taskID int64) *errcode.Error {
-	return errcode.ErrEnvTaskInFlight.WithData(map[string]any{"taskId": taskID})
+
+// errcodeTaskInFlightScoped ENV_003（v1.9 语义扩展：data.taskScope 指明在途任务
+// 所在台账——env=环境任务 / package=包操作任务，前端提示文案据此区分）。
+func errcodeTaskInFlightScoped(taskID int64, scope string) *errcode.Error {
+	return errcode.ErrEnvTaskInFlight.WithData(map[string]any{"taskId": taskID, "taskScope": scope})
 }
 func errcodeNotInstalled() *errcode.Error {
 	return errcode.ErrEnvNotInstalled.WithData(map[string]any{"installed": false})

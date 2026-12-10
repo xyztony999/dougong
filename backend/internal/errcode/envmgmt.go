@@ -1,6 +1,6 @@
 package errcode
 
-// env-mgmt 错误码（api-env-mgmt.md §3.4，ENV_001~006；鉴权/CSRF/越界复用
+// env-mgmt 错误码（api-env-mgmt.md §3.4，ENV_001~013；鉴权/CSRF/越界复用
 // account-auth 码族——AUTH_001/002/003/008，见 auth.go）。
 var (
 	// ErrEnvChannelUnavailable ENV_001 包管理器通道不可用（非 Linux / apt 与
@@ -20,4 +20,19 @@ var (
 	ErrEnvConfigUnavailable = New("ENV_007", "配置文件不可用")
 	// ErrEnvConfigInvalid ENV_008 配置写入后校验失败（如 nginx -t）或取值不合法。
 	ErrEnvConfigInvalid = New("ENV_008", "配置未能保存")
+	// ErrEnvPackageManagerUnavailable ENV_009 包管理器不可用（v1.9，D-27）：环境
+	// 不支持包与扩展管理 / 管理器二进制未检出 / pnpm 全局目录无法确定；
+	// data={envType, manager, reason}。
+	ErrEnvPackageManagerUnavailable = New("ENV_009", "包管理器不可用")
+	// ErrEnvPackageListFailed ENV_010 包清单查询失败（v1.9，D-27）；data.reason。
+	ErrEnvPackageListFailed = New("ENV_010", "包清单查询失败")
+	// ErrEnvPackageTaskInFlight ENV_011 同环境同包管理器在途包任务互斥（v1.9，
+	// D-28）；data.taskId。
+	ErrEnvPackageTaskInFlight = New("ENV_011", "该包管理器已有任务进行中")
+	// ErrEnvPackageNotInstalled ENV_012 包未安装（v1.9，D-29；卸载/升级前置）；
+	// data.packageName。
+	ErrEnvPackageNotInstalled = New("ENV_012", "包未安装")
+	// ErrEnvPackageVersionListFailed ENV_013 查不到可用版本（v1.9，D-31）；
+	// data={envType, manager, packageName, reason}。
+	ErrEnvPackageVersionListFailed = New("ENV_013", "查不到可用版本")
 )

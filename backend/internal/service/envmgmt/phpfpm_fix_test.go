@@ -83,8 +83,9 @@ func TestPHPFPMInstallIncludesExtensions(t *testing.T) {
 	if task.Status != storeenv.TaskSucceeded {
 		t.Fatalf("status=%s err=%v tail=%s", task.Status, task.Error, task.OutputTail)
 	}
-	// 主包 + 五扩展均经 apt-get install（顺序：主包先）。
-	want := []string{"php-fpm", "php-mysqli", "php-mbstring", "php-zip", "php-gd", "php-curl"}
+	// 主包 + 五扩展均经 apt-get install（顺序：主包先）。apt 系 mysqli 的元包是
+	// php-mysql（v0.7.1 订正：原 php-mysqli 在 Ubuntu/Debian 官方源不存在）。
+	want := []string{"php-fpm", "php-mysql", "php-mbstring", "php-zip", "php-gd", "php-curl"}
 	if len(installed) < len(want) || installed[0] != "php-fpm" {
 		t.Fatalf("installed=%v, want 主包 php-fpm 先 + 五扩展", installed)
 	}

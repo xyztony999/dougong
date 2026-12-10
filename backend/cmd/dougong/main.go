@@ -516,7 +516,12 @@ func run(args []string) error {
 	// 安装后配置就绪（v1.2）：db-mgmt 引导窄接口注入（与治理网关同一适配器实例）
 	// + env-mgmt 消费 db-mgmt BootstrapAfterInstall OHS（单向依赖，D-15）。
 	dbSvc.SetBootstrapAdapters(mysqlGw, redisGw, mongoGw)
-	envSvc := envsvc.New(envpack.NewGateway(), sysdGateway, envStore, envsvc.Options{Bootstrap: dbSvc})
+	// npm 源镜像注入（D-20/D-31：Node 随装 PM2 与包页签的 npm 安装、可用版本
+	// 查询同沿 tools.npm_registry；空=官方源）。v0.7.1 补：此前 main 漏注入，
+	// 配置了镜像也不生效。
+	envPackGw := envpack.NewGateway()
+	envPackGw.SetNpmRegistry(cfg.Tools.NpmRegistry)
+	envSvc := envsvc.New(envPackGw, sysdGateway, envStore, envsvc.Options{Bootstrap: dbSvc})
 	envSvc.RecoverInFlight(ctx)
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "env", Title: "环境管理", Path: "/env",
@@ -574,6 +579,10 @@ func run(args []string) error {
 		Audit:     auditSvc,
 	}, dbtoolssvc.Options{DataDir: panelDataDir, Mirror: cfg.Tools.Mirror, NpmRegistry: cfg.Tools.NpmRegistry})
 	dbtoolsSvc.RecoverInFlight(ctx)
+	// v0.7.1（api-env-mgmt D-30）：面板依赖包卸载警示的在用判定读契约——app-mgmt
+	// HasNodeProjects / db-tools ToolDeployed 两个纯读方法，main 装配适配器注入
+	// env-mgmt（消费方定义契约，Go 包依赖方向不变；读取失败保守按在用）。
+	envSvc.SetPanelUsage(envsvc.PanelUsageAdapters{Apps: appSvc, Tools: dbtoolsSvc})
 	// v0.7（api-db-tools D-27③(b)）：启动自愈——安全入口路径变更经服务器
 	// 终端命令修改后重启面板的主路径，以及既有装机回环地址到规范路径的一次性
 	// 迁移（v0.6.11 收口后恢复工具可用的必要步骤；一致项零写入幂等）。

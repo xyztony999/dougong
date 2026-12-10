@@ -144,12 +144,14 @@ func (r *TaskRepo) Finish(ctx context.Context, id int64, status string, taskErr,
 	return wrapErr("task finish", err)
 }
 
-// FailRunningAll 重启恢复（SQL #8：running→failed「面板重启中断」，I-04）。
+// FailRunningAll 重启恢复（SQL #8：running 与遗留 pending 一并终态化为 failed
+// 「面板重启中断」，I-04——worker 重启后不续跑 pending，遗留 pending 若不终态化
+// 会永久占住该环境的在途互斥且界面无法清除；v1.9 Gate 1 订正 W-11）。
 func (r *TaskRepo) FailRunningAll(ctx context.Context, reason string) (int64, error) {
 	now := formatTime(time.Now().UTC())
 	res, err := r.x.ExecContext(ctx,
 		`UPDATE env_install_task SET status = 'failed', error = ?, finished_at = ?, updated_at = ?
-		 WHERE status = 'running'`, reason, now, now)
+		 WHERE status IN ('running','pending')`, reason, now, now)
 	if err != nil {
 		return 0, wrapErr("task fail running all", err)
 	}

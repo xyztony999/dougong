@@ -323,6 +323,14 @@ func unsupportedMsg(what string, rel osRelease) (string, error) {
 	return "", fmt.Errorf("envpack: %s 官方仓库不支持 %s（支持矩阵外，未写入任何源文件）", what, detail)
 }
 
+// HTTPStatusError HTTP 非 2xx 响应（Error 文本沿用既有「HTTP <码>」形态；
+// 调用方按 Code 分流，如 npm 源 404=源里没有这个包）。
+type HTTPStatusError struct {
+	Code int
+}
+
+func (e *HTTPStatusError) Error() string { return fmt.Sprintf("HTTP %d", e.Code) }
+
 // fetchURL 生产公钥下载（httpGet 注入点默认实现；30s 超时；≤1MB 防错页）。
 func fetchURL(ctx context.Context, url string) ([]byte, error) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -337,7 +345,7 @@ func fetchURL(ctx context.Context, url string) ([]byte, error) {
 	}
 	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // teardown 弃错：读取完成后关闭，错误不影响主流程（Gate 2 I5）
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, &HTTPStatusError{Code: resp.StatusCode}
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 }
