@@ -479,6 +479,10 @@ onUnmounted(() => {
     </div>
 
     <n-spin :show="loading && profile === null">
+      <!-- 加载占位（fix 轮 2026-12-10）：profile 到手前被包裹内容是空的，容器塌成
+           ~41px，绝对定位的转圈下半被滚动容器裁成半弧（用户实测「等待圈只有一半」）；
+           给加载态一个最小高度让转圈完整可见，加载完成即移除 -->
+      <div v-if="loading && profile === null" class="spin-spacer" aria-hidden="true"></div>
       <n-result v-if="loadError && profile === null" status="error" title="加载失败">
         <template #footer>
           <n-button type="primary" @click="loadProfile">重试</n-button>
@@ -990,6 +994,9 @@ onUnmounted(() => {
   font-size: 12px;
   line-height: 1.45;
   opacity: 0.58;
+}
+.spin-spacer {
+  min-height: 160px;
 }
 .sheet-control {
   justify-self: end;
