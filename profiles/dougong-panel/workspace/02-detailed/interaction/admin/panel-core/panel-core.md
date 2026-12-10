@@ -4,7 +4,7 @@
 |------|-----|
 | 版本 | v1.9 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
+| 最后更新 | 2026-12-10（v1.9 fix 轮：5.2 关于页三卡布局；2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
 | 用户类型 | admin（框架级行为：菜单渲染/首访 HTTPS 提示/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击/安全入口前缀寻址/访问频次超限的全局提示在本节定义，readonly 文档引用本文） |
 | 唯一数据源 | 02-detailed/api/api-panel-core.md v3.4 |
 | 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI） |
@@ -246,15 +246,16 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 **权限**：admin+readonly 一致（纯展示）。
 
-**Card 版本信息**（进入时 versionGet 一次）：
+**三卡布局（v1.9 fix 轮；进入时 versionGet 一次，「已运行」由前端自 startedAt 起算、30 秒自刷）**：
 
-| 元素 | 组件 | 说明 |
-|------|------|------|
-| 当前版本 | 大字文本 | data.version |
-| 构建信息 | 只读描述列表 | gitCommit（截短 8 位）/ buildTime（本地时区展示） |
-| 产品标识 | 静态文案 | 「斗拱 Dougong · 嵌入你的服务器，而不是重装它」+ GPL-3.0 标识（idea.md §10/D3） |
+| 卡 | 元素 | 组件 | 说明 |
+|------|------|------|------|
+| 版本信息 | 当前版本 | 大字文本（等宽令牌） | data.version |
+| 版本信息 | 构建信息 | 只读描述列表 | gitCommit（截短 8 位）/ buildTime（本地时区展示） |
+| 运行环境 | 运行环境 | 只读描述列表 | goVersion / os / arch / 已运行（api v3.5 additive：data +goVersion/os/arch/startedAt） |
+| 项目 | 产品标识 | 静态文案 + 外链 | 「斗拱 Dougong · 嵌入你的服务器，而不是重装它」+ 开源地址与问题反馈（GitHub 新窗）+ GPL-3.0 标识（idea.md §10/D3） |
 
-无操作按钮；无「检查更新」入口（该动作在设置页 Card 8 更新检查，避免双入口；v1.6 订正：原误记为 Card 6 面板参数）。
+（v1.9 后续订正，2026-12-10，不升版本：页面列水平居中〔max-width 880 + margin auto〕；卡上方加品牌行〔logo/名称/口号，移出卡片〕；项目卡补「版本历史」「参与贡献」外链与技术栈一行〔Go、Vue 3、Naive UI、SQLite〕，字体子集随新文案重建〔技术献贡四字入集，首屏 302 KB〕）。窄屏单列纵排（auto-fit，min 320px）。无操作按钮；无「检查更新」入口（该动作在设置页 Card 8 更新检查，避免双入口；v1.6 订正：原误记为 Card 6 面板参数）。
 
 ## 第 6 节 详情页
 
