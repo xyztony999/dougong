@@ -2,7 +2,7 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v3.4 |
+| 版本 | v3.5 |
 | 状态 | 稳定 |
 | 最后更新 | 2026-12-01（v3.4 面板证书生命周期补发增量，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1~F9：**新增接口 2 个**——POST /panel/cert/deploy〔证书表证书安装到面板，D-P26〕、POST /panel/cert/detach〔解除面板证书，D-P26〕；GET /panel/cert/status +bindDomain 与 cert.{domainMismatch, certDomains}；GET /panel/config/detail https 组 +bootMode/restartPending；cert/request 防重修订〔按域名判定，域名不符放行替换式重签，D0 P2/R2〕；自动续期跳过域名不符证书（F7）；**CLI +2 紧急救援命令** https-off / cert-detach（--yes / --no-restart，systemd 下默认询问后重启）、info +「实际监听」现场探测（D0 P6/R7）、交互式救援菜单 +2 项；**D-P02/I-P04 措辞订正**：httpsMode 切换=配置即时保存、监听随重启生效（A-P3，原「to off 直接生效」表述作废）；错误码 +PANEL_015（CERT_NOT_INSTALLABLE）与 CERT_001（site-mgmt 码族复用登记）；审计动作码 +panel_cert_deployed / panel_cert_detached / panel_https_forced_off；零 DDL 零迁移零枚举取值变更；v3.3 前史见 6.1） |
 | 输入 | **d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md（v0.7.0 补发增量：面板证书生命周期 F1~F9、主会话裁定与跨模块约束）**、prd-panel-core.md v1.11（v1.10 可信代理口径：顶层键、回环默认、手工登记不内置；v1.9 订正与登记：HTTP-01 候选限定锁定项、N1 实况订正；v0.7 迭代增量 A3/B6/E1 + 文档同步，取证见 00-architecture/d0-clarification-v0.7-iteration-2026-11-30.md；v1.7 安全入口路径缺陷修复增量，取证见 00-architecture/d0-clarification-panel-core-entry-path-2026-11-24.md；v1.6 侧栏点击反馈增量 FR-08/N2；v1.3 CLI 增量完备性复核通过，ADR-028/029/030）、domain-model.md v1.30、d0-clarification-panel-core.md、D1 三文档（BA/AA/FL v1.7，含 v0.7 迭代增量 D1、CLI 增量 D1、v3.1 跨模块登记 D1；v1.7 面板证书生命周期聚合同步，Gate 1 W-04 指针刷新）、**api-site-mgmt.md v3.2（D-22 配置加载目录识别——HTTP-01 挑战注入候选限定依据；v3.2 面板证书生命周期互消费登记：本模块向其供给当前证书指纹、消费其证书行与材料读取）**、api-cron-backup.md / api-terminal.md（本轮新增配置键汇总登记，v3.1） |
