@@ -2,6 +2,40 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.7.2 - 2026-12-10
+
+体验修整版本：环境管理的设置与包版本选择输入体验、关于页充实，以及一项加载动画修复（v0.7.1 上线实测反馈）。
+
+### 变更内容
+
+**环境管理**
+- 常用设置里带单位的大小类字段（PHP 的内存上限、上传文件上限、POST 上限，Nginx 的上传大小限制，Redis 的内存上限）改为只填数字：MB 单位固定显示在输入框外，保存时自动补上单位，打开设置时也不再显示单位。填 0（不限制）、-1 或 1G、512k 这类特殊写法时自动回到原来的文本框，行为不变
+- 「查看可用版本」和「其他版本」的版本列表改为稳定版在前、测试版（预发布）在后，下拉分成两组
+- PHP 扩展清单为空时的提示改为说明文字：已加载扩展（php -m）是 PHP 自带组件、不能单独卸载；清单列出的是可管理的扩展包，没装过扩展包时这里就是空的
+
+**面板**
+- 关于页改为三卡布局：版本信息、运行环境（Go 版本、操作系统、架构、已运行时长）、项目（定位说明与开源地址、问题反馈入口）
+- 修复：系统开启「减少动态效果」时，加载转圈被全局动效兜底冻结成一段静止的弧线；现在加载指示保持旋转，其余动效仍跟随系统设置
+
+### 安装与升级
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.7.2
+```
+
+### 升级注意
+
+- 无数据库迁移、无配置变更；升级会自动重启一次面板服务
+- 本版本包含 v0.7.1 的全部内容；从更早版本直接升级的服务器请一并阅读 v0.7.1 的升级注意事项（迁移 027、Linux 才显示「包与扩展」页签等）
+- 从源码自行构建需要 Go 1.26.12 及以上（以 `backend/go.mod` 为准）
+- 发布包附带 Sigstore 签名（`*.sigstore.json`）。签名需手动校验（安装脚本只做 sha256 校验）：
+  ```bash
+  cosign verify-blob sha256sums.txt --bundle sha256sums.txt.sigstore.json \
+    --certificate-identity "https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/v0.7.2" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+  ```
+
 ## v0.7.1 - 2026-12-10
 
 功能版本：环境管理新增「包与扩展」（PHP 扩展、pip 包、npm / bun / pnpm 全局包的查看、安装、升级、卸载与指定版本），界面整体换为控制室主题并自带字体，以及三项修复。
