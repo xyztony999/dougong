@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { versionGet } from '@/api/panel'
 import type { PanelVersionData } from '@/types/panel'
 import { withBase } from '@/utils/base'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatUptime } from '@/utils/format'
 
 /** 面板图标：public/ 下的文件不参与打包，地址要自己带上应用基址（utils/base） */
 const logoSrc = withBase('/favicon.svg')
@@ -36,44 +36,98 @@ const shortCommit = computed(() => {
   return c === '' ? '—' : c.slice(0, 8)
 })
 
+/** 已运行时长：从进程启动时刻起算，30 秒自刷一次（只读展示，不轮询接口） */
+const nowTick = ref(Date.now())
+let ticker: number | undefined
 onMounted(() => {
   void load()
+  ticker = window.setInterval(() => {
+    nowTick.value = Date.now()
+  }, 30000)
 })
+onUnmounted(() => {
+  if (ticker !== undefined) window.clearInterval(ticker)
+})
+
+const uptimeText = computed(() => {
+  const s = version.value?.startedAt ?? ''
+  const started = Date.parse(s)
+  if (s === '' || Number.isNaN(started)) return '—'
+  return formatUptime(Math.max(0, Math.floor((nowTick.value - started) / 1000)))
+})
+
+const repoUrl = 'https://github.com/xyztony999/dougong'
 </script>
 
 <template>
   <div class="page">
-    <n-card title="版本信息" :loading="loading">
-      <img class="about-logo" :src="logoSrc" alt="斗拱 Dougong" />
-      <template v-if="version !== null">
-        <div class="version">{{ version.version }}</div>
-        <n-descriptions label-placement="left" :column="1" bordered size="small" class="desc">
-          <n-descriptions-item label="Git 提交">{{ shortCommit }}</n-descriptions-item>
-          <n-descriptions-item label="构建时间">{{ formatDateTime(version.buildTime) }}</n-descriptions-item>
-        </n-descriptions>
-      </template>
-      <n-result
-        v-else-if="failed"
-        status="error"
-        title="版本信息加载失败"
-        description="请检查面板服务是否可达后重试。"
-      >
-        <template #footer>
-          <n-button type="primary" @click="retry">重试</n-button>
+    <div class="grid">
+      <n-card title="版本信息" size="small" :loading="loading" class="card">
+        <img class="about-logo" :src="logoSrc" alt="斗拱 Dougong" />
+        <template v-if="version !== null">
+          <div class="version">{{ version.version }}</div>
+          <n-descriptions label-placement="left" :column="1" bordered size="small" class="desc">
+            <n-descriptions-item label="Git 提交">{{ shortCommit }}</n-descriptions-item>
+            <n-descriptions-item label="构建时间">{{ formatDateTime(version.buildTime) }}</n-descriptions-item>
+          </n-descriptions>
         </template>
-      </n-result>
+        <n-result
+          v-else-if="failed"
+          status="error"
+          title="版本信息加载失败"
+          description="请检查面板服务是否可达后重试。"
+        >
+          <template #footer>
+            <n-button type="primary" @click="retry">重试</n-button>
+          </template>
+        </n-result>
+      </n-card>
 
-      <div class="identity">
+      <n-card title="运行环境" size="small" :loading="loading" class="card">
+        <n-descriptions v-if="version !== null" label-placement="left" :column="1" bordered size="small">
+          <n-descriptions-item label="Go 版本">
+            <span class="mono">{{ version.goVersion }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item label="操作系统">
+            <span class="mono">{{ version.os }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item label="架构">
+            <span class="mono">{{ version.arch }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item label="已运行">{{ uptimeText }}</n-descriptions-item>
+        </n-descriptions>
+        <div v-else class="placeholder">
+          {{ failed ? '加载失败，可在「版本信息」卡重试。' : '版本信息加载后展示运行环境。' }}
+        </div>
+      </n-card>
+
+      <n-card title="项目" size="small" class="card wide">
         <div class="slogan">斗拱 Dougong · 嵌入你的服务器，而不是重装它</div>
-        <n-tag size="small" :bordered="false">GPL-3.0</n-tag>
-      </div>
-    </n-card>
+        <p class="blurb">
+          一个装在服务器上的运维面板：建站、数据库、文件、容器、定时任务都在同一处管理，数据留在你自己的机器上。
+          开源、无遥测，以 GPL-3.0 发布。
+        </p>
+        <div class="links">
+          <n-button text type="primary" tag="a" :href="repoUrl" target="_blank" rel="noreferrer">开源地址</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl + '/issues'" target="_blank" rel="noreferrer">问题反馈</n-button>
+          <n-tag size="small" :bordered="false">GPL-3.0</n-tag>
+        </div>
+      </n-card>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .page {
-  max-width: 560px;
+  max-width: 880px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.card.wide {
+  grid-column: 1 / -1;
 }
 .about-logo {
   width: 44px;
@@ -82,21 +136,36 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 .version {
-  font-size: 28px;
+  font-family: var(--dg-font-mono);
+  font-size: 30px;
   font-weight: 600;
-  margin-bottom: 16px;
+  letter-spacing: 0.5px;
+  margin-bottom: 14px;
 }
-.desc {
-  margin-bottom: 20px;
+.mono {
+  font-family: var(--dg-font-mono);
+  font-size: 13px;
 }
-.identity {
+.placeholder {
+  font-size: 13px;
+  opacity: 0.6;
+}
+.slogan {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.blurb {
+  margin: 0 0 14px;
+  max-width: 60ch;
+  font-size: 13px;
+  line-height: 1.7;
+  opacity: 0.85;
+}
+.links {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-}
-.slogan {
-  font-size: 13px;
-  opacity: 0.75;
 }
 </style>

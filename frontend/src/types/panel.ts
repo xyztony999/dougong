@@ -292,6 +292,11 @@ export interface PanelVersionData {
   version: string
   gitCommit: string
   buildTime: string
+  /** v3.5 additive：运行环境（关于页「运行环境」卡）；startedAt=进程启动时刻 RFC3339 */
+  goVersion: string
+  os: string
+  arch: string
+  startedAt: string
 }
 
 /** ---- POST /panel/system/update-check（过程数据不落库，D-P09） ---- */
