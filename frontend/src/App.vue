@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { NGlobalStyle, darkTheme, dateZhCN, zhCN } from 'naive-ui'
 import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
@@ -37,6 +37,46 @@ watch(
   },
   { immediate: true }
 )
+
+/**
+ * 加载图标的形状接管（fix 轮 2026-12-10）：naive 的默认加载图标用 SVG SMIL 画
+ * 「弧长伸缩」的材料式动画（stroke-dashoffset 567→142→567 循环，可见弧长在
+ * 0→79% 之间变化）——任意瞬间的截图都是一段弧（用户两次反馈「只显示一半」）。
+ * SMIL 不受 CSS 影响（prefers-reduced-motion、v0.7.2 的 CSS 豁免都修不到它），
+ * 所以在图标插入 DOM 时摘除其 SMIL 节点、按实际圆周重写为固定缺口（约 320° 环
+ * + 40° 缺口）；旋转交给容器（正常偏好=naive 自带 rotator，减少动效偏好=下方豁免）。
+ */
+function takeOverLoadingIcon(svg: Element): void {
+  if (!(svg instanceof SVGSVGElement) || svg.closest('.n-base-loading') === null) return
+  svg.querySelectorAll('animate, animateTransform').forEach((el) => el.remove())
+  const circle = svg.querySelector('circle')
+  if (circle === null) return
+  const r = Number(circle.getAttribute('r'))
+  if (!Number.isFinite(r) || r <= 0) return
+  const c = 2 * Math.PI * r
+  // CSS 的 stroke-dasharray 不接受无单位数字（会被整条丢弃）：必须带 px（SVG 用户单位）
+  circle.style.strokeDasharray = `${(0.88 * c).toFixed(2)}px ${(0.12 * c).toFixed(2)}px`
+  circle.style.strokeDashoffset = '0px'
+}
+
+let loadingIconObserver: MutationObserver | undefined
+
+onMounted(() => {
+  const walk = (root: Node): void => {
+    if (!(root instanceof Element)) return
+    if (root instanceof SVGSVGElement) takeOverLoadingIcon(root)
+    for (const svg of root.querySelectorAll('.n-base-loading svg')) takeOverLoadingIcon(svg)
+  }
+  walk(document.body)
+  loadingIconObserver = new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) walk(n)
+  })
+  loadingIconObserver.observe(document.body, { childList: true, subtree: true })
+})
+
+onUnmounted(() => {
+  loadingIconObserver?.disconnect()
+})
 </script>
 
 <template>
@@ -77,13 +117,9 @@ watch(
     transition-duration: 0.01ms !important;
   }
 
-  /* 旋转圈是「正在工作」的必要反馈，冻结反而像坏掉（用户实测：静态半弧）——
-     豁免 naive-ui 两处工作指示动画（独立 n-spin 与按钮/内联的 n-base-loading），
-     其余动效照旧尊重系统偏好。 */
-  .n-spin--rotate {
-    animation: spin-rotate 2s linear infinite !important;
-  }
-
+  /* 加载指示的旋转（形状已由上方的 SMIL 接管改为整环固定缺口）：旋转是「正在
+     工作」的必要反馈，冻结反而像坏掉——减少动效偏好下仍保留容器旋转；其余动效
+     照旧尊重系统设置。 */
   .n-base-loading__container {
     animation: rotator 3s linear infinite both !important;
   }
