@@ -76,6 +76,17 @@ watch(
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  /* 旋转圈是「正在工作」的必要反馈，冻结反而像坏掉（用户实测：静态半弧）——
+     豁免 naive-ui 两处工作指示动画（独立 n-spin 与按钮/内联的 n-base-loading），
+     其余动效照旧尊重系统偏好。 */
+  .n-spin--rotate {
+    animation: spin-rotate 2s linear infinite !important;
+  }
+
+  .n-base-loading__container {
+    animation: rotator 3s linear infinite both !important;
+  }
 }
 
 /* 滚动条美化（Material 式细圆拇指、无轨道无箭头）：统一覆盖视图内 16 处原生
