@@ -19,10 +19,12 @@ import (
 // 用户主动例外——用户打开版本选择时才查这一个包，清单页不自动逐包检测。
 
 // PackageVersionDTO versions[] 项（relation 相对当前已装版本：newer/same/older；
-// 未装或比较不了为 null）。
+// 未装或比较不了为 null；prerelease 为 v1.10 additive——semver 带预发布段即
+// 测试版，npm 三通道才有该语义，distro/pip 恒 false）。
 type PackageVersionDTO struct {
-	Version  string  `json:"version"`
-	Relation *string `json:"relation"`
+	Version    string  `json:"version"`
+	Relation   *string `json:"relation"`
+	Prerelease bool    `json:"prerelease"`
 }
 
 // PackageVersionsData GET /env/package/versions 响应（versions 新→旧、≤100）。
@@ -92,7 +94,7 @@ func (s *Service) PackageVersions(ctx context.Context, envType, manager, package
 		case err != nil:
 			return fail("查询 npm 源失败：" + firstLineOf(err.Error()))
 		}
-		list = reverseStrings(reg.Versions)
+		list = stableFirst(reverseStrings(reg.Versions))
 		if len(list) == 0 {
 			return fail("npm 源里没有这个包的可用版本")
 		}
@@ -114,18 +116,45 @@ func (s *Service) PackageVersions(ctx context.Context, envType, manager, package
 	}
 	for _, v := range list {
 		data.Versions = append(data.Versions, PackageVersionDTO{
-			Version: v, Relation: s.packageVersionRelation(cctx, pc, current, v)})
+			Version: v, Relation: s.packageVersionRelation(cctx, pc, current, v),
+			Prerelease: isNpmPrerelease(v)})
 	}
 	return data, nil
 }
 
-// truncateVersions 新→旧截取到 PkgVersionsMax（超出在 note 说明）；返回注记（空串=无）。
+// stableFirst 稳定版在前、测试版在后（各段内保持新→旧）：npm 源的 versions 键是
+// 发布序，reverseStrings 后整体新→旧，这里按是否带预发布段分两组稳定拼接
+// （v1.10：用户裁决——版本优先看稳定版，测试版单独列）。
+func stableFirst(list []string) []string {
+	stable := make([]string, 0, len(list))
+	pre := make([]string, 0, len(list))
+	for _, v := range list {
+		if isNpmPrerelease(v) {
+			pre = append(pre, v)
+		} else {
+			stable = append(stable, v)
+		}
+	}
+	return append(stable, pre...)
+}
+
+// isNpmPrerelease semver 预发布判定：去掉构建元数据（+…）后主段带 `-` 即为
+// 预发布（npm 源的版本键都是合法 semver，不会有其它带连字符的形态）。
+func isNpmPrerelease(v string) bool {
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		v = v[:i]
+	}
+	return strings.IndexByte(v, '-') >= 0
+}
+
+// truncateVersions 新→旧截取到 PkgVersionsMax（超出在 note 说明；返回注记，空串=无。
+// v1.10 起列表按稳定版优先排序，截断说明同步写明）。
 func truncateVersions(list *[]string) string {
 	if len(*list) <= PkgVersionsMax {
 		return ""
 	}
 	*list = (*list)[:PkgVersionsMax]
-	return fmt.Sprintf("可用版本超过 %d 个，仅显示最新的 %d 个", PkgVersionsMax, PkgVersionsMax)
+	return fmt.Sprintf("可用版本超过 %d 个，仅显示前 %d 个（稳定版优先，测试版在后）", PkgVersionsMax, PkgVersionsMax)
 }
 
 // orderDistroVersions 仓库版本列表规整为新→旧：apt-cache madison 本身新→旧；

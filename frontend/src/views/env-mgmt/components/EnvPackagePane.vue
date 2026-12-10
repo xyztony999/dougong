@@ -242,7 +242,14 @@ onUnmounted(() => {
 
 const emptyText = computed(() => {
   if (listData.value === null) return ''
-  if (packages.value.length === 0) return listData.value.note ?? '没有已安装的包'
+  if (packages.value.length === 0) {
+    // v1.10：PHP 的空清单专门解释——「已加载扩展」是 php -m 的内置组件（不能单独
+    // 卸载），清单是可管理的扩展包，一台没装过扩展包的机器这里就是空的
+    if (props.envType === 'php_fpm' && (listData.value.loadedExtensions?.length ?? 0) > 0) {
+      return '还没有安装任何 PHP 扩展包。上面的「已加载扩展」是 PHP 自带组件，不能单独卸载；要装新扩展点「安装包」，填 php-redis 这类扩展包名'
+    }
+    return listData.value.note ?? '没有已安装的包'
+  }
   return '没有匹配的包'
 })
 
@@ -367,13 +374,18 @@ const confirmText = computed(() =>
 const showPep668 = computed(
   () => formManager.value === 'pip' && listData.value?.externallyManaged === true
 )
-/** 版本下拉项（接口原序新→旧；标注取服务端 relation，relation=null 只显示版本号） */
-const versionOptions = computed(() =>
-  (versionsData.value?.versions ?? []).map((v) => ({
-    value: v.version,
-    label: versionOptionLabel(v)
-  }))
-)
+/** 版本下拉项（v1.10：稳定版在前、测试版在后，各成一组；组内新→旧；
+ *  「最新/ newer」等标注用服务端 relation，relation=null 只显示版本号） */
+const versionOptions = computed(() => {
+  const vs = versionsData.value?.versions ?? []
+  const mk = (v: EnvPackageVersionItem) => ({ value: v.version, label: versionOptionLabel(v) })
+  const stable = vs.filter((v) => !v.prerelease).map(mk)
+  const pre = vs.filter((v) => v.prerelease).map(mk)
+  const opts: Array<Record<string, unknown>> = []
+  if (stable.length > 0) opts.push({ type: 'group', label: '稳定版', key: 'stable', children: stable })
+  if (pre.length > 0) opts.push({ type: 'group', label: '测试版（预发布）', key: 'prerelease', children: pre })
+  return opts
+})
 
 function versionOptionLabel(v: EnvPackageVersionItem): string {
   const tag = versionRelationLabel(v.relation)

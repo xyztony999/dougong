@@ -302,11 +302,16 @@ func TestCaptureValueCommentedPlaceholder(t *testing.T) {
 }
 
 // TestRedisMaxmemoryHint（用户裁决：提示与校验对齐——「填 0 表示不限制」；
-// 0 为合法取值，空值仍被白名单拒绝）。
+// 0 为合法取值，空值仍被白名单拒绝。v1.10 起改为「数字 + 固定单位 MB」口径）。
 func TestRedisMaxmemoryHint(t *testing.T) {
 	for _, d := range envSettingDefs(storeenv.EnvRedis) {
-		if d.Key == "maxmemory" && d.Hint != "如 256mb；填 0 表示不限制" {
-			t.Fatalf("hint = %q", d.Hint)
+		if d.Key == "maxmemory" {
+			if d.Hint != "只填数字，单位 MB 自动补；0 表示不限制" {
+				t.Fatalf("hint = %q", d.Hint)
+			}
+			if d.Unit != "mb" {
+				t.Fatalf("unit = %q", d.Unit)
+			}
 		}
 	}
 }

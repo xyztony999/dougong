@@ -654,9 +654,15 @@ func TestPackageVersionsNpm(t *testing.T) {
 	if data.Current == nil || *data.Current != "5.6.3" || data.Latest == nil || *data.Latest != "5.7.0" {
 		t.Fatalf("current=%v latest=%v", data.Current, data.Latest)
 	}
-	// 新→旧；semver 比较（预发布参与）；未装/比较不了为 null。
-	if want := "6.0.0-beta.1:newer, 5.7.0:newer, 5.6.3:same, 5.6.2:older, 1.0.0:older"; relationList(data) != want {
+	// 稳定版在前、测试版在后（各段内新→旧）；semver 比较（预发布参与）；未装/比较不了为 null。
+	if want := "5.7.0:newer, 5.6.3:same, 5.6.2:older, 1.0.0:older, 6.0.0-beta.1:newer"; relationList(data) != want {
 		t.Fatalf("versions = %s\nwant        %s", relationList(data), want)
+	}
+	// prerelease 标记：带预发布段的算测试版（v1.10）。
+	for _, v := range data.Versions {
+		if want := isNpmPrerelease(v.Version); v.Prerelease != want {
+			t.Fatalf("prerelease(%s) = %v, want %v", v.Version, v.Prerelease, want)
+		}
 	}
 	if data.Note != nil {
 		t.Fatalf("note = %v, want nil", *data.Note)

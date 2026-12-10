@@ -139,6 +139,8 @@ type SettingView struct {
 	Value   string   `json:"value"`
 	FileID  string   `json:"fileId"`
 	Options []string `json:"options,omitempty"`
+	// Unit 取值单位（v1.10 additive，空=无单位）：见 settingDef.Unit。
+	Unit string `json:"unit,omitempty"`
 }
 
 // EnvProfileData GET /env/env/profile。
@@ -212,6 +214,11 @@ type settingDef struct {
 	Find    *regexp.Regexp
 	Write   func(indent, value string) string // 整行替换（含缩进）
 	Options []string
+	// Unit 取值单位（v1.10 additive，空=无）：带单位的「大小」类字段。前端按
+	// 「数字输入 + 固定 MB 后缀」渲染；保存时正整数自动补单位（256 → 256M），
+	// 读取时剥掉本字段单位回显数字；0/-1/异单位（1G/512k）等特殊形态原样进出，
+	// 由前端回退文本框。
+	Unit string
 }
 
 func envFileDefs(envType string) []fileDef {
@@ -256,7 +263,7 @@ func envSettingDefs(envType string) []settingDef {
 			{Key: "keepalive_timeout", Label: "Keepalive 超时（秒）", Type: "number", FileID: "main",
 				Find:  regexp.MustCompile(`(?m)^(\s*)keepalive_timeout\s+\S+;`),
 				Write: func(indent, value string) string { return text(indent, "keepalive_timeout %s;", value) }},
-			{Key: "client_max_body_size", Label: "上传大小限制", Hint: "如 64m", Type: "text", FileID: "main",
+			{Key: "client_max_body_size", Label: "上传大小限制", Hint: "只填数字，单位 MB 自动补；0 表示不限制", Type: "text", FileID: "main", Unit: "m",
 				Find:  regexp.MustCompile(`(?m)^(\s*)client_max_body_size\s+\S+;`),
 				Write: func(indent, value string) string { return text(indent, "client_max_body_size %s;", value) }},
 			{Key: "gzip", Label: "Gzip 压缩", Type: "switch", FileID: "main", Options: []string{"on", "off"},
@@ -283,11 +290,11 @@ func envSettingDefs(envType string) []settingDef {
 			return regexp.MustCompile(`(?m)^(\s*);?\s*` + regexp.QuoteMeta(key) + `\s*=\s*\S+`)
 		}
 		return []settingDef{
-			{Key: "memory_limit", Label: "内存上限", Hint: "如 256M", Type: "text", FileID: "phpini",
+			{Key: "memory_limit", Label: "内存上限", Hint: "只填数字，单位 M 自动补", Type: "text", FileID: "phpini", Unit: "M",
 				Find: ini("memory_limit"), Write: func(indent, value string) string { return text(indent, "memory_limit = %s", value) }},
-			{Key: "upload_max_filesize", Label: "上传文件上限", Type: "text", FileID: "phpini",
+			{Key: "upload_max_filesize", Label: "上传文件上限", Hint: "只填数字，单位 M 自动补", Type: "text", FileID: "phpini", Unit: "M",
 				Find: ini("upload_max_filesize"), Write: func(indent, value string) string { return text(indent, "upload_max_filesize = %s", value) }},
-			{Key: "post_max_size", Label: "POST 上限", Type: "text", FileID: "phpini",
+			{Key: "post_max_size", Label: "POST 上限", Hint: "只填数字，单位 M 自动补", Type: "text", FileID: "phpini", Unit: "M",
 				Find: ini("post_max_size"), Write: func(indent, value string) string { return text(indent, "post_max_size = %s", value) }},
 			{Key: "max_execution_time", Label: "最长执行时间（秒）", Type: "number", FileID: "phpini",
 				Find: ini("max_execution_time"), Write: func(indent, value string) string { return text(indent, "max_execution_time = %s", value) }},
@@ -316,7 +323,7 @@ func envSettingDefs(envType string) []settingDef {
 				Find: sp("port"), Write: func(indent, value string) string { return text(indent, "port %s", value) }},
 			{Key: "bind", Label: "监听地址", Type: "text", FileID: "redis",
 				Find: sp("bind"), Write: func(indent, value string) string { return text(indent, "bind %s", value) }},
-			{Key: "maxmemory", Label: "内存上限", Hint: "如 256mb；填 0 表示不限制", Type: "text", FileID: "redis",
+			{Key: "maxmemory", Label: "内存上限", Hint: "只填数字，单位 MB 自动补；0 表示不限制", Type: "text", FileID: "redis", Unit: "mb",
 				Find: sp("maxmemory"), Write: func(indent, value string) string { return text(indent, "maxmemory %s", value) }},
 			{Key: "timeout", Label: "空闲超时（秒）", Type: "number", FileID: "redis",
 				Find: sp("timeout"), Write: func(indent, value string) string { return text(indent, "timeout %s", value) }},
@@ -347,6 +354,41 @@ func sanitizeSettingValue(v string) (string, error) {
 		return "", fmt.Errorf("invalid")
 	}
 	return v, nil
+}
+
+// displaySettingValue 读取回显（v1.10）：字段带单位且当前值是「正整数+本字段单位」
+// （大小写不敏感）时剥掉单位回显数字，前端按「数字输入 + 固定 MB 后缀」渲染；
+// 0/-1/异单位（1G/512k）等特殊形态原样返回，前端回退文本框，不丢数据。
+func displaySettingValue(unit, v string) string {
+	if unit == "" || len(v) <= len(unit) {
+		return v
+	}
+	suffix := v[len(v)-len(unit):]
+	num := v[:len(v)-len(unit)]
+	if !strings.EqualFold(suffix, unit) {
+		return v
+	}
+	for i := 0; i < len(num); i++ {
+		if num[i] < '0' || num[i] > '9' {
+			return v
+		}
+	}
+	return num
+}
+
+// storeSettingValue 保存落盘（v1.10）：字段带单位且取值是纯数字时补上单位
+// （256 → 256M）；0 表示不限制（redis/nginx 语义）保持裸值，-1（php 不限制）与
+// 已带单位等其它形态原样——与 displaySettingValue 互为逆操作（仅正整数段）。
+func storeSettingValue(unit, v string) string {
+	if unit == "" || v == "" || v == "0" {
+		return v
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			return v
+		}
+	}
+	return v + unit
 }
 
 // captureValue 按匹配规则在文件内容中捕获当前值。v1.7（D-22 用户裁决）：匹配
@@ -477,7 +519,8 @@ func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileDa
 		}
 		settings = append(settings, SettingView{
 			Key: d.Key, Label: d.Label, Hint: d.Hint, Type: d.Type,
-			Value: val, FileID: d.FileID, Options: d.Options,
+			Value: displaySettingValue(d.Unit, val), FileID: d.FileID, Options: d.Options,
+			Unit: d.Unit,
 		})
 	}
 	hasService := len(entry.UnitByFamily) > 0 || len(entry.UnitPatternByFamily) > 0
@@ -580,6 +623,7 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 		if err != nil {
 			return nil, errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": "取值不合法：" + k})
 		}
+		v = storeSettingValue(d.Unit, v)
 		if perFile[d.FileID] == nil {
 			perFile[d.FileID] = map[string]string{}
 		}

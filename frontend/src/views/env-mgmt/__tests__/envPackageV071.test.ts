@@ -699,3 +699,38 @@ describe('⑭ 文案卫生与纯函数', () => {
     expect(bodyOf(apiSource, 'envPackageList')).not.toContain('filter')
   })
 })
+
+/** ---- fix 轮（2026-12-10，随下一版）：版本稳定优先 / PHP 空态 / 设置数字控件 ---- */
+
+const backendVersions = readFileSync(path.join(BACKEND, 'service/envmgmt/package_versions.go'), 'utf8')
+const backendConfig = readFileSync(path.join(BACKEND, 'service/envmgmt/config.go'), 'utf8')
+
+describe('fix 轮（2026-12-10）：版本稳定优先、PHP 空态、设置数字控件', () => {
+  it('版本分组：稳定版在前、测试版在后，标记来自后端 prerelease（api-env-mgmt v1.10）', () => {
+    expect(paneSource).toContain('stable = vs.filter((v) => !v.prerelease)')
+    expect(paneSource).toContain('稳定版')
+    expect(paneSource).toContain('测试版（预发布）')
+    expect(typesSource).toContain('prerelease: boolean')
+    expect(backendVersions).toContain('json:"prerelease"')
+    expect(backendVersions).toContain('list = stableFirst(reverseStrings(reg.Versions))')
+    expect(backendVersions).toContain('func isNpmPrerelease')
+  })
+
+  it('PHP 空清单：loadedExtensions 有值时给解释性空态，不再是通用「清单为空」', () => {
+    expect(paneSource).toContain("props.envType === 'php_fpm' && (listData.value.loadedExtensions?.length ?? 0) > 0")
+    expect(paneSource).toContain('还没有安装任何 PHP 扩展包')
+    expect(paneSource).toContain('不能单独卸载')
+  })
+
+  it('设置：带单位的大小字段=数字输入 + 固定 MB 后缀；单位不进输入框（api-env-mgmt v1.10）', () => {
+    expect(typesSource).toContain('unit?: string')
+    expect(detailSource).toContain("settingControl(s) === 'number'")
+    expect(detailSource).toContain(':show-button="false"')
+    expect(detailSource).toContain('num-unit')
+    expect(detailSource).toContain('function numberValueOf')
+    // 后端：读剥单位（profile）、写补单位（save）两处接线都在
+    expect(backendConfig).toContain('Value: displaySettingValue(d.Unit, val)')
+    expect(backendConfig).toContain('v = storeSettingValue(d.Unit, v)')
+    expect(backendConfig).toContain('Unit: d.Unit,')
+  })
+})

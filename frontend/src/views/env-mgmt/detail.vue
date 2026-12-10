@@ -433,8 +433,24 @@ async function onUninstall(): Promise<void> {
   }
 }
 
-function settingControl(s: EnvSettingView): 'switch' | 'text' {
-  return s.type === 'switch' ? 'switch' : 'text'
+function settingControl(s: EnvSettingView): 'switch' | 'number' | 'text' {
+  if (s.type === 'switch') return 'switch'
+  // v1.10：带单位的大小字段按「数字输入 + 固定 MB 后缀」渲染；当前值不是
+  // （负）整数（1G/512k/乱写）时回退文本框，原样编辑不丢数据
+  if (s.unit && (s.value === '' || /^-?\d+$/.test(s.value))) return 'number'
+  return 'text'
+}
+
+/** 数字控件的当前值：空串与非法数字形态显示为空 */
+function numberValueOf(raw: string | undefined): number | null {
+  if (raw === undefined || raw === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
+}
+
+/** 后缀展示：M/m/mb 三种存储形态在界面上统一为 MB */
+function unitLabel(s: EnvSettingView): string {
+  return s.unit === 'm' || s.unit === 'M' || s.unit === 'mb' ? 'MB' : (s.unit ?? '')
 }
 
 onMounted(() => {
@@ -586,6 +602,19 @@ onUnmounted(() => {
                     :disabled="!authStore.isAdmin"
                     @update:value="(v: boolean) => (settingsForm[s.key] = v ? (s.options?.[0] ?? 'on') : (s.options?.[1] ?? 'off'))"
                   />
+                  <!-- v1.10：带单位的大小字段=数字输入 + 固定 MB 后缀，单位不进输入框 -->
+                  <div v-else-if="settingControl(s) === 'number'" class="num-field">
+                    <n-input-number
+                      class="num-input"
+                      :value="numberValueOf(settingsForm[s.key])"
+                      size="small"
+                      :show-button="false"
+                      :disabled="!authStore.isAdmin"
+                      placeholder="只填数字"
+                      @update:value="(v: number | null) => (settingsForm[s.key] = v === null ? '' : String(v))"
+                    />
+                    <span class="num-unit" aria-hidden="true">{{ unitLabel(s) }}</span>
+                  </div>
                   <n-input
                     v-else
                     v-model:value="settingsForm[s.key]"
@@ -970,6 +999,22 @@ onUnmounted(() => {
 }
 .sheet-control :deep(.n-input) {
   width: 100%;
+}
+.num-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.num-input {
+  flex: 1;
+  min-width: 0;
+}
+.num-unit {
+  flex: none;
+  font-size: 12px;
+  color: var(--dg-text-3);
+  user-select: none;
 }
 .sheet-foot {
   display: flex;

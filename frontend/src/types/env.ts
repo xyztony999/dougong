@@ -110,6 +110,9 @@ export interface EnvSettingView {
   value: string
   fileId: string
   options?: string[]
+  /** v1.10：取值单位（大小类字段，如 M/mb）。有值时按「数字输入 + 固定 MB 后缀」渲染；
+   *  0/-1/异单位等特殊形态回退文本框（value 原样进出） */
+  unit?: string
 }
 
 export interface EnvProfileData {
@@ -230,6 +233,8 @@ export interface EnvPackageListData {
 export interface EnvPackageVersionItem {
   version: string
   relation: 'newer' | 'same' | 'older' | null
+  /** v1.10：semver 带预发布段（beta/rc 等）→ 测试版，稳定版在前单独成组；其余通道恒 false */
+  prerelease: boolean
 }
 
 /** GET /env/package/versions 响应 data（新→旧、≤100；联网查询，用户主动打开时才发） */
