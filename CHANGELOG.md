@@ -2,6 +2,37 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.7.3 - 2026-12-10
+
+界面修整版本：关于页版式调整与内容充实（v0.7.2 上线后用户反馈）。
+
+### 变更内容
+
+**面板**
+- 关于页内容整体居中，宽屏下不再贴在左侧
+- 页面顶部新增品牌行：面板图标、产品名与定位口号移出卡片单独成行
+- 项目卡新增「版本历史」「参与贡献」两个入口，并列出技术栈（Go、Vue 3、Naive UI、SQLite）
+- 界面字体子集随新增文案重建（首屏约 302 KB）
+
+### 安装与升级
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.7.3
+```
+
+### 升级注意
+
+- 无数据库迁移、无配置变更；升级会自动重启一次面板服务
+- 本版本包含 v0.7.2 的全部内容
+- 从源码自行构建需要 Go 1.26.12 及以上（以 `backend/go.mod` 为准）
+- 发布包附带 Sigstore 签名（`*.sigstore.json`）。签名需手动校验（安装脚本只做 sha256 校验）：
+  ```bash
+  cosign verify-blob sha256sums.txt --bundle sha256sums.txt.sigstore.json \
+    --certificate-identity "https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/v0.7.3" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+  ```
+
 ## v0.7.2 - 2026-12-10
 
 体验修整版本：环境管理的设置与包版本选择输入体验、关于页充实，以及一项加载动画修复（v0.7.1 上线实测反馈）。
