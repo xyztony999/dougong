@@ -186,7 +186,7 @@ function onFilterStatus(v: string | null): void {
   margin: 10px 0 4px;
 }
 .tail {
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--dg-surface-2);
   border-radius: 4px;
   padding: 10px;
   font-size: 12px;

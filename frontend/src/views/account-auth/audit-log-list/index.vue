@@ -314,7 +314,7 @@ onMounted(() => {
   gap: 16px;
 }
 .mono {
-  font-family: var(--n-font-family-mono, ui-monospace, monospace);
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 </style>

@@ -215,12 +215,12 @@ onMounted(() => {
   padding: 6px 0;
 }
 .mono {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }
 .expiring {
-  color: var(--n-warning-color, #d97600);
+  color: var(--dg-warn);
 }
 .ml {
   margin-left: 8px;
@@ -231,7 +231,7 @@ onMounted(() => {
 .wait-hint {
   margin: 8px 0 0;
   font-size: 12px;
-  color: var(--n-warning-color, #d97600);
+  color: var(--dg-warn);
 }
 .actions {
   display: flex;

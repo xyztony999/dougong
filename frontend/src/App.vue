@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { NGlobalStyle, darkTheme, dateZhCN, zhCN } from 'naive-ui'
 import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
-import { darkThemeOverrides, lightThemeOverrides } from '@/theme'
+import { DG_CSS_VARS, DG_FONT_VARS, darkThemeOverrides, lightThemeOverrides } from '@/theme'
 
 // 暗色为一等公民（frontend-03 §1）：跟随系统 prefers-color-scheme，运行期系统切换即时生效
 // （首启 UI 缺陷修复轮：原一次性读取 .matches 不响应系统切换）
@@ -18,9 +18,25 @@ darkQuery?.addEventListener('change', (event) => {
 
 const theme = computed<GlobalTheme | null>(() => (prefersDark.value ? darkTheme : null))
 
-// 品牌主题（theme.ts）：Material 借鉴的色调/形状/状态层/运动令牌，亮暗各一套；
-// 暗色对比度微调（placeholder/icon）已并入 darkThemeOverrides
+// 控制室主题（theme.ts，v0.7.1 视觉轮）：令牌唯一事实源的两个出口——
+// Naive themeOverrides（下方 computed）+ --dg-* CSS 变量（写到 documentElement，
+// 视图层一律 var(--dg-*)）。同一跟随机制：prefers-color-scheme 变化即时整套换。
 const themeOverrides = computed(() => (prefersDark.value ? darkThemeOverrides : lightThemeOverrides))
+
+watch(
+  prefersDark,
+  (dark) => {
+    if (typeof document === 'undefined') return
+    // 颜色令牌按明暗二选一；字体令牌不分明暗，一并写到根元素
+    const vars = dark ? DG_CSS_VARS.dark : DG_CSS_VARS.light
+    for (const [name, value] of Object.entries({ ...vars, ...DG_FONT_VARS })) {
+      document.documentElement.style.setProperty(name, value)
+    }
+    // 原生控件（滚动条/表单）随主题明暗
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -43,6 +59,14 @@ const themeOverrides = computed(() => (prefersDark.value ? darkThemeOverrides : 
 </template>
 
 <style>
+/* 键盘焦点环（控制室规格 §3）：2px accent-nav + offset 2px——朱红全界面只出现在
+   侧栏当前项胶囊（theme.ts Menu 令牌）与这里。仅 :focus-visible（键盘）触发，
+   鼠标点击不描环。 */
+:focus-visible {
+  outline: 2px solid var(--dg-accent-nav);
+  outline-offset: 2px;
+}
+
 /* 全局质量底线：尊重系统减弱动效偏好（MD 运动令牌只服务正常偏好） */
 @media (prefers-reduced-motion: reduce) {
   *,

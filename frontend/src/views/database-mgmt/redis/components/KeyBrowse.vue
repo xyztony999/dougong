@@ -210,8 +210,8 @@ function rowKey(row: KeyListItem): string {
 }
 .pattern-error {
   font-size: 12px;
-  /* Naive UI error 语义色（#d03050）rgba 形态——无 hex 硬编码，与主题错误色一致 */
-  color: rgba(208, 48, 80, 1);
+  /* 停止/失败语义色走 --dg-stop 令牌（控制室规格 §2，原 rgba 写死已清扫） */
+  color: var(--dg-stop);
   margin: -6px 0 8px;
 }
 .pager {

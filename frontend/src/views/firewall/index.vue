@@ -1622,7 +1622,7 @@ onUnmounted(() => {
   opacity: 0.55;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .empty {
@@ -1660,8 +1660,8 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: 12px;
 }
-/* 风险敞口行浅橙底高亮（PageSpec 4.4；rgba 语义色，随明暗主题叠加） */
+/* 风险敞口行高亮（PageSpec 4.4；warn 12% 语义淡底，随明暗主题走 --dg-* 令牌） */
 :deep(.risk-row td) {
-  background: rgba(240, 160, 32, 0.12);
+  background: color-mix(in srgb, var(--dg-warn) 12%, transparent);
 }
 </style>

@@ -109,7 +109,7 @@ const referencedText = computed(() => {
   opacity: 0.55;
 }
 .mono {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }

@@ -103,7 +103,7 @@ onMounted(() => {
   letter-spacing: 0.02em;
 }
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-family: var(--dg-font-mono);
 }
 .actions {
   display: flex;

@@ -80,7 +80,7 @@ const truncated = computed(() => (display.value?.result.output.length ?? 0) >= O
 }
 .truncated-mark {
   font-size: 12px;
-  color: rgba(240, 160, 32, 0.9);
+  color: var(--dg-warn);
   margin-bottom: 4px;
 }
 .output {
@@ -89,12 +89,12 @@ const truncated = computed(() => (display.value?.result.output.length ?? 0) >= O
   margin: 0;
   padding: 8px;
   border-radius: 4px;
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--dg-surface-2);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .modal-footer {

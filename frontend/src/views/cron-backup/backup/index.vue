@@ -664,7 +664,7 @@ onUnmounted(() => {
   opacity: 0.55;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .meta-inline {
@@ -694,8 +694,8 @@ onUnmounted(() => {
 .empty {
   padding: 24px 0;
 }
-/* 立即备份新记录行浅蓝高亮（PageSpec 第 2 节；rgba 语义色随明暗主题叠加） */
+/* 立即备份新记录行高亮（PageSpec 第 2 节；primary 12% 语义淡底，随明暗主题走 --dg-* 令牌） */
 :deep(.fresh-row td) {
-  background: rgba(64, 128, 255, 0.12);
+  background: color-mix(in srgb, var(--dg-primary) 12%, transparent);
 }
 </style>

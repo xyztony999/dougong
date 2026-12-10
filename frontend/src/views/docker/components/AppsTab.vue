@@ -477,7 +477,7 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .log {
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--dg-surface-2);
   padding: 8px;
   max-height: 420px;
   overflow: auto;
@@ -485,12 +485,12 @@ onMounted(() => {
   white-space: pre-wrap;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }
 .app-link {
-  color: var(--primary-color, #18a058);
+  color: var(--dg-primary);
 }
 .tbl-empty {
   padding: 24px 0;

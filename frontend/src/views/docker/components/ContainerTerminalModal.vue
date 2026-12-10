@@ -409,11 +409,12 @@ const idleRemaining = computed<number | null>(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: rgb(18, 21, 28);
+  /* 终端底=表面令牌（控制室规格 §6：黑底白字改 surface-0/text-1） */
+  background: var(--dg-surface-0);
   border-radius: 4px;
 }
 .ct-holding-text {
-  color: rgb(214, 218, 226);
+  color: var(--dg-text-1);
   font-size: 13px;
 }
 .ct-banner {

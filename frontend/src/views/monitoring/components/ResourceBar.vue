@@ -118,15 +118,16 @@ function go(path: string): void {
   transition: background-color 0.15s ease;
 }
 .cell + .cell {
-  border-left: 1px solid rgba(128, 128, 128, 0.22);
+  border-left: 1px solid var(--dg-line);
   border-radius: 0;
 }
 .cell:hover {
-  background: rgba(128, 128, 128, 0.12);
+  background: var(--dg-surface-3);
 }
+/* 焦点环（控制室规格 §3）：2px accent-nav + offset 2px，键盘可见 */
 .cell:focus-visible {
-  outline: 2px solid rgba(128, 128, 128, 0.5);
-  outline-offset: -2px;
+  outline: 2px solid var(--dg-accent-nav);
+  outline-offset: 2px;
 }
 .num {
   font-size: 26px;

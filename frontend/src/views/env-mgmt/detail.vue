@@ -8,6 +8,9 @@
  * failed 不弹成功、页签顶部常驻警示条 +「重启服务」（二次确认）/「稍后处理」；
  * ③Docker daemon.json 保存前强确认（自动重启 Docker 会中断运行中容器，W-11）；
  * ④超过读取上限的文件不可查看/编辑/保存（D-26）；⑤「保存配置」只提交改动过的项。
+ * v0.7.1（PageSpec v1.8 4.2.10）：第五页签「包与扩展」（仅 profile.packageSupported
+ * 时渲染——Linux 上的 PHP-FPM / Python / Node）承载于 EnvPackagePane；任务 Drawer
+ * 增「环境任务 / 包任务」类型切换，「已有任务进行中」按 ENV_003 的 taskScope 分流文案。
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -38,7 +41,6 @@ import type {
 } from '@/types/env'
 import { ENV_CONFIG_FILE_MAX_BYTES, contentByteLength } from '@/types/env'
 import {
-  ENV_ACCENT,
   appliedToastText,
   applyFailedTitle,
   isRuntimeEnv,
@@ -47,6 +49,7 @@ import {
   switchRelationNote
 } from './envMeta'
 import EnvLogo from './EnvLogo.vue'
+import EnvPackagePane from './components/EnvPackagePane.vue'
 import EnvTaskDrawer from './components/EnvTaskDrawer.vue'
 import { envTaskColumns, envTypeOptions, statusOptions } from './taskColumns'
 
@@ -65,7 +68,7 @@ const envType = computed<EnvType | null>(() => {
 const profile = ref<EnvProfileData | null>(null)
 const loading = ref(false)
 const loadError = ref(false)
-const tab = ref<'service' | 'settings' | 'files' | 'versions'>('service')
+const tab = ref<'service' | 'settings' | 'files' | 'versions' | 'packages'>('service')
 
 const item = computed<EnvItem | null>(() => profile.value?.item ?? null)
 const hasService = computed(() => profile.value?.hasService === true)
@@ -184,6 +187,9 @@ async function loadProfile(): Promise<void> {
     if (isRuntimeEnv(envType.value) || !hasService.value) {
       if (tab.value === 'service') tab.value = (profile.value.settings.length > 0 ? 'settings' : 'versions')
     }
+    // 停在「包与扩展」而该环境不再提供包管理（如换到非 Linux 构建）→ 回到「版本」，
+    // 不让页签组停在一个已不存在的页签上
+    if (tab.value === 'packages' && profile.value.packageSupported !== true) tab.value = 'versions'
   } catch {
     loadError.value = true
   } finally {
@@ -261,12 +267,12 @@ function handleEnvError(e: unknown): void {
     return
   }
   if (e.is('ENV_003')) {
-    message.error('该环境已有任务进行中')
-    const taskId = (e.data as Record<string, unknown> | null)?.taskId
-    if (typeof taskId === 'number') {
-      drawerShow.value = true
-      void store.loadTasks(1).then(() => store.loadTaskDetail(taskId))
-    }
+    const data = e.data as Record<string, unknown> | null
+    // taskScope 区分挡路的是环境任务还是包操作任务（文案与 Drawer 定位随之不同）
+    const kind = data?.taskScope === 'package' ? 'package' : 'env'
+    message.error(kind === 'package' ? '该环境已有包操作任务进行中' : '该环境已有环境任务进行中')
+    const taskId = data?.taskId
+    if (typeof taskId === 'number') openTaskDrawer(kind, taskId)
     return
   }
   if (e.is('ENV_004')) {
@@ -362,7 +368,25 @@ function onDockerConfirm(): void {
 }
 
 const drawerShow = ref(false)
+/** 任务 Drawer 的类型（环境任务 / 包任务）；打开前先定位再显示 */
+const drawerKind = ref<'env' | 'package'>('env')
 const taskColumns = computed(() => envTaskColumns((id) => void store.loadTaskDetail(id)))
+
+/** 打开任务 Drawer：定位类型、拉取该类清单，带 taskId 时顺带定位到任务详情 */
+function openTaskDrawer(kind: 'env' | 'package', taskId?: number): void {
+  drawerKind.value = kind
+  drawerShow.value = true
+  const load = kind === 'package' ? store.loadPackageTasks(1) : store.loadTasks(1)
+  if (taskId === undefined) return
+  void load.then(() => {
+    void (kind === 'package' ? store.loadPackageTaskDetail(taskId) : store.loadTaskDetail(taskId))
+  })
+}
+
+/** 「包与扩展」页签的任务引导（ENV_011 → 包任务；ENV_003 按作用域） */
+function onPackageViewTask(taskId: number, kind: 'env' | 'package'): void {
+  openTaskDrawer(kind, taskId)
+}
 
 async function onInstall(version?: string): Promise<void> {
   if (envType.value === null) return
@@ -370,6 +394,7 @@ async function onInstall(version?: string): Promise<void> {
   try {
     const res = await envInstall(envType.value, version)
     message.success(version ? '切换任务已创建' : '任务已创建')
+    drawerKind.value = 'env'
     drawerShow.value = true
     await store.refreshAfterWrite()
     void store.loadTaskDetail(res.taskId)
@@ -396,6 +421,7 @@ async function onUninstall(): Promise<void> {
     const res = await envUninstall(envType.value)
     message.success('卸载任务已创建')
     uninstallShow.value = false
+    drawerKind.value = 'env'
     drawerShow.value = true
     await store.refreshAfterWrite()
     void store.loadTaskDetail(res.taskId)
@@ -423,6 +449,8 @@ onMounted(() => {
 onUnmounted(() => {
   store.stopPoll()
   store.clearTaskDetail()
+  store.stopPackagePoll()
+  store.clearPackageTaskDetail()
 })
 </script>
 
@@ -442,8 +470,11 @@ onUnmounted(() => {
       </n-result>
 
       <template v-else-if="item !== null">
-        <header class="hero" :style="{ '--env-accent': ENV_ACCENT[envType] }">
-          <env-logo :env-type="envType" :size="52" />
+        <!-- 详情头（控制室规格 4.2，v0.7.1 修过亮）：surface-1 + 1px line + 10px 圆角；
+             无任何渐变/浅色实底填色（过亮事故根因=渐变填底叠 Naive 组件底色变量，
+             暗色下解析出浅色） -->
+        <header class="hero">
+          <env-logo :env-type="envType" :size="48" />
           <div class="hero-text">
             <h1>{{ item.displayName }}</h1>
             <div class="hero-meta">
@@ -451,7 +482,8 @@ onUnmounted(() => {
                 <span class="chip mono" :title="item.version ?? ''">
                   {{ shortEnvVersion(item.version) || '已安装' }}
                 </span>
-                <span v-if="item.unitName !== ''" class="chip" :class="{ live: item.serviceRunning }">
+                <span v-if="item.unitName !== ''" class="chip">
+                  <span class="dot" :class="item.serviceRunning ? 'on' : 'off'"></span>
                   {{ item.serviceRunning ? '运行中' : '已停止' }}
                 </span>
                 <span v-if="item.unitName !== ''" class="chip">
@@ -513,6 +545,7 @@ onUnmounted(() => {
               <div class="stat">
                 <div class="stat-k">运行</div>
                 <div class="stat-v" :class="{ live: item.serviceRunning }">
+                  <span class="dot" :class="item.serviceRunning ? 'on' : 'off'"></span>
                   {{ item.serviceRunning ? '运行中' : '已停止' }}
                 </div>
               </div>
@@ -638,9 +671,10 @@ onUnmounted(() => {
                   {{ shortEnvVersion(item.version) || item.version || '—' }}
                 </div>
                 <div v-if="versionsMeta?.upgradeAvailable === true" class="upgrade-hint">
-                  <n-tag type="warning" size="small" :bordered="false">
+                  <!-- 升级提示（规格 4.2）：--dg-warn 语义 chip（版本号等宽）+ 一行说明 -->
+                  <span class="chip warn mono">
                     有新版本可升{{ versionsMeta.latest ? `：${versionsMeta.latest}` : '' }}
-                  </n-tag>
+                  </span>
                   <span class="upgrade-note">检测基于本机包索引，升级会先刷新索引</span>
                 </div>
               </div>
@@ -678,12 +712,33 @@ onUnmounted(() => {
               </ul>
             </n-spin>
           </n-tab-pane>
+
+          <!-- 包与扩展（v1.8 4.2.10）：仅 profile.packageSupported 渲染；首次进入才挂载，
+               切走后保留（在途任务的终态提示与勾选不丢）。组件自带清单加载与轮询 -->
+          <n-tab-pane
+            v-if="profile?.packageSupported === true"
+            name="packages"
+            tab="包与扩展"
+            display-directive="show:lazy"
+          >
+            <env-package-pane
+              :key="envType"
+              :env-type="envType"
+              :installed="item.installed"
+              :service-running="item.serviceRunning"
+              :restarting="serviceBusy === 'restart'"
+              @view-task="onPackageViewTask"
+              @open-history="openTaskDrawer('package')"
+              @restart-service="onServiceOp('restart')"
+            />
+          </n-tab-pane>
         </n-tabs>
       </template>
     </n-spin>
 
     <env-task-drawer
       v-model:show="drawerShow"
+      v-model:kind="drawerKind"
       :columns="taskColumns"
       :env-type-options="envTypeOptions"
       :status-options="statusOptions"
@@ -749,17 +804,17 @@ onUnmounted(() => {
 .crumb-sep {
   opacity: 0.35;
 }
+/* 详情头（规格 4.2）：surface-1 实底 + 1px line + 10px 圆角。
+   禁止任何渐变/浅色实底填色——不再叠 Naive 组件底色变量（过亮事故根因：
+   渐变填底叠组件底色，暗色下解析出浅色）。 */
 .hero {
-  --env-accent: #18a058;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 18px 18px 16px;
-  border: 1px solid color-mix(in srgb, var(--env-accent) 28%, var(--n-border-color, #3a3a3a));
-  border-radius: 14px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--env-accent) 16%, transparent), transparent 58%),
-    var(--n-color, transparent);
+  padding: 18px;
+  border: 1px solid var(--dg-line);
+  border-radius: 10px;
+  background: var(--dg-surface-1);
   overflow: hidden;
 }
 .hero-text {
@@ -771,6 +826,7 @@ onUnmounted(() => {
   font-size: 20px;
   font-weight: 650;
   letter-spacing: -0.02em;
+  color: var(--dg-text-1);
 }
 .hero-meta {
   display: flex;
@@ -778,28 +834,46 @@ onUnmounted(() => {
   gap: 6px;
   margin-top: 8px;
 }
+/* chip（规格 §3）：中性=surface-2 底+text-2 字；语义=语义色 12% 底+语义色字；全圆 */
 .chip {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   max-width: 100%;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
-  background: rgba(127, 127, 127, 0.12);
+  background: var(--dg-surface-2);
+  color: var(--dg-text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chip.live {
-  color: #18a058;
-  background: rgba(24, 160, 88, 0.14);
+.chip.warn {
+  background: color-mix(in srgb, var(--dg-warn) 12%, transparent);
+  color: var(--dg-warn);
+}
+/* 状态点（规格 §3）：7px 圆点 + 文字成对；运行态外加 3px run 14% 环 */
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--dg-idle);
+}
+.dot.on {
+  background: var(--dg-run);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dg-run) 14%, transparent);
+}
+.dot.off {
+  background: var(--dg-stop);
 }
 .chip.mono,
 .mono,
 .stat-v.mono,
 .ver-id,
 .editor-path {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-family: var(--dg-font-mono);
 }
 .hero-actions {
   display: flex;
@@ -841,26 +915,30 @@ onUnmounted(() => {
 }
 .stat {
   padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--n-border-color);
-  background: rgba(127, 127, 127, 0.05);
+  border-radius: 10px;
+  border: 1px solid var(--dg-line);
+  background: var(--dg-surface-1);
 }
 .stat-k {
   font-size: 12px;
-  opacity: 0.55;
+  color: var(--dg-text-3);
   margin-bottom: 6px;
 }
 .stat-v {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 15px;
   font-weight: 600;
   word-break: break-all;
+  color: var(--dg-text-1);
 }
 .stat-v.live {
-  color: #18a058;
+  color: var(--dg-run);
 }
 .sheet {
-  border: 1px solid var(--n-border-color);
-  border-radius: 12px;
+  border: 1px solid var(--dg-line);
+  border-radius: 10px;
   overflow: hidden;
 }
 .sheet-row {
@@ -869,7 +947,7 @@ onUnmounted(() => {
   gap: 16px;
   align-items: center;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--n-border-color);
+  border-bottom: 1px solid var(--dg-line);
 }
 .sheet-row:has(+ .sheet-foot) {
   border-bottom: 0;
@@ -897,12 +975,12 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   padding: 12px 16px;
-  border-top: 1px solid var(--n-border-color);
-  background: rgba(127, 127, 127, 0.04);
+  border-top: 1px solid var(--dg-line);
+  background: var(--dg-surface-2);
 }
 .editor {
-  border: 1px solid var(--n-border-color);
-  border-radius: 12px;
+  border: 1px solid var(--dg-line);
+  border-radius: 10px;
   overflow: hidden;
 }
 .editor-bar {
@@ -910,8 +988,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  background: rgba(127, 127, 127, 0.06);
-  border-bottom: 1px solid var(--n-border-color);
+  background: var(--dg-surface-2);
+  border-bottom: 1px solid var(--dg-line);
 }
 .editor-path {
   flex: 1;
@@ -923,13 +1001,13 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 .editor-body :deep(textarea) {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12.5px;
   line-height: 1.55;
   border-radius: 0;
 }
 .mono :deep(textarea) {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12.5px;
 }
 .ver-banner {
@@ -939,9 +1017,9 @@ onUnmounted(() => {
   gap: 12px;
   padding: 14px 16px;
   margin-bottom: 12px;
-  border: 1px solid var(--n-border-color);
-  border-radius: 12px;
-  background: rgba(127, 127, 127, 0.05);
+  border: 1px solid var(--dg-line);
+  border-radius: 10px;
+  background: var(--dg-surface-1);
 }
 .upgrade-hint {
   display: flex;
@@ -957,8 +1035,8 @@ onUnmounted(() => {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--n-border-color);
-  border-radius: 12px;
+  border: 1px solid var(--dg-line);
+  border-radius: 10px;
   overflow: hidden;
 }
 .ver-row {
@@ -966,13 +1044,14 @@ onUnmounted(() => {
   align-items: center;
   gap: 12px;
   padding: 11px 16px;
-  border-bottom: 1px solid var(--n-border-color);
+  border-bottom: 1px solid var(--dg-line);
 }
 .ver-row:last-child {
   border-bottom: 0;
 }
+/* 当前版本行：run 语义淡底（12% chip 同口径），不是装饰性填色——承载「哪个在用」状态 */
 .ver-row.current {
-  background: rgba(24, 160, 88, 0.08);
+  background: color-mix(in srgb, var(--dg-run) 10%, transparent);
 }
 .ver-id {
   flex: 1;

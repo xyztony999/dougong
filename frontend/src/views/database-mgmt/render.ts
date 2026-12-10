@@ -1,8 +1,9 @@
 /**
  * database-mgmt 模块内共享渲染助手（清单+治理+浏览页共用：引擎/连接状态/凭据/授权档位 Tag、
- * 实例标识文本组装）。Tag 语义色 = PageSpec 第 3 节颜色方案；redis 引擎紫色无 NTag
- * 语义型 → rgba 语义色（site-mgmt 先例，frontend-rules §4.1 禁大面积硬编码 hex 界内）。
- * v1.4 F2：connStateTag/credentialsTag 外包 NTooltip 语义（文案常量 types/database.ts，
+ * 实例标识文本组装）。Tag 语义色 = PageSpec 第 3 节颜色方案。
+ * 控制室视觉轮（2026-12-09）：redis 引擎不再写死紫色 rgba——令牌表无紫色、引擎非状态，
+ * 按规格 §3 归中性 default chip（偏差 A-F67，规格 §6 硬编码色清扫）。
+ * v1.4 F2：connStateTag/credentialsTag 外包 NTooltip 语义（文案常量 types/database.ts,
  * 治理页/浏览页摘要条复用同一助手自动获益）；F1：redundantSocketTag 冗余 Socket 标注（D-21）。
  */
 import { h } from 'vue'
@@ -22,27 +23,13 @@ import {
   REDUNDANT_SOCKET_TOOLTIP
 } from '@/types/database'
 
-/** redis 引擎紫色（PageSpec 第 3 节 db_engine::redis=purple） */
-const REDIS_TAG_COLOR = {
-  color: 'rgba(112,64,208,0.14)',
-  textColor: 'rgba(112,64,208,1)',
-  borderColor: 'rgba(112,64,208,0.32)'
-} as const
-
 function tag(label: string, type: 'default' | 'info' | 'success' | 'warning' | 'error'): VNode {
   return h(NTag, { type, size: 'small', bordered: false }, { default: () => label })
 }
 
-/** 引擎 Tag：mysql/mariadb=blue（info）、redis=purple（rgba 语义色）、mongodb=green（success，v1.2） */
+/** 引擎 Tag：按字典语义型——mysql/mariadb=blue（info）、mongodb=green（success）、
+ *  redis=中性 default（原紫色 rgba 写死已删，见文件头注释） */
 export function engineTag(engine: string): VNode {
-  if (engine === 'redis') {
-    const d = dictItem(DB_ENGINE, engine)
-    return h(
-      NTag,
-      { size: 'small', bordered: false, color: REDIS_TAG_COLOR },
-      { default: () => d.label }
-    )
-  }
   const d = dictItem(DB_ENGINE, engine)
   return tag(d.label, d.tag === 'info' ? 'info' : d.tag === 'success' ? 'success' : 'default')
 }

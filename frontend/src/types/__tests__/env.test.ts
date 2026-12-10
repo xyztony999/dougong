@@ -15,9 +15,11 @@ import {
 import { ENV_CONFIG_FILE_MAX_BYTES, contentByteLength } from '../env'
 import {
   BOOTSTRAP_STATUS,
+  ENV_PACKAGE_TASK_ACTION,
   ENV_TASK_ACTION,
   ENV_TASK_STATUS,
   ENV_TYPE,
+  PACKAGE_MANAGER,
   PACKAGE_MANAGER_FAMILY
 } from '../enums'
 
@@ -51,6 +53,19 @@ describe('env 字典 S8 锚点（枚举池同值）', () => {
 
   it('PACKAGE_MANAGER_FAMILY 双系三值', () => {
     expect(Object.keys(PACKAGE_MANAGER_FAMILY)).toEqual(['apt', 'dnf', 'yum'])
+  })
+
+  it('PACKAGE_MANAGER 五值（v1.9 入池；distro 显示名「系统包管理器」）', () => {
+    expect(Object.keys(PACKAGE_MANAGER)).toEqual(['npm', 'bun', 'pnpm', 'pip', 'distro'])
+    expect(PACKAGE_MANAGER.distro.label).toBe('系统包管理器')
+    expect(PACKAGE_MANAGER.pnpm.label).toBe('pnpm')
+  })
+
+  it('ENV_PACKAGE_TASK_ACTION 复用 env_task_action 取值域，包语境显示名（v1.9）', () => {
+    expect(Object.keys(ENV_PACKAGE_TASK_ACTION)).toEqual(Object.keys(ENV_TASK_ACTION))
+    expect(ENV_PACKAGE_TASK_ACTION.install.label).toBe('安装包')
+    expect(ENV_PACKAGE_TASK_ACTION.upgrade.label).toBe('升级包')
+    expect(ENV_PACKAGE_TASK_ACTION.uninstall.label).toBe('卸载包')
   })
 
   it('BOOTSTRAP_STATUS 三值（v1.2 安装后配置就绪，D-18）', () => {

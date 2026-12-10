@@ -286,7 +286,7 @@ async function onConfirmSave(): Promise<void> {
 .field-error {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--n-error-color, #d03050);
+  color: var(--dg-stop);
 }
 .field-note {
   margin: 4px 0 0;

@@ -80,7 +80,7 @@ function onCancel(): void {
   max-height: 240px;
   overflow: auto;
   border-radius: 4px;
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--dg-surface-2);
 }
 .item {
   padding: 2px 0;

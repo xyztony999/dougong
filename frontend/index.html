@@ -5,6 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="same-origin" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 界面字体随面板自托管：与脚本同时开始下载，首屏直接按最终字形排版。
+         @font-face 与加载分层见 src/assets/fonts/fonts.css。 -->
+    <link rel="preload" href="./src/assets/fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./src/assets/fonts/noto-sans-sc-ui.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- 主题脚本执行前的页面底色：与 theme.ts 的 --dg-surface-0 同值（这里用不了 CSS 变量），
+         暗色模式下加载期间不再先白一下。 -->
+    <style>
+      html {
+        background: #f2f4f6;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          background: #14181d;
+        }
+      }
+    </style>
     <title>斗拱面板</title>
   </head>
   <body>

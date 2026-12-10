@@ -765,26 +765,26 @@ onUnmounted(() => {
 
 <style scoped>
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.gen { color: var(--text-color-3, #999); font-size: 12px; }
+.gen { color: var(--dg-text-3); font-size: 12px; }
 .pane { padding: 4px 0; }
 .pm2-hint { margin-bottom: 12px; }
 .load-err { margin-bottom: 12px; }
 .ops { display: flex; gap: 4px; flex-wrap: wrap; }
-.app-link { color: var(--primary-color, #18a058); cursor: pointer; }
+.app-link { color: var(--dg-primary); cursor: pointer; }
 .group-title { font-weight: 600; margin: 8px 0; }
-.hint { color: var(--text-color-3, #999); font-size: 12px; margin-left: 8px; }
+.hint { color: var(--dg-text-3); font-size: 12px; margin-left: 8px; }
 .purge { margin: 8px 0; display: flex; align-items: center; gap: 8px; }
 .summary { display: flex; flex-direction: column; gap: 6px; }
 .env-editor { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .env-line { display: flex; }
 .log-head { display: flex; gap: 8px; margin-bottom: 8px; }
-.log { background: rgba(128, 128, 128, 0.08); padding: 8px; max-height: 360px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+.log { background: var(--dg-surface-2); padding: 8px; max-height: 360px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
 .site-row { display: flex; gap: 8px; align-items: center; }
 .health-status { margin-bottom: 10px; }
 .health-note { margin-bottom: 10px; }
 .health-form { margin-top: 4px; }
 .health-hint { margin: -6px 0 10px; }
-.field-err { color: #d03050; font-size: 12px; margin: -8px 0 10px; }
+.field-err { color: var(--dg-stop); font-size: 12px; margin: -8px 0 10px; }
 .health-actions { display: flex; gap: 10px; margin-top: 6px; }
 .tbl-empty { padding: 36px 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 </style>

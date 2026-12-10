@@ -592,8 +592,8 @@ function onSelectTile(mode: HttpsMode): void {
   padding: 14px 16px;
   margin-bottom: 16px;
   border-radius: 8px;
-  border: 1px solid var(--n-border-color);
-  background: var(--n-color-embedded, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--dg-line);
+  background: var(--dg-surface-2);
 }
 .block-alert {
   margin-bottom: 12px;
@@ -637,7 +637,7 @@ function onSelectTile(mode: HttpsMode): void {
   text-align: left;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--n-border-color);
+  border: 1px solid var(--dg-line);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -651,8 +651,8 @@ function onSelectTile(mode: HttpsMode): void {
   opacity: 0.7;
 }
 .tile.active {
-  border-color: var(--n-primary-color, #18a058);
-  box-shadow: inset 0 0 0 1px var(--n-primary-color, #18a058);
+  border-color: var(--dg-primary);
+  box-shadow: inset 0 0 0 1px var(--dg-primary);
 }
 .tile-title {
   font-weight: 600;
@@ -680,7 +680,7 @@ function onSelectTile(mode: HttpsMode): void {
 .mono :deep(textarea),
 .mono :deep(input),
 span.mono {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .key-masked :deep(textarea) {
@@ -710,6 +710,6 @@ span.mono {
 .wait-hint {
   margin: 0;
   font-size: 12px;
-  color: var(--n-warning-color, #d97600);
+  color: var(--dg-warn);
 }
 </style>

@@ -1,18 +1,8 @@
 import type { EnvApplyResult } from '@/types/env'
 import type { EnvType } from '@/types/enums'
 
-/** 品牌色：logo 底与卡片色条 */
-export const ENV_ACCENT: Record<EnvType, string> = {
-  nginx: '#009639',
-  apache: '#d22128',
-  docker: '#2496ed',
-  mysql: '#4479a1',
-  redis: '#dc382d',
-  php_fpm: '#777bb4',
-  mongodb: '#47a248',
-  node: '#5fa04e',
-  python: '#3776ab'
-}
+// 控制室视觉轮（v0.7.1）：原厂商色表已移入 EnvLogo.vue（VENDOR_INK，全前端唯一
+// 写死 hex 的豁免处）——厂商色只作 logo 字形色，不再铺卡底/描卡边。
 
 export function isRuntimeEnv(envType: EnvType): boolean {
   return envType === 'node' || envType === 'python'

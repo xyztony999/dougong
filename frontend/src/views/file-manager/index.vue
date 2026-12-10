@@ -843,13 +843,13 @@ onUnmounted(() => {
   min-height: 120px;
 }
 .dropzone.dragging {
-  border-color: rgba(24, 160, 88, 0.6);
+  border-color: color-mix(in srgb, var(--dg-run) 60%, transparent);
 }
 .empty {
   padding: 32px 0;
 }
 .entry-card {
-  border: 1px solid rgba(128, 128, 128, 0.24);
+  border: 1px solid var(--dg-line);
   border-radius: 6px;
   padding: 8px;
   display: flex;
@@ -857,7 +857,7 @@ onUnmounted(() => {
   gap: 6px;
 }
 .entry-card.selected {
-  border-color: rgba(24, 160, 88, 0.55);
+  border-color: color-mix(in srgb, var(--dg-run) 55%, transparent);
 }
 .card-head {
   display: flex;

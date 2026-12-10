@@ -11,7 +11,6 @@ import {
   CloudUploadOutline,
   ConstructOutline,
   CubeOutline,
-  DiscOutline,
   DocumentTextOutline,
   FlameOutline,
   FolderOutline,
@@ -21,6 +20,7 @@ import {
   PeopleOutline,
   PersonCircleOutline,
   PersonOutline,
+  PowerOutline,
   PulseOutline,
   ServerOutline,
   SettingsOutline,
@@ -84,9 +84,11 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   pulse: PulseOutline,
   trend: TrendingUpOutline,
   // service-mgmt 菜单项（main.go ModuleMenuRegistry 登记名 services；server 为
-  // 预置键保留兼容，未命中兜底 AppsOutline）
-  services: ServerOutline,
-  server: ServerOutline,
+  // 预置键保留兼容，未命中兜底 AppsOutline）。
+  // 图标订正（控制室视觉轮 2026-12-09，规格 §5）：services/server → PowerOutline——
+  // 启停/自启是该页主动作；原 ServerOutline 为椭圆堆叠鼓形，被用户误读为数据库。
+  services: PowerOutline,
+  server: PowerOutline,
   // file-manager 菜单项（main.go 登记名 files；folder 预置键保留兼容，同上兜底口径）
   files: FolderOutline,
   folder: FolderOutline,
@@ -94,8 +96,10 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   // site-mgmt 菜单项（后端模块 todo：「网站管理」globe /「SSL 证书」lock 预置映射，同上兜底口径）
   globe: GlobeOutline,
   lock: LockClosedOutline,
-  // database-mgmt 菜单项（后端模块 todo：「数据库」database 预置映射，同上兜底口径）
-  database: DiscOutline,
+  // database-mgmt 菜单项（后端模块 todo：「数据库」database 预置映射，同上兜底口径）。
+  // 图标订正（规格 §5）：database → ServerOutline——鼓形（椭圆堆叠）是数据库的正宗
+  // 字形；原圆盘图标语义不符。
+  database: ServerOutline,
   // terminal 菜单项（后端模块 todo：ModuleMenuRegistry 登记名暂按 terminal 预置映射；
   // 菜单项仅对 admin 下发——ADR-018 禁 Web 终端，readonly 零可达，服务端不下发即无入口）
   terminal: TerminalOutline,

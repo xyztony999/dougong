@@ -140,7 +140,7 @@ describe('⑤ 日志区：行 key=cursor、分隔行、空态、自动滚动', (
   it('正文纯文本插值渲染（自动转义，不当作 HTML 解析）；等宽长行横向滚动', () => {
     expect(drawerSource).toContain('{{ row.message }}')
     expect(drawerSource).toContain('white-space: pre')
-    expect(drawerSource).toContain('monospace')
+    expect(drawerSource).toContain('var(--dg-font-mono)') // 等宽字体走主题令牌
   })
 
   it('截断分隔行「中间部分日志未显示」（api D-11 truncated）', () => {

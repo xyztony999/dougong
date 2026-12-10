@@ -193,6 +193,6 @@ function handleError(e: unknown): void {
 }
 .mono-input :deep(input),
 .mono-input :deep(textarea) {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
 }
 </style>

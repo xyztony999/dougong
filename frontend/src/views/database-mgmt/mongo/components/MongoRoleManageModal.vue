@@ -193,7 +193,7 @@ async function onRevoke(db: string, role: string): Promise<void> {
   justify-content: space-between;
   padding: 4px 10px;
   border-radius: 4px;
-  background: rgba(128, 128, 128, 0.07);
+  background: var(--dg-surface-2);
 }
 .role-text {
   font-size: 13px;

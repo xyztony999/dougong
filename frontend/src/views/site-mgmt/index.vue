@@ -639,10 +639,10 @@ onMounted(() => {
   padding: 2px 6px;
 }
 .block-row--clickable:hover {
-  background-color: rgba(128, 128, 128, 0.1);
+  background-color: var(--dg-surface-3);
 }
 .block-mono {
-  font-family: monospace;
+  font-family: var(--dg-font-mono);
   opacity: 0.75;
 }
 .page {
@@ -700,7 +700,7 @@ onMounted(() => {
   word-break: break-all;
 }
 .cell-mono {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .empty {

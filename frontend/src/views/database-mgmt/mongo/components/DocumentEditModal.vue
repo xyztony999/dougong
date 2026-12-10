@@ -160,7 +160,7 @@ async function onSubmit(): Promise<void> {
   margin-bottom: 10px;
 }
 .json-editor {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--dg-font-mono);
 }
 .hint {
   font-size: 12px;

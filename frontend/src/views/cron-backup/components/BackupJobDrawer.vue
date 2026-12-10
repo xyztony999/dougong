@@ -636,6 +636,6 @@ function handleError(e: unknown): void {
   gap: 12px;
 }
 .mono-input :deep(input) {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
 }
 </style>

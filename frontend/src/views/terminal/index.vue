@@ -242,10 +242,10 @@ watch(
   height: 100%;
   box-sizing: border-box;
 }
-/* 非激活标签空闲预告后缀（v1.2 第 6 节：橙色，逐分钟刷新） */
+/* 非激活标签空闲预告后缀（v1.2 第 6 节：warn 语义色，逐分钟刷新） */
 .idle-suffix {
   margin-left: 6px;
-  color: #f0a020;
+  color: var(--dg-warn);
   font-size: 12px;
 }
 .new-tab-btn {

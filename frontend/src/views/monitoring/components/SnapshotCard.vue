@@ -72,14 +72,13 @@ function nicRowKey(row: NetInterfaceItem): string {
   return row.name
 }
 
-/** 等宽字体（接口名按系统名原样展示；禁硬编码色，速率双色沿用主题变量） */
-const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-
+/** 网卡名按系统名原样展示：等宽字体走主题令牌 --dg-font-mono（中文也是界面同款） */
 const nicColumns: DataTableColumns<NetInterfaceItem> = [
   {
     title: '网卡',
     key: 'name',
-    render: (row) => h('span', { style: { fontFamily: MONO_FONT, fontSize: '12px' } }, row.name)
+    render: (row) =>
+      h('span', { style: { fontFamily: 'var(--dg-font-mono)', fontSize: '12px' } }, row.name)
   },
   {
     title: '上行',

@@ -19,7 +19,7 @@ import { PACKAGE_MANAGER_FAMILY, dictItem } from '@/types/enums'
 import type { EnvItem } from '@/types/env'
 import { formatTime } from '@/utils/format'
 import EnvTaskDrawer from './components/EnvTaskDrawer.vue'
-import { ENV_ACCENT, installedLabel } from './envMeta'
+import { installedLabel } from './envMeta'
 import EnvLogo from './EnvLogo.vue'
 import { envTaskColumns, envTypeOptions, statusOptions } from './taskColumns'
 import { useRouter } from 'vue-router'
@@ -32,8 +32,11 @@ const router = useRouter()
 /** ---- 任务 Drawer ---- */
 
 const drawerShow = ref(false)
+/** 任务 Drawer 的类型（环境任务 / 包任务）；列表页进入默认「环境任务」 */
+const drawerKind = ref<'env' | 'package'>('env')
 
 function openTasks(): void {
+  drawerKind.value = 'env'
   drawerShow.value = true
   void store.loadTasks(1)
 }
@@ -44,6 +47,7 @@ function onDrawerTaskClick(taskId: number): void {
 
 /** 在途任务「查看」引导（卡片标记 → Drawer 定位任务） */
 function viewRunningTask(taskId: number): void {
+  drawerKind.value = 'env'
   drawerShow.value = true
   void store.loadTasks(1).then(() => store.loadTaskDetail(taskId))
 }
@@ -74,9 +78,19 @@ function handleEnvError(e: unknown): void {
     return
   }
   if (e.is('ENV_003')) {
-    const taskId = (e.data as Record<string, unknown> | null)?.taskId
-    message.error('该环境已有任务进行中')
-    if (typeof taskId === 'number') viewRunningTask(taskId)
+    const data = e.data as Record<string, unknown> | null
+    // taskScope 区分挡路的是环境任务还是包操作任务（文案与 Drawer 定位随之不同）
+    const kind = data?.taskScope === 'package' ? 'package' : 'env'
+    message.error(kind === 'package' ? '该环境已有包操作任务进行中' : '该环境已有环境任务进行中')
+    const taskId = data?.taskId
+    if (typeof taskId === 'number') {
+      drawerKind.value = kind
+      drawerShow.value = true
+      const load = kind === 'package' ? store.loadPackageTasks(1) : store.loadTasks(1)
+      void load.then(() => {
+        void (kind === 'package' ? store.loadPackageTaskDetail(taskId) : store.loadTaskDetail(taskId))
+      })
+    }
     return
   }
   if (e.is('ENV_004')) {
@@ -110,6 +124,20 @@ function installedText(item: EnvItem): { text: string; type: 'default' | 'succes
   return { text: installedLabel(item.version), type: 'success', title: item.version ?? '' }
 }
 
+/** 版本行 chip 的语义类（控制室规格 §3：语义 chip=语义色 12% 底；版本类文字等宽） */
+function installedChipClass(item: EnvItem): string {
+  const t = installedText(item).type
+  if (t === 'success') return 'run mono'
+  if (t === 'warning') return 'warn'
+  return ''
+}
+
+/** 标题行状态点（控制室规格 4.1）：任务进行中=warn（换掉服务态色）；运行=run+3px 环；停止=stop */
+function dotClass(item: EnvItem): string {
+  if (item.runningTaskId !== null) return 'task'
+  return item.serviceRunning === true ? 'on' : 'off'
+}
+
 /** 「有新版本可升」标记（C5）：仅 upgradeAvailable===true 渲染——已是最新（false）
  *  与无法判断（null：未装/通道不可用/检测失败或超时）一律不显示，不冒充结论 */
 function upgradeMark(item: EnvItem): { latest: string; title: string } | null {
@@ -131,6 +159,8 @@ onMounted(() => {
 onUnmounted(() => {
   store.stopPoll()
   store.clearTaskDetail()
+  store.stopPackagePoll()
+  store.clearPackageTaskDetail()
 })
 </script>
 
@@ -157,85 +187,78 @@ onUnmounted(() => {
       </n-alert>
     </n-card>
 
+    <!-- 清单卡（控制室规格 4.1，v0.7.1 修重叠）：固定四行区——标题行（logo+名称单行
+         ellipsis+右侧状态点组）/ 描述 2 行截断 / 版本 chip（等宽）+升级 warning chip
+         独立成行（永不与标题同行）/ 动作右下。彩色边条已删除（无装饰性填色）。 -->
     <div class="grid">
       <article
         v-for="item in store.items"
         :key="item.envType"
         class="env-tile"
         :class="{ clickable: item.installed === true }"
-        :style="{ '--env-accent': ENV_ACCENT[item.envType] }"
         @click="item.installed === true && router.push(`/env/${item.envType}`)"
       >
-        <span class="rail"></span>
-        <div class="tile-body">
-          <div class="tile-head">
-            <env-logo :env-type="item.envType" :size="42" />
-            <div class="tile-id">
-              <div class="env-title">
-                {{ item.displayName }}
-                <n-tag v-if="item.runningTaskId !== null" type="info" size="small" :bordered="false">
-                  任务进行中
-                </n-tag>
-              </div>
-              <div class="env-desc">{{ item.description }}</div>
-            </div>
-            <n-tag
-              class="ver-tag"
-              :type="installedText(item).type"
-              size="small"
-              :bordered="false"
-              :title="installedText(item).title || undefined"
-            >
-              {{ installedText(item).text }}
-            </n-tag>
-            <n-tag
-              v-if="upgradeMark(item) !== null"
-              type="warning"
-              size="small"
-              :bordered="false"
-              :title="upgradeMark(item)?.title"
-            >
-              有新版本可升
-            </n-tag>
-          </div>
-          <div v-if="item.installed !== false && item.unitName !== ''" class="env-service">
-            <template v-if="item.serviceRunning !== null">
-              <span class="dot" :class="{ on: item.serviceRunning }"></span>
-              {{ item.serviceRunning ? '运行中' : '已停止' }}
-              <span class="sep">·</span>
-              自启{{ item.serviceEnabled ? '开' : '关' }}
+        <div class="tile-head">
+          <env-logo :env-type="item.envType" :size="40" />
+          <div class="env-name">{{ item.displayName }}</div>
+          <div class="tile-status">
+            <span v-if="item.runningTaskId !== null" class="chip warn">任务进行中</span>
+            <template v-if="item.installed !== false && item.unitName !== ''">
+              <template v-if="item.serviceRunning !== null">
+                <span class="dot" :class="dotClass(item)"></span>
+                <span class="status-text">{{ item.serviceRunning ? '运行中' : '已停止' }}</span>
+                <span class="status-text sep">·</span>
+                <span class="status-text">自启{{ item.serviceEnabled ? '开' : '关' }}</span>
+              </template>
+              <span v-else class="status-text">服务状态未知</span>
             </template>
-            <span v-else class="env-unit-none">服务状态未知</span>
           </div>
-          <div class="tile-foot" @click.stop>
+        </div>
+        <div class="env-desc">{{ item.description }}</div>
+        <div class="tile-ver">
+          <span
+            class="chip"
+            :class="installedChipClass(item)"
+            :title="installedText(item).title || undefined"
+          >
+            {{ installedText(item).text }}
+          </span>
+          <span
+            v-if="upgradeMark(item) !== null"
+            class="chip warn"
+            :title="upgradeMark(item)?.title"
+          >
+            有新版本可升
+          </span>
+        </div>
+        <div class="tile-foot" @click.stop>
+          <n-button
+            v-if="item.runningTaskId !== null"
+            size="tiny"
+            text
+            type="primary"
+            @click="viewRunningTask(item.runningTaskId ?? 0)"
+          >
+            查看任务
+          </n-button>
+          <template v-if="authStore.isAdmin && store.channel.available">
             <n-button
-              v-if="item.runningTaskId !== null"
-              size="tiny"
-              text
+              v-if="item.installed === true"
+              size="small"
               type="primary"
-              @click="viewRunningTask(item.runningTaskId ?? 0)"
+              @click="router.push(`/env/${item.envType}`)"
             >
-              查看任务
+              设置
             </n-button>
-            <template v-if="authStore.isAdmin && store.channel.available">
-              <n-button
-                v-if="item.installed === true"
-                size="small"
-                type="primary"
-                @click="router.push(`/env/${item.envType}`)"
-              >
-                设置
-              </n-button>
-              <n-popconfirm v-else-if="item.installed === false" @positive-click="onInstall(item)">
-                <template #trigger>
-                  <n-button size="small" type="primary" :loading="installing === item.envType">
-                    安装
-                  </n-button>
-                </template>
-                将安装 {{ item.displayName }}，大约几分钟。
-              </n-popconfirm>
-            </template>
-          </div>
+            <n-popconfirm v-else-if="item.installed === false" @positive-click="onInstall(item)">
+              <template #trigger>
+                <n-button size="small" type="primary" :loading="installing === item.envType">
+                  安装
+                </n-button>
+              </template>
+              将安装 {{ item.displayName }}，大约几分钟。
+            </n-popconfirm>
+          </template>
         </div>
       </article>
     </div>
@@ -243,6 +266,7 @@ onUnmounted(() => {
     <!-- 任务 Drawer -->
     <env-task-drawer
       v-model:show="drawerShow"
+      v-model:kind="drawerKind"
       :columns="taskColumns"
       :env-type-options="envTypeOptions"
       :status-options="statusOptions"
@@ -272,94 +296,118 @@ onUnmounted(() => {
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
 }
+/* 卡片（规格 §3）：surface-1 + 1px line + 10px 圆角；无彩色边条；hover 只提亮 border */
 .env-tile {
-  --env-accent: #18a058;
   display: flex;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--n-border-color);
-  background: var(--n-color, transparent);
-  min-height: 148px;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dg-line);
+  background: var(--dg-surface-1);
+  transition: border-color 0.15s ease;
 }
 .env-tile.clickable {
   cursor: pointer;
 }
 .env-tile.clickable:hover {
-  border-color: color-mix(in srgb, var(--env-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--env-accent) 7%, var(--n-color, transparent));
+  border-color: color-mix(in srgb, var(--dg-primary) 35%, var(--dg-line));
 }
-.rail {
-  width: 4px;
-  flex-shrink: 0;
-  background: var(--env-accent);
-}
-.tile-body {
-  flex: 1;
-  padding: 14px 16px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
+/* 行 1：logo + 名称（单行 ellipsis）+ 右侧状态点组（flex 不压缩） */
 .tile-head {
   display: flex;
   gap: 12px;
-  align-items: flex-start;
+  align-items: center;
+  min-width: 0;
 }
-.tile-id {
+.env-name {
   flex: 1;
   min-width: 0;
-}
-.env-title {
   font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ver-tag {
-  flex-shrink: 0;
-  max-width: 9.5rem;
-  min-width: 0;
-}
-.ver-tag :deep(.n-tag__content) {
+  font-size: 15px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--dg-text-1);
 }
-.env-desc {
-  margin-top: 2px;
-  font-size: 12px;
-  opacity: 0.7;
-  line-height: 1.4;
-}
-.env-service {
-  font-size: 12px;
-  opacity: 0.8;
+.tile-status {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: 12px;
 }
+/* 状态点（规格 §3）：7px 圆点 + text-2 文字成对；运行态外加 3px run 14% 环 */
 .dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #6b7280;
+  flex: none;
+  background: var(--dg-idle);
 }
 .dot.on {
-  background: #18a058;
+  background: var(--dg-run);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dg-run) 14%, transparent);
+}
+.dot.off {
+  background: var(--dg-stop);
+}
+.dot.task {
+  background: var(--dg-warn);
+}
+.status-text {
+  color: var(--dg-text-2);
 }
 .sep {
   opacity: 0.4;
 }
-.env-unit-none {
+/* 行 2：描述 2 行截断 */
+.env-desc {
   font-size: 12px;
-  opacity: 0.55;
+  color: var(--dg-text-2);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+/* 行 3：版本 chip + 升级 chip——独立成行，永不与标题同行（v0.7.1 修重叠） */
+.tile-ver {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* chip（规格 §3）：中性=surface-2 底+text-2 字；语义=语义色 12% 底+语义色字；全圆 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--dg-surface-2);
+  color: var(--dg-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip.run {
+  background: color-mix(in srgb, var(--dg-run) 12%, transparent);
+  color: var(--dg-run);
+}
+.chip.warn {
+  background: color-mix(in srgb, var(--dg-warn) 12%, transparent);
+  color: var(--dg-warn);
+}
+/* 版本类 chip 内文字等宽（规格 §1.3） */
+.chip.mono {
+  font-family: var(--dg-font-mono);
+}
+/* 行 4：动作右下 */
 .tile-foot {
   margin-top: auto;
   display: flex;

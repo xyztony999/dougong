@@ -130,24 +130,24 @@ function onTailChange(tail: number): void {
 }
 .follow-on {
   font-size: 12px;
-  color: rgba(32, 128, 240, 1);
+  color: var(--dg-primary);
 }
 .follow-end {
   font-size: 12px;
   opacity: 0.75;
 }
 .follow-end.error {
-  color: rgba(208, 48, 80, 1);
+  color: var(--dg-stop);
 }
 .log-lines {
   max-height: 320px;
   min-height: 120px;
   overflow: auto;
-  border: 1px solid rgba(128, 128, 128, 0.25);
+  border: 1px solid var(--dg-line);
   border-radius: 3px;
   padding: 8px;
-  background: rgba(128, 128, 128, 0.06);
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  background: var(--dg-surface-2);
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;

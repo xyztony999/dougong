@@ -202,7 +202,7 @@ async function submit(recursiveFlag: boolean): Promise<void> {
 .recursive {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid rgba(128, 128, 128, 0.2);
+  border-top: 1px solid var(--dg-line);
 }
 .recursive-hint {
   margin-top: 6px;

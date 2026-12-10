@@ -4,6 +4,9 @@
  * 一次+手动刷新——列表页保守手动）+ 详情区（概要/失败原因/输出尾部等宽块；
  * running/pending 态 5s 轮询终态即停，轮询由 envStore 承载、页面 onUnmounted
  * 清理）。两角色可看（ADR-018），无操作按钮。
+ * v1.8：顶部增任务类型切换——「环境任务」（env_install_task）/「包任务」
+ * （env_package_task，4.3.3）；默认停留「环境任务」，父组件经 v-model:kind 定位
+ * （「包任务历史」入口与包操作相关引导直接落到「包任务」）。
  */
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import type { EnvTaskItem } from '@/types/env'
@@ -11,6 +14,7 @@ import type { EnvTaskStatus, EnvType } from '@/types/enums'
 import { useEnvStore } from '@/stores/env'
 import { ENV_TASK_ACTION, ENV_TASK_STATUS, dictItem } from '@/types/enums'
 import { formatDateTime } from '@/utils/format'
+import EnvPackageTaskPanel from './EnvPackageTaskPanel.vue'
 
 defineProps<{
   columns: DataTableColumns<EnvTaskItem>
@@ -19,7 +23,19 @@ defineProps<{
 }>()
 
 const show = defineModel<boolean>('show', { default: false })
+/** 任务类型（环境任务 / 包任务）；未绑定时停留在「环境任务」 */
+const kind = defineModel<'env' | 'package'>('kind', { default: 'env' })
+
 const store = useEnvStore()
+
+/** 用户在 Drawer 内切换类型 → 拉取对应清单（程序化定位由父组件自行拉取，不走这里） */
+function onKindChange(k: string): void {
+  if (k === 'package') {
+    void store.loadPackageTasks(1)
+  } else {
+    void store.loadTasks(1)
+  }
+}
 
 function onFilterEnvType(v: string | null): void {
   store.setTaskFilter(v as EnvType | null, store.taskFilter.status)
@@ -33,6 +49,9 @@ function onFilterStatus(v: string | null): void {
 <template>
   <n-drawer v-model:show="show" :width="760" placement="right">
     <n-drawer-content closable title="环境变更任务">
+      <!-- 任务类型切换（v1.8 4.3）：两类型两角色同等可看 -->
+      <n-tabs v-model:value="kind" type="segment" size="small" class="kind-tabs" @update:value="onKindChange">
+        <n-tab-pane name="env" tab="环境任务">
       <!-- 筛选区 -->
       <div class="filters">
         <n-select
@@ -153,13 +172,20 @@ function onFilterStatus(v: string | null): void {
         </div>
       </template>
       <n-empty v-else description="从上方任务列表点击「详情」查看" size="small" />
+        </n-tab-pane>
+        <n-tab-pane name="package" tab="包任务">
+          <!-- 包任务（4.3.3）：筛选 + 列表 + 详情，状态与轮询同走 envStore -->
+          <env-package-task-panel />
+        </n-tab-pane>
+      </n-tabs>
     </n-drawer-content>
   </n-drawer>
 </template>
 
-
-
 <style scoped>
+.kind-tabs {
+  margin-bottom: 12px;
+}
 .filters {
   display: flex;
   gap: 8px;
@@ -174,10 +200,11 @@ function onFilterStatus(v: string | null): void {
   margin: 10px 0 4px;
 }
 .tail {
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--dg-surface-2);
   border-radius: 4px;
   padding: 10px;
   font-size: 12px;
+  font-family: var(--dg-font-mono);
   max-height: 260px;
   overflow: auto;
   white-space: pre-wrap;

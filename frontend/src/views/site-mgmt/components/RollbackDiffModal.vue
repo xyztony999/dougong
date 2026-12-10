@@ -71,12 +71,12 @@ const show = computed<boolean>({
   margin: 0;
   padding: 8px 12px 8px 28px;
   border-radius: 4px;
-  background-color: rgba(240, 160, 32, 0.08);
+  background-color: color-mix(in srgb, var(--dg-warn) 12%, transparent);
   max-height: 160px;
   overflow: auto;
 }
 .error-line {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   line-height: 1.7;
   word-break: break-all;
@@ -88,14 +88,14 @@ const show = computed<boolean>({
   margin: 0;
   padding: 10px 12px;
   border-radius: 4px;
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   line-height: 1.6;
   max-height: 240px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
-  background-color: rgba(128, 128, 128, 0.1);
+  background-color: var(--dg-surface-2);
 }
 .footer {
   display: flex;

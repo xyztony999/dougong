@@ -165,7 +165,7 @@ watch(
   opacity: 0.6;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }

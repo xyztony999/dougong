@@ -191,11 +191,11 @@ async function onUnbind(): Promise<void> {
   padding: 14px 16px;
   margin-bottom: 16px;
   border-radius: 8px;
-  border: 1px solid var(--n-border-color);
-  background: var(--n-color-embedded, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--dg-line);
+  background: var(--dg-surface-2);
 }
 .bind-hero.bound {
-  border-color: rgba(24, 160, 88, 0.35);
+  border-color: color-mix(in srgb, var(--dg-run) 35%, transparent);
 }
 .bind-kicker {
   font-size: 12px;
@@ -216,7 +216,7 @@ async function onUnbind(): Promise<void> {
   opacity: 0.75;
 }
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 15px;
   letter-spacing: 0.01em;
 }

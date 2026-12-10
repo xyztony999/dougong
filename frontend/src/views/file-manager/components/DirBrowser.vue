@@ -75,7 +75,7 @@ function enter(c: Crumb): void {
   min-height: 160px;
   max-height: 260px;
   overflow: auto;
-  border: 1px solid rgba(128, 128, 128, 0.2);
+  border: 1px solid var(--dg-line);
   border-radius: 4px;
   padding: 4px;
 }
@@ -89,10 +89,11 @@ function enter(c: Crumb): void {
   font-size: 13px;
 }
 .dir-row:hover {
-  background: rgba(128, 128, 128, 0.1);
+  background: var(--dg-surface-3);
 }
 .icon {
-  color: cornflowerblue;
+  /* 目录图标=链接/主色语义（原 cornflowerblue 写死色名一并清扫） */
+  color: var(--dg-primary);
   flex-shrink: 0;
 }
 .name {

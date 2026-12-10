@@ -1,11 +1,27 @@
 <script setup lang="ts">
 import type { EnvType } from '@/types/enums'
-import { ENV_ACCENT } from './envMeta'
 
 defineProps<{
   envType: EnvType
   size?: number
 }>()
+
+/**
+ * 厂商品牌字形色表（控制室规格 §1.2/§6：全前端唯一允许写死 hex 的地方）——
+ * logo 保留字形与品牌字色（降为 85% 不透明），但不再给卡片/底衬铺厂商色：
+ * 底衬一律 surface-2 + 1px line（--dg-* 令牌），厂商色不参与状态表达。
+ */
+const VENDOR_INK: Record<EnvType, string> = {
+  nginx: '#009639',
+  apache: '#d22128',
+  docker: '#2496ed',
+  mysql: '#4479a1',
+  redis: '#dc382d',
+  php_fpm: '#777bb4',
+  mongodb: '#47a248',
+  node: '#5fa04e',
+  python: '#3776ab'
+}
 
 /** Simple Icons 官方字形（viewBox 0 0 24 24），品牌色走 currentColor */
 const PATHS: Record<EnvType, string> = {
@@ -47,9 +63,7 @@ const LABELS: Record<EnvType, string> = {
     :style="{
       width: `${size ?? 40}px`,
       height: `${size ?? 40}px`,
-      background: `color-mix(in srgb, ${ENV_ACCENT[envType]} 18%, transparent)`,
-      boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${ENV_ACCENT[envType]} 28%, transparent)`,
-      color: ENV_ACCENT[envType]
+      color: VENDOR_INK[envType]
     }"
     role="img"
     :aria-label="LABELS[envType]"
@@ -61,16 +75,20 @@ const LABELS: Record<EnvType, string> = {
 </template>
 
 <style scoped>
+/* 底衬=surface-2 + 1px line（规格 4.1）；厂商色只落在字形上，85% 不透明 */
 .logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: 10px;
   flex-shrink: 0;
+  background: var(--dg-surface-2);
+  border: 1px solid var(--dg-line);
 }
 .logo svg {
   width: 58%;
   height: 58%;
   display: block;
+  opacity: 0.85;
 }
 </style>

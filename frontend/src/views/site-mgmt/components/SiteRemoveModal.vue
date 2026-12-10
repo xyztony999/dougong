@@ -438,7 +438,7 @@ async function submitUnmanage(): Promise<void> {
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: 4px;
-  background-color: rgba(128, 128, 128, 0.08);
+  background-color: var(--dg-surface-2);
 }
 .root-switch {
   display: flex;
@@ -459,7 +459,7 @@ async function submitUnmanage(): Promise<void> {
   margin-top: 14px;
 }
 .mono {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }

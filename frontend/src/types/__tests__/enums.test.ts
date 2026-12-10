@@ -1,21 +1,21 @@
 /**
  * 审计动作码中文释义字典测试（v0.7 Gate 1 W-01 落实；v0.7.0 补发 Gate 1 W-06 同值钉死基线
- * 随 api-account-auth.md v2.5 字典 170→173）：
- * 唯一数据源 = api-account-auth.md v2.5 §3.4「审计动作码中文释义」173 码全量——
- * 计数（173）、模块分组前缀计数、锚点释义逐字对齐字典（含面板证书生命周期三码）、
+ * 随 api-account-auth.md v2.5 字典 170→173；v0.7.1 随 api v2.6 包与扩展管理四码 173→177）：
+ * 唯一数据源 = api-account-auth.md v2.6 §3.4「审计动作码中文释义」177 码全量——
+ * 计数（177）、模块分组前缀计数、锚点释义逐字对齐字典（含面板证书生命周期三码、包与扩展管理四码）、
  * 既有各轮登记码全部仍在（合并不丢失）、释义文案卫生（非空、无错误码字样、无感叹号/emoji）。
  */
 import { describe, expect, it } from 'vitest'
 import { AUDIT_ACTION_CODES, AUDIT_ACTION_TEXT } from '../enums'
 
-/** 各模块码数（按 api v2.5 §3.4 字典表分组；app_site_linked 为 app-mgmt/docker-mgmt 双模块单行） */
+/** 各模块码数（按 api v2.6 §3.4 字典表分组；app_site_linked 为 app-mgmt/docker-mgmt 双模块单行） */
 const MODULE_TOTALS: ReadonlyArray<{ prefix: string; count: number; note: string }> = [
   { prefix: 'panel_', count: 10, note: 'panel-core 10（v0.7.0 补发 +3）' },
   { prefix: 'dbt_', count: 7, note: 'db-tools 7' },
   { prefix: 'mongo_', count: 10, note: 'database-mgmt mongo 侧 10' },
   { prefix: 'firewall_', count: 8, note: 'firewall 8' },
   { prefix: 'terminal_', count: 2, note: 'terminal 2' },
-  { prefix: 'env_', count: 12, note: 'env-mgmt 12' },
+  { prefix: 'env_', count: 16, note: 'env-mgmt 16（v0.7.1 包与扩展管理 +4）' },
   { prefix: 'file_', count: 11, note: 'file-manager file_ 前缀 11' }
 ]
 
@@ -28,12 +28,12 @@ const ACCOUNT_AUTH_CODES: readonly string[] = [
   'webauthn_registered'
 ]
 
-describe('审计动作码字典（api-account-auth.md v2.5 §3.4，173 码）', () => {
-  it('全量 173 码：键数与 AUDIT_ACTION_CODES 一致且无重复', () => {
+describe('审计动作码字典（api-account-auth.md v2.6 §3.4，177 码）', () => {
+  it('全量 177 码：键数与 AUDIT_ACTION_CODES 一致且无重复', () => {
     const keys = Object.keys(AUDIT_ACTION_TEXT)
-    expect(keys.length).toBe(173)
+    expect(keys.length).toBe(177)
     expect(new Set(keys).size).toBe(keys.length)
-    expect(AUDIT_ACTION_CODES.length).toBe(173)
+    expect(AUDIT_ACTION_CODES.length).toBe(177)
   })
 
   it('模块分组前缀计数与字典表一致', () => {
@@ -82,6 +82,11 @@ describe('审计动作码字典（api-account-auth.md v2.5 §3.4，173 码）', 
     expect(AUDIT_ACTION_TEXT.row_deleted).toBe('删除数据行')
     expect(AUDIT_ACTION_TEXT.trash_restored).toBe('还原回收站文件')
     expect(AUDIT_ACTION_TEXT.app_site_linked).toBe('创建应用站点')
+    // v0.7.1 包与扩展管理四码（api-env-mgmt.md v1.9 动作码映射 / api-account-auth.md v2.6，释义逐字）
+    expect(AUDIT_ACTION_TEXT.env_package_install_started).toBe('开始安装包')
+    expect(AUDIT_ACTION_TEXT.env_package_upgrade_started).toBe('开始升级包')
+    expect(AUDIT_ACTION_TEXT.env_package_uninstall_started).toBe('开始卸载包')
+    expect(AUDIT_ACTION_TEXT.env_package_task_finished).toBe('结束包操作任务')
   })
 
   it('其它轮次已登记的既有码全部仍在（合并不丢失）', () => {

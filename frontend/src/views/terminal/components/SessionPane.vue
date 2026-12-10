@@ -283,7 +283,8 @@ function closeTab(): void {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: rgb(18, 21, 28);
+  /* 终端底=表面令牌（控制室规格 §6：黑底白字改 surface-0/text-1） */
+  background: var(--dg-surface-0);
   border-radius: 4px;
   overflow: hidden;
 }

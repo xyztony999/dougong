@@ -1405,7 +1405,7 @@ async function doComposeCreate(): Promise<void> {
   opacity: 0.55;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }

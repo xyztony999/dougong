@@ -684,11 +684,11 @@ onUnmounted(() => {
   display: inline-block;
 }
 :deep(.cert-expiring-row) td {
-  background-color: rgba(240, 160, 32, 0.09);
+  background-color: color-mix(in srgb, var(--dg-warn) 10%, transparent);
 }
 .ref-list {
   white-space: pre-line;
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .ref-alert {
@@ -704,7 +704,7 @@ onUnmounted(() => {
   line-height: 1.8;
 }
 .mono {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 11px;
   opacity: 0.6;
   word-break: break-all;

@@ -347,14 +347,14 @@ onMounted(() => {
   padding: 24px 0;
 }
 .id-cell {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .json-summary {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 </style>

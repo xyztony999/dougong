@@ -94,7 +94,7 @@ function onSubmit(): void {
   opacity: 0.6;
 }
 .iface-name {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 13px;
 }
 .bind-error {

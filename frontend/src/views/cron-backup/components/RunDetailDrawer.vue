@@ -299,16 +299,16 @@ function fileRowKey(row: BackupRunFile): string {
   opacity: 0.6;
 }
 .mono {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
   word-break: break-all;
 }
 .failed-source .mono {
-  color: rgba(255, 80, 80, 0.9);
+  color: var(--dg-stop);
 }
 .failed-mark {
   font-size: 12px;
-  color: rgba(255, 80, 80, 0.9);
+  color: var(--dg-stop);
 }
 .artifact-meta {
   margin-top: 8px;

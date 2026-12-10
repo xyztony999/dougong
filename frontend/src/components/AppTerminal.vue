@@ -10,6 +10,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { onMounted, onUnmounted, ref } from 'vue'
+import { FONT_FAMILY_MONO } from '@/theme'
 
 const emit = defineEmits<{
   /** 键入（UTF-16 字符串；方向键等功能键为转义序列——Base64 编码归上层） */
@@ -22,6 +23,24 @@ const host = ref<HTMLDivElement | null>(null)
 let term: Terminal | null = null
 let fitAddon: FitAddon | null = null
 let observer: ResizeObserver | null = null
+
+/**
+ * xterm 主题取控制室令牌（规格 §6：终端黑底白字改 surface-0/text-1 变量）。
+ * canvas 渲染解析不了 CSS 变量——挂载时读 documentElement 上的计算值（App.vue 按
+ * 当前主题写入）；变量缺失时返回 undefined，落 xterm 自带默认色。
+ */
+function cssColor(name: string): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v === '' ? undefined : v
+}
+
+/** 6 位 hex → 8 位带 alpha hex（xterm 选区色用；源码不落 rgba 字面量） */
+function withAlpha(hex: string | undefined, alpha: number): string | undefined {
+  if (hex === undefined || !/^#[0-9a-fA-F]{6}$/.test(hex)) return hex
+  const a = Math.round(alpha * 255).toString(16).padStart(2, '0')
+  return hex + a
+}
 
 /** 适配容器尺寸（隐藏 pane 宽高为 0 时跳过——n-tabs display-directive=show 隐藏态） */
 function fit(): void {
@@ -40,15 +59,16 @@ onMounted(() => {
   term = new Terminal({
     // 光标主题/字号：固定默认值（PageSpec 4.1——全局设置面未定义，不虚构）
     fontSize: 14,
-    fontFamily: 'Consolas, "Courier New", monospace',
+    // 与日志、配置同一条等宽字体栈（theme.ts）。xterm 画布不认 CSS 变量，这里取具体值
+    fontFamily: FONT_FAMILY_MONO,
     cursorBlink: true,
     // 缓冲上限防内存膨胀（stack-specs frontend-03 §5.2）
     scrollback: 5000,
     theme: {
-      background: 'rgb(18, 21, 28)',
-      foreground: 'rgb(214, 218, 226)',
-      cursor: 'rgb(150, 190, 255)',
-      selectionBackground: 'rgba(96, 132, 196, 0.35)'
+      background: cssColor('--dg-surface-0'),
+      foreground: cssColor('--dg-text-1'),
+      cursor: cssColor('--dg-primary'),
+      selectionBackground: withAlpha(cssColor('--dg-primary'), 0.35)
     }
   })
   fitAddon = new FitAddon()
@@ -106,6 +126,6 @@ defineExpose({
 .app-terminal {
   height: 100%;
   min-height: 0;
-  background: rgb(18, 21, 28);
+  background: var(--dg-surface-0);
 }
 </style>

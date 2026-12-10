@@ -399,7 +399,7 @@ onUnmounted(() => {
   font-size: 13px;
 }
 .mono {
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--dg-font-mono);
   font-size: 12px;
 }
 .footer {

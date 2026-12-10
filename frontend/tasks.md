@@ -1385,3 +1385,129 @@ W1/W2 维持报告原判（WARN 非本轮 FAIL 修复项）：views/monitoring �
 - [x] 主会话处置（2026-12-01）：①既有 containerTerminal.test.ts「endpoint 注入…」全量并行时撞 5s 默认预算（体内 resetModules 后动态 import 整个 terminal store，耗时在转译不在逻辑）——为该用例单独放宽超时（it 第三参 30000），改后全量 63 文件 1057 过 + 4 todo；②块级切换前端注释中残留的「v0.8」版本标注（实际并入 v0.7.0 重发）订正为 v0.7.0（12 处，仅注释）。
 - [x] 给 Gate 2：①实机冒烟路径——换绑定域名后：设置页出现域名不符警示+tag → 「为当前域名申请」替换式重签（≤2 分钟同步等待）→ 警示消失；证书页顶卡「不符」→行操作「安装到面板」（覆盖域名行）→ 行「已安装到面板」tag →「从面板解除」→ https_mode=off；模式切换后三处待重启呈现与重启后消失；②PANEL_015/CERT_001 兜底文案仅在预禁绕过（数据陈旧）时出现；③跨层断言占位（4 条 it.todo）在后端落齐的批次必须补真并删除占位说明。
 - CHANGELOG 素材：换域名后面板证书不再「装不上也解不掉」——设置页与证书页会明确提示「证书属于旧域名，需要为新域名单独申请」，一键为新域名重新签发；网站管理证书页顶部新增「面板访问证书」卡，可查看面板证书来源、覆盖域名、有效期、与绑定域名是否相符及当前 HTTPS 模式；证书清单中正在被面板使用的证书带「已安装到面板」标识，并可直接「安装到面板」「从面板解除」（解除后面板改用明文 HTTP，重启面板服务后生效）；HTTPS 模式的修改改为明确提示「重启面板服务后生效」，待重启期间页面常驻提示当前仍按启动时方式提供服务。升级注意：面板证书的解除入口从站点「解除部署」中分离，此前对旧域名证书解除部署报错（站点未部署此证书）的情况改用「从面板解除」。
+
+## v0.7.1 视觉轮：控制室主题（2026-12-09，visual-theme-control-room-2026-12-09.md v1.1）
+
+- [x] 令牌落地：theme.ts 重写为 TOKENS（暗=主/亮=镜像）+ DG_CSS_VARS + buildOverrides() 程序化产出 Naive themeOverrides；App.vue 把 --dg-* 写到 documentElement；全局 :focus-visible 焦点环。
+- [x] 环境卡四行区（删 .rail 彩条、版本行独立）与详情头（surface-1 实底，删 color-mix 渐变与 var(--n-color) 依赖）；EnvLogo 底衬改 surface-2；侧栏图标 services/server→PowerOutline、database→ServerOutline。
+- [x] 硬编码色清扫 30 文件：门禁 grep `#[0-9a-fA-F]{6}|rgba?\(` 86 处/35 文件 → 9 处/1 文件（仅 EnvLogo 厂商字形表 VENDOR_INK，带豁免注释）；另清 cornflowerblue 与 --n-* 组件色依赖。
+- [x] 偏差登记（编号接续 A-F66）：
+  A-F67 redis 引擎 Tag 的紫色 rgba 删除→中性 default chip（令牌表无紫；引擎不是状态）；
+  A-F68 xterm canvas 不解析 CSS 变量→挂载时读 documentElement 计算值；选区色用 8 位 hex alpha（源码不落 rgba 字面量）；
+  A-F69 DirBrowser 图标色名 cornflowerblue 一并改 --dg-primary；
+  A-F70 ResourceBar 焦点环 offset -2px→2px（规格 §3），并加全局 :focus-visible 规则；
+  A-F71 版本行 chip 沿用 installedLabel 文案（「已安装 · x.y.z」、title 全版本）、「自启开/关」留标题行状态组——规格 4.1 草图画裸版本号且未画自启，任务口径要求 chip 文字沿用现状、信息零丢失；
+  A-F72 截图宿主（Windows）无包管理器，环境卡呈「未探测」中性 chip——结构由源码断言与详情页目视保证。
+
+## v0.7.1 字体轮：自托管 Roboto + Noto Sans SC（2026-12-09，规格 v1.1 §2.1）
+
+- [x] 资产：scripts/fonts/build-ui-fonts.py（上游版本与哈希钉死；语料=前端源码+后端源码+Naive 中文语言包，去注释）产出 src/assets/fonts/ 下 10 个 woff2 + fonts.css + ui-corpus.txt；首屏预加载 Roboto 32 KB + 思源界面子集 262 KB，常用汉字余量 8 片约 813 KB 按需加载；许可证 LICENSE-*.txt（SIL OFL 1.1）。
+- [x] 接线：theme.ts 字体栈；index.html 预加载两条 + 加载期底色；main.ts 引入 fonts.css 并在挂载前等字体（≤1500 ms）；字体守卫 src/__tests__/fonts.test.ts 9 条（变异检验：缺字/外部字体地址各一处均能抓住）。
+- [x] 等宽收口：FONT_FAMILY_MONO 导出 + --dg-font-mono 令牌（App.vue 下发）；视图层 38 处写死栈（6 种写法）→ var(--dg-font-mono)；xterm 取同一条栈。
+- [x] 验证：typecheck 绿；vitest 67 文件 1100/1100；build 绿（预加载改写为带哈希地址，10 个 woff2 进 dist）；e2e 21/21；实页截图暗/亮各 5 页，监控页 209 个文字元素回退系统字体 0 处；首屏渲染时字体已就绪（正常网络 0.1 秒；模拟弱网 1.6 Mbps/150 ms 下 2.5 秒）。
+- [x] 偏差登记：
+  A-F73 中文下限字重取 430 而非 400（非标准字重）：实测 Windows 100% 缩放 12px/13px 中文，Noto 400 的像素墨量比雅黑浅 17%/12%，430 只浅 7%/3%，与 Roboto 拉丁（浅 4–8%）平衡；规格 v1.1 §2.1 已记。
+  A-F74 等宽栈改为「不带连字的等宽字体优先」（Cascadia Mono / Menlo / Consolas），v1.0 栈里的 JetBrains Mono、Cascadia Code 不再进栈——配置与日志里的 != => 不能被连字合成一个符号；终端字体随之从 Consolas 变为 Cascadia Mono（Windows 11）。
+  A-F75 index.html 内联两处底色色值（与 --dg-surface-0 明暗同值）：主题脚本执行前用不了 CSS 变量，属「视图不写死色值」的登记例外，改令牌须同步改。
+  A-F76 挂载前等字体上限取 1500 ms：实测模拟弱网下脚本执行完时思源子集仍在下载，300 ms 不够，会先按系统字体显示再整页跳变。
+  A-F77 界面子集只收「会上屏的字」：用户自己起的中文（站点名、任务名等）不在界面子集，由常用汉字余量片按需承接（同一款字体，首次出现时加载 1–2 片）；两套子集都没有的字逐字回退系统字体。
+  A-F78 在线编辑器（Monaco）字体未动：它自带字体栈并用画布量宽，不在本轮范围。
+- [x] 未完成项与交接：站点列表空表时最后两列表头（证书/操作）贴在一起——改字体前即如此（空表列宽分配问题），留后续批次。
+- CHANGELOG 素材：界面字体换新——中文改用思源黑体、英文数字改用 Roboto，随面板自带，不再取决于访问设备装了什么字体；日志、终端、配置里的中文与界面同款，等宽字体不带连字；暗色模式下加载页面不再先白一下。
+
+## v0.7.1 增量（env-mgmt 包与扩展管理前端，2026-12-10，api-env-mgmt.md v1.9 D-27~D-32；后端同批见 backend/tasks.md R-V071；Gate 1 报告 05-reports/gate1-v071-env-packages-2026-12-09.md §9）
+
+> 主会话串行实现（子代理模型额度用尽期间，非子代理产出）。需求原话见 prd-env-mgmt.md v1.9 FR-14：环境管理里补上 PHP 扩展、Python 的 pip、Node 的 npm / bun / pnpm 的包管理。四项实现口径按用户改选（面板代装 bun/pnpm、卸载警示按实际使用情况判断、版本钉死本轮纳入全部五种通道、非 Linux 隐藏页签）。
+
+- [x] F01 · 类型与接口层：enums.ts 审计字典 173→177（env_ 组 12→16）与 PACKAGE_MANAGER / ENV_PACKAGE_TASK_ACTION 两张字典；env.ts 类型 v1.9（packageSupported，清单 / 可用版本 / 包任务三组 DTO，可空字段如实）；api/env.ts 七个读函数与三个写函数（覆盖 23 个 Action）。
+- [x] F02 · 纯函数 packageMeta.ts：包名白名单（与后端正则同源同值）、各管理器文案、版本标注（取服务端 relation）、代装注记解析与代装入口判定、任务文案、php 生效提示。
+- [x] F03 · 页签组件 EnvPackagePane.vue：管理器二级页签 / 静态标签、未检出管理器的说明与代装入口、清单表（本地筛选）、安装弹窗（安装包 / 切换版本 / 代装三入口共用）、升级与卸载（气泡确认；命中警示走弹窗）、批量卸载（上限 20）、在途横幅与结果态、php -m 参考区、PEP 668 注记。
+- [x] F04 · 任务面板 EnvPackageTaskPanel.vue + EnvTaskDrawer.vue 双页签（环境任务 / 包任务）+ taskColumns.ts 包任务列。
+- [x] F05 · store 包任务状态组：任务列表与筛选、详情轮询（5s，终态或请求失败即停）、终态回调。
+- [x] F06 · 接线：detail.vue 页签（packageSupported 门控、页签消失时停回「版本」）与 Drawer；index.vue Drawer 与 ENV_003 分流；错误分流（ENV_003 按作用域 / ENV_009 / ENV_011 / ENV_012 / AUTH_012 字段级 / ENV_013 弹窗内提示 / ENV_010 清单失败态）。
+- [x] F07 · 只读角色负空间（ADR-018）：无安装 / 升级 / 卸载 / 勾选 / 代装 / 重启入口，清单与任务观测同等可见。
+- [x] F08 · 视觉沿用控制室主题：一律 var(--dg-*) 令牌、分段型二级页签、描边卸载按钮、等宽令牌（列渲染函数内联同一令牌）。
+- [x] F09 · 自验：typecheck / vitest 全量 / 变异检验 / 字体守卫 / build / 真实浏览器验收 / Playwright 冒烟。
+
+### R-V071 包与扩展管理前端实现报告（2026-12-10；主会话产出）
+
+**1. 文件清单**
+
+- 新增：src/views/env-mgmt/{packageMeta.ts, components/EnvPackagePane.vue, components/EnvPackageTaskPanel.vue, __tests__/envPackageV071.test.ts}。
+- 修改：src/types/{enums.ts, env.ts, __tests__/enums.test.ts, __tests__/env.test.ts}；src/api/env.ts；src/stores/env.ts；src/views/env-mgmt/{index.vue, detail.vue, taskColumns.ts, components/EnvTaskDrawer.vue}；src/views/account-auth/__tests__/b5-entry.test.ts（字典指针 → v2.6）。
+- 接线改动点：detail.vue 页签联合类型 + packages 与条件渲染、Drawer 双向绑定 kind；index.vue Drawer 绑定 kind；store 新增包任务状态一组。路由零变更、全局拦截器零变更、菜单零变更。
+
+**2. 测试（新增 61 条，envPackageV071.test.ts；分组 ①~⑮）**
+
+- ① 接口对齐：api 层 Action 的路径与方法 ↔ 后端 module.go 路由注册（跨层读后端源码）；包名白名单与后端 package.go 的正则逐字比对。
+- ② 类型层：三组 DTO 字段如实，可空字段不写成非空。
+- ③ 页签接入：仅 profile.packageSupported 渲染；页签消失时停回「版本」。
+- ④ 安装弹窗：触发函数只开弹窗，「确认安装」才发请求。
+- ⑤ 升级 / 卸载：气泡确认才执行；命中警示的卸载走弹窗。
+- ⑥ 批量卸载：上限 20、超限禁用、勾选集不跨管理器。
+- ⑦ 只读角色：无写入口与勾选列；写入口函数自身也拦。
+- ⑧ 在途任务：单一 5s 轮询、终态重拉包清单、不重拉环境全景、卸载清理。
+- ⑨ 代装 bun / pnpm：未检出给入口、走 npm、完成后告知全局命令目录；npm 自身缺席不给入口（跨层断言后端清单回退同口径）。
+- ⑩ PHP 扩展：终态提示重启生效但不自动重启；非 PHP 成功不留常驻横幅。
+- ⑪ 指定版本：按需查询、切换版本必须选非当前版本。
+- ⑫ 错误分流：ENV_003 按作用域、其余各码文案落位。
+- ⑬ 任务 Drawer：环境任务 / 包任务切换，包任务无「引导」列。
+- ⑭ 文案卫生 + 纯函数行为。
+- ⑮ 视觉约定：二级页签分段型、卸载按钮描边、样式不写死色值。
+- 既有测试同步：审计字典 173→177（四条锚点）、两张新字典、b5 指针。
+- **变异检验（28 条全部被测试抓住，最终代码上整套实跑）**：页签不受门控、触发函数直接发请求、在途不禁用写入口、轮询间隔改 500ms、终态重拉环境全景、npm 包名首字符放行连字符、审计字典少一码、可用版本接口路径写错、只读拿到操作列、PHP 任务后自动重启、切换版本不选也能确认、批量不拦超限、包任务加「引导」列、ENV_003 不分流、Drawer 不绑定类型、AUTH_012 重复弹、pip 包名首字符放行连字符、代装不走 npm、命中警示仍走气泡、页签消失不停回、非 PHP 也留横幅、二级页签改卡片型、两处卸载按钮改实心、样式写死色值、代装入口只看角色、npm 缺席仍给代装入口、npm 自身也放行代装——逐条改坏均变红，原样恢复后全绿。
+
+**3. 验证命令与结果（2026-12-10 实跑，最终代码）**
+
+- `npm run typecheck`（vue-tsc --noEmit）→ exit 0；`npm run test`（vitest 全量）→ **68 文件 1163 passed**（0 failed / 0 todo）；字体守卫 9/9（字体资产零重建）。
+- `npm run build` → exit 0（约 34s，既有 chunk 体积告警）。
+- Playwright 冒烟（登录 + 全部侧栏页巡检 + 关键读操作）→ **21/21 passed**（23.5s，系统 Edge 通道）。
+- **真实浏览器验收（「包与扩展」专项，无头 Edge + CDP）→ 管理员 77/77、只读 15/15**。手法：本机是 Windows，后端如实报不支持包管理；在浏览器侧用 Fetch 拦截把环境全景与包管理接口改写成 Linux 形态的数据（接口语义与后端一致），其余接口（登录、会话、路由、页面兜底）走真实的本机隔离实例；被测构建是内嵌最终前端的临时二进制（`go build -overlay` 把 backend/web/dist 映射到 frontend/dist，工作区零改动）。沿用户进入路径走：侧栏「环境管理」→ 环境卡「设置」→「包与扩展」。截图 18 张逐张目视（据此改了三处：卸载按钮实心红一排抢过主题 → 描边；每次成功后常驻「完成」横幅 → 只留失败原因与 PHP 生效提示；卡片型二级页签深色下看反 → 分段型）。
+- **局限如实**：开发机没有 Linux 包管理通道，浏览器验收验证的是「接口返回 Linux 形态数据时的呈现与交互」；真实包管理器命令下的清单规模、长包名换行、代装后能否被面板进程检出，归 Linux 实机验证。
+
+**4. 入口可达性核对表（真实浏览器逐条点过；确认类按钮不自带执行、一次点击一个写请求）**
+
+| # | 入口 | 触发 → 确认 | Action → 端点 |
+|---|------|------------|---------------|
+| 1 | 环境卡「设置」→「包与扩展」页签 | profile.packageSupported 门控 | envProfile → GET /env/env/profile |
+| 2 | 管理器二级页签切换 | 点页签即重拉清单 | envPackageList → GET /env/package/list |
+| 3 | 「未检测到 bun/pnpm」旁「安装」（代装） | 开弹窗（包名锁定）→「确认安装」 | envPackageInstall(manager=npm) → POST /env/package/install |
+| 4 | 工具栏「安装包」 | 开弹窗 →（可选）「查看可用版本」→「确认安装」 | envPackageVersions → GET /env/package/versions；envPackageInstall → POST /env/package/install |
+| 5 | 行内「升级」 | 气泡确认 | envPackageUpgrade → POST /env/package/upgrade |
+| 6 | 行内「其他版本」 | 开弹窗即查版本 → 选非当前版本 →「确认安装」 | envPackageVersions；envPackageInstall(version) → POST /env/package/install |
+| 7 | 行内「卸载」（无警示） | 气泡确认 | envPackageUninstall → POST /env/package/uninstall |
+| 8 | 行内「卸载」（命中面板依赖警示） | 弹窗加重警示 →「确认卸载」；取消 = 零写请求 | 同上 |
+| 9 | 勾选 →「卸载所选（N）」 | 弹窗 →「确认卸载（N）」 | envPackageUninstall(packageNames[]) → POST /env/package/uninstall |
+| 10 | 在途横幅「查看输出」 | 展开输出尾 | envPackageTaskDetail → GET /env/package-task/detail（5s 轮询） |
+| 11 | 结果条「重启服务」（仅 PHP） | 气泡确认 → 复用页面的服务重启；结果条出现后不自动重启 | envServiceOp → POST /env/service/restart |
+| 12 | 「包任务历史」 | Drawer 落在「包任务」 | envPackageTaskList → GET /env/package-task/list |
+| 13 | Drawer 点 ID | 详情 + 运行日志 | envPackageTaskDetail |
+| 14 | 任务冲突（ENV_011 / ENV_003） | 提示 + 打开 Drawer 并定位任务 | — |
+| 15 | npm 缺席、只有 bun | 清单退到 bun；两个未检出管理器只有说明、无「安装」 | GET /env/package/list（不带 manager） |
+| 16 | 只读角色 | 上述全部写入口不渲染，全程零写请求 | — |
+
+**5. 设计偏差与裁定（编号接续 A-F78）**
+
+- A-F79：node 的二级管理器页签用分段型（segment），PageSpec 写的是卡片型（card）——实页截图里卡片型在深色主题下选中项比未选中项更暗、看着像反的；分段型是应用内页内二级切换的既有形态。
+- A-F80：任务完成后的常驻结果条只保留两种——失败原因、PHP 扩展生效提示；其余成功只弹提示条。首版对所有成功都常驻显示「完成」，每次操作后都要手动关。
+- A-F81：「其他版本」入口打开弹窗即自动查询可用版本（这个入口的意图就是选版本）；「安装包」入口仍需手动点「查看可用版本」，不预取。
+- A-F82：环境任务在途时，「包与扩展」页签内的写入口一并禁用——服务端对两个方向都拒绝（ENV_003），前端提前禁用省一次必败请求；「包任务历史」「刷新」「筛选」不受影响。
+- A-F83：包任务列表按 4.3.3 口径（序号 + ID 链接、无「引导」列）；同一 Drawer 里的环境任务列表是更早的口径，两表列头不完全一致——环境任务表属既有实现，本轮未动。
+- A-F84：包任务表 10 列，在 Drawer 内容区宽度下列头超出、出现横向滚动（环境任务表现状相同）；ID 链接在首屏可见。
+- A-F85：AUTH_012 除弹窗内字段级提示外，全局拦截器仍会弹一次提示——拦截器是既有全局约定，未为本模块单独摘除。
+- A-F86：表格单元格的等宽字体在列渲染函数里内联 `var(--dg-font-mono)`（渲染函数生成的节点不带组件局部样式）；内联的是令牌不是字体栈，与字体轮口径一致。
+- A-F87：Drawer「包任务」页签的筛选沿用环境任务页签的约定——改筛选条件后点「刷新」才重查。
+- A-F88：页签内「刷新」同时重新接管在途任务——轮询因请求失败自停后，手动刷新是恢复跟踪的入口。
+- A-F89（与后端 A-P48 配套，留 Gate 2 确认）：代装「安装」入口只在 bun / pnpm 且 npm 可用时出现；npm 自身未检出时改说明文字（npm → 重新安装 Node 后可恢复；bun/pnpm → 需先有 npm 才能由面板安装）。首版对任何未检出的管理器都给「安装」且一律装 bun——在「npm 被卸载」时会显示「未检测到 npm [安装]」点了却去装 bun。
+- INFO：代装弹窗里的「查看可用版本」对 bun / pnpm 同样可用（查的是 npm 源上该包的版本），因此代装也可以指定版本；界面未单独限制（与 D-32①「可带 version」一致）。
+
+**6. 未完成项与交接 / 给 Gate 2**
+
+- 设计文档订正项已于发版前落盘（2026-12-10，用户确认「发版前统一订正」，不升版本）：api-env-mgmt.md 的 D-29 包名正则（与后端 A-P36 同源）、D-27③④ 默认管理器缺席时的清单回退（A-P48 / A-F89）、D-27① 元包规则局限（A-P47）；PageSpec admin env-mgmt 的二级页签「卡片型」→ 分段型（A-F79）与代装入口门控（A-F89），以及 A-F80 ~ A-F82、A-F87、A-F88 的行为注记；订正后跨文档机械核验 91 项 0 失败、引擎检查 11 pass。**Gate 2 结论（2026-12-10，报告 05-reports/gate2-v071-env-packages-2026-12-10.md）**：WARN（CRITICAL 0 / 契约断裂 0，主会话复核）→ 用户经选择题确认：接受本次复核、A-F79 ~ A-F89 全部接受、设计文档发版前统一订正、直接发版 v0.7.1。
+- 既有漂移未动：环境任务列表的列口径（A-F83）。
+- Linux 实机：真实清单规模与长包名换行、代装后管理器能否被面板进程检出。
+- 范围外未动：环境本体既有页面（版本 / 服务 / 配置文件页签）。
+
+**7. CHANGELOG 素材**
+
+（与后端 R-V071 §7 合并成节，前端侧补充）「包与扩展」页签在 PHP-FPM、Python、Node.js 的环境设置页里；Node.js 检出多个包管理器时用页签切换；面板依赖的包卸载前会弹窗加重警示；全部变更在「包任务历史」里可查运行日志；只读账号可以查看但不能操作。

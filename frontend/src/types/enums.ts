@@ -508,9 +508,10 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = {
 }
 
 /**
- * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.5 §3.4
- * 「审计动作码中文释义」173 码全量；v0.7 Gate 1 W-01 落实 170 码，v0.7.0 补发 W-06 随
- * api v2.5 增至 173——+panel-core 面板证书生命周期三码；PageSpec account-auth 第 3 节
+ * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.6 §3.4
+ * 「审计动作码中文释义」177 码全量；v0.7 Gate 1 W-01 落实 170 码，v0.7.0 补发 W-06 随
+ * api v2.5 增至 173——+panel-core 面板证书生命周期三码；v0.7.1 随 api v2.6 增至 177——
+ * +env-mgmt 包与扩展管理四码；PageSpec account-auth 第 3 节
  * auditActionLabel 行）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
  * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
@@ -644,10 +645,14 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = {
   service_restarted: '重启服务',
   service_started: '启动服务',
   service_stopped: '停止服务',
-  // env-mgmt（12）
+  // env-mgmt（16：v0.7.1 包与扩展管理 +4，api-account-auth.md v2.6 173→177）
   env_bootstrap: '完成环境安装后配置',
   env_config_updated: '保存环境配置',
   env_install_started: '开始安装环境',
+  env_package_install_started: '开始安装包',
+  env_package_task_finished: '结束包操作任务',
+  env_package_uninstall_started: '开始卸载包',
+  env_package_upgrade_started: '开始升级包',
   env_repo_configured: '配置软件仓库',
   env_service_disabled: '关闭环境服务自启',
   env_service_enabled: '开启环境服务自启',
@@ -777,6 +782,25 @@ export const PACKAGE_MANAGER_FAMILY: Record<PackageManagerFamily, DictItem> = {
   apt: { label: 'apt', tag: 'success' },
   dnf: { label: 'dnf', tag: 'success' },
   yum: { label: 'yum', tag: 'success' }
+}
+
+/** package_manager（v1.9 入池）：npm / bun / pnpm / pip / distro——「包与扩展」页签的包管理器
+ *  通道；distro 显示名「系统包管理器」，实际族（apt/dnf/yum）另取环境列表 channel.family */
+export type PackageManager = 'npm' | 'bun' | 'pnpm' | 'pip' | 'distro'
+export const PACKAGE_MANAGER: Record<PackageManager, DictItem> = {
+  npm: { label: 'npm', tag: 'default' },
+  bun: { label: 'bun', tag: 'default' },
+  pnpm: { label: 'pnpm', tag: 'default' },
+  pip: { label: 'pip', tag: 'default' },
+  distro: { label: '系统包管理器', tag: 'default' }
+}
+
+/** 包任务的动作显示名（取值域复用 env_task_action，不另立枚举——v1.9）：
+ *  install=「安装包」/ upgrade=「升级包」/ uninstall=「卸载包」 */
+export const ENV_PACKAGE_TASK_ACTION: Record<EnvTaskAction, DictItem> = {
+  install: { label: '安装包', tag: 'info' },
+  upgrade: { label: '升级包', tag: 'info' },
+  uninstall: { label: '卸载包', tag: 'warning' }
 }
 
 /** ---- db-tools 字典（api-db-tools.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec db-tools 第 3 节颜色方案） ---- */

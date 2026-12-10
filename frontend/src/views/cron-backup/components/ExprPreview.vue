@@ -44,6 +44,6 @@ const previewText = computed(() =>
   opacity: 0.6;
 }
 .error {
-  color: rgba(255, 80, 80, 0.9);
+  color: var(--dg-stop);
 }
 </style>

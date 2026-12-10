@@ -357,7 +357,7 @@ watch(
 }
 .log-msg {
   white-space: pre;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--dg-font-mono);
 }
 .log-gap {
   margin: 6px 0;

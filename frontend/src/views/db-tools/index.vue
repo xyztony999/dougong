@@ -761,7 +761,7 @@ onUnmounted(() => {
 .landing-address {
   margin-top: 6px;
   font-size: 12px;
-  font-family: monospace;
+  font-family: var(--dg-font-mono);
   word-break: break-all;
   opacity: 0.85;
 }
