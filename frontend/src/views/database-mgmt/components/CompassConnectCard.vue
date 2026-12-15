@@ -12,6 +12,9 @@ const guide = computed(() => {
   return compassGuide(props.instance, host)
 })
 
+/** 模板里 v-else 收不窄联合类型，TCP 字段只从这里读。 */
+const tcpGuide = computed(() => (guide.value.kind === 'tcp' ? guide.value : null))
+
 async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
@@ -32,26 +35,26 @@ async function copyText(text: string): Promise<void> {
     <template v-else-if="guide.kind === 'incomplete'">
       <p class="lead">还没有 TCP 地址和端口，无法生成 Compass 连接说明。</p>
     </template>
-    <template v-else>
+    <template v-else-if="tcpGuide !== null">
       <p class="lead">
         数据库端口不要对公网开放。在你自己的电脑上打开 SSH 隧道，Compass 只连接你电脑上的
-        {{ guide.localPort }} 端口。浏览器里继续用本页，或到数据库工具打开 mongo-express。
+        {{ tcpGuide.localPort }} 端口。浏览器里继续用本页，或到数据库工具打开 mongo-express。
       </p>
       <div class="step">
         <div class="step-title">1. 在你的电脑上执行</div>
         <p class="hint">把「你的SSH用户」换成登录这台服务器的用户名。</p>
         <div class="cmd-row">
-          <code class="cmd">{{ guide.sshCommand }}</code>
-          <n-button size="tiny" @click="copyText(guide.sshCommand)">复制</n-button>
+          <code class="cmd">{{ tcpGuide.sshCommand }}</code>
+          <n-button size="tiny" @click="copyText(tcpGuide.sshCommand)">复制</n-button>
         </div>
       </div>
       <div class="step">
         <div class="step-title">2. Compass 新建连接，地址填</div>
         <div class="cmd-row">
-          <code class="cmd">{{ guide.compassUri }}</code>
-          <n-button size="tiny" @click="copyText(guide.compassUri)">复制</n-button>
+          <code class="cmd">{{ tcpGuide.compassUri }}</code>
+          <n-button size="tiny" @click="copyText(tcpGuide.compassUri)">复制</n-button>
         </div>
-        <p v-if="guide.username !== null" class="hint">
+        <p v-if="tcpGuide.username !== null" class="hint">
           密码填写你在面板里为该实例保存的密码。这里不显示密码。认证库是 admin。
         </p>
         <p v-else class="hint">先在实例清单里配置账号密码，再在 Compass 里填写同一套账号。认证库是 admin。</p>
