@@ -2,6 +2,38 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.7.6 - 2026-12-15
+
+补上用 MongoDB Compass 连接的说明。mongo-express 仍然保留。
+
+### 变更内容
+
+**数据库**
+- MongoDB 实例页增加「用 MongoDB Compass 连接」：给出可复制的 SSH 隧道命令和 Compass 地址。本机端口固定 27018，数据库端口不需要对公网开放
+- 密码不出现在命令或地址里。认证库是 admin
+- 套接字实例不生成隧道命令，说明改用本页或 mongo-express
+- 浏览器里的管理方式不变：继续用实例页，或到数据库工具打开 mongo-express
+
+### 安装与升级
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.7.6
+```
+
+### 升级注意
+
+- 没有新的数据库迁移
+- 无配置变更；升级会自动重启一次面板服务
+- 本版本包含 v0.7.5 的全部内容
+- 从源码自行构建需要 Go 1.26.12 及以上（以 `backend/go.mod` 为准）
+- 发布包附带 Sigstore 签名（`*.sigstore.json`）。签名需手动校验（安装脚本只做 sha256 校验）：
+  ```bash
+  cosign verify-blob sha256sums.txt --bundle sha256sums.txt.sigstore.json \
+    --certificate-identity "https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/v0.7.6" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+  ```
+
 ## v0.7.5 - 2026-12-15
 
 体验修整版本：计划任务可以按时间来填，监控概览可以加自己的卡片，并修了几处实测问题。
