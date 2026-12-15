@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ReorderTwoOutline } from '@vicons/ionicons5'
 import { useMonitorStore } from '@/stores/monitoring'
 import {
   MONITOR_CARDS,
   MONITOR_MODULES,
-  type MonitorCardID,
+  MONITOR_NOTE_BODY_MAX,
+  MONITOR_NOTE_MAX,
+  MONITOR_NOTE_TITLE_MAX,
+  MONITOR_SHORTCUTS,
+  shortcutLabel,
   type MonitorLayoutData,
   type MonitorModuleID
 } from '@/types/monitoring'
@@ -22,8 +26,12 @@ const emit = defineEmits<{ (e: 'update:show', v: boolean): void }>()
 const store = useMonitorStore()
 
 interface DraftCard {
-  id: MonitorCardID
+  id: string
   hidden: boolean
+  kind?: 'note' | 'shortcut'
+  title?: string
+  body?: string
+  target?: string
 }
 
 interface DraftModule {
@@ -64,12 +72,95 @@ function commit(): void {
   store.applyLayout(JSON.parse(JSON.stringify(draft.value)) as MonitorLayoutData)
 }
 
-function cardLabel(id: MonitorCardID): string {
-  return MONITOR_CARDS.find((c) => c.id === id)?.label ?? id
+function cardLabel(card: DraftCard): string {
+  if (card.kind === 'note') return card.title?.trim() || '说明卡'
+  if (card.kind === 'shortcut') return shortcutLabel(card.target)
+  return MONITOR_CARDS.find((c) => c.id === card.id)?.label ?? card.id
 }
 
-function cardHint(id: MonitorCardID): string {
-  return MONITOR_CARDS.find((c) => c.id === id)?.hint ?? ''
+function cardHint(card: DraftCard): string {
+  if (card.kind === 'note') return '说明卡'
+  if (card.kind === 'shortcut') return '快捷入口'
+  return MONITOR_CARDS.find((c) => c.id === card.id)?.hint ?? ''
+}
+
+const noteTitle = ref('')
+const noteBody = ref('')
+const noteError = ref('')
+const shortcutTarget = ref<string | null>(null)
+
+const noteCount = computed(() => draft.value.cards.filter((c) => c.kind === 'note').length)
+const usedShortcutTargets = computed(
+  () => new Set(draft.value.cards.filter((c) => c.kind === 'shortcut').map((c) => c.target))
+)
+const shortcutOptions = computed(() =>
+  MONITOR_SHORTCUTS.filter((s) => !usedShortcutTargets.value.has(s.target)).map((s) => ({
+    label: s.label,
+    value: s.target
+  }))
+)
+
+function runeCount(value: string): number {
+  return [...value].length
+}
+
+function newNoteID(): string {
+  const bytes = new Uint8Array(8)
+  crypto.getRandomValues(bytes)
+  return `n${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
+}
+
+function addNote(): void {
+  const title = noteTitle.value.trim()
+  const body = noteBody.value.trim()
+  if (title === '') {
+    noteError.value = '请填写标题'
+    return
+  }
+  if (runeCount(title) > MONITOR_NOTE_TITLE_MAX) {
+    noteError.value = `标题最多 ${MONITOR_NOTE_TITLE_MAX} 个字`
+    return
+  }
+  if (runeCount(body) > MONITOR_NOTE_BODY_MAX) {
+    noteError.value = `正文最多 ${MONITOR_NOTE_BODY_MAX} 个字`
+    return
+  }
+  if (noteCount.value >= MONITOR_NOTE_MAX) {
+    noteError.value = `说明卡最多 ${MONITOR_NOTE_MAX} 张`
+    return
+  }
+  draft.value.cards.push({
+    id: newNoteID(),
+    hidden: false,
+    kind: 'note',
+    title,
+    body
+  })
+  noteTitle.value = ''
+  noteBody.value = ''
+  noteError.value = ''
+  commit()
+}
+
+function addShortcut(): void {
+  const target = shortcutTarget.value
+  const page = MONITOR_SHORTCUTS.find((s) => s.target === target)
+  if (page === undefined || usedShortcutTargets.value.has(page.target)) return
+  draft.value.cards.push({
+    id: page.id,
+    hidden: false,
+    kind: 'shortcut',
+    target: page.target
+  })
+  shortcutTarget.value = null
+  commit()
+}
+
+function removeCard(index: number): void {
+  const card = draft.value.cards[index]
+  if (card === undefined || (card.kind !== 'note' && card.kind !== 'shortcut')) return
+  draft.value.cards.splice(index, 1)
+  commit()
 }
 
 function moduleLabel(id: MonitorModuleID): string {
@@ -109,6 +200,8 @@ function onDrop(i: number): void {
     preset="card"
     title="概览自定义"
     class="customizer"
+    style="width: 480px; max-width: calc(100vw - 48px)"
+    :content-style="{ maxHeight: 'calc(100vh - 180px)', overflow: 'auto' }"
     @update:show="(v: boolean) => emit('update:show', v)"
   >
     <div class="section-title">卡片（顺序即展示顺序，拖拽或用箭头调整）</div>
@@ -124,8 +217,8 @@ function onDrop(i: number): void {
       >
         <n-icon :size="14" class="grip" aria-hidden="true"><ReorderTwoOutline /></n-icon>
         <span class="card-copy">
-          <span class="card-label">{{ cardLabel(card.id) }}</span>
-          <span class="card-hint">{{ cardHint(card.id) }}</span>
+          <span class="card-label">{{ cardLabel(card) }}</span>
+          <span class="card-hint">{{ cardHint(card) }}</span>
         </span>
         <span class="controls">
           <n-button
@@ -146,6 +239,14 @@ function onDrop(i: number): void {
           >
             ↓
           </n-button>
+          <n-button
+            v-if="card.kind === 'note' || card.kind === 'shortcut'"
+            size="tiny"
+            quaternary
+            @click="removeCard(i)"
+          >
+            删除
+          </n-button>
           <n-switch
             :value="!card.hidden"
             size="small"
@@ -154,6 +255,45 @@ function onDrop(i: number): void {
         </span>
       </li>
     </ul>
+    <div class="add-block">
+      <div class="section-title">添加说明卡</div>
+      <n-input
+        v-model:value="noteTitle"
+        size="small"
+        :maxlength="MONITOR_NOTE_TITLE_MAX"
+        placeholder="标题"
+      />
+      <n-input
+        v-model:value="noteBody"
+        class="note-body"
+        type="textarea"
+        size="small"
+        :rows="3"
+        :maxlength="MONITOR_NOTE_BODY_MAX"
+        placeholder="正文，可空"
+      />
+      <div class="add-row">
+        <span v-if="noteError !== ''" class="form-error">{{ noteError }}</span>
+        <n-button size="small" :disabled="noteCount >= MONITOR_NOTE_MAX" @click="addNote">
+          添加说明卡
+        </n-button>
+      </div>
+    </div>
+    <div class="add-block">
+      <div class="section-title">添加快捷入口</div>
+      <div class="add-row">
+        <n-select
+          v-model:value="shortcutTarget"
+          size="small"
+          class="shortcut-select"
+          :options="shortcutOptions"
+          placeholder="选择页面"
+        />
+        <n-button size="small" :disabled="shortcutTarget === null" @click="addShortcut">
+          添加
+        </n-button>
+      </div>
+    </div>
     <div class="section-title">统计条模块入口</div>
     <ul class="module-list">
       <li v-for="m in draft.modules" :key="m.id" class="module-row">
@@ -165,7 +305,6 @@ function onDrop(i: number): void {
         />
       </li>
     </ul>
-    <p class="note">变更即时生效并自动保存（按账号记忆，仅影响自己的视图）。</p>
     <template #footer>
       <div class="footer">
         <n-button type="primary" @click="emit('update:show', false)">完成</n-button>
@@ -175,9 +314,6 @@ function onDrop(i: number): void {
 </template>
 
 <style scoped>
-.customizer {
-  width: 520px;
-}
 .section-title {
   font-size: 13px;
   font-weight: 600;
@@ -239,10 +375,26 @@ function onDrop(i: number): void {
   border: 1px solid var(--dg-line);
   border-radius: 6px;
 }
-.note {
-  margin: 0;
+.add-block {
+  margin-bottom: 16px;
+}
+.note-body {
+  margin-top: 8px;
+}
+.add-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.shortcut-select {
+  flex: 1;
+}
+.form-error {
+  margin-right: auto;
   font-size: 12px;
-  opacity: 0.6;
+  color: var(--dg-stop);
 }
 .footer {
   display: flex;

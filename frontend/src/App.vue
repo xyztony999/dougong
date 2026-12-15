@@ -45,6 +45,8 @@ watch(
  * SMIL 不受 CSS 影响（prefers-reduced-motion、v0.7.2 的 CSS 豁免都修不到它），
  * 所以在图标插入 DOM 时摘除其 SMIL 节点、按实际圆周重写为固定缺口（约 320° 环
  * + 40° 缺口）；旋转交给容器（正常偏好=naive 自带 rotator，减少动效偏好=下方豁免）。
+ * 页签初次加载会马上再渲染，Vue 会把已摘掉的 animate 按虚拟节点补回去——
+ * 补回来的动画节点也要摘掉，否则弧长动画重新跑，看起来仍是半弧。
  */
 function takeOverLoadingIcon(svg: Element): void {
   if (!(svg instanceof SVGSVGElement) || svg.closest('.n-base-loading') === null) return
@@ -54,22 +56,39 @@ function takeOverLoadingIcon(svg: Element): void {
   const r = Number(circle.getAttribute('r'))
   if (!Number.isFinite(r) || r <= 0) return
   const c = 2 * Math.PI * r
-  // CSS 的 stroke-dasharray 不接受无单位数字（会被整条丢弃）：必须带 px（SVG 用户单位）
-  circle.style.strokeDasharray = `${(0.88 * c).toFixed(2)}px ${(0.12 * c).toFixed(2)}px`
+  const gap = (0.12 * c).toFixed(2)
+  const arc = (0.88 * c).toFixed(2)
+  // 属性用 SVG 用户单位（无单位）。Vue 再次渲染会把属性写回半弧初值，
+  // 样式留下作为覆盖；CSS 的 stroke-dasharray 不接受无单位数字，必须带 px。
+  circle.setAttribute('stroke-dasharray', `${arc} ${gap}`)
+  circle.setAttribute('stroke-dashoffset', '0')
+  circle.style.strokeDasharray = `${arc}px ${gap}px`
   circle.style.strokeDashoffset = '0px'
+}
+
+/**
+ * 消化新插入的加载图标。包与扩展这类页签在初次加载时会马上再渲染，
+ * Vue 按虚拟节点把已摘掉的 animate 补回去，只盯 svg 根节点就漏掉，
+ * 弧长动画重新跑起来，静止看起来仍是半弧。
+ */
+function absorbLoadingNode(node: Node): void {
+  if (!(node instanceof Element)) return
+  if (node instanceof SVGElement && (node.localName === 'animate' || node.localName === 'animatetransform')) {
+    const svg = node.ownerSVGElement
+    node.remove()
+    if (svg !== null) takeOverLoadingIcon(svg)
+    return
+  }
+  if (node instanceof SVGSVGElement) takeOverLoadingIcon(node)
+  for (const svg of node.querySelectorAll('.n-base-loading svg')) takeOverLoadingIcon(svg)
 }
 
 let loadingIconObserver: MutationObserver | undefined
 
 onMounted(() => {
-  const walk = (root: Node): void => {
-    if (!(root instanceof Element)) return
-    if (root instanceof SVGSVGElement) takeOverLoadingIcon(root)
-    for (const svg of root.querySelectorAll('.n-base-loading svg')) takeOverLoadingIcon(svg)
-  }
-  walk(document.body)
+  absorbLoadingNode(document.body)
   loadingIconObserver = new MutationObserver((muts) => {
-    for (const m of muts) for (const n of m.addedNodes) walk(n)
+    for (const m of muts) for (const n of m.addedNodes) absorbLoadingNode(n)
   })
   loadingIconObserver.observe(document.body, { childList: true, subtree: true })
 })

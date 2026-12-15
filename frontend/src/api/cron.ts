@@ -33,6 +33,7 @@ import type {
   CronJobValidateReq,
   CronJobValidateResult
 } from '@/types/cron'
+import { cronDescription } from '@/types/cron'
 import { downloadFile, request, requestText } from './http'
 import {
   normalizeBackupJobDetail,
@@ -42,9 +43,37 @@ import {
 
 /** ---- cron_job 通道投影（api 4.3） ---- */
 
+function withDescription<T extends object>(row: T): T & { description: string } {
+  return {
+    ...row,
+    description: cronDescription((row as { description?: unknown }).description)
+  }
+}
+
+/** 列表人话缺字段时补空串（旧响应无 description 仍可渲染） */
+function normalizeCronJobList(data: CronJobListData): CronJobListData {
+  const files = data.systemEntries?.cronDFiles
+  const dirs = data.systemEntries?.cronDirs
+  return {
+    ...data,
+    items: Array.isArray(data.items) ? data.items.map((item) => withDescription(item)) : [],
+    systemEntries: {
+      cronDFiles: Array.isArray(files)
+        ? files.map((file) => ({
+            ...file,
+            entries: Array.isArray(file.entries)
+              ? file.entries.map((entry) => withDescription(entry))
+              : []
+          }))
+        : [],
+      cronDirs: Array.isArray(dirs) ? dirs : []
+    }
+  }
+}
+
 /** jobList：root 任务投影 + 系统预置位只读分区（无参数，crontab 行序如实呈现 D-02） */
 export function jobList(): Promise<CronJobListData> {
-  return request<CronJobListData>('/cron/job/list')
+  return request<CronJobListData>('/cron/job/list').then(normalizeCronJobList)
 }
 
 /** jobCreate：写入 root crontab（含标记注释两行，D-02）；审计 cron_job_created */
@@ -67,7 +96,13 @@ export function jobDelete(req: CronJobDeleteReq): Promise<unknown> {
 
 /** jobValidate：表达式校验+未来 5 次预览（纯计算无副作用，D-03；机制型内嵌消费） */
 export function jobValidate(req: CronJobValidateReq): Promise<CronJobValidateResult> {
-  return request<CronJobValidateResult>('/cron/job/validate', { method: 'POST', body: req })
+  return request<CronJobValidateResult>('/cron/job/validate', { method: 'POST', body: req }).then(
+    (data) => ({
+      ...data,
+      nextFires: Array.isArray(data.nextFires) ? data.nextFires : [],
+      description: cronDescription(data.description)
+    })
+  )
 }
 
 /** jobTrigger：面板代执行（同步 120s/64KB 尾部截断，D-05）；审计 cron_job_triggered */

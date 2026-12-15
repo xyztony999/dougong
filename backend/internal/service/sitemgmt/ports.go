@@ -8,6 +8,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/adapter/phpfpm"
 	"github.com/dougong/dougong/internal/service/audit"
+	authsvc "github.com/dougong/dougong/internal/service/auth"
 	"github.com/dougong/dougong/internal/service/fileman"
 )
 
@@ -84,4 +85,12 @@ type AuditRecorder interface {
 // main 装配期注入；无证书行/材料不可解返回空串，逐行比对如实落 false）。
 type PanelCertFingerprinter interface {
 	CurrentPanelCertFingerprint(ctx context.Context) (string, error)
+}
+
+// PanelCertMaterialSync 在网站证书材料变更后，把新材料回写到面板证书。
+// beforeFingerprint 是变更前、且已确认与面板证书一致的指纹；面板侧只在
+// 当前指纹仍等于它时覆盖（中途已解除或已换成别的证书则跳过）。
+// 实现为 panelsvc.Service，main 装配期注入；失败由调用方记日志，不回滚网站证书操作。
+type PanelCertMaterialSync interface {
+	SyncIfFingerprint(ctx context.Context, certID int64, beforeFingerprint string, actor *authsvc.Identity, trigger string) error
 }

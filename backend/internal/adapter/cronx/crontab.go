@@ -63,9 +63,11 @@ type CronEntry struct {
 }
 
 // CronLine 是系统预置位的任务行粒度条目（/etc/cron.d 文件内）。
+// Description 由 cronback 组装列表时填入（D-19）；本包留空，避免导入 cronback。
 type CronLine struct {
-	Expr    string `json:"expr"`
-	Command string `json:"command"`
+	Expr        string `json:"expr"`
+	Command     string `json:"command"`
+	Description string `json:"description"`
 }
 
 // CronDFile 是 /etc/cron.d 单文件投影。

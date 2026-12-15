@@ -179,6 +179,38 @@ func TestNilPrefsInternal(t *testing.T) {
 	}
 }
 
+func TestSetLayoutCustomCards(t *testing.T) {
+	svc := newLayoutService()
+	ctx := context.Background()
+	body := layoutJSON(1,
+		allCardsJSON+`,{"id":"n0123456789abcdef","hidden":false,"kind":"note","title":"值班备注","body":"先看磁盘"},`+
+			`{"id":"ssites","hidden":false,"kind":"shortcut","target":"/sites"}`,
+		allModulesJSON)
+	saved, err := svc.SetLayout(ctx, 3, []byte(body))
+	if err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if len(saved.Cards) != 6 || saved.Cards[4].Kind != "note" || saved.Cards[4].Title != "值班备注" ||
+		saved.Cards[5].Kind != "shortcut" || saved.Cards[5].Target != "/sites" {
+		t.Fatalf("自定义卡未按顺序保留: %+v", saved.Cards)
+	}
+	again, err := svc.GetLayout(ctx, 3)
+	if err != nil || len(again.Cards) != 6 || again.Cards[4].Body != "先看磁盘" {
+		t.Fatalf("读回: %+v %v", again, err)
+	}
+
+	rejects := []string{
+		layoutJSON(1, allCardsJSON+`,{"id":"n0123456789abcdef","hidden":false,"kind":"note","title":"","body":""}`, allModulesJSON),
+		layoutJSON(1, allCardsJSON+`,{"id":"ssites","hidden":false,"kind":"shortcut","target":"/nope"}`, allModulesJSON),
+		layoutJSON(1, allCardsJSON+`,{"id":"ssites","hidden":false,"kind":"shortcut","target":"/sites"},{"id":"ssites","hidden":false,"kind":"shortcut","target":"/sites"}`, allModulesJSON),
+	}
+	for i, b := range rejects {
+		if _, err := svc.SetLayout(ctx, 4, []byte(b)); err == nil || codeOf(err) != "AUTH_012" {
+			t.Fatalf("case %d 应拒绝: %v", i, err)
+		}
+	}
+}
+
 func codeOf(err error) string {
 	var ec *errcode.Error
 	if errors.As(err, &ec) {

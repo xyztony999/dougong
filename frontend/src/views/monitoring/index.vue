@@ -3,11 +3,13 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useMonitorStore } from '@/stores/monitoring'
 import ComputeCard from './components/ComputeCard.vue'
 import LayoutCustomizer from './components/LayoutCustomizer.vue'
+import NoteCard from './components/NoteCard.vue'
 import ProcessesCard from './components/ProcessesCard.vue'
 import ResourceBar from './components/ResourceBar.vue'
+import ShortcutCard from './components/ShortcutCard.vue'
 import StorageNetworkCard from './components/StorageNetworkCard.vue'
 import SystemInfoCard from './components/SystemInfoCard.vue'
-import type { MonitorCardID } from '@/types/monitoring'
+import type { MonitorLayoutItem } from '@/types/monitoring'
 
 /**
  * 监控概览（PageSpec 6.1，路由 /monitoring，admin+readonly 完全一致——ADR-018 全可看；
@@ -29,13 +31,10 @@ onUnmounted(() => {
   store.stopRealtimePolling()
 })
 
-/** 可见卡片的有序 id：按用户布局过滤隐藏项（无布局=全显默认序） */
-const visibleCards = computed<MonitorCardID[]>(() => {
-  const ids = (store.layout?.cards ?? [])
-    .filter((c) => !c.hidden)
-    .map((c) => c.id)
-  return ids as MonitorCardID[]
-})
+/** 可见卡片（系统卡、说明卡、快捷入口），顺序即布局顺序 */
+const visibleCards = computed<MonitorLayoutItem[]>(() =>
+  (store.layout?.cards ?? []).filter((c) => !c.hidden)
+)
 
 /** 被隐藏的模块入口集合（统计条过滤用） */
 const hiddenModules = computed<Set<string>>(() => {
@@ -78,15 +77,21 @@ const hiddenModules = computed<Set<string>>(() => {
 
     <!-- 三栏信息卡（算力/存储与网络/系统信息，顺序与显隐按用户布局）+ TOP 进程跨栏 -->
     <div class="monitor-grid">
-      <template v-for="id in visibleCards" :key="id">
-        <ComputeCard v-if="id === 'compute'" :snapshot="store.latestSnapshot" />
-        <StorageNetworkCard v-else-if="id === 'storage'" :snapshot="store.latestSnapshot" />
-        <SystemInfoCard v-else-if="id === 'system'" :info="store.systemInfoData" />
+      <template v-for="card in visibleCards" :key="card.id">
+        <ComputeCard v-if="card.id === 'compute'" :snapshot="store.latestSnapshot" />
+        <StorageNetworkCard v-else-if="card.id === 'storage'" :snapshot="store.latestSnapshot" />
+        <SystemInfoCard v-else-if="card.id === 'system'" :info="store.systemInfoData" />
         <ProcessesCard
-          v-else-if="id === 'processes'"
+          v-else-if="card.id === 'processes'"
           :processes="store.latestSnapshot?.processes ?? null"
           class="span-all"
         />
+        <NoteCard
+          v-else-if="card.kind === 'note'"
+          :title="card.title ?? ''"
+          :body="card.body ?? ''"
+        />
+        <ShortcutCard v-else-if="card.kind === 'shortcut'" :target="card.target ?? ''" />
       </template>
     </div>
 

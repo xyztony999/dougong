@@ -357,6 +357,9 @@ func run(args []string) error {
 	// ——site-mgmt OHS PanelCertRecordReader（接口定义在消费方 panel，main
 	// 以适配器注入 siteSvc 实现；与 AcmeGateway/IncludeDetector 同型装配）。
 	panelSvc.SetCertRecordReader(panelCertRecordReader{svc: siteSvc})
+	// 网站证书续期/替换后，若这张证书当时装在面板上，把新材料回写 panel_cert。
+	// 接口定义在 site-mgmt，panelSvc 实现；与指纹供给同一装配点。
+	siteSvc.SetPanelCertSync(panelSvc)
 	// v0.7（D-25 PANEL_OWNED_DIRS）：面板自身目录注入 file-manager 回收站保护
 	// 集（取值权威在本模块；对自身及上下级恒拒 FILE_016 reason=protected）。
 	fileSvc.SetPanelOwnedDirs(sitesvc.PanelOwnedDirs(cfg.Sites.ConfRoot, panelDataDir))

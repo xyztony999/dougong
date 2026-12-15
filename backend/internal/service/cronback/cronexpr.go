@@ -2,6 +2,7 @@ package cronback
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -72,7 +73,8 @@ func ParseCronExpr(expr string) (*CronExpr, []string) {
 	sets := make([]map[int]bool, 5)
 	star := make([]bool, 5)
 	for i, f := range fields {
-		s, isStar, err := parseField(f, exprDomains[i])
+		// 仅周段把 7 折成 0。分/时/日/月的 7 是合法取值，不能跟周日混用。
+		s, isStar, err := parseField(f, exprDomains[i], i == 4)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s段 %q: %v", fieldNames[i], f, err))
 			continue
@@ -90,7 +92,8 @@ func ParseCronExpr(expr string) (*CronExpr, []string) {
 }
 
 // parseField 解析单段：`*` `,` `-` `/步进` 组合；返回值集合与是否纯 *。
-func parseField(f string, d fieldDomain) (map[int]bool, bool, error) {
+// foldDow 仅周段为 true：7 归一为周日，其它段保留 7。
+func parseField(f string, d fieldDomain, foldDow bool) (map[int]bool, bool, error) {
 	set := make(map[int]bool)
 	step := 1
 	rangePart := f
@@ -102,10 +105,16 @@ func parseField(f string, d fieldDomain) (map[int]bool, bool, error) {
 			return nil, false, fmt.Errorf("步进非法（/后须为正整数）")
 		}
 	}
+	put := func(v int) {
+		if foldDow {
+			v = normDow(v)
+		}
+		set[v] = true
+	}
 	isStar := rangePart == "*"
 	if isStar {
 		for v := d.lo; v <= d.hi; v += step {
-			set[normDow(v)] = true
+			put(v)
 		}
 		return set, true, nil
 	}
@@ -133,7 +142,7 @@ func parseField(f string, d fieldDomain) (map[int]bool, bool, error) {
 			return nil, false, fmt.Errorf("取值越界（%d..%d）", d.lo, d.hi)
 		}
 		for v := lo; v <= hi; v += step {
-			set[normDow(v)] = true
+			put(v)
 		}
 	}
 	if len(set) == 0 {
@@ -216,4 +225,143 @@ func PreviewFireStrs(expr string, from time.Time, n int) []string {
 		t = next
 	}
 	return out
+}
+
+// 周名按下标 0=周日 … 6=周六（D-19；7 已由 normDow 归入 0，列出不重复）。
+var dowNames = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+
+// DescribeCronExpr 把合法五段（含标准宏，经 ParseCronExpr 归一）说成一句中文（D-19）。
+// 解析失败（含六段及以上）返回空串。全集段视同 *，不另写解析。
+func DescribeCronExpr(expr string) string {
+	e, errs := ParseCronExpr(expr)
+	if e == nil || len(errs) > 0 {
+		return ""
+	}
+	mins := sortedInts(e.minutes)
+	hours := sortedInts(e.hours)
+	doms := sortedInts(e.doms)
+	months := sortedInts(e.months)
+	dows := sortedInts(e.dows)
+
+	minFull := len(mins) == 60
+	hourFull := len(hours) == 24
+	domFull := len(doms) == 31
+	monthFull := len(months) == 12
+	dowFull := len(dows) == 7
+
+	if minFull && hourFull && domFull && monthFull && dowFull {
+		return "每分钟"
+	}
+	// 「每 n 分钟」「每小时的第 m 分」都要求其余段不限制。
+	if hourFull && domFull && monthFull && dowFull {
+		if n, ok := everyNFromZero(mins, 59); ok {
+			return fmt.Sprintf("每 %d 分钟", n)
+		}
+		if len(mins) == 1 {
+			return fmt.Sprintf("每小时的第 %d 分", mins[0])
+		}
+	}
+	// 单个分钟 + 若干整点：每天 / 每周 / 每月，月受限时句首加月份。
+	if len(mins) == 1 && !hourFull {
+		return describeClock(mins[0], hours, doms, months, dows, domFull, monthFull, dowFull)
+	}
+	return describeFields(mins, hours, doms, months, dows, minFull, hourFull, domFull, monthFull, dowFull)
+}
+
+// everyNFromZero 判断值集是否为从 0 起步、公差 n>1、且延伸越过上界的等差序列
+// （与 */n 同集；末项不必等于上界，如 */15 → 0,15,30,45）。
+func everyNFromZero(vals []int, hi int) (int, bool) {
+	if len(vals) < 2 || vals[0] != 0 {
+		return 0, false
+	}
+	n := vals[1] - vals[0]
+	if n <= 1 {
+		return 0, false
+	}
+	for i := 1; i < len(vals); i++ {
+		if vals[i]-vals[i-1] != n {
+			return 0, false
+		}
+	}
+	if vals[len(vals)-1]+n <= hi {
+		return 0, false
+	}
+	return n, true
+}
+
+// describeClock 单个分钟 + 受限小时的人话。日与周同时受限用 OR 句式。
+// 月 + 仅日受限时写成「1 月 1 日」，避免「1 月每月 1 日」。
+func describeClock(minute int, hours, doms, months, dows []int, domFull, monthFull, dowFull bool) string {
+	timePart := joinInts(hours) + " 点 " + strconv.Itoa(minute) + " 分"
+	var body string
+	switch {
+	case domFull && dowFull:
+		body = "每天 " + timePart
+	case domFull && !dowFull:
+		body = "每" + joinWeeks(dows) + " " + timePart
+	case !domFull && dowFull:
+		body = "每月 " + joinInts(doms) + " 日 " + timePart
+	default:
+		body = "每月 " + joinInts(doms) + " 日，或" + joinWeeks(dows) + "（命中任一天即执行） " + timePart
+	}
+	if monthFull {
+		return body
+	}
+	monthPart := joinInts(months) + " 月"
+	if !domFull && dowFull {
+		return monthPart + " " + joinInts(doms) + " 日 " + timePart
+	}
+	return monthPart + body
+}
+
+// describeFields 回退句式：省略不限制的段，段间用「；」，值用「、」。周用周名。
+func describeFields(mins, hours, doms, months, dows []int, minFull, hourFull, domFull, monthFull, dowFull bool) string {
+	var parts []string
+	if !minFull {
+		parts = append(parts, "分钟 "+joinInts(mins))
+	}
+	if !hourFull {
+		parts = append(parts, "小时 "+joinInts(hours))
+	}
+	if !domFull {
+		parts = append(parts, "日 "+joinInts(doms))
+	}
+	if !monthFull {
+		parts = append(parts, "月 "+joinInts(months))
+	}
+	if !dowFull {
+		parts = append(parts, "周 "+joinWeeks(dows))
+	}
+	return strings.Join(parts, "；")
+}
+
+func sortedInts(set map[int]bool) []int {
+	out := make([]int, 0, len(set))
+	for v := range set {
+		out = append(out, v)
+	}
+	sort.Ints(out)
+	return out
+}
+
+func joinInts(vals []int) string {
+	parts := make([]string, len(vals))
+	for i, v := range vals {
+		parts[i] = strconv.Itoa(v)
+	}
+	return strings.Join(parts, "、")
+}
+
+func joinWeeks(vals []int) string {
+	parts := make([]string, 0, len(vals))
+	var seen [7]bool
+	for _, v := range vals {
+		v = normDow(v)
+		if v < 0 || v > 6 || seen[v] {
+			continue
+		}
+		seen[v] = true
+		parts = append(parts, dowNames[v])
+	}
+	return strings.Join(parts, "、")
 }

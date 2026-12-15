@@ -510,3 +510,66 @@ func TestCurrentPanelCertFingerprint(t *testing.T) {
 		t.Fatalf("broken pem = %q, %v", fp, err)
 	}
 }
+
+// TestSyncIfFingerprint 网站证书续期/替换后的回写：指纹仍一致才覆盖材料，
+// 已换成别的证书或调用方没带指纹则不动。
+func TestSyncIfFingerprint(t *testing.T) {
+	svc, db := newTestService(t)
+	ctx := context.Background()
+	now := time.Now()
+	oldPEM, oldKey := genSANCert(t, []string{"panel.example.com"}, now.Add(20*24*time.Hour))
+	seedImportedRow(t, svc, oldPEM, oldKey, now.Add(20*24*time.Hour))
+	oldFP := certPEMFingerprint(t, oldPEM)
+
+	newPEM, newKey := genSANCert(t, []string{"panel.example.com"}, now.Add(80*24*time.Hour))
+	reader := &fakeCertRecordReader{rec: PanelInstallRecord{
+		Source: "acme", Status: "valid", CertPEM: newPEM, KeyPEM: newKey,
+		Domains: []string{"panel.example.com"},
+	}}
+	svc.SetCertRecordReader(reader)
+
+	if err := svc.SyncIfFingerprint(ctx, 7, oldFP, adminActor(), "renew"); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if reader.calls != 1 || reader.certID != 7 {
+		t.Fatalf("reader calls=%d id=%d", reader.calls, reader.certID)
+	}
+	row, err := svc.st.Cert().Get(ctx)
+	if err != nil || row.CertPEM != newPEM || row.KeyPEM != newKey || row.Source != "acme" {
+		t.Fatalf("synced row = %+v (%v)", row, err)
+	}
+	cfg, err := svc.st.Config().Get(ctx)
+	if err != nil || cfg.HTTPSMode != storepanel.HTTPSModeAcme {
+		t.Fatalf("https_mode = %v (%v)", cfg.HTTPSMode, err)
+	}
+	detail := lastAuditDetail(t, db, ActionPanelCertUpdated)
+	for _, sub := range []string{`"certId":7`, `"trigger":"renew"`, `"source":"acme"`} {
+		if !strings.Contains(detail, sub) {
+			t.Fatalf("audit detail missing %s: %s", sub, detail)
+		}
+	}
+	var source string
+	if err := db.QueryRow(`SELECT source FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1`, ActionPanelCertUpdated).Scan(&source); err != nil {
+		t.Fatal(err)
+	}
+	if source != "web" {
+		t.Fatalf("audit source = %s, want web", source)
+	}
+
+	// 指纹已不是回写前那张：跳过，材料保持刚才写入的新证书。
+	reader.calls = 0
+	if err := svc.SyncIfFingerprint(ctx, 7, oldFP, adminActor(), "replace"); err != nil {
+		t.Fatalf("stale fingerprint sync: %v", err)
+	}
+	if reader.calls != 0 {
+		t.Fatalf("stale fingerprint must not read site cert, calls=%d", reader.calls)
+	}
+
+	// 空指纹：调用方表示当时没装在面板上。
+	if err := svc.SyncIfFingerprint(ctx, 7, "", adminActor(), "renew"); err != nil {
+		t.Fatalf("empty fingerprint: %v", err)
+	}
+	if reader.calls != 0 {
+		t.Fatalf("empty fingerprint must not read site cert")
+	}
+}

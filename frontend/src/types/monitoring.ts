@@ -159,8 +159,45 @@ export type MonitorCardID = 'compute' | 'storage' | 'system' | 'processes'
 export type MonitorModuleID = 'sites' | 'databases' | 'containers' | 'apps' | 'envs'
 
 export interface MonitorLayoutItem {
-  id: MonitorCardID | MonitorModuleID
+  id: string
   hidden: boolean
+  /** 缺省=系统卡。note=说明卡，shortcut=快捷入口 */
+  kind?: 'note' | 'shortcut'
+  title?: string
+  body?: string
+  /** shortcut 的页面路径 */
+  target?: string
+}
+
+/** 说明卡上限与字数，与服务端 layoutNoteMax / layoutTitleMaxRunes / layoutBodyMaxRunes 同值 */
+export const MONITOR_NOTE_MAX = 8
+export const MONITOR_NOTE_TITLE_MAX = 32
+export const MONITOR_NOTE_BODY_MAX = 500
+
+/** 可钉到概览的页面（target、id 与服务端 layoutShortcuts 同源同值） */
+export const MONITOR_SHORTCUTS: ReadonlyArray<{ target: string; id: string; label: string }> = [
+  { target: '/monitoring/history', id: 'smonitoringhistory', label: '历史趋势' },
+  { target: '/sites', id: 'ssites', label: '网站管理' },
+  { target: '/certificates', id: 'scertificates', label: 'SSL 证书' },
+  { target: '/databases', id: 'sdatabases', label: '数据库' },
+  { target: '/db-tools', id: 'sdbtools', label: '数据库工具' },
+  { target: '/docker', id: 'sdocker', label: '容器管理' },
+  { target: '/files', id: 'sfiles', label: '文件管理' },
+  { target: '/files/trash', id: 'sfilestrash', label: '回收站' },
+  { target: '/services', id: 'sservices', label: '服务管理' },
+  { target: '/firewall', id: 'sfirewall', label: '防火墙' },
+  { target: '/cron', id: 'scron', label: '计划任务' },
+  { target: '/cron/backup', id: 'scronbackup', label: '备份' },
+  { target: '/env', id: 'senv', label: '环境管理' },
+  { target: '/settings', id: 'ssettings', label: '面板设置' },
+  { target: '/about', id: 'sabout', label: '关于' },
+  { target: '/users', id: 'susers', label: '用户管理' },
+  { target: '/sessions', id: 'ssessions', label: '在线会话' },
+  { target: '/audit-logs', id: 'sauditlogs', label: '审计日志' }
+]
+
+export function shortcutLabel(target: string | undefined): string {
+  return MONITOR_SHORTCUTS.find((s) => s.target === target)?.label ?? target ?? '快捷入口'
 }
 
 export interface MonitorLayoutData {

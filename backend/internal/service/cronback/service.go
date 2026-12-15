@@ -74,9 +74,34 @@ func (s *Service) ListCronJobs(ctx context.Context) (*CronJobListData, error) {
 		items = append(items, CronJobItem{
 			JobKey: e.JobKey, Expr: e.Expr, Command: e.Command,
 			Remark: e.Remark, Source: e.Source,
+			Description: DescribeCronExpr(e.Expr),
 		})
 	}
-	return &CronJobListData{Items: items, SystemEntries: proj.SystemEntries}, nil
+	return &CronJobListData{Items: items, SystemEntries: fillSystemEntryDescriptions(proj.SystemEntries)}, nil
+}
+
+// fillSystemEntryDescriptions 给 cron.d 条目补 D-19 人话。复制条目切片，
+// 不改网关投影（cronx 不计算 description，避免反向依赖本包）。
+func fillSystemEntryDescriptions(sys cronx.SystemEntries) cronx.SystemEntries {
+	if len(sys.CronDFiles) == 0 {
+		return sys
+	}
+	files := make([]cronx.CronDFile, len(sys.CronDFiles))
+	for i, f := range sys.CronDFiles {
+		if f.Entries == nil {
+			files[i] = f
+			continue
+		}
+		entries := make([]cronx.CronLine, len(f.Entries))
+		for j, e := range f.Entries {
+			e.Description = DescribeCronExpr(e.Expr)
+			entries[j] = e
+		}
+		f.Entries = entries
+		files[i] = f
+	}
+	sys.CronDFiles = files
+	return sys
 }
 
 // CreateCronJob POST /cron/job/create：宏归一化（D-03）+ 标记注释写入（D-02）。
@@ -125,7 +150,10 @@ func (s *Service) ValidateCronExpr(ctx context.Context, req *CronExprValidateReq
 	if len(errs) > 0 {
 		return nil, errcode.ErrCronExprInvalid.WithData(map[string]any{"errors": errs})
 	}
-	return &CronExprValidateData{NextFires: PreviewFireStrs(req.Expr, s.clock(), PreviewCount)}, nil
+	return &CronExprValidateData{
+		NextFires:   PreviewFireStrs(req.Expr, s.clock(), PreviewCount),
+		Description: DescribeCronExpr(req.Expr),
+	}, nil
 }
 
 // TriggerCronJob POST /cron/job/trigger：同步等待代执行（D-05；I-08 命令原文

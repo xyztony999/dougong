@@ -513,10 +513,47 @@ func TestValidateCronExprService(t *testing.T) {
 	if err != nil || len(data.NextFires) != PreviewCount {
 		t.Fatalf("validate: %v %+v", err, data)
 	}
+	if data.Description != "每小时的第 0 分" {
+		t.Fatalf("description = %q, want 每小时的第 0 分", data.Description)
+	}
 	_, err = env.svc.ValidateCronExpr(ctx, &CronExprValidateReq{Expr: "61 * * * *"})
 	ec := mustEC(t, err)
 	if ec.Symbol() != "CB_002" {
 		t.Fatalf("code = %s", ec.Symbol())
+	}
+}
+
+func TestListCronJobDescriptions(t *testing.T) {
+	env := newEnv(t, "/var/lib/dougong")
+	env.tab.sys = cronx.SystemEntries{
+		CronDFiles: []cronx.CronDFile{{
+			File: "/etc/cron.d/backup",
+			Entries: []cronx.CronLine{
+				{Expr: "0 0 1 * *", Command: "root /usr/bin/backup"},
+				{Expr: "not a cron", Command: "root /bin/true"},
+			},
+		}},
+		CronDirs: []cronx.CronDir{{Dir: "/etc/cron.daily", Scripts: []string{"apt"}}},
+	}
+	list, err := env.svc.ListCronJobs(context.Background())
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list.Items) != 1 || list.Items[0].Expr != "0 2 * * *" || list.Items[0].Description != "每天 2 点 0 分" {
+		t.Fatalf("item description = %+v", list.Items)
+	}
+	entries := list.SystemEntries.CronDFiles[0].Entries
+	if len(entries) != 2 || entries[0].Description != "每月 1 日 0 点 0 分" {
+		t.Fatalf("system description = %+v", entries)
+	}
+	if entries[1].Description != "" {
+		t.Fatalf("bad expr description = %q, want empty", entries[1].Description)
+	}
+	if env.tab.sys.CronDFiles[0].Entries[0].Description != "" {
+		t.Fatal("list must not mutate gateway cron.d descriptions")
+	}
+	if len(list.SystemEntries.CronDirs) != 1 || list.SystemEntries.CronDirs[0].Dir != "/etc/cron.daily" {
+		t.Fatalf("cron dirs = %+v", list.SystemEntries.CronDirs)
 	}
 }
 

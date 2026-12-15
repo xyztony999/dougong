@@ -9,7 +9,7 @@ import { onUnmounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { jobValidate } from '@/api/cron'
 import { ApiError } from '@/api/http'
-import { CB_ERROR_TEXT, cronValidateErrors } from '@/types/cron'
+import { CB_ERROR_TEXT, cronDescription, cronValidateErrors } from '@/types/cron'
 
 export type ExprValidateState = 'idle' | 'checking' | 'valid' | 'invalid'
 
@@ -19,6 +19,8 @@ export function useExprValidate(exprRef: Ref<string>) {
   const state = ref<ExprValidateState>('idle')
   /** 合法时的未来 5 次执行时间（ISO-8601，PREVIEW_COUNT=5） */
   const nextFires = ref<string[]>([])
+  /** 合法时的服务端人话；空串表示没有可显示的一句 */
+  const description = ref('')
   /** 非法时的段位级错误文案（CB_002 data.errors[] 拼接） */
   const errorText = ref<string | null>(null)
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -35,6 +37,7 @@ export function useExprValidate(exprRef: Ref<string>) {
     clearTimer()
     state.value = 'idle'
     nextFires.value = []
+    description.value = ''
     errorText.value = null
   }
 
@@ -46,15 +49,18 @@ export function useExprValidate(exprRef: Ref<string>) {
     }
     state.value = 'checking'
     errorText.value = null
+    description.value = ''
     try {
       const data = await jobValidate({ expr })
       // 迟到守卫：响应到达时输入已再变（下一次 run 覆盖，此处以最新输入判定）
       if (exprRef.value.trim() !== expr) return
-      nextFires.value = data.nextFires
+      nextFires.value = Array.isArray(data.nextFires) ? data.nextFires : []
+      description.value = cronDescription(data.description)
       state.value = 'valid'
     } catch (e) {
       if (exprRef.value.trim() !== expr) return
       nextFires.value = []
+      description.value = ''
       if (e instanceof ApiError && e.is('CB_002')) {
         const errors = cronValidateErrors(e.data)
         errorText.value =
@@ -74,7 +80,15 @@ export function useExprValidate(exprRef: Ref<string>) {
     }, DEBOUNCE_MS)
   })
 
+  /** 打开表单时补一次校验：表达式没变的话，上面的 watch 不会自己跑 */
+  function schedule(): void {
+    clearTimer()
+    timer = setTimeout(() => {
+      void run()
+    }, DEBOUNCE_MS)
+  }
+
   onUnmounted(clearTimer)
 
-  return { state, nextFires, errorText, reset }
+  return { state, nextFires, description, errorText, reset, schedule }
 }

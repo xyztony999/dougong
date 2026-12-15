@@ -304,3 +304,64 @@ func (s *Service) CurrentPanelCertFingerprint(ctx context.Context) (string, erro
 	sum := sha256.Sum256(leaf.Raw)
 	return hex.EncodeToString(sum[:]), nil
 }
+
+// SyncIfFingerprint 把网站证书的现行材料回写到 panel_cert（site-mgmt 续期/替换
+// 成功后调用）。只在面板当前指纹仍等于 beforeFingerprint 时覆盖：中途已解除
+// 或已换成别的证书则跳过。材料经既有 OHS 再读一遍（续期后的新文件）。
+// https_mode 随来源联动，与安装路径一致；TLS 监听按连接热读 CertMaterial，
+// 材料更新对之后的新连接立即生效。审计 panel_cert_updated。
+func (s *Service) SyncIfFingerprint(ctx context.Context, certID int64, beforeFingerprint string, actor *authsvc.Identity, trigger string) error {
+	if beforeFingerprint == "" {
+		return nil
+	}
+	current, err := s.CurrentPanelCertFingerprint(ctx)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(current, beforeFingerprint) {
+		return nil
+	}
+	if s.certReader == nil {
+		return fmt.Errorf("panel: cert sync reader unavailable")
+	}
+	rec, err := s.certReader.GetForPanelInstall(ctx, certID)
+	if err != nil {
+		return fmt.Errorf("panel: cert sync read record: %w", err)
+	}
+	fields, verr := ValidateCertPair(rec.CertPEM, rec.KeyPEM)
+	if verr != nil {
+		return fmt.Errorf("panel: cert sync pair invalid: %w", verr)
+	}
+	modeAfter := httpsModeForSource(rec.Source)
+	if modeAfter == "" {
+		return fmt.Errorf("panel: cert sync unsupported source %q", rec.Source)
+	}
+	cfg, err := s.st.Config().Get(ctx)
+	if err != nil {
+		return fmt.Errorf("panel: cert sync get config: %w", err)
+	}
+	if !domainCovered(certDomainsOf(rec.CertPEM), derefString(cfg.BindDomain)) {
+		slog.WarnContext(ctx, "panel: synced site cert does not cover bind domain",
+			"certId", certID, "trigger", trigger, "bindDomain", derefString(cfg.BindDomain))
+	}
+	now := s.now()
+	issuer := fields.Issuer
+	notBefore, notAfter := fields.NotBefore, fields.NotAfter
+	detail := map[string]any{"certId": certID, "trigger": trigger, "source": rec.Source}
+	entry := auditSystemEntry(ActionPanelCertUpdated, ObjectTypePanelCert, detail)
+	if actor != nil && actor.Username != "" && actor.Username != "system" {
+		entry = auditEntry(actor, ActionPanelCertUpdated, ObjectTypePanelCert, detail)
+	}
+	return s.withTx(ctx, func(tx *storepanel.TxStore) error {
+		if err := tx.Cert().Upsert(ctx, storepanel.Cert{
+			CertPEM: rec.CertPEM, KeyPEM: rec.KeyPEM, Source: rec.Source,
+			Issuer: &issuer, NotBefore: &notBefore, NotAfter: &notAfter,
+		}, now); err != nil {
+			return fmt.Errorf("panel: cert sync upsert: %w", err)
+		}
+		if err := tx.Config().Update(ctx, storepanel.ConfigChanges{HTTPSMode: &modeAfter}, now); err != nil {
+			return fmt.Errorf("panel: cert sync link https_mode: %w", err)
+		}
+		return tx.Audit().Append(ctx, entry, now)
+	})
+}

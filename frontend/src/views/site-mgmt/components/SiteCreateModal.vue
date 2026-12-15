@@ -156,7 +156,12 @@ watch(
 )
 
 watch(show, (open) => {
-  if (open && form.value.type === 'php_fpm') void loadPools()
+  // 右上角关闭与「取消」都把 show 置 false；在这里清表单，两条路径一致。
+  if (!open) {
+    resetForm()
+    return
+  }
+  if (form.value.type === 'php_fpm') void loadPools()
 })
 
 function resetForm(): void {
@@ -175,7 +180,8 @@ function resetForm(): void {
 }
 
 function onClose(v: boolean): void {
-  if (!v) resetForm()
+  // n-modal 受控：右上角关闭只发 update:show，不写 show 则弹窗保持打开。
+  show.value = v
 }
 
 async function onSubmit(): Promise<void> {

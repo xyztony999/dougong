@@ -36,12 +36,16 @@ export interface CronJobItem {
   remark: string | null
   /** 来源：标记注释存在⇔panel / 缺失⇔existing（D-02） */
   source: CronSource
+  /** 服务端人话。解析失败为空串；旧响应缺字段时归为空串 */
+  description: string
 }
 
 /** /etc/cron.d/ 文件内任务行（文件粒度呈现，D-02） */
 export interface CronDFileEntry {
   expr: string
   command: string
+  /** 服务端人话。解析失败为空串；旧响应缺字段时归为空串 */
+  description: string
 }
 
 export interface CronDFile {
@@ -100,9 +104,16 @@ export interface CronJobValidateReq {
   expr: string
 }
 
-/** validate 成功 data：未来 5 次执行时间（PREVIEW_COUNT=5，ISO-8601） */
+/** validate 成功 data：未来 5 次执行时间（PREVIEW_COUNT=5，ISO-8601）与人话 */
 export interface CronJobValidateResult {
   nextFires: string[]
+  /** 服务端人话。解析失败为空串；旧响应缺字段时归为空串 */
+  description: string
+}
+
+/** 人话字段：只认字符串。缺字段、null 或其他类型当空串，避免旧响应缺 description 时崩掉 */
+export function cronDescription(value: unknown): string {
+  return typeof value === 'string' ? value : ''
 }
 
 /** POST /cron/job/trigger req（I-08：命令原文取自 crontab 不经请求） */

@@ -34,7 +34,17 @@ type Service struct {
 	// panelFP v3.2（D0 §4）：panel-core 当前面板证书指纹供给（cert/list
 	// installedOnPanel 指纹比对数据源；nil=能力不可用，全部行如实 false）。
 	panelFP PanelCertFingerprinter
-	clock   func() time.Time
+	// panelSync：已安装到面板的网站证书在续期/替换成功后回写 panel_cert。
+	// nil=不回写（测试与未装配）。
+	panelSync PanelCertMaterialSync
+	clock     func() time.Time
+}
+
+// SetPanelCertSync 注入面板证书回写通道（main 装配期调用一次）。
+func (s *Service) SetPanelCertSync(sync PanelCertMaterialSync) {
+	if sync != nil {
+		s.panelSync = sync
+	}
 }
 
 // Options 是路径派生覆盖项（缺省由 DataDir 派生；测试注入用）。

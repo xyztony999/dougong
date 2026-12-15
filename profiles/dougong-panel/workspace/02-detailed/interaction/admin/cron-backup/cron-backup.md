@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.1 |
+| 版本 | v1.2 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.1 v0.7 迭代增量：Action 15→18（详情 / 启用 / 停用），备份任务表 +「状态」列开关与停用态调度提示，编辑按详情回填） |
+| 最后更新 | 2026-12-15（v1.2：计划任务表达式下列出人话；新建/编辑可按时间选择生成五段式。备份任务调度框不变） |
 | 用户类型 | admin（readonly 视角为本文档子集，差异见 ../readonly/cron-backup/cron-backup.md） |
-| 唯一数据源 | 02-detailed/api/api-cron-backup.md v2.1 |
+| 唯一数据源 | 02-detailed/api/api-cron-backup.md v2.2 |
 | 组件体系 | Vue 3 + Naive UI（NTabs/NDataTable/NSelect/NInput/NButton/NTag/NPopconfirm/NModal/NAlert/NEmpty/NDrawer/NForm/NFormItem/NInputNumber/NCollapse/NSwitch/NCheckbox/NDescriptions；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile，不使用 vue3-engine 栈 Scm\* 组件」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm\* 组件体系，组件选型为 Naive UI） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-cron-backup.md D-01~D-18 + I-01~I-12）+ ADR-018 + FL v1.1 推导，标注于各节 |
 
@@ -116,7 +116,7 @@
 | 列 | 类型 | 宽度 | 说明 |
 |----|------|------|------|
 | 序号 | index | 60 | — |
-| 表达式 | text（等宽） | 150 | items[].expr 原值 |
+| 表达式 | text（等宽）+ 人话 | 220 | items[].expr 原值等宽；其下灰字 items[].description（api D-19）。空串不占行。只读视角同样显示 |
 | 命令 | text（等宽，ellipsis+tooltip） | 320 | items[].command 原值（完整内容悬停可见） |
 | 备注 | text | 160 | items[].remark；null → 「—」灰字（无备注注释行，api D-02） |
 | 来源 | dict(cron_source) + colorTag | 100 | 第 3 节颜色方案 |
@@ -140,7 +140,7 @@
 
 | 组 | 呈现 |
 |----|------|
-| /etc/cron.d/ 文件 | 每文件一子块：文件名（等宽标题）+ 条目表（表达式/命令 两列，api D-02 文件粒度） |
+| /etc/cron.d/ 文件 | 每文件一子块：文件名（等宽标题）+ 条目表（表达式/命令 两列，api D-02 文件粒度）。表达式列同样在原值下显示 entries[].description（空串不显示） |
 | cron.hourly/daily/weekly/monthly 目录 | 每目录一行：目录名 + 脚本文件名清单（等宽灰字串） |
 
 分区标题右侧灰字「系统预置位仅展示，不提供写操作」。
@@ -223,13 +223,13 @@ NModal（宽 560px，标题「新建任务」/「编辑任务」），字段（a
 
 | 字段 | 组件 | 取值与校验（前端预校验 + 服务端 CB_001/002/003 兜底） |
 |------|------|------------------------------------------------------|
-| 表达式 expr | NInput（等宽） | 失焦/防抖 500ms 触发 jobValidate（第 5.2 节预览区承载结果）；五段式与标准宏（api D-03） |
+| 表达式 expr | 分段「填写表达式 / 按时间选择」+ NInput（等宽，仅填写表达式时显示）或选择器（仅按时间选择时显示） | 两种方式写入同一个 expr。填写表达式：失焦/防抖 500ms 触发 jobValidate。按时间选择：重复方式为每天 / 每小时 / 每周 / 每月 / 每隔 N 分钟。每天=时+分 → `分 时 * * *`；每小时=分 → `分 * * * *`；每周=星期多选（周日到周六）+时+分 → `分 时 * * 周`；每月=日（1–31）+时+分 → `分 时 日 * *`；每隔 N 分钟，N 取 1、2、3、4、5、6、10、15、20、30，N=1 写成 `* * * * *`，其余 `*/N * * * *`。用户改动选择器才覆盖 expr。打开编辑时，能还原成上述形状的进入「按时间选择」并填好；还原不了的留在「填写表达式」。保存仍只提交 expr，不新增接口字段 |
 | 命令 command | NInput（textarea 2 行，等宽） | 非空（R-14）；原样写入 crontab |
 | 备注 remark | NInput（可空） | 空=不写备注注释行（api D-02） |
 
 编辑态：按 jobKey 预填（expr/command/remark）；来源不展示为可编辑项（panel/existing 由标记注释判定，api D-02）。按钮：**保存 / 取消**；保存 → jobCreate（新建）或 jobUpdate（编辑，req 含原 jobKey）→ 成功 message + 关闭 + 重拉 jobList。
 
-**校验预览区**（jobValidate 内嵌，api D-03/FR-04 机制型落法）：表达式字段下方恒占位区——合法 → 灰字「未来 5 次：{nextFires 本地时区串}」；非法 → 字段 error 态 + 段位级错误文案（CB_002 data.errors[]）。预览为提交前置（未通过校验禁止保存按钮）。
+**校验预览区**（jobValidate 内嵌，api D-03/FR-04 机制型落法）：表达式字段下方恒占位区——合法 → 灰字 description（非空才显示）+「未来 5 次：{nextFires 本地时区串}」；非法 → 字段 error 态 + 段位级错误文案（CB_002 data.errors[]）。预览为提交前置（未通过校验禁止保存按钮）。备份任务抽屉的调度框仍只有表达式输入和未来 5 次，不加人话选择器（本轮只改计划任务）。
 
 ### 5.2 手动触发结果 Modal（jobTrigger，api D-05 同步语义落法）
 
@@ -313,7 +313,7 @@ NDrawer（右侧，宽 720px，标题「新建备份任务」/「编辑备份任
 | 10 | 实况投影如实性：CB_003/CB_004（面板外已删）warning+自动重拉、备注 null 呈「—」、已删任务历史灰字标「任务已删」（D-12 快照语义） | ✅ 第 1 节 + 4.1.2 + 4.2.4 |
 | 11 | ADR-018：readonly 子集视角（无新建/编辑/删除/启停/触发/立即执行入口、无下载按钮、无状态开关；另有「详情」只读抽屉），负空间逐项对应 readonly 文档 | ✅ readonly 文档 |
 | 12 | 无 📎 Scm\* 组件；Naive UI 为栈版本表选型；无独立路由表单页（弹窗形态判定已注明依据） | ✅ 头部 + 第 5 节 |
-| 13 | 时间本地时区展示、原值透传不翻译（expr/command/scheduleCron 等宽呈现）；输出/日志尾部截断如实标注 | ✅ 4.1.5/5.2（api D-04/D-05） |
+| 13 | 时间本地时区展示。expr / command / scheduleCron 等宽原值保留；计划任务另显示 description 人话（api D-19），不替代原表达式。输出/日志尾部截断如实标注 | ✅ 4.1.2/4.1.4/5.1/4.1.5/5.2 |
 | 14（v1.1） | Action ↔ api 接口（S7）：+backupJobDetail / backupJobEnable / backupJobDisable，18/18 | ✅ 第 2 节（api v2.0） |
 | 15（v1.1） | 启停完整链路「触发 → 确认 → Action → 接口」：状态列开关（受控）→ 停用经 NPopconfirm 确认后才调用 backupJobDisable；启用直接 backupJobEnable；确认框不自带执行以外的副作用；停用任务：调度列「已停用，不调度」、立即备份可用、编辑不改启停 | ✅ 4.2.2 / 4.2.3 / 5.3（api D-16 / I-11） |
 | 16（v1.1） | 编辑回填完整链路「触发 → 抽屉 → backupJobDetail → 回填 → 保存」：回填规则逐字段定义、原「整体替换提示」NAlert 删除、update 请求不含 enabled、CB_004 处置 | ✅ 5.3（api D-15） |
@@ -325,6 +325,7 @@ NDrawer（右侧，宽 720px，标题「新建备份任务」/「编辑备份任
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
 | v1.0 | 2026-11-14 | initial | 首次生成：2 hybrid 页面（/cron 计划任务页双 Tab+预置位分区+任务 Dialog+触发 Modal；/cron/backup 备份页双 Tab+任务 Drawer+执行详情 Drawer）、15 Action（GET 6 + POST 9）、5 字典 Key + panel_role 复用、0 独立路由表单页/0 独立详情页；立即备份异步 runId+Drawer 5s 轮询（api D-07 留 D4 节奏落定）、手动触发同步 120s 结果 Modal（api D-05）、表达式校验双消费预览（D2 口径-2）、系统预置位只读分区（D1 口径-1）为本阶段核心交互定义 |
+| v1.2 | 2026-12-15 | rule_changed | 计划任务表达式人话与按时间选择（api v2.2 D-19）：列表与系统预置条目在原表达式下显示 description；新建/编辑增加「填写表达式 / 按时间选择」，选择器生成五段式后仍走 jobValidate。备份任务调度框不改。只读视角看到同一列人话，无新 Action。涉及 4.1.2、4.1.4、5.1、第 8 节 |
 | v1.1 | 2026-11-30 | interface_added / rule_changed | v0.7 迭代增量（api v2.0 同步，D0 报告批4 B2/C1/C2）：①Action 15→18（+backupJobDetail GET / backupJobEnable POST / backupJobDisable POST；S7 18/18）；②备份任务表 +「状态」列（受控 NSwitch：开启直接启用、关闭经 NPopconfirm 确认后停用）、调度列停用态「已停用，不调度」、备份源 Tag 前置引擎显示名（engine 字段）、立即备份对停用任务可用；③5.3 Drawer 重写编辑态——按 backupJobDetail 回填（回填规则表：源行归并/目标还原/已不存在值保留可见）、删除原「整体替换提示」NAlert、启用状态只读展示、实例下拉仅列可备份实例（socket 方式 MongoDB 选项禁用并说明）、MongoDB 库清单走 /db/mdb/list；④执行详情 Drawer 源明细带引擎、产物清单含 mongo-*.archive.gz 与还原提示；⑤字典 +db_engine 引用（S8 零新增枚举）+ 局部常量（启用状态文案、整实例 ref「·*」）；⑥刷新纪律 +2 行（编辑打开拉详情、启停成功重拉）；⑦第 8 节 +检查 14~18（涉及节：2/3/4.2/5.3/6/8）；**同日收尾订正（不升版本）**：头部组件体系「无激活栈 profile」订正为 go-vue3 现状口径（沿 api-firewall.md / docker-mgmt PageSpec 先例），文档头「最后更新」补更新说明（原只有日期）；**Gate 1 订正（不升版本，2026-11-30）**：W-01——唯一数据源 api v2.0 → v2.1；W-05——第 2 节刷新纪律「进入页面」行删去「cron/备份服务恒在」的假设，并注明主机未安装 crontab 时清单接口返回空列表（HTTP 200 / code 0）、页面按空态呈现、不设引导态不报错；4.1.2 空态行同步（api-cron-backup.md 4.3.4 / 3.4） |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（firewall/docker-mgmt 等先例同口径复核），本节按分册 9 节结构逐节落实，并以第 8 节 13 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。

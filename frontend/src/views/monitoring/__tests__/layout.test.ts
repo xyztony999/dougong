@@ -45,7 +45,7 @@ describe('监控概览 v1.3：三栏拆卡 + 概览自定义', () => {
     expect(typesSource).toContain("id: 'envs'")
     expect(backendLayout).toContain('"compute", "storage", "system", "processes"')
     expect(backendLayout).toContain('"sites", "databases", "containers", "apps", "envs"')
-    expect(backendLayout).toContain('LayoutValueMaxBytes = 4096')
+    expect(backendLayout).toContain('LayoutValueMaxBytes = 16 * 1024')
   })
 
   it('③ 三栏拆卡：算力/存储与网络两张卡就位，网卡明细随迁 StorageNetworkCard', () => {
@@ -70,13 +70,23 @@ describe('监控概览 v1.3：三栏拆卡 + 概览自定义', () => {
     expect(customizerSource).toContain('aria-label="下移"')
     expect(customizerSource).toContain('store.applyLayout')
     expect(customizerSource).toContain('统计条模块入口')
+    expect(customizerSource).toContain('width: 480px')
+    expect(customizerSource).not.toContain('变更即时生效并自动保存')
+    expect(customizerSource).toContain('添加说明卡')
+    expect(customizerSource).toContain('添加快捷入口')
+    expect(indexSource).toContain('NoteCard')
+    expect(indexSource).toContain('ShortcutCard')
+    for (const target of ['/monitoring/history', '/sites', '/cron/backup', '/audit-logs']) {
+      expect(typesSource).toContain(`target: '${target}'`)
+      expect(backendLayout).toContain(`"${target}"`)
+    }
   })
 
   it('⑤ 应用：页头自定义入口、按布局渲染、ResourceBar 过滤、store 防抖保存', () => {
     expect(indexSource).toContain('@click="customizing = true"')
     expect(indexSource).toContain('store.loadLayout()')
     expect(indexSource).toContain(':hidden-modules="hiddenModules"')
-    expect(indexSource).toContain("v-for=\"id in visibleCards\"")
+    expect(indexSource).toContain('v-for="card in visibleCards"')
     expect(resourceSource).toContain('v-for="c in visibleCells"')
     expect(resourceSource).toContain('hiddenModules?: Set<string>')
     expect(storeSource).toContain('layoutSaveTimer')

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /**
  * 新建/编辑任务 Dialog（PageSpec 5.1；admin 专属，readonly 无入口不渲染宿主）。
- * 3 字段：表达式（等宽+校验预览区）/ 命令（textarea 2 行等宽）/ 备注（可空）。
- * 编辑态按 jobKey 预填（来源 panel/existing 不展示为可编辑项，api D-02）；
+ * 表达式分两段写入同一个 expr：「填写表达式」保留手填框；「按时间选择」生成五段式。
+ * 只有用户改动选择器才覆盖 expr。编辑时能还原就停在按时间选择，否则停在手填。
+ * 新建默认按时间选择、每天 4 点 0 分。人话只显示服务端 description。
+ * 命令（textarea 2 行等宽）/ 备注（可空）。
  * 表达式校验预览为提交前置（valid 前保存禁用）；CB_001 字段级/CB_002 段位级回填、
  * CB_003 实况已删 → warning + 关闭 + 重拉（changed 事件）。
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { jobCreate, jobUpdate } from '@/api/cron'
@@ -16,6 +18,15 @@ import { isFieldErrorList } from '@/types/auth'
 import { CB_ERROR_TEXT, cronValidateErrors } from '@/types/cron'
 import ExprPreview from './ExprPreview.vue'
 import { useExprValidate } from '../expr-validate'
+import {
+  EVERY_N_MINUTES,
+  WEEKDAY_OPTIONS,
+  exprToPicker,
+  fallbackPicker,
+  newJobPicker,
+  pickerToExpr
+} from '../cron-picker'
+import type { CronPickMode, CronPickerState } from '../cron-picker'
 
 const show = defineModel<boolean>('show', { default: false })
 const emit = defineEmits<{ changed: [] }>()
@@ -34,17 +45,89 @@ const serverErrors = ref<{ expr: string | null; command: string | null }>({
   command: null
 })
 
+const exprMode = ref<'manual' | 'picker'>('picker')
+const picker = reactive<CronPickerState>(newJobPicker())
+/** 程序化填控件期间不回写 expr（含还原失败时的默认每天 0 点） */
+let ignorePickerWrite = false
+
+const repeatOptions: { label: string; value: CronPickMode }[] = [
+  { label: '每天', value: 'daily' },
+  { label: '每小时', value: 'hourly' },
+  { label: '每周', value: 'weekly' },
+  { label: '每月', value: 'monthly' },
+  { label: '每隔 N 分钟', value: 'everyN' }
+]
+const weekdayOptions = WEEKDAY_OPTIONS
+const everyNOptions = EVERY_N_MINUTES.map((n) => ({ label: `${n} 分钟`, value: n }))
+
 const exprRef = computed(() => form.expr)
 const preview = useExprValidate(exprRef)
 
-watch(show, (v) => {
-  if (!v) return
+function pickerKey(state: CronPickerState): string {
+  const days = [...state.weekdays].sort((a, b) => a - b).join(',')
+  return [state.mode, state.minute, state.hour, state.day, state.everyN, days].join('|')
+}
+
+const pickerSnapshot = computed(() => pickerKey(picker))
+
+function assignPicker(state: CronPickerState): void {
+  ignorePickerWrite = true
+  picker.mode = state.mode
+  picker.minute = state.minute
+  picker.hour = state.hour
+  picker.weekdays = [...state.weekdays]
+  picker.day = state.day
+  picker.everyN = state.everyN
+  void nextTick(() => {
+    ignorePickerWrite = false
+  })
+}
+
+watch(
+  pickerSnapshot,
+  () => {
+    if (ignorePickerWrite) return
+    if (exprMode.value !== 'picker') return
+    const next = pickerToExpr(picker)
+    if (next !== null) form.expr = next
+  },
+  { flush: 'sync' }
+)
+
+function onExprMode(value: string | number): void {
+  if (value !== 'manual' && value !== 'picker') return
+  if (value === 'picker') {
+    const parsed = exprToPicker(form.expr.trim())
+    assignPicker(parsed ?? fallbackPicker())
+  }
+  exprMode.value = value
+}
+
+watch(show, (open) => {
+  if (!open) return
   serverErrors.value = { expr: null, command: null }
   const job = store.editingJob
-  form.expr = job !== null ? job.expr : ''
   form.command = job !== null ? job.command : ''
   form.remark = job !== null ? (job.remark ?? '') : ''
+  if (job === null) {
+    const draft = newJobPicker()
+    const expr = pickerToExpr(draft)
+    form.expr = expr === null ? '0 4 * * *' : expr
+    assignPicker(draft)
+    exprMode.value = 'picker'
+  } else {
+    form.expr = job.expr
+    const parsed = exprToPicker(job.expr.trim())
+    if (parsed !== null) {
+      assignPicker(parsed)
+      exprMode.value = 'picker'
+    } else {
+      assignPicker(fallbackPicker())
+      exprMode.value = 'manual'
+    }
+  }
   preview.reset()
+  preview.schedule()
   formRef.value?.restoreValidation()
 })
 
@@ -141,17 +224,90 @@ function handleError(e: unknown): void {
       :show-require-mark="true"
     >
       <n-form-item label="表达式" path="expr" :feedback="serverErrors.expr ?? undefined">
-        <n-input
-          v-model:value="form.expr"
-          class="mono-input"
-          placeholder="五段式（分 时 日 月 周），支持 * , - /步进 与标准宏（保存时归一化为五段）"
-          clearable
-        />
+        <div class="expr-editor">
+          <n-tabs
+            :value="exprMode"
+            type="segment"
+            size="small"
+            class="expr-tabs"
+            @update:value="onExprMode"
+          >
+            <n-tab-pane name="manual" tab="填写表达式">
+              <n-input
+                v-model:value="form.expr"
+                class="mono-input"
+                placeholder="五段式（分 时 日 月 周），支持 * , - /步进 与标准宏（保存时归一化为五段）"
+                clearable
+              />
+            </n-tab-pane>
+            <n-tab-pane name="picker" tab="按时间选择">
+              <div class="picker">
+                <div class="picker-row">
+                  <span class="picker-label">重复方式</span>
+                  <n-select
+                    v-model:value="picker.mode"
+                    :options="repeatOptions"
+                    class="picker-mode"
+                  />
+                </div>
+                <div v-if="picker.mode === 'weekly'" class="picker-row">
+                  <span class="picker-label">星期</span>
+                  <n-select
+                    v-model:value="picker.weekdays"
+                    multiple
+                    :options="weekdayOptions"
+                    placeholder="选择星期"
+                    class="picker-week"
+                  />
+                </div>
+                <div v-if="picker.mode === 'monthly'" class="picker-row">
+                  <span class="picker-label">日</span>
+                  <n-input-number
+                    v-model:value="picker.day"
+                    :min="1"
+                    :max="31"
+                    :precision="0"
+                    class="picker-num"
+                  />
+                </div>
+                <div v-if="picker.mode !== 'everyN'" class="picker-row">
+                  <template v-if="picker.mode !== 'hourly'">
+                    <span class="picker-label">时</span>
+                    <n-input-number
+                      v-model:value="picker.hour"
+                      :min="0"
+                      :max="23"
+                      :precision="0"
+                      class="picker-num"
+                    />
+                  </template>
+                  <span class="picker-label">分</span>
+                  <n-input-number
+                    v-model:value="picker.minute"
+                    :min="0"
+                    :max="59"
+                    :precision="0"
+                    class="picker-num"
+                  />
+                </div>
+                <div v-else class="picker-row">
+                  <span class="picker-label">间隔</span>
+                  <n-select
+                    v-model:value="picker.everyN"
+                    :options="everyNOptions"
+                    class="picker-n"
+                  />
+                </div>
+              </div>
+            </n-tab-pane>
+          </n-tabs>
+        </div>
       </n-form-item>
       <expr-preview
         :state="preview.state.value"
         :next-fires="preview.nextFires.value"
         :error-text="preview.errorText.value"
+        :description="preview.description.value"
       />
       <n-form-item
         label="命令"
@@ -190,6 +346,40 @@ function handleError(e: unknown): void {
 }
 .field-gap {
   margin-top: 8px;
+}
+.expr-editor {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.picker-label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.picker-mode {
+  width: 180px;
+}
+.picker-num {
+  width: 112px;
+}
+.picker-week {
+  flex: 1;
+  min-width: 180px;
+}
+.picker-n {
+  width: 140px;
 }
 .mono-input :deep(input),
 .mono-input :deep(textarea) {

@@ -175,6 +175,95 @@ func TestPreviewFireStrs(t *testing.T) {
 	}
 }
 
+func TestParseCronExprSevenStaysOutsideDow(t *testing.T) {
+	e := mustParse(t, "7 7 7 7 7")
+	if !e.minutes[7] || e.minutes[0] {
+		t.Fatalf("minute 7 folded: %v", e.minutes)
+	}
+	if !e.hours[7] || e.hours[0] {
+		t.Fatalf("hour 7 folded: %v", e.hours)
+	}
+	if !e.doms[7] || e.doms[0] {
+		t.Fatalf("dom 7 folded: %v", e.doms)
+	}
+	if !e.months[7] || e.months[0] {
+		t.Fatalf("month 7 folded: %v", e.months)
+	}
+	if !e.dows[0] || e.dows[7] {
+		t.Fatalf("dow 7 = %v, want Sunday only", e.dows)
+	}
+	star := mustParse(t, "* * * * *")
+	if len(star.minutes) != 60 || !star.minutes[7] || len(star.hours) != 24 || !star.hours[7] ||
+		len(star.doms) != 31 || !star.doms[7] || len(star.months) != 12 || !star.months[7] ||
+		len(star.dows) != 7 || !star.dows[0] {
+		t.Fatalf("star sets wrong: min %d hour %d dom %d mon %d dow %d",
+			len(star.minutes), len(star.hours), len(star.doms), len(star.months), len(star.dows))
+	}
+}
+
+func TestDescribeCronExpr(t *testing.T) {
+	cases := []struct {
+		expr string
+		want string
+	}{
+		{"* * * * *", "每分钟"},
+		{"*/15 * * * *", "每 15 分钟"},
+		{"0,15,30,45 * * * *", "每 15 分钟"},
+		{"0-30/15 * * * *", "分钟 0、15、30"},
+		{"10 * * * *", "每小时的第 10 分"},
+		{"7 * * * *", "每小时的第 7 分"},
+		{"0 7 * * *", "每天 7 点 0 分"},
+		{"0 0 7 * *", "每月 7 日 0 点 0 分"},
+		{"0 0 1 7 *", "7 月 1 日 0 点 0 分"},
+		{"10 4 * * *", "每天 4 点 10 分"},
+		{"3 0,6,12,18 * * *", "每天 0、6、12、18 点 3 分"},
+		{"3 18,0,12,6 * * *", "每天 0、6、12、18 点 3 分"},
+		{"12 6 * * 1,4", "每周一、周四 6 点 12 分"},
+		{"12 6 * * 4,1", "每周一、周四 6 点 12 分"},
+		{"20 4 * * 0,1,2,3,4,5,6", "每天 4 点 20 分"},
+		{"20 4 * * 0-7", "每天 4 点 20 分"},
+		{"0 9 * * 1-5", "每周一、周二、周三、周四、周五 9 点 0 分"},
+		{"0 0 1 * *", "每月 1 日 0 点 0 分"},
+		{"0 0 1,15 * *", "每月 1、15 日 0 点 0 分"},
+		{"@daily", "每天 0 点 0 分"},
+		{"@DAILY", "每天 0 点 0 分"},
+		{"@hourly", "每小时的第 0 分"},
+		{"@weekly", "每周日 0 点 0 分"},
+		{"@monthly", "每月 1 日 0 点 0 分"},
+		{"@yearly", "1 月 1 日 0 点 0 分"},
+		{"0 8 1 * 1", "每月 1 日，或周一（命中任一天即执行） 8 点 0 分"},
+		{"0 8 1,15 * 1,4", "每月 1、15 日，或周一、周四（命中任一天即执行） 8 点 0 分"},
+		{"0 0 1 1 *", "1 月 1 日 0 点 0 分"},
+		{"0 0 1,15 6,12 *", "6、12 月 1、15 日 0 点 0 分"},
+		{"30 9 * 6,12 *", "6、12 月每天 9 点 30 分"},
+		{"0 9 * 3 1", "3 月每周一 9 点 0 分"},
+		{"0 8 1 1 1", "1 月每月 1 日，或周一（命中任一天即执行） 8 点 0 分"},
+		{"0 9 1-31 * *", "每天 9 点 0 分"},
+		{"0 0 * * 7", "每周日 0 点 0 分"},
+		{"0 0 * * 0,7", "每周日 0 点 0 分"},
+		{"10 0-23 * * *", "每小时的第 10 分"},
+		{"0-59 * * * *", "每分钟"},
+		{"5,35 * * * *", "分钟 5、35"},
+		{"5,35 8 * * 1-5", "分钟 5、35；小时 8；周 周一、周二、周三、周四、周五"},
+		{"*/15 4 * * *", "分钟 0、15、30、45；小时 4"},
+		{"10 * 1 * *", "分钟 10；日 1"},
+		{"* 4 * * *", "小时 4"},
+		{"* * * * 1", "周 周一"},
+		{"* * * * * *", ""},
+		{"0 0 * * * *", ""},
+		{"61 * * * *", ""},
+		{"@reboot", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.expr, func(t *testing.T) {
+			if got := DescribeCronExpr(tc.expr); got != tc.want {
+				t.Fatalf("DescribeCronExpr(%q) = %q, want %q", tc.expr, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestNormalizeLogLines(t *testing.T) {
 	cases := map[string]int{
 		"":       LogLinesDefault,

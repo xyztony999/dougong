@@ -14,8 +14,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"strings"
 
+	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
 )
 
@@ -135,4 +137,25 @@ func (s *Service) installedOnPanel(panelFP string, row storesitemgmt.Certificate
 	}
 	fp := s.certFileFingerprint(row)
 	return fp != "" && strings.EqualFold(fp, panelFP)
+}
+
+// installedPanelFingerprint 变更前指纹：该行当前材料与面板证书一致时返回指纹，
+// 否则返回空（调用方据此决定要不要回写）。
+func (s *Service) installedPanelFingerprint(ctx context.Context, row storesitemgmt.Certificate) string {
+	fp := s.panelCertFingerprint(ctx)
+	if !s.installedOnPanel(fp, row) {
+		return ""
+	}
+	return fp
+}
+
+// syncPanelCert 续期/替换成功后回写面板证书。回写失败只记日志：网站证书已经落盘，
+// 不因面板副本失败而把这次续期或替换判失败。
+func (s *Service) syncPanelCert(ctx context.Context, certID int64, beforeFP string, actor *authsvc.Identity, trigger string) {
+	if s.panelSync == nil || beforeFP == "" {
+		return
+	}
+	if err := s.panelSync.SyncIfFingerprint(ctx, certID, beforeFP, actor, trigger); err != nil {
+		slog.WarnContext(ctx, "site-mgmt: sync panel cert", "cert", certID, "trigger", trigger, "err", err)
+	}
 }

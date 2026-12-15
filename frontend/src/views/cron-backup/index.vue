@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 计划任务页（PageSpec 4.1，路由 /cron；hybrid·Tab：计划任务 / 执行日志）。
- * Tab1：工具条（新建 admin / 刷新）+ 表格（序号/表达式/命令/备注/来源/操作列 admin）
+ * Tab1：工具条（新建 admin / 刷新）+ 表格（序号/表达式/命令/备注/来源/操作列 admin；
+ * 表达式列等宽显示 expr，其下灰字为人话，空则不显示）
  * + 系统预置位只读分区（NCollapse 默认折叠，无任何写操作，D1 口径-1）。
  * Tab2：执行日志（行数档位 + 刷新 + 等宽滚动文本区，text/plain 原文 D-04）。
  * readonly 子集（ADR-018 负空间）：无新建按钮、操作列整列不渲染；预置位/日志全可看。
@@ -18,8 +19,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useCronStore } from '@/stores/cron'
 import { CRON_SOURCE, dictItem } from '@/types/enums'
 import type { DictItem } from '@/types/enums'
-import { CB_ERROR_TEXT } from '@/types/cron'
-import type { CronJobItem } from '@/types/cron'
+import { CB_ERROR_TEXT, cronDescription } from '@/types/cron'
+import type { CronDFileEntry, CronJobItem } from '@/types/cron'
 import JobEditModal from './components/JobEditModal.vue'
 import TriggerResultModal from './components/TriggerResultModal.vue'
 
@@ -78,10 +79,23 @@ function dictTag(map: Readonly<Record<string, DictItem>>, value: string): Return
   return h(NTag, { type: item.tag, size: 'small', bordered: false }, { default: () => item.label })
 }
 
+/** 表达式等宽，人话灰字在下。空串或空白不渲染第二行 */
+function renderExprCell(expr: string, description: unknown) {
+  const text = cronDescription(description)
+  const children = [h('div', { class: 'mono' }, expr)]
+  if (text.trim() !== '') children.push(h('div', { class: 'expr-desc' }, text))
+  return h('div', { class: 'expr-cell' }, children)
+}
+
 const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
   const base: DataTableColumns<CronJobItem> = [
     { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '表达式', key: 'expr', width: 150, render: (row) => h('span', { class: 'mono' }, row.expr) },
+    {
+      title: '表达式',
+      key: 'expr',
+      width: 220,
+      render: (row) => renderExprCell(row.expr, row.description)
+    },
     {
       title: '命令',
       key: 'command',
@@ -182,7 +196,7 @@ const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
 })
 
 /** readonly 视角无 fixed:right 操作列（负空间：fixed:right 列消失） */
-const jobScrollX = computed(() => (authStore.isAdmin ? 990 : 790))
+const jobScrollX = computed(() => (authStore.isAdmin ? 1060 : 860))
 
 function jobRowKey(row: CronJobItem): string {
   return row.jobKey
@@ -190,9 +204,14 @@ function jobRowKey(row: CronJobItem): string {
 
 /** ---- Tab 1 系统预置位分区（4.1.4 只读；api D-02 文件粒度） ---- */
 
-/** 预置位文件条目表（表达式/命令两列，全部文件共用） */
-const sysEntryColumns: DataTableColumns<{ expr: string; command: string }> = [
-  { title: '表达式', key: 'expr', width: 150, render: (row) => h('span', { class: 'mono' }, row.expr) },
+/** 预置位文件条目表（表达式/命令两列，全部文件共用；表达式下同样显示人话） */
+const sysEntryColumns: DataTableColumns<CronDFileEntry> = [
+  {
+    title: '表达式',
+    key: 'expr',
+    width: 220,
+    render: (row) => renderExprCell(row.expr, row.description)
+  },
   { title: '命令', key: 'command', render: (row) => h('span', { class: 'mono' }, row.command) }
 ]
 
@@ -355,6 +374,19 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.expr-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0;
+}
+.expr-desc {
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0.55;
+  white-space: normal;
+  word-break: break-all;
 }
 .empty {
   padding: 24px 0;

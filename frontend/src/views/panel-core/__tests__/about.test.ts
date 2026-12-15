@@ -47,10 +47,14 @@ describe('关于页：三卡布局与运行环境字段', () => {
     expect(aboutSource).toContain('startedAt')
   })
 
-  it('加载图标接管：SMIL 摘除 + 固定缺口；减少动效下容器旋转保留', () => {
+  it('加载图标接管：SMIL 摘除 + 固定缺口；再插入的动画节点也会摘掉；减少动效下容器旋转保留', () => {
     expect(appSource).toContain('takeOverLoadingIcon')
+    expect(appSource).toContain('absorbLoadingNode')
     expect(appSource).toContain("querySelectorAll('animate, animateTransform')")
+    expect(appSource).toContain("node.localName === 'animate'")
+    expect(appSource).toContain('ownerSVGElement')
     expect(appSource).toContain('strokeDasharray')
+    expect(appSource).toContain('setAttribute(\'stroke-dashoffset\', \'0\')')
     expect(appSource).toContain('.n-base-loading__container')
     expect(appSource).toContain('animation: rotator 3s linear infinite both !important')
     // n-spin--rotate 是已删除的死规则（naive 2.45 默认图标不带该类，且 SMIL 不受 CSS 影响）

@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.3 |
+| 版本 | v1.4 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-10（v1.3 概览布局偏好：三栏拆卡+卡片/模块入口自定义〔D0：d0-clarification-monitoring-layout-2026-12-10.md，存库按用户迁移 028〕+ TopN 10→50；2026-11-30（v1.2 用户裁决落实：网络合计口径（合计=所列物理网卡之和）获确认；D-09 ⑤ 与 history network 条目登记口径变更的影响——趋势缓冲随面板重启清零，升级后不出现新旧口径混合；版本更新说明只写口径变更本身（Gate 1 订正后措辞）；零接口变更、零错误码、零枚举变更。v1.1 v0.7 迭代增量：C4 多网卡明细——快照响应 net 组 +interfaces[] 逐网卡速率，合计口径改为所列网卡之和；零新接口、零错误码、零枚举变更） |
+| 最后更新 | 2026-12-15（v1.4 布局 cards 可附加说明卡与快捷入口，体积上限 16KB）；2026-12-10（v1.3 概览布局偏好：三栏拆卡+卡片/模块入口自定义〔D0：d0-clarification-monitoring-layout-2026-12-10.md，存库按用户迁移 028〕+ TopN 10→50；2026-11-30（v1.2 用户裁决落实：网络合计口径（合计=所列物理网卡之和）获确认；D-09 ⑤ 与 history network 条目登记口径变更的影响——趋势缓冲随面板重启清零，升级后不出现新旧口径混合；版本更新说明只写口径变更本身（Gate 1 订正后措辞）；零接口变更、零错误码、零枚举变更。v1.1 v0.7 迭代增量：C4 多网卡明细——快照响应 net 组 +interfaces[] 逐网卡速率，合计口径改为所列网卡之和；零新接口、零错误码、零枚举变更） |
 | 输入 | prd-monitoring.md v1.2（完备性检查通过：G 5/5、T 适用 3/3、N 4/4；FR-10 网卡收发速率分设备查看；v1.2 用户裁决：网络合计口径确认与版本更新说明要求）、**用户裁决（2026-11-30，监控的网络合计口径）**、domain-model.md v1.2（monitoring 域：2 值对象，无聚合根）、d0-clarification-monitoring.md、d0-clarification-v0.7-iteration-2026-11-30.md（C4）、D1 三文档（BA/AA/FL v1.1） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话（R-02）；鉴权=RBAC 两角色边界矩阵（ADR-018）；包络字段沿全项目既有契约 `message`（栈规约 §1 `msg` 的项目级统一偏差）；路径沿项目三段式 `/domain/resource/action`（G1-08，栈规约 §3 REST 形态的项目级裁剪）；**零持久化**（ADR-014：无表、无 DDL、无 SQL） |
 
@@ -258,7 +258,7 @@ MetricsBuffer {
 
 ### 4.3 layout（概览布局偏好，视图偏好不入领域对象）
 
-**v1.3 新增**：`GET /monitoring/layout`（无偏好 → 全显默认序）与 `POST /monitoring/layout`（CsrfGuard）——按用户读写概览布局（D0：d0-clarification-monitoring-layout-2026-12-10.md；迁移 028 user_pref 表，值=JSON ≤4KB，服务层校验：v=1、卡片/模块 id 全量在白名单内且各恰好一次，非法 → AUTH_012 字段级）。可自定义对象：四张卡（compute/storage/system/processes）显隐+顺序（cards 数组顺序即展示顺序）与统计条模块入口（sites/databases/containers/apps/envs）显隐；**入口隐藏≠权限变更**（仅视图层）。视图偏好**不写审计**、不入 metric 领域对象（ADR-014 指标零持久化语义不变）。admin 与 readonly 同权读写各自的布局。
+**v1.3 新增**：`GET /monitoring/layout`（无偏好 → 全显默认序）与 `POST /monitoring/layout`（CsrfGuard）——按用户读写概览布局（D0：d0-clarification-monitoring-layout-2026-12-10.md；迁移 028 user_pref 表，值=JSON ≤16KB（v1.4 起，原 4KB），服务层校验：v=1、四张系统卡各恰好一次，可另附说明卡（kind=note，标题 1～32 字，正文最多 500 字，最多 8 张）与快捷入口（kind=shortcut，target 为约定页面路径，同一页面只钉一次），模块入口仍五个各一次，非法 → AUTH_012 字段级。可自定义对象：四张系统卡（compute/storage/system/processes）与用户添加的说明卡、快捷入口一起排序显隐，以及统计条模块入口（sites/databases/containers/apps/envs）显隐；**入口隐藏≠权限变更**（仅视图层）。视图偏好**不写审计**、不入 metric 领域对象（ADR-014 指标零持久化语义不变）。admin 与 readonly 同权读写各自的布局。
 
 ## 5. 模块清单汇总
 
@@ -289,6 +289,7 @@ MetricsBuffer {
 | 版本 | 日期 | 变更类型 | 变更摘要 | 目标节号 |
 |------|------|---------|---------|---------|
 | v1.2 | 2026-11-30 | rule_changed（口径确认登记，零接口变更） | 用户裁决落实（网络合计口径；prd-monitoring.md v1.2）：用户接受新口径「合计 = 所列物理网卡之和」；D-09 ⑤ 登记口径变更的影响——趋势缓冲随面板重启清零，升级后不出现新旧口径混合；**版本更新说明只写口径变更本身**（现象 / 原因，无持续时间），4.1.4 history network 条目同步；不补正、不新增口径字段；零接口变更、零错误码、零枚举变更、零 DDL；**2026-11-30 一致性订正**：文档头「接口规约」原写「无激活技术栈（ACTIVE_STACKS 为空）」，改为 go-vue3 现状口径（沿 api-terminal / api-docker-mgmt 已订正写法）；**Gate 1 订正（不升版本）**：原记「升级后 24 小时内趋势图出现一次口径台阶，必须写进版本更新说明」前提不成立——分钟缓冲为进程内环形缓冲、不落盘，升级重启后清零（I-04）；D-09 ⑤（编号不变）、4.1.4 history network 条目、文档头与本行改写为「升级后不出现新旧口径混合；更新说明只写口径变更本身——现象：升级后网络速率合计通常低于旧版；原因：只统计物理网卡，不再计入回环与虚拟接口；无持续时间」 | 1.3（D-09 ⑤）、4.1.4（history network）、文档头 **代码对齐订正（不升版本，2026-12-01）**：错误码表「说明」列的用户可见文案逐字对齐 backend/internal/errcode 现行消息（提交 c9312a3 文案净化 + v0.7 新增码；语义注记、data 字段与行为约定全部保留）；契约与行为零变化|
+| v1.4 | 2026-12-15 | field_added | 概览布局 cards 在四张系统卡之外可附加说明卡（kind=note，id=n+16 位十六进制，标题 1～32 字，正文最多 500 字，最多 8 张）和快捷入口（kind=shortcut，target 为约定页面，同一页面只出现一次）。顺序与系统卡混排。体积上限 4KB→16KB。无新接口。 | 4.3 / 6.1 |
 | v1.3 | 2026-12-10 | interface_added×2 + field_changed（top 上限 10→50） + rule_added（布局偏好） | fix/设计小轮（用户实测排版反馈 + 「开放自定义模块」诉求；D0：d0-clarification-monitoring-layout-2026-12-10.md，报告 05-reports/fix-monitoring-layout-2026-12-10.md）：①interface_added×2——GET/POST /monitoring/layout （概览布局偏好按用户读写；迁移 028 user_pref 通用键值表，值 ≤4KB；POST 走 CsrfGuard；不写审计——视图偏好非安全相关）；②top 上限 TopN 10→50（概览条数选择 10/25/50 的服务端候选；快照响应 additive——数组元素变多）；③rule_added——布局校验（v=1、卡片/模块 id 白名单全量各一次、≤4KB，非法 AUTH_012 字段级）与「入口隐藏≠权限变更」口径；三栏拆卡为纯前端（实时快照 Card B 拆为算力/存储与网络两卡）。零 DDL 之外的领域变化；两角色同权读写各自视图 | 3.3/3.4/4.3/5.1/6.1 |
 | v1.1 | 2026-11-30 | field_added + rule_added + rule_changed | v0.7 迭代增量（d0-clarification-v0.7-iteration-2026-11-30.md §1.3 C4 多网卡明细；prd-monitoring.md v1.1 FR-10）：①field_added：GET /monitoring/metrics/snapshot 响应 net 组 +interfaces:[{name, upBps, downBps}]（逐网卡收发速率，additive；接口数不变 4，S7 Action 数不变）；②rule_added D-09 分网卡速率与所列网卡口径（逐接口计数差分；所列网卡=物理网卡〔/sys/class/net/{name}/device 判定 + 虚拟化环境名称规则回退〕；合计=所列网卡之和；逐网卡仅实时层不进分钟缓冲；口径台阶如实登记）；③rule_changed：⚠️A13 网络口径 v1.1 修订（条目字段 net_up_bps/net_down_bps 语义、history network 序列、新增不变量 I-09 合计与明细同源同轮）；无新接口、无新错误码、无新枚举、零 DDL | 1.3（D-09）、4.1.1（字段清单/I-09）、4.1.4（snapshot/history network）、5.1 |
 | v1.0 | 2026-11-12 | initial | 首次生成：4 个只读 HTTP 接口（/monitoring/{metrics/{snapshot,history},processes/top,system/info}，全部 GET、admin+readonly）+ 1 个进程内缓冲访问契约 MetricsBuffer + 零持久化（无表/无 DDL/无 SQL）+ 4 错误码（MON_001~004）+ 3 枚举引用（metric_window/metric_dimension D2 已定稿、metric_scope 本次定稿入池）+ 8 项设计决策（D-01 REST 轮询、D-03 series 统一形状、D-04 scope 参数、D-05 缓冲内存估算等）；关闭 prd-monitoring.md 待对齐-1/-3/-4；无旧版对比 | — |

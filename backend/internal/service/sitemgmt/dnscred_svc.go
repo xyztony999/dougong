@@ -234,6 +234,7 @@ func (s *Service) CertReplace(ctx context.Context, actor *authsvc.Identity, req 
 		return nil, errcode.ErrCertInvalidState.WithData(StatusData{
 			CurrentStatus: s.computeStatus(row, s.clock()), Reason: "source"})
 	}
+	beforePanelFP := s.installedPanelFingerprint(ctx, row)
 	pem := []byte(req.CertPEM)
 	if len(pem) == 0 || len(pem) > CertPemSizeLimit {
 		return nil, errcode.ErrCertInvalidPEM
@@ -260,6 +261,7 @@ func (s *Service) CertReplace(ctx context.Context, actor *authsvc.Identity, req 
 	if err := s.gw.WriteFileAtomic(*row.OriginPath, pem); err != nil {
 		return nil, fmt.Errorf("site-mgmt: cert replace write: %w", err)
 	}
+	s.syncPanelCert(ctx, row.ID, beforePanelFP, actor, "replace")
 	s.auditAction(ctx, actor, AuditActionCertReplaced, ObjectTypeCertificate,
 		strconv.FormatInt(row.ID, 10),
 		map[string]any{"size": len(pem), "notAfter": formatTS(leaf.NotAfter)}, true)

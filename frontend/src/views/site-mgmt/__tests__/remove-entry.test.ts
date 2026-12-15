@@ -191,6 +191,14 @@ describe('⑤ 建站弹窗联动（SITE_005 unmanaged / SITE_020）', () => {
     expect(paneSource).toContain('@view-unmanaged="unmanagedShow = true"')
   })
 
+  it('右上角关闭写入 show：受控弹窗只靠 update:show，不写 show 则 X 点了不关', () => {
+    expect(createModalSource).toContain('@update:show="onClose"')
+    expect(createModalSource).toContain(':show="show"')
+    const close = bodyOf(createModalSource, 'onClose')
+    expect(close).toContain('show.value = v')
+    expect(createModalSource).toMatch(/if \(!open\) \{\s*resetForm\(\)/)
+  })
+
   it('SITE_020 → 关闭弹窗并刷新列表（更新加载提示条）', () => {
     expect(createModalSource).toContain("e.is('SITE_020')")
     const branch = createModalSource.slice(createModalSource.indexOf("e.is('SITE_020')"))

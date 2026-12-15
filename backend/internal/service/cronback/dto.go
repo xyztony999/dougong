@@ -14,12 +14,14 @@ import (
 // ---- cron_job（§4.3.4）----
 
 // CronJobItem 是 /cron/job/list items 元素（jobKey 不透明透传，D-01）。
+// Description 是表达式人话（D-19）；解析失败为空串。
 type CronJobItem struct {
-	JobKey  string  `json:"jobKey"`
-	Expr    string  `json:"expr"`
-	Command string  `json:"command"`
-	Remark  *string `json:"remark"`
-	Source  string  `json:"source"`
+	JobKey      string  `json:"jobKey"`
+	Expr        string  `json:"expr"`
+	Command     string  `json:"command"`
+	Remark      *string `json:"remark"`
+	Source      string  `json:"source"`
+	Description string  `json:"description"`
 }
 
 // CronJobListData 是 GET /cron/job/list data。
@@ -57,9 +59,10 @@ type CronExprValidateReq struct {
 	Expr string `json:"expr" binding:"required"`
 }
 
-// CronExprValidateData validate 成功 data（nextFires[5]，D-03）。
+// CronExprValidateData validate 成功 data（nextFires[5]，D-03；description 为 D-19 人话）。
 type CronExprValidateData struct {
-	NextFires []string `json:"nextFires"`
+	NextFires   []string `json:"nextFires"`
+	Description string   `json:"description"`
 }
 
 // CronTriggerData trigger 成功 data（cronx.TriggerResult 同构：exitCode 可空

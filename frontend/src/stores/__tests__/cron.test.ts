@@ -70,7 +70,8 @@ function jobListData(): CronJobListData {
         expr: '0 2 * * *',
         command: '/legacy/nightly.sh',
         remark: null,
-        source: 'existing'
+        source: 'existing',
+        description: ''
       }
     ],
     systemEntries: { cronDFiles: [], cronDirs: [] }

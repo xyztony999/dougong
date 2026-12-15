@@ -891,6 +891,9 @@ func (s *Service) renewCertWith(ctx context.Context, actor *authsvc.Identity,
 	if actor == nil { // 调度通道（source=system）
 		actor = &authsvc.Identity{Username: "system"}
 	}
+	// 材料替换前记下「这张证书当时装在面板上」的指纹。续期成功后再回写；
+	// 中途面板证书已换或已解除时，面板侧按指纹不一致跳过。
+	beforePanelFP := s.installedPanelFingerprint(ctx, row)
 	var dnsOpts *dnsIssueOpts
 	if *row.Challenge == storesitemgmt.ChallengeDNS01 {
 		if row.DnsCredentialID == nil {
@@ -951,6 +954,7 @@ func (s *Service) renewCertWith(ctx context.Context, actor *authsvc.Identity,
 			}
 		}
 	}
+	s.syncPanelCert(ctx, row.ID, beforePanelFP, actor, "renew")
 	return data, nil
 }
 
