@@ -35,6 +35,7 @@ import { dbmErrorText, isMongoSystemDatabase } from '@/types/database'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { ConnStateTag, EngineTag, identityText } from '../render'
 import AdvancedManageEntry from '../components/AdvancedManageEntry.vue'
+import CompassConnectCard from '../components/CompassConnectCard.vue'
 import MongoCreateUserModal from './components/MongoCreateUserModal.vue'
 import MongoRoleManageModal from './components/MongoRoleManageModal.vue'
 
@@ -384,6 +385,8 @@ onMounted(() => {
           : '实例未配置账号密码——请先在实例清单配置账号密码后再管理。'
       }}
     </n-alert>
+
+    <CompassConnectCard :instance="instance" />
 
     <n-card size="small">
       <n-tabs v-model:value="tabValue" type="line" :disabled="!governable">
