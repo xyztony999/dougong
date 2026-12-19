@@ -195,8 +195,8 @@ func (m *Module) taskList(c *gin.Context) {
 func (m *Module) taskDetail(c *gin.Context) {
 	taskID := queryInt(c, "taskId", 0)
 	if taskID <= 0 {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "taskId", Message: "taskId 必填"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"taskId", "taskId 必填", "taskId is required")))
 		return
 	}
 	data, err := m.svc.TaskDetail(c.Request.Context(), int64(taskID))

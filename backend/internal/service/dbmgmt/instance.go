@@ -17,8 +17,9 @@ func (s *Service) ListInstances(ctx context.Context, engine string) (*InstanceLi
 	if engine != "" && engine != storedb.EngineMySQL && engine != storedb.EngineMariaDB &&
 		engine != storedb.EngineRedis && engine != storedb.EngineMongoDB &&
 		engine != storedb.EnginePostgres {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "engine", Message: "engine 须为 mysql|mariadb|redis|mongodb|postgres"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"engine", "engine 须为 mysql|mariadb|redis|mongodb|postgres",
+			"engine must be mysql|mariadb|redis|mongodb|postgres"))
 	}
 	s.discoverOnce.Do(func() {
 		if _, err := s.prober.ProbeAll(ctx); err != nil {
@@ -103,8 +104,8 @@ func (s *Service) SetCredentials(ctx context.Context, actor *authsvc.Identity, r
 		return nil, err
 	}
 	if req.Username == "" {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "username", Message: "username 必填"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"username", "username 必填", "username is required"))
 	}
 	if err := validatePassword("password", req.Password); err != nil {
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
 )
 
@@ -84,7 +85,9 @@ func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*
 		return nil, ReadyInfo{}, fmt.Errorf("dbmgmt: tool ready get instance: %w", err)
 	}
 	if inst == nil {
-		return nil, ReadyInfo{Ready: false, Reason: "实例未添加（请到数据库管理探测添加）"}, nil
+		return nil, ReadyInfo{Ready: false,
+			Reason: i18n.T(ctx, "实例未添加（请到数据库管理探测添加）",
+				"Instance is not registered (discover and add it in Database Management)")}, nil
 	}
 	info := ReadyInfo{Engine: inst.Engine, CredentialsUpdatedAt: credUpdatedAtOf(inst)}
 	switch {
@@ -92,15 +95,21 @@ func (s *Service) readyInstanceForTool(ctx context.Context, instanceID int64) (*
 		// phpmyadmin 目标引擎——就绪判定继续。
 	case inst.Engine == storedb.EngineMongoDB:
 		if inst.ConnMode != storedb.ConnModeTCP {
-			info.Reason = "mongo-express 须 TCP 连接模式实例（socket 模式不支持连接串建连）"
+			info.Reason = i18n.T(ctx,
+				"mongo-express 须 TCP 连接模式实例（socket 模式不支持连接串建连）",
+				"mongo-express requires a TCP-mode instance (socket mode cannot build a connection string)")
 			return inst, info, nil
 		}
 	default:
-		info.Reason = "引擎无对应工具（phpmyadmin→mysql/mariadb；mongo_express→mongodb）"
+		info.Reason = i18n.T(ctx,
+			"引擎无对应工具（phpmyadmin→mysql/mariadb；mongo_express→mongodb）",
+			"No corresponding tool for this engine (phpmyadmin→mysql/mariadb; mongo_express→mongodb)")
 		return inst, info, nil
 	}
 	if !inst.CredentialsSet() {
-		info.Reason = "账号密码未配置（请到数据库管理配置实例账号密码）"
+		info.Reason = i18n.T(ctx,
+			"账号密码未配置（请到数据库管理配置实例账号密码）",
+			"Credentials are not configured (configure the instance account in Database Management)")
 		return inst, info, nil
 	}
 	info.Ready = true

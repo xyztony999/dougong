@@ -12,6 +12,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/firewallx"
 	"github.com/dougong/dougong/internal/adapter/netlisten"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -226,7 +227,7 @@ func (s *Service) CreateRule(ctx context.Context, actor *authsvc.Identity, req C
 		return fail(errcode.ErrFwActionNotSupported)
 	}
 	// ④ 面板端口涉险两段式（I-05/D-06；FW_005 拒绝未发生变更不记审计——I-07）。
-	if e := s.guardCreateDanger(req); e != nil {
+	if e := s.guardCreateDanger(ctx, req); e != nil {
 		return nil, e
 	}
 	// ⑤ 后端执行（I-03 唯一出口）。
@@ -289,7 +290,7 @@ func (s *Service) DeleteRule(ctx context.Context, actor *authsvc.Identity, ruleK
 		return fail(errcode.ErrFwRuleNotFound)
 	}
 	// ④ 涉险两段式（I-05：delete 目标为 allow 族且命中面板端口）。
-	if e := s.guardDeleteDanger(target, confirmDanger); e != nil {
+	if e := s.guardDeleteDanger(ctx, target, confirmDanger); e != nil {
 		return nil, e
 	}
 	// ⑤ 后端执行。
@@ -316,7 +317,7 @@ func (s *Service) DeleteRule(ctx context.Context, actor *authsvc.Identity, ruleK
 // guardCreateDanger create 涉险判定（I-05 端口维度：action∈{deny,reject} 且
 // 端口数值直接命中面板监听端口且未确认——D-06 从严口径不分协议；v1.1 data.hit
 // =panel_port）。
-func (s *Service) guardCreateDanger(req CreateParams) error {
+func (s *Service) guardCreateDanger(ctx context.Context, req CreateParams) error {
 	if req.Action != ActionDeny && req.Action != ActionReject {
 		return nil
 	}
@@ -331,7 +332,7 @@ func (s *Service) guardCreateDanger(req CreateParams) error {
 	if port > 0 && spansCover(spans, int(port)) && !req.ConfirmDanger {
 		return errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
 			Hit: HitPanelPort, PanelPort: int(port), RulePort: &req.Port,
-			Action: req.Action, Hint: DangerHint,
+			Action: req.Action, Hint: i18n.T(ctx, DangerHint, DangerHintEn),
 		})
 	}
 	return nil
@@ -339,7 +340,7 @@ func (s *Service) guardCreateDanger(req CreateParams) error {
 
 // guardDeleteDanger delete 涉险判定（I-05 端口维度：目标为 allow 族且命中面板
 // 端口——删除放行规则同样可封锁面板入口）。
-func (s *Service) guardDeleteDanger(target *firewallx.BackendRule, confirmDanger bool) error {
+func (s *Service) guardDeleteDanger(ctx context.Context, target *firewallx.BackendRule, confirmDanger bool) error {
 	if !isAllowFamily(target.Action) || confirmDanger {
 		return nil
 	}
@@ -354,7 +355,7 @@ func (s *Service) guardDeleteDanger(target *firewallx.BackendRule, confirmDanger
 	if port > 0 && spansCover(spans, int(port)) {
 		return errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
 			Hit: HitPanelPort, PanelPort: int(port), RulePort: &target.Port,
-			Action: target.Action, Hint: DangerHint,
+			Action: target.Action, Hint: i18n.T(ctx, DangerHint, DangerHintEn),
 		})
 	}
 	return nil

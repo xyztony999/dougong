@@ -38,10 +38,9 @@ func cliAuditEntry(operator, action, objectType string, detail any) audit.Entry 
 // cmd 层统一输出。返回变更前后的端口值与是否发生了写入。
 func (s *Service) SetListenPortViaCLI(ctx context.Context, operator string, port int) (before, after int, changed bool, err error) {
 	if port < ListenPortMin || port > ListenPortMax {
-		return 0, 0, false, invalid(errcode.FieldError{
-			Field:   "port",
-			Message: fmt.Sprintf("监听端口须在 %d..%d 范围内", ListenPortMin, ListenPortMax),
-		})
+		return 0, 0, false, invalid(errcode.Field("port",
+			fmt.Sprintf("监听端口须在 %d..%d 范围内", ListenPortMin, ListenPortMax),
+			fmt.Sprintf("Listen port must be within %d..%d", ListenPortMin, ListenPortMax)))
 	}
 	now := s.now()
 	cur, err := s.st.Config().Get(ctx)

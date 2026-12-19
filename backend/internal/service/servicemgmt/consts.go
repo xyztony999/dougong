@@ -14,6 +14,9 @@ const ActionWaitLimit = 90 * time.Second
 // 列表确认终态」）。
 const TimeoutNote = "任务仍在执行，请稍后刷新列表确认结果"
 
+// TimeoutNoteEn 是 TimeoutNote 的英文文案（v0.8.0 双语）。
+const TimeoutNoteEn = "The task is still running; refresh the list later to confirm the result"
+
 // unitNamePattern 名称形态正则（D-09/SVC_001 校验依据；后缀集=unit_type
 // 官方全集，api §3.4 业务常量表）。
 const unitNamePattern = `^[A-Za-z0-9@._-]+\.(service|socket|timer|mount|path|target|automount|slice|swap|scope|device)$`
@@ -88,4 +91,13 @@ const (
 	LogReasonTimeout        = "读取日志超时，请稍后重试"
 	LogReasonCursorInvalid  = "日志读取位置已失效，请重新加载"
 	LogReasonUnexpectedFail = "读取日志时出现意外错误"
+)
+
+// LogReason*En 是对应中文文案的英文版本（v0.8.0 双语）。
+const (
+	LogReasonBinMissingEn     = "The system is missing a log reading tool, so service logs cannot be viewed"
+	LogReasonDeniedEn         = "You do not have permission to read this service's logs"
+	LogReasonTimeoutEn        = "Timed out reading logs; please try again later"
+	LogReasonCursorInvalidEn  = "The log cursor has expired; please reload"
+	LogReasonUnexpectedFailEn = "An unexpected error occurred while reading logs"
 )

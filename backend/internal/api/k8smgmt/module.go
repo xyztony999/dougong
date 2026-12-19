@@ -8,6 +8,7 @@ import (
 	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	k8ssvc "github.com/dougong/dougong/internal/service/k8smgmt"
 	"github.com/gin-gonic/gin"
@@ -73,8 +74,9 @@ func (m *Module) logs(c *gin.Context) {
 	if raw := c.Query("tail"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
-			response.Fail(c, errcode.New("K8S_004", "参数不合法").WithData(map[string]any{
-				"reason": "日志行数须在 1 到 2000 之间"}))
+			response.Fail(c, errcode.New("K8S_004", "参数不合法", "Invalid parameters").WithData(map[string]any{
+				"reason": i18n.B("日志行数须在 1 到 2000 之间",
+					"Log lines must be between 1 and 2000")}))
 			return
 		}
 		tail = n
@@ -88,8 +90,8 @@ func (m *Module) save(c *gin.Context) {
 		Kubeconfig string `json:"kubeconfig"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "body", Message: "请求格式不正确"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求格式不正确", "Invalid request format")))
 		return
 	}
 	data, err := m.svc.Save(c.Request.Context(), identity(c), req.Kubeconfig)
@@ -104,8 +106,8 @@ func (m *Module) clear(c *gin.Context) {
 func (m *Module) scale(c *gin.Context) {
 	var req k8ssvc.ScaleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "body", Message: "请求格式不正确"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求格式不正确", "Invalid request format")))
 		return
 	}
 	data, err := m.svc.Scale(c.Request.Context(), identity(c), req)
@@ -115,8 +117,8 @@ func (m *Module) scale(c *gin.Context) {
 func (m *Module) restart(c *gin.Context) {
 	var req k8ssvc.RestartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "body", Message: "请求格式不正确"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求格式不正确", "Invalid request format")))
 		return
 	}
 	data, err := m.svc.Restart(c.Request.Context(), identity(c), req)
@@ -126,8 +128,8 @@ func (m *Module) restart(c *gin.Context) {
 func (m *Module) deletePod(c *gin.Context) {
 	var req k8ssvc.DeletePodRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "body", Message: "请求格式不正确"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求格式不正确", "Invalid request format")))
 		return
 	}
 	data, err := m.svc.DeletePod(c.Request.Context(), identity(c), req)

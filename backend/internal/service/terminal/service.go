@@ -130,18 +130,21 @@ func validateConnect(identitySource, username string) error {
 	switch identitySource {
 	case IdentitySourcePanel:
 		if username != "" { // panel 分支不接受 username
-			fields = append(fields, errcode.FieldError{Field: "username",
-				Message: "panel_run_user 身份来源无需指定 username"})
+			fields = append(fields, errcode.Field("username",
+				"panel_run_user 身份来源无需指定 username",
+				"The panel_run_user identity source does not accept a username"))
 		}
 	case IdentitySourceSpecified:
 		if username == "" {
-			fields = append(fields, errcode.FieldError{Field: "username", Message: "必填"})
+			fields = append(fields, errcode.Field("username", "必填", "Required"))
 		} else if !systemUsernamePattern.MatchString(username) {
-			fields = append(fields, errcode.FieldError{Field: "username", Message: "系统用户名形态不合法"})
+			fields = append(fields, errcode.Field("username",
+				"系统用户名形态不合法", "Invalid system username format"))
 		}
 	default:
-		fields = append(fields, errcode.FieldError{Field: "identitySource",
-			Message: "必须为 panel_run_user 或 specified_system_user"})
+		fields = append(fields, errcode.Field("identitySource",
+			"必须为 panel_run_user 或 specified_system_user",
+			"Must be panel_run_user or specified_system_user"))
 	}
 	if len(fields) > 0 {
 		return errcode.ErrTerminalValidation.WithFields(fields...)

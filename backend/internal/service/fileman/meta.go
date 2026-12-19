@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -50,8 +51,9 @@ func (s *Service) Chmod(ctx context.Context, actor *authsvc.Identity, path, mode
 		return nil, fail(s.mapFSErr(err))
 	}
 	if snap.EntryType != TypeDirectory {
-		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "recursive", Message: "只有目录可以应用到目录内全部内容"}))
+		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"recursive", "只有目录可以应用到目录内全部内容",
+			"Recursive apply is only allowed on directories")))
 	}
 	// ② 先清点后执行（D-17②：超上限 FILE_011 零变更整体拒绝，建议分目录操作）。
 	count, err := s.gw.CountTree(ctx, real)
@@ -59,7 +61,9 @@ func (s *Service) Chmod(ctx context.Context, actor *authsvc.Identity, path, mode
 		return nil, fail(s.mapFSErr(err))
 	}
 	if count > s.chmodRecursiveLimit {
-		return nil, fail(errcode.ErrFileTooLarge.WithData(ReasonData{Reason: fmt.Sprintf("目录内条目数 %d 超过单次可应用上限 %d，请分目录操作", count, s.chmodRecursiveLimit)}))
+		return nil, fail(errcode.ErrFileTooLarge.WithData(ReasonData{Reason: i18n.T(ctx,
+			fmt.Sprintf("目录内条目数 %d 超过单次可应用上限 %d，请分目录操作", count, s.chmodRecursiveLimit),
+			fmt.Sprintf("Directory has %d entries, exceeding the per-apply limit of %d; apply per subdirectory", count, s.chmodRecursiveLimit))}))
 	}
 	// ③④⑤ 先目标目录自身（失败 FILE_013 零子项变更），再子项逐项汇总。
 	res, err := s.gw.ChmodTree(ctx, real, norm)

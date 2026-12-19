@@ -46,7 +46,7 @@ func (s *Service) ResetPasswordViaCLI(ctx context.Context, operator, username, n
 		return nil, invalid(*fe)
 	}
 	if username == "" {
-		return nil, invalid(errcode.FieldError{Field: "username", Message: "用户名不能为空"})
+		return nil, invalid(errcode.Field("username", "用户名不能为空", "Username cannot be empty"))
 	}
 	target, err := s.st.Users().GetByUsername(ctx, username)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -104,7 +104,7 @@ type RenameUserCLIResult struct {
 func (s *Service) RenameUserViaCLI(ctx context.Context, operator, oldName, newName string) (*RenameUserCLIResult, error) {
 	now := s.now()
 	if strings.TrimSpace(oldName) == "" {
-		return nil, invalid(errcode.FieldError{Field: "username", Message: "原用户名不能为空"})
+		return nil, invalid(errcode.Field("username", "原用户名不能为空", "Current username cannot be empty"))
 	}
 	if fe := validateUsername(newName); fe != nil {
 		return nil, invalid(*fe)
@@ -171,7 +171,7 @@ type DisableSecondFactorsCLIResult struct {
 func (s *Service) DisableSecondFactorsViaCLI(ctx context.Context, operator, username string) (*DisableSecondFactorsCLIResult, error) {
 	now := s.now()
 	if strings.TrimSpace(username) == "" {
-		return nil, invalid(errcode.FieldError{Field: "username", Message: "用户名不能为空"})
+		return nil, invalid(errcode.Field("username", "用户名不能为空", "Username cannot be empty"))
 	}
 	target, err := s.st.Users().GetByUsername(ctx, username)
 	if errors.Is(err, sql.ErrNoRows) {

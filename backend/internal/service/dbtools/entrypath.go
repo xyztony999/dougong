@@ -36,6 +36,7 @@ import (
 	"strings"
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
+	"github.com/dougong/dougong/internal/i18n"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
 )
 
@@ -124,7 +125,8 @@ func (s *Service) rebakeEntryPathForRef(ctx context.Context, toolType string, re
 	// 字节与其余字节不动（D-27⑤(1)）。
 	if rep.gateStale {
 		if err := s.rebakeGateSpan(ctx, ref, pa); err != nil && firstErr == nil {
-			firstErr = fmt.Errorf("访问校验转发地址重写失败: %w", err)
+			firstErr = fmt.Errorf(i18n.T(ctx,
+				"访问校验转发地址重写失败: %v", "Failed to rewrite gate proxy_pass address: %v"), err)
 		}
 	}
 	// (2)(3) phpMyAdmin 专属文件整文件重渲染（非局部替换——D-25 v0.6.9 教训，
@@ -132,12 +134,16 @@ func (s *Service) rebakeEntryPathForRef(ctx context.Context, toolType string, re
 	if toolType == storedbt.ToolPHPMyAdmin {
 		if rep.signonURLOld {
 			if err := s.rewriteConfigIncPHP(ctx, ref, pa); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("phpMyAdmin 配置文件（config.inc.php）重写失败: %w", err)
+				firstErr = fmt.Errorf(i18n.T(ctx,
+					"phpMyAdmin 配置文件（config.inc.php）重写失败: %v",
+					"Failed to rewrite phpMyAdmin config file (config.inc.php): %v"), err)
 			}
 		}
 		if rep.signonStale {
 			if err := s.rewriteSignonPHP(ctx, pa); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("phpMyAdmin 登录脚本（signon.php）重写失败: %w", err)
+				firstErr = fmt.Errorf(i18n.T(ctx,
+					"phpMyAdmin 登录脚本（signon.php）重写失败: %v",
+					"Failed to rewrite phpMyAdmin signon script (signon.php): %v"), err)
 			}
 		}
 	}

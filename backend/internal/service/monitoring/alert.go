@@ -230,7 +230,7 @@ func (s *Service) DeleteAlertRule(ctx context.Context, actor *authsvc.Identity, 
 		return errcode.ErrInternal
 	}
 	if id <= 0 {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "id", Message: "请指定规则"})
+		return errcode.ErrValidation.WithFields(errcode.Field("id", "请指定规则", "Rule must be specified"))
 	}
 	if err := s.rules.DeleteAlertRule(ctx, id); err != nil {
 		if errors.Is(err, storemon.ErrAlertRuleNotFound) {
@@ -292,35 +292,40 @@ func ruleDetail(row storemon.AlertRule) map[string]any {
 func validateRule(body AlertRuleBody, needID bool) (metric string, threshold float64, minutes int, enabled bool, err error) {
 	var fields []errcode.FieldError
 	if needID && body.ID <= 0 {
-		fields = append(fields, errcode.FieldError{Field: "id", Message: "请指定规则"})
+		fields = append(fields, errcode.Field("id", "请指定规则", "Rule must be specified"))
 	}
 	metric = strings.TrimSpace(body.Metric)
 	switch metric {
 	case metricCPU, metricMem, metricDisk, metricLoad:
 	default:
-		fields = append(fields, errcode.FieldError{Field: "metric", Message: "指标只能是 cpu、mem、disk、load"})
+		fields = append(fields, errcode.Field("metric", "指标只能是 cpu、mem、disk、load",
+			"Metric must be one of cpu, mem, disk, load"))
 	}
 	if body.Threshold == nil || math.IsNaN(*body.Threshold) || math.IsInf(*body.Threshold, 0) {
-		fields = append(fields, errcode.FieldError{Field: "threshold", Message: "请填写阈值"})
+		fields = append(fields, errcode.Field("threshold", "请填写阈值", "Threshold is required"))
 	} else {
 		threshold = *body.Threshold
 		switch metric {
 		case metricCPU, metricMem, metricDisk:
 			if threshold <= 0 || threshold > 100 {
-				fields = append(fields, errcode.FieldError{Field: "threshold", Message: "百分比阈值须大于 0 且不超过 100"})
+				fields = append(fields, errcode.Field("threshold", "百分比阈值须大于 0 且不超过 100",
+					"Percentage threshold must be greater than 0 and at most 100"))
 			}
 		case metricLoad:
 			if threshold <= 0 || threshold > 10000 {
-				fields = append(fields, errcode.FieldError{Field: "threshold", Message: "负载阈值须大于 0 且不超过 10000"})
+				fields = append(fields, errcode.Field("threshold", "负载阈值须大于 0 且不超过 10000",
+					"Load threshold must be greater than 0 and at most 10000"))
 			}
 		}
 	}
 	if body.DurationMinutes == nil {
-		fields = append(fields, errcode.FieldError{Field: "durationMinutes", Message: "请填写持续分钟数"})
+		fields = append(fields, errcode.Field("durationMinutes", "请填写持续分钟数",
+			"Duration in minutes is required"))
 	} else {
 		d := *body.DurationMinutes
 		if math.IsNaN(d) || math.IsInf(d, 0) || d != math.Trunc(d) || d < 1 || d > 1440 {
-			fields = append(fields, errcode.FieldError{Field: "durationMinutes", Message: "持续分钟数须为 1 到 1440 的整数"})
+			fields = append(fields, errcode.Field("durationMinutes", "持续分钟数须为 1 到 1440 的整数",
+				"Duration minutes must be an integer between 1 and 1440"))
 		} else {
 			minutes = int(d)
 		}

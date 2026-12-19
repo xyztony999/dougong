@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // v1.9 包与扩展管理（api-env-mgmt.md §4.1.5 EnvPackGateway 扩展段，D-27~D-32）：
@@ -182,7 +184,9 @@ func (g *Gateway) PipList(ctx context.Context) ([]PkgEntry, error) {
 		if perr != nil {
 			return nil, cmdErr("envpack: pip list", out, err)
 		}
-		return entries, &ListNote{Entries: entries, Note: "pip list 命令返回了非 0 退出码，清单可能不完整"}
+		return entries, &ListNote{Entries: entries, Note: i18n.T(ctx,
+			"pip list 命令返回了非 0 退出码，清单可能不完整",
+			"pip list exited with a non-zero status; the list may be incomplete")}
 	}
 	if perr != nil {
 		return nil, perr
@@ -312,7 +316,9 @@ func (g *Gateway) NpmListGlobal(ctx context.Context) ([]PkgEntry, error) {
 		return nil, perr
 	}
 	if err != nil {
-		return entries, &ListNote{Entries: entries, Note: "npm list 命令返回了非 0 退出码，清单可能不完整"}
+		return entries, &ListNote{Entries: entries, Note: i18n.T(ctx,
+			"npm list 命令返回了非 0 退出码，清单可能不完整",
+			"npm list exited with a non-zero status; the list may be incomplete")}
 	}
 	return entries, nil
 }
@@ -487,7 +493,9 @@ func (g *Gateway) PnpmListGlobal(ctx context.Context) ([]PkgEntry, error) {
 		return nil, perr
 	}
 	if err != nil {
-		return entries, &ListNote{Entries: entries, Note: "pnpm list 命令返回了非 0 退出码，清单可能不完整"}
+		return entries, &ListNote{Entries: entries, Note: i18n.T(ctx,
+			"pnpm list 命令返回了非 0 退出码，清单可能不完整",
+			"pnpm list exited with a non-zero status; the list may be incomplete")}
 	}
 	return entries, nil
 }

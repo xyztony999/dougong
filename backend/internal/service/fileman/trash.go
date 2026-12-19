@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storefileman "github.com/dougong/dougong/internal/store/fileman"
@@ -180,7 +181,9 @@ func (s *Service) TrashList(ctx context.Context) (*TrashListData, error) {
 	}
 	data := &TrashListData{Items: items, Total: len(items)}
 	if orphans > 0 {
-		data.Warning = fmt.Sprintf("%d 条记录因回收站内容缺失已剔除（可能被面板外改动）", orphans)
+		data.Warning = i18n.T(ctx,
+			fmt.Sprintf("%d 条记录因回收站内容缺失已剔除（可能被面板外改动）", orphans),
+			fmt.Sprintf("%d records were removed because their trash content is missing (possibly changed outside the panel)", orphans))
 	}
 	return data, nil
 }
@@ -195,9 +198,8 @@ func (s *Service) TrashRestore(ctx context.Context, actor *authsvc.Identity,
 		onConflict = ConflictAsk // 默认 ask（D-07）
 	}
 	if onConflict != ConflictAsk && onConflict != ConflictOverwrite {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "onConflict", Message: "还原取值域 ask|overwrite",
-		})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"onConflict", "还原取值域 ask|overwrite", "Restore mode must be ask|overwrite"))
 	}
 	fail := func(objectID string, err error) error {
 		if isScopeReject(err) { // I-04 越界拒绝零审计（D-01/A-F10）
@@ -343,9 +345,8 @@ func (s *Service) GetTrashCleanup(ctx context.Context) (*TrashCleanupData, error
 func (s *Service) UpdateTrashCleanup(ctx context.Context, actor *authsvc.Identity, enabled bool, retainDays int) (*TrashCleanupData, error) {
 	action := ActionTrashCleanupUpdated
 	if retainDays < 1 || retainDays > 90 {
-		err := errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "retainDays", Message: "保留天数须在 1 到 90 之间",
-		})
+		err := errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"retainDays", "保留天数须在 1 到 90 之间", "Retention days must be between 1 and 90"))
 		s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeTrashEntry,
 			"cleanup", audit.ResultFailure, detailError(err))
 		return nil, err

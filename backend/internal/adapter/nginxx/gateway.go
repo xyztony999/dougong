@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // ErrUnavailable 表示 nginx 通道不可用（二进制未检出/无法执行/执行超时，
@@ -345,8 +347,9 @@ func (g *Gateway) Reload(ctx context.Context) (string, error) {
 			if isPidFileErr(out) {
 				if pid, perr := masterPid(cctx); perr == nil {
 					if kerr := signalHup(pid); kerr == nil {
-						return out + "\n(nginx -s reload 因 pid 文件无效失败；已回退 SIGHUP master pid " +
-							strconv.Itoa(pid) + ")", nil
+						return out + i18n.T(ctx,
+							"\n(nginx -s reload 因 pid 文件无效失败；已回退 SIGHUP master pid "+strconv.Itoa(pid)+")",
+							"\n(nginx -s reload failed due to an invalid pid file; fell back to SIGHUP master pid "+strconv.Itoa(pid)+")"), nil
 					}
 				}
 			}

@@ -77,12 +77,13 @@ func (s *Service) CheckTrashable(ctx context.Context, dirPath string) error {
 func (s *Service) TrashDirectory(ctx context.Context, req TrashDirectoryRequest) (*TrashDirectoryResult, error) {
 	// 第 1 步（来源两项，仅 TrashDirectory 执行；§4.3 校验顺序表注）。
 	if req.Source == TrashSourceFileManager || !isRegisteredTrashSource(req.Source) {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "source", Message: "来源编码未登记或不可由调用方使用"})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"source", "来源编码未登记或不可由调用方使用",
+			"Source code is not registered or cannot be used by the caller"))
 	}
 	if len([]rune(req.SourceRef)) > TrashSourceRefMax {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "sourceRef", Message: "来源补充标识超过 255 字符"})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"sourceRef", "来源补充标识超过 255 字符", "Source reference exceeds 255 characters"))
 	}
 	// 第 1~6 步结构性校验（执行前重校）。
 	real, err := s.validateIntakeTarget(ctx, req.DirPath)
@@ -179,8 +180,9 @@ func (s *Service) validateIntakeTarget(ctx context.Context, dirPath string) (str
 	// 1 形态：绝对路径、非空（Clean 折叠冗余段；R-14 同口径）。
 	clean, err := validatePathForm(dirPath)
 	if err != nil {
-		return "", errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "dirPath", Message: "路径形态非法（须为绝对路径且不含非法段）"})
+		return "", errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"dirPath", "路径形态非法（须为绝对路径且不含非法段）",
+			"Invalid path form (must be absolute and contain no illegal segments)"))
 	}
 	// 2 存在（Lstat，不跟随最终符号链接）。
 	info, err := os.Lstat(clean)

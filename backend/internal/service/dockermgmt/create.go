@@ -16,6 +16,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/dockerx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	"gopkg.in/yaml.v3"
 )
@@ -143,12 +144,13 @@ func validEnvKV(kv string) bool {
 // 失败按语义归码：名称/端口/环境变量/挂载各有专属码（DK_019~022）；镜像必填与
 // 重启策略取值属参数错误归 DK_001（此前分别误归 DK_023/DK_019——重启策略非法
 // 会向用户呈现「容器名格式非法」）。
-func validateContainerCreate(req ContainerCreateRequest) error {
+func validateContainerCreate(ctx context.Context, req ContainerCreateRequest) error {
 	if !containerNameRe.MatchString(req.Name) {
 		return errcode.ErrDKContainerNameInvalid
 	}
 	if strings.TrimSpace(req.Image) == "" {
-		return errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "镜像必填"})
+		return errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "镜像必填", "Image is required")})
 	}
 	for _, p := range req.PortMappings {
 		if !validPort(p.HostPort) || !validPort(p.ContainerPort) {
@@ -171,7 +173,8 @@ func validateContainerCreate(req ContainerCreateRequest) error {
 	switch req.RestartPolicy {
 	case "", "no", "always", "unless-stopped", "on-failure":
 	default:
-		return errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "重启策略取值非法"})
+		return errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "重启策略取值非法", "Invalid restart policy")})
 	}
 	return nil
 }
@@ -227,7 +230,7 @@ func toAdapterSpec(req ContainerCreateRequest) dockerx.CreateContainerSpec {
 // CreateContainer 创建并启动容器：校验 → 镜像缺失自动拉取（复用 pull 通道）
 // → SDK Create+Start → 即读实况返回 → 审计（success/failure 如实 I-06）。
 func (s *Service) CreateContainer(ctx context.Context, actor string, req ContainerCreateRequest) (*ContainerCreateData, error) {
-	if err := validateContainerCreate(req); err != nil {
+	if err := validateContainerCreate(ctx, req); err != nil {
 		s.auditFailure(ctx, actor, AuditContainerCreated, ObjectTypeContainer, req.Name,
 			map[string]any{"name": req.Name, "image": req.Image}, err)
 		return nil, err
@@ -242,7 +245,9 @@ func (s *Service) CreateContainer(ctx context.Context, actor string, req Contain
 	if !s.gw.ImageExists(ctx, spec.Image) {
 		if _, err := s.gw.PullImage(ctx, spec.Image); err != nil {
 			pullErr := errcode.ErrDkPullFailed.WithData(map[string]any{
-				"reason": fmt.Sprintf("镜像 %s 拉取失败：%v", spec.Image, err)})
+				"reason": i18n.T(ctx,
+					fmt.Sprintf("镜像 %s 拉取失败：%v", spec.Image, err),
+					fmt.Sprintf("Failed to pull image %s: %v", spec.Image, err))})
 			s.auditFailure(ctx, actor, AuditContainerCreated, ObjectTypeContainer, req.Name,
 				map[string]any{"name": req.Name, "image": spec.Image}, pullErr)
 			return nil, pullErr
@@ -266,7 +271,8 @@ func (s *Service) CreateContainer(ctx context.Context, actor string, req Contain
 // CreateVolume 创建命名卷（D-10：daemon 拒绝 DK_024 透传）。
 func (s *Service) CreateVolume(ctx context.Context, actor string, name, driver string) (*VolumeCreateData, error) {
 	if name == "" || strings.Contains(name, "..") || strings.ContainsAny(name, "/\\") {
-		err := errcode.ErrDKVolumeCreateFailed.WithData(map[string]any{"reason": "卷名非法"})
+		err := errcode.ErrDKVolumeCreateFailed.WithData(map[string]any{
+			"reason": i18n.T(ctx, "卷名非法", "Invalid volume name")})
 		s.auditFailure(ctx, actor, AuditVolumeCreated, ObjectTypeVolume, name,
 			map[string]any{"name": name}, err)
 		return nil, err
@@ -288,7 +294,8 @@ func (s *Service) CreateVolume(ctx context.Context, actor string, name, driver s
 // CreateNetwork 创建自定义网络（D-10：重名/子网冲突 DK_025 透传）。
 func (s *Service) CreateNetwork(ctx context.Context, actor string, name, driver, subnet, gateway string) (*NetworkCreateData, error) {
 	if name == "" || strings.Contains(name, "..") {
-		err := errcode.ErrDKNetworkCreateFailed.WithData(map[string]any{"reason": "网络名非法"})
+		err := errcode.ErrDKNetworkCreateFailed.WithData(map[string]any{
+			"reason": i18n.T(ctx, "网络名非法", "Invalid network name")})
 		s.auditFailure(ctx, actor, AuditNetworkCreated, ObjectTypeNetwork, name,
 			map[string]any{"name": name}, err)
 		return nil, err
@@ -340,31 +347,63 @@ func mappingEntry(m *yaml.Node, key string) (raw *yaml.Node, ok bool) {
 //
 // 归属标签 dougong.app 不再由本通道注入（ADR-033 D-app-05）：它的语义收窄为
 // 「面板应用」，仅「应用」创建通道写入；粘贴的 yml 项目归 Compose 页签管理。
+// localizedMessageError 携带中英双语的内部错误（Error 返回中文默认文案；
+// localized 按请求语言选字）。
+type localizedMessageError struct {
+	zh, en string
+}
+
+func (e *localizedMessageError) Error() string { return e.zh }
+
+func (e *localizedMessageError) localized(ctx context.Context) string {
+	return i18n.T(ctx, e.zh, e.en)
+}
+
+func localizedErrorText(ctx context.Context, err error) string {
+	var le *localizedMessageError
+	if errors.As(err, &le) {
+		return le.localized(ctx)
+	}
+	return err.Error()
+}
+
 func validateComposeYAML(composeYaml string) error {
 	var root yaml.Node
 	if err := yaml.Unmarshal([]byte(composeYaml), &root); err != nil {
-		return fmt.Errorf("YAML 语法错误：%w", err) // go-yaml 错误自带行号
+		return &localizedMessageError{
+			zh: fmt.Sprintf("YAML 语法错误：%v", err), // go-yaml 错误自带行号
+			en: fmt.Sprintf("YAML syntax error: %v", err),
+		}
 	}
 	if len(root.Content) == 0 {
-		return errors.New("内容为空")
+		return &localizedMessageError{zh: "内容为空", en: "Content is empty"}
 	}
 	top := dereference(root.Content[0])
 	if top.Kind != yaml.MappingNode {
-		return errors.New("顶层必须是键值对（需要 services 段）")
+		return &localizedMessageError{
+			zh: "顶层必须是键值对（需要 services 段）",
+			en: "Top level must be a mapping (a services section is required)",
+		}
 	}
 	servicesRaw, ok := mappingEntry(top, "services")
 	if !ok {
-		return errors.New("缺少 services 段")
+		return &localizedMessageError{zh: "缺少 services 段", en: "Missing services section"}
 	}
 	services := dereference(servicesRaw)
 	if services.Kind != yaml.MappingNode || len(services.Content) == 0 {
-		return errors.New("services 段必须包含至少一个服务")
+		return &localizedMessageError{
+			zh: "services 段必须包含至少一个服务",
+			en: "services section must contain at least one service",
+		}
 	}
 	for i := 0; i+1 < len(services.Content); i += 2 {
 		name := dereference(services.Content[i]).Value
 		svc := dereference(services.Content[i+1])
 		if svc.Kind != yaml.MappingNode {
-			return fmt.Errorf("服务 %s 的定义必须是键值对", name)
+			return &localizedMessageError{
+				zh: fmt.Sprintf("服务 %s 的定义必须是键值对", name),
+				en: fmt.Sprintf("Definition of service %s must be a mapping", name),
+			}
 		}
 	}
 	return nil
@@ -412,11 +451,13 @@ func (s *Service) createProjectOnDisk(ctx context.Context, project, yamlText str
 			"projectName": project})
 	}
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
-		return "", "", false, fmt.Errorf("创建目录失败：%w", err)
+		return "", "", false, fmt.Errorf(i18n.T(ctx,
+			"创建目录失败：%v", "Failed to create directory: %v"), err)
 	}
 	if err := writeFileAtomic(configFile, []byte(yamlText), 0o644); err != nil {
 		_ = os.RemoveAll(workDir) // 本次调用新建的目录（上方已确认此前不存在）
-		return "", "", false, fmt.Errorf("写入 compose.yml 失败：%w", err)
+		return "", "", false, fmt.Errorf(i18n.T(ctx,
+			"写入 compose.yml 失败：%v", "Failed to write compose.yml: %v"), err)
 	}
 	if !start {
 		return workDir, configFile, false, nil
@@ -446,12 +487,14 @@ func (s *Service) CreateComposeProject(ctx context.Context, actor string, projec
 	}
 	if !composeProjectRe.MatchString(projectName) {
 		return nil, fail(errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"reason": "项目名须为小写字母/数字/连字符（不超过 64 个字符）"}), AuditComposeProjectCreated)
+			"reason": i18n.T(ctx,
+				"项目名须为小写字母/数字/连字符（不超过 64 个字符）",
+				"Project name must contain only lowercase letters, digits, and hyphens (at most 64 characters)")}), AuditComposeProjectCreated)
 	}
 	// 结构校验先于建目录：失败时磁盘上不留任何东西。
 	if err := validateComposeYAML(composeYaml); err != nil {
 		return nil, fail(errcode.ErrDKComposeYAMLInvalid.WithData(map[string]any{
-			"reason": err.Error()}), AuditComposeProjectCreated)
+			"reason": localizedErrorText(ctx, err)}), AuditComposeProjectCreated)
 	}
 	workDir, configFile, started, err := s.createProjectOnDisk(ctx, projectName, composeYaml, start)
 	if err != nil {

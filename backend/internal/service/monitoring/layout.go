@@ -139,13 +139,16 @@ func (s *Service) SetLayout(ctx context.Context, userID int64, raw []byte) (*Lay
 		return nil, errcode.ErrInternal
 	}
 	if len(raw) > LayoutValueMaxBytes {
-		return nil, errValidation("body", fmt.Sprintf("布局超过 %d 字节上限", LayoutValueMaxBytes))
+		return nil, errValidation("body",
+			fmt.Sprintf("布局超过 %d 字节上限", LayoutValueMaxBytes),
+			fmt.Sprintf("Layout exceeds the %d-byte limit", LayoutValueMaxBytes))
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var wire LayoutData
 	if err := dec.Decode(&wire); err != nil {
-		return nil, errValidation("body", "布局 JSON 不合法或含未知字段")
+		return nil, errValidation("body", "布局 JSON 不合法或含未知字段",
+			"Layout JSON is invalid or contains unknown fields")
 	}
 	if err := validateLayout(&wire); err != nil {
 		return nil, err
@@ -179,7 +182,8 @@ func decodeLayout(raw []byte) (*LayoutData, error) {
 // 说明卡与快捷入口可附加在 cards 里；模块五个全量各一次。
 func validateLayout(l *LayoutData) error {
 	if l.V != LayoutV {
-		return errValidation("v", fmt.Sprintf("布局版本须为 %d", LayoutV))
+		return errValidation("v", fmt.Sprintf("布局版本须为 %d", LayoutV),
+			fmt.Sprintf("Layout version must be %d", LayoutV))
 	}
 	if err := validateCards(l.Cards); err != nil {
 		return err
@@ -202,7 +206,8 @@ func validateCards(items []LayoutItem) error {
 	notes := 0
 	for _, it := range items {
 		if it.ID == "" || seen[it.ID] {
-			return errValidation("cards", "条目 id 为空或重复："+it.ID)
+			return errValidation("cards", "条目 id 为空或重复："+it.ID,
+				"Item id is empty or duplicated: "+it.ID)
 		}
 		seen[it.ID] = true
 		kind := it.Kind
@@ -212,45 +217,54 @@ func validateCards(items []LayoutItem) error {
 		switch kind {
 		case "builtin":
 			if !builtinKnown[it.ID] {
-				return errValidation("cards", "未知条目 id："+it.ID)
+				return errValidation("cards", "未知条目 id："+it.ID,
+					"Unknown item id: "+it.ID)
 			}
 			if it.Title != "" || it.Body != "" || it.Target != "" {
-				return errValidation("cards", "系统卡片不能带标题、正文或页面")
+				return errValidation("cards", "系统卡片不能带标题、正文或页面",
+					"System cards cannot have a title, body, or target")
 			}
 			builtinSeen[it.ID] = true
 		case "note":
 			notes++
 			if notes > layoutNoteMax {
-				return errValidation("cards", fmt.Sprintf("说明卡最多 %d 张", layoutNoteMax))
+				return errValidation("cards", fmt.Sprintf("说明卡最多 %d 张", layoutNoteMax),
+					fmt.Sprintf("At most %d note cards are allowed", layoutNoteMax))
 			}
 			if !noteIDPattern.MatchString(it.ID) {
-				return errValidation("cards", "说明卡 id 不合法")
+				return errValidation("cards", "说明卡 id 不合法", "Invalid note card id")
 			}
 			title := trimLayoutText(it.Title)
 			if title == "" || utf8.RuneCountInString(title) > layoutTitleMaxRunes || containsLineBreak(title) {
-				return errValidation("cards", fmt.Sprintf("说明卡标题须为 1～%d 个字", layoutTitleMaxRunes))
+				return errValidation("cards", fmt.Sprintf("说明卡标题须为 1～%d 个字", layoutTitleMaxRunes),
+					fmt.Sprintf("Note card title must be 1 to %d characters", layoutTitleMaxRunes))
 			}
 			if utf8.RuneCountInString(it.Body) > layoutBodyMaxRunes {
-				return errValidation("cards", fmt.Sprintf("说明卡正文最多 %d 个字", layoutBodyMaxRunes))
+				return errValidation("cards", fmt.Sprintf("说明卡正文最多 %d 个字", layoutBodyMaxRunes),
+					fmt.Sprintf("Note card body must be at most %d characters", layoutBodyMaxRunes))
 			}
 			if it.Target != "" {
-				return errValidation("cards", "说明卡不能带页面")
+				return errValidation("cards", "说明卡不能带页面", "Note cards cannot have a target")
 			}
 		case "shortcut":
 			wantID, ok := shortcutByTarget[it.Target]
 			if !ok || it.ID != wantID {
-				return errValidation("cards", "快捷入口页面不在可选范围内")
+				return errValidation("cards", "快捷入口页面不在可选范围内",
+					"Shortcut target is not in the allowed list")
 			}
 			if it.Title != "" || it.Body != "" {
-				return errValidation("cards", "快捷入口不能自带标题或正文")
+				return errValidation("cards", "快捷入口不能自带标题或正文",
+					"Shortcuts cannot have their own title or body")
 			}
 		default:
-			return errValidation("cards", "未知卡片类型："+it.Kind)
+			return errValidation("cards", "未知卡片类型："+it.Kind,
+				"Unknown card type: "+it.Kind)
 		}
 	}
 	for _, id := range layoutCardIDs {
 		if !builtinSeen[id] {
-			return errValidation("cards", "缺少系统卡片："+id)
+			return errValidation("cards", "缺少系统卡片："+id,
+				"Missing system card: "+id)
 		}
 	}
 	return nil
@@ -273,7 +287,8 @@ func containsLineBreak(s string) bool {
 // （hidden 为布尔由 JSON 层保证）。
 func validateItems(items []LayoutItem, whitelist []string, field string) error {
 	if len(items) != len(whitelist) {
-		return errValidation(field, fmt.Sprintf("须恰好包含 %d 个条目", len(whitelist)))
+		return errValidation(field, fmt.Sprintf("须恰好包含 %d 个条目", len(whitelist)),
+			fmt.Sprintf("Must contain exactly %d items", len(whitelist)))
 	}
 	known := make(map[string]bool, len(whitelist))
 	for _, id := range whitelist {
@@ -282,10 +297,10 @@ func validateItems(items []LayoutItem, whitelist []string, field string) error {
 	seen := make(map[string]bool, len(items))
 	for _, it := range items {
 		if !known[it.ID] {
-			return errValidation(field, "未知条目 id："+it.ID)
+			return errValidation(field, "未知条目 id："+it.ID, "Unknown item id: "+it.ID)
 		}
 		if seen[it.ID] {
-			return errValidation(field, "重复条目 id："+it.ID)
+			return errValidation(field, "重复条目 id："+it.ID, "Duplicate item id: "+it.ID)
 		}
 		seen[it.ID] = true
 	}
@@ -331,6 +346,6 @@ func normalizeLayout(l *LayoutData) *LayoutData {
 }
 
 // errValidation AUTH_012 字段级（本项目校验失败统一形态，R-14）。
-func errValidation(field, message string) error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{Field: field, Message: message})
+func errValidation(field, zh, en string) error {
+	return errcode.ErrValidation.WithFields(errcode.Field(field, zh, en))
 }

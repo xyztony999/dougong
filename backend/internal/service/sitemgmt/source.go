@@ -8,6 +8,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
 
@@ -33,7 +34,9 @@ func (s *Service) ReadSource(ctx context.Context, siteID string) (*SourceData, e
 	}
 	if int64(len(content)) > SourceSizeLimit {
 		return nil, errcode.ErrSiteInvalidSource.WithData(ReasonData{
-			Reason: fmt.Sprintf("文件 %d 字节超编辑上限 %d 字节", len(content), SourceSizeLimit),
+			Reason: i18n.T(ctx,
+				fmt.Sprintf("文件 %d 字节超编辑上限 %d 字节", len(content), SourceSizeLimit),
+				fmt.Sprintf("File size %d bytes exceeds the edit limit of %d bytes", len(content), SourceSizeLimit)),
 		})
 	}
 	return &SourceData{
@@ -47,11 +50,14 @@ func (s *Service) ReadSource(ctx context.Context, siteID string) (*SourceData, e
 // 拒收零落盘，A-SM8）→ WritePipeline → reload → 审计 site_source_saved。
 func (s *Service) SaveSource(ctx context.Context, actor *authsvc.Identity, req SourceSaveRequest) (*SourceSaveData, error) {
 	if !utf8.ValidString(req.Content) {
-		return nil, errcode.ErrSiteInvalidSource.WithData(ReasonData{Reason: "content 非 UTF-8"})
+		return nil, errcode.ErrSiteInvalidSource.WithData(ReasonData{
+			Reason: i18n.T(ctx, "content 非 UTF-8", "content is not valid UTF-8")})
 	}
 	if int64(len(req.Content)) > SourceSizeLimit {
 		return nil, errcode.ErrSiteInvalidSource.WithData(ReasonData{
-			Reason: fmt.Sprintf("内容 %d 字节超编辑上限 %d 字节", len(req.Content), SourceSizeLimit),
+			Reason: i18n.T(ctx,
+				fmt.Sprintf("内容 %d 字节超编辑上限 %d 字节", len(req.Content), SourceSizeLimit),
+				fmt.Sprintf("Content size %d bytes exceeds the edit limit of %d bytes", len(req.Content), SourceSizeLimit)),
 		})
 	}
 	if err := s.requireNginx(); err != nil {
@@ -67,7 +73,8 @@ func (s *Service) SaveSource(ctx context.Context, actor *authsvc.Identity, req S
 	}
 	base, perr := time.Parse(time.RFC3339Nano, req.BaseMtime)
 	if perr != nil {
-		return nil, fieldError("baseMtime", "baseMtime 须为 RFC3339 时间")
+		return nil, fieldError("baseMtime", "baseMtime 须为 RFC3339 时间",
+			"baseMtime must be an RFC3339 time")
 	}
 	if !cur.Equal(base) { // D-06：窗口内外部修改 → 基线过期
 		return nil, errcode.ErrSourceStale.WithData(ReasonData{

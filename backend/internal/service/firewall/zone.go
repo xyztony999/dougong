@@ -8,6 +8,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/firewallx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -401,7 +402,7 @@ func (s *Service) guardZoneSwitch(ctx context.Context, runtimeZones []firewallx.
 		if allowed == nil || !*allowed { // false 或 null（无法判定）即涉险
 			data := DangerData{
 				Hit: HitZoneSwitch, PanelPort: int(port), RulePort: nil,
-				Action: action, Zone: &zone, Hint: DangerHintZoneSwitch,
+				Action: action, Zone: &zone, Hint: i18n.T(ctx, DangerHintZoneSwitch, DangerHintZoneSwitchEn),
 			}
 			if iface != "" {
 				data.Interface = &iface

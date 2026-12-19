@@ -186,8 +186,9 @@ func (s *Service) CreateDatabase(ctx context.Context, actor *authsvc.Identity, r
 		return nil, translateGatewayErr(err)
 	}
 	if !containsString(charsets, charset) {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "charset", Message: "charset 不在实例支持的字符集列表内"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"charset", "charset 不在实例支持的字符集列表内",
+			"charset is not in the list supported by this instance"))
 	}
 	exists, err := s.mysql.DatabaseExists(ctx, t, c, req.Name)
 	if err != nil {
@@ -346,8 +347,8 @@ func (s *Service) GrantDBUser(ctx context.Context, actor *authsvc.Identity, req 
 		return nil, err
 	}
 	if req.Level != LevelReadonly && req.Level != LevelWrite && req.Level != LevelAll {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "level", Message: "level 须为 readonly|write|all"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"level", "level 须为 readonly|write|all", "level must be readonly|write|all"))
 	}
 	if _, err := s.mysql.ShowGrants(ctx, t, c, req.Username, req.Host); err != nil {
 		return nil, translateGatewayErr(err) // 含 DBM_009（用户不存在）

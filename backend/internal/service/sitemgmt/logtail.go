@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
 
@@ -25,15 +26,15 @@ func (s *Service) TailLog(ctx context.Context, siteID, logType, linesParam strin
 	switch logType {
 	case LogTypeAccess, LogTypeError:
 	case "":
-		return nil, fieldError("type", "type 必填（access|error）")
+		return nil, fieldError("type", "type 必填（access|error）", "type is required (access|error)")
 	default:
-		return nil, fieldError("type", "type 非法（access|error）")
+		return nil, fieldError("type", "type 非法（access|error）", "Invalid type (access|error)")
 	}
 	lines := LogTailDefault
 	if strings.TrimSpace(linesParam) != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(linesParam))
 		if err != nil || n < 1 {
-			return nil, fieldError("lines", "lines 须为正整数")
+			return nil, fieldError("lines", "lines 须为正整数", "lines must be a positive integer")
 		}
 		if n > LogTailMax {
 			n = LogTailMax
@@ -47,7 +48,8 @@ func (s *Service) TailLog(ctx context.Context, siteID, logType, linesParam strin
 	logPath := s.resolveLogPath(e, logType)
 	if logPath == "" || !s.gw.Exists(logPath) {
 		return nil, errcode.ErrLogNotFound.WithData(ReasonData{
-			Reason: fmt.Sprintf("日志路径缺失（%s）", logPath),
+			Reason: i18n.T(ctx, fmt.Sprintf("日志路径缺失（%s）", logPath),
+				fmt.Sprintf("Log path is missing (%s)", logPath)),
 		})
 	}
 	ls, truncated, rerr := s.tailLines(logPath, lines)

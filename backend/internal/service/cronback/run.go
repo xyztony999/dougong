@@ -11,6 +11,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/backupx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storecron "github.com/dougong/dougong/internal/store/cronback"
@@ -216,12 +217,12 @@ func (s *Service) RunBackupJob(ctx context.Context, actor *authsvc.Identity, job
 	}
 	it, werr := s.makeWork(job, runID, now)
 	if werr != nil {
-		s.failRunDirect(ctx, runID, now, "对象存储密钥无法解密")
+		s.failRunDirect(ctx, runID, now, i18n.T(ctx, "对象存储密钥无法解密", "Cannot decrypt object storage secret"))
 		return &BackupRunIDData{RunID: runID}, nil
 	}
 	if !s.enqueue(it) {
 		// 队列满（A-C9）：如实置失败——run 是唯一事实载体。
-		s.failRunDirect(ctx, runID, now, "执行队列已满，请稍后重试")
+		s.failRunDirect(ctx, runID, now, i18n.T(ctx, "执行队列已满，请稍后重试", "Execution queue is full; please try again later"))
 	}
 	return &BackupRunIDData{RunID: runID}, nil
 }
@@ -267,7 +268,7 @@ func (s *Service) ListBackupRuns(ctx context.Context, q RunQuery) (*BackupRunLis
 		t, err := time.Parse(time.RFC3339, q.From)
 		if err != nil {
 			return nil, errcode.ErrCBValidation.WithFields(
-				errcode.FieldError{Field: "from", Message: "from 须为 RFC3339 时间"})
+				errcode.Field("from", "from 须为 RFC3339 时间", "from must be an RFC3339 time"))
 		}
 		filter.From = &t
 	}
@@ -275,19 +276,21 @@ func (s *Service) ListBackupRuns(ctx context.Context, q RunQuery) (*BackupRunLis
 		t, err := time.Parse(time.RFC3339, q.To)
 		if err != nil {
 			return nil, errcode.ErrCBValidation.WithFields(
-				errcode.FieldError{Field: "to", Message: "to 须为 RFC3339 时间"})
+				errcode.Field("to", "to 须为 RFC3339 时间", "to must be an RFC3339 time"))
 		}
 		filter.To = &t
 	}
 	if filter.Status != "" && filter.Status != storecron.StatusRunning &&
 		filter.Status != storecron.StatusSuccess && filter.Status != storecron.StatusFailure {
 		return nil, errcode.ErrCBValidation.WithFields(
-			errcode.FieldError{Field: "status", Message: "status 非法（running|success|failure）"})
+			errcode.Field("status", "status 非法（running|success|failure）",
+				"Invalid status (running|success|failure)"))
 	}
 	if filter.Trigger != "" && filter.Trigger != storecron.TriggerCron &&
 		filter.Trigger != storecron.TriggerManual {
 		return nil, errcode.ErrCBValidation.WithFields(
-			errcode.FieldError{Field: "trigger", Message: "trigger 非法（cron|manual）"})
+			errcode.Field("trigger", "trigger 非法（cron|manual）",
+				"Invalid trigger (cron|manual)"))
 	}
 	runs, total, err := s.store.Run().Search(ctx, filter, (q.Page-1)*q.PageSize, q.PageSize)
 	if err != nil {
@@ -355,7 +358,8 @@ func (s *Service) DownloadArtifact(ctx context.Context, actor *authsvc.Identity,
 	}
 	if file == "" || !inFiles(run.Files, file) {
 		return nil, errcode.ErrCBValidation.WithFields(
-			errcode.FieldError{Field: "file", Message: "file 必须为产物清单内的文件名"})
+			errcode.Field("file", "file 必须为产物清单内的文件名",
+				"file must be a file name from the artifact manifest"))
 	}
 	var local string
 	var cleanup func()
@@ -424,7 +428,9 @@ func (s *Service) runOneSafely(ctx context.Context, it workItem) {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.ErrorContext(ctx, "cronback: executor panic", "runId", it.runID, "panic", r)
-			s.failRunDirect(context.Background(), it.runID, s.clock(), "执行器内部错误（panic 已隔离）")
+			s.failRunDirect(context.Background(), it.runID, s.clock(),
+				i18n.T(context.Background(), "执行器内部错误（panic 已隔离）",
+					"Internal executor error (panic isolated)"))
 		}
 	}()
 	if err := s.executeRun(ctx, it); err != nil {

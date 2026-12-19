@@ -252,7 +252,8 @@ func nonEmpty(ss []string) []string {
 // 返回（v0.7 D-22/D-26：恒为对象/空数组）。
 func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteListData, error) {
 	if enabledFilter != "" && enabledFilter != SiteEnabled && enabledFilter != SiteDisabled {
-		return nil, bindFieldError("enabled", "enabled 筛选值非法（enabled|disabled）")
+		return nil, bindFieldError("enabled", "enabled 筛选值非法（enabled|disabled）",
+			"Invalid enabled filter (enabled|disabled)")
 	}
 	data := &SiteListData{
 		NginxAvailable: s.gw.Available() == nil,
@@ -263,7 +264,7 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 	}
 	// v0.7 D-22：检测结论不依赖 nginx 二进制（nginxAvailable=false 亦计算）。
 	report := s.includeReport()
-	cov, err := s.coverageData(report)
+	cov, err := s.coverageData(ctx, report)
 	if err != nil {
 		return nil, err
 	}
@@ -314,11 +315,11 @@ func (s *Service) attachOrigin(item *SiteItem, grp []*SiteEntry, report *nginxx.
 
 // coverageData 组装 list 顶层检测结论（D-22；writableDir=新建站点将写入的
 // 目录〔无则 null〕，fallback=true 表示未能按加载结论择定）。
-func (s *Service) coverageData(report *nginxx.IncludeReport) (*CoverageData, error) {
+func (s *Service) coverageData(ctx context.Context, report *nginxx.IncludeReport) (*CoverageData, error) {
 	cov := &CoverageData{
 		Status:          report.Status,
 		MainConf:        report.MainConf,
-		Reason:          coverageReason(report),
+		Reason:          coverageReason(ctx, report),
 		Dirs:            []CoverageDir{},
 		OtherLoadedDirs: nginxx.OtherLoadedDirs(report, s.gw.PriorityDirs()),
 	}

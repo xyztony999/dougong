@@ -12,6 +12,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
 )
 
@@ -56,7 +57,8 @@ func (s *Service) selectLanding(ctx context.Context, pa PanelAccess) (siteRef, e
 	files, err := s.nginx.ScanConfDirs()
 	if err != nil {
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "扫描 nginx 配置目录失败: " + err.Error()})
+			"reason": i18n.T(ctx, "扫描 nginx 配置目录失败: "+err.Error(),
+				"Failed to scan nginx configuration directories: "+err.Error())})
 	}
 	type candidate struct {
 		file  string
@@ -112,7 +114,9 @@ func (s *Service) selectLanding(ctx context.Context, pa PanelAccess) (siteRef, e
 				strings.Join(m.block.ServerNames, ",")))
 		}
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "面板域名匹配到多个 server 块，请在站点管理中明确后重试: " + strings.Join(descs, "; ")})
+			"reason": i18n.T(ctx,
+				"面板域名匹配到多个 server 块，请在站点管理中明确后重试: "+strings.Join(descs, "; "),
+				"The panel domain matches multiple server blocks; clarify in Sites Management and retry: "+strings.Join(descs, "; "))})
 	}
 }
 

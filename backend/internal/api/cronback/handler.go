@@ -38,9 +38,8 @@ func identity(c *gin.Context) *authsvc.Identity {
 
 // bindError 绑定错误 → AUTH_012（先例同法）。
 func bindError(err error) *errcode.Error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{
-		Field: "body", Message: err.Error(),
-	})
+	// 绑定错误原文为技术信息（Go/encoding-json 输出），中英请求同文原样透出。
+	return errcode.ErrValidation.WithFields(errcode.Field("body", err.Error(), err.Error()))
 }
 
 // ---- cron_job（§4.3.4）----
@@ -159,8 +158,8 @@ func (h *Handler) BackupJobList(c *gin.Context) {
 func (h *Handler) BackupJobDetail(c *gin.Context) {
 	jobID, err := strconv.ParseInt(c.Query("jobId"), 10, 64)
 	if err != nil || jobID <= 0 {
-		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.FieldError{
-			Field: "jobId", Message: "jobId 须为正整数"}))
+		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.Field(
+			"jobId", "jobId 须为正整数", "jobId must be a positive integer")))
 		return
 	}
 	data, derr := h.svc.BackupJobDetail(c.Request.Context(), jobID)
@@ -276,8 +275,8 @@ func (h *Handler) BackupRunList(c *gin.Context) {
 func (h *Handler) BackupRunDetail(c *gin.Context) {
 	runID, err := strconv.ParseInt(c.Query("runId"), 10, 64)
 	if err != nil || runID <= 0 {
-		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.FieldError{
-			Field: "runId", Message: "runId 须为正整数"}))
+		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.Field(
+			"runId", "runId 须为正整数", "runId must be a positive integer")))
 		return
 	}
 	data, derr := h.svc.BackupRunDetail(c.Request.Context(), runID)
@@ -294,8 +293,8 @@ func (h *Handler) BackupRunDetail(c *gin.Context) {
 func (h *Handler) BackupRunDownload(c *gin.Context) {
 	runID, err := strconv.ParseInt(c.Query("runId"), 10, 64)
 	if err != nil || runID <= 0 {
-		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.FieldError{
-			Field: "runId", Message: "runId 须为正整数"}))
+		response.Fail(c, errcode.ErrCBValidation.WithFields(errcode.Field(
+			"runId", "runId 须为正整数", "runId must be a positive integer")))
 		return
 	}
 	target, derr := h.svc.DownloadArtifact(c.Request.Context(), identity(c), runID, c.Query("file"))

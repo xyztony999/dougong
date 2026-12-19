@@ -10,6 +10,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/envpack"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
 )
@@ -139,6 +140,13 @@ const (
 	warnManagerBody     = "%s 是经 npm 安装的包管理器；卸载后用它装的全局包无法再经面板管理，重新安装可恢复"
 	warnPhpExt          = "该扩展是数据库工具 phpMyAdmin 的运行依赖；卸载后 phpMyAdmin 将不可用"
 	warnPythonPackaging = "卸载后 Python 包管理本身将不可用"
+
+	warnPM2En             = "PM2 is installed with Node by the panel to host Node projects in App Management; after uninstalling it Node projects cannot start — upgrade Node in Environment Management to add it back"
+	warnMongoExpressEn    = "mongo-express is a component deployed by DB Tools; after uninstalling it that tool is unavailable — reinstall it on the DB Tools page"
+	warnNpmEn             = "npm is Node's built-in package manager; after uninstalling it global packages can no longer be managed — reinstall Node to restore it"
+	warnManagerBodyEn     = "%s is a package manager installed via npm; after uninstalling it global packages installed by it can no longer be managed in the panel — reinstall it to restore"
+	warnPhpExtEn          = "This extension is a runtime dependency of the DB Tool phpMyAdmin; after uninstalling it phpMyAdmin will be unavailable"
+	warnPythonPackagingEn = "After uninstalling it Python package management itself will be unavailable"
 )
 
 // packageContext 包管理请求的解析结论（前置链 D-27④：ENV_002 → ENV_009〔环境
@@ -160,7 +168,8 @@ func (s *Service) resolvePackageContext(ctx context.Context, envType, manager st
 	}
 	cands := packageManagersByEnv[envType]
 	if cands == nil {
-		return nil, errcodePackageManagerUnavailable(envType, manager, "该环境不提供包与扩展管理")
+		return nil, errcodePackageManagerUnavailable(envType, manager, i18n.T(ctx,
+			"该环境不提供包与扩展管理", "This environment does not provide package and extension management"))
 	}
 	ch := s.pack.DetectChannel()
 	if ch.Available {
@@ -172,23 +181,25 @@ func (s *Service) resolvePackageContext(ctx context.Context, envType, manager st
 		manager = cands[0]
 	}
 	if !strIn(cands, manager) {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "manager", Message: "包管理器与该环境不匹配"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"manager", "包管理器与该环境不匹配", "Package manager does not match this environment"))
 	}
 	pc := &packageContext{entry: entry, manager: manager, candidates: cands}
 	if manager == storeenv.ManagerDistro {
 		if !ch.Available {
-			return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
+			return nil, errcodeChannelUnavailable(ctx, "包管理器不可用（未检出 apt/dnf/yum）")
 		}
 		pc.family = ch.Family
 		return pc, nil
 	}
 	if _, ok := s.packageManagerVersion(ctx, manager); !ok {
-		reason := "未检出 " + manager + "（命令不在 PATH 中）"
+		zh := "未检出 " + manager + "（命令不在 PATH 中）"
+		en := "Command not found: " + manager + " (not in PATH)"
 		if manager == storeenv.ManagerPip {
-			reason = "未检出 pip（python3 -m pip 不可用，可先升级 Python 环境补齐）"
+			zh = "未检出 pip（python3 -m pip 不可用，可先升级 Python 环境补齐）"
+			en = "pip not found (python3 -m pip is unavailable; upgrade the Python environment to add it)"
 		}
-		return nil, errcodePackageManagerUnavailable(envType, manager, reason)
+		return nil, errcodePackageManagerUnavailable(envType, manager, i18n.T(ctx, zh, en))
 	}
 	return pc, nil
 }
@@ -348,13 +359,16 @@ func (s *Service) PackageList(ctx context.Context, envType, manager string) (*Pa
 	entries, note, err := s.rawPackageEntries(ctx, pc)
 	switch {
 	case errors.Is(err, envpack.ErrListUnparsed):
-		entries, note = nil, "未能解析包清单输出" // bun 文本格式不识别：空清单 + note 不虚构
+		entries, note = nil, i18n.T(ctx, "未能解析包清单输出", "Failed to parse package list output") // bun 文本格式不识别：空清单 + note 不虚构
 	case errors.Is(err, envpack.ErrPnpmHomeUnresolved):
-		return nil, errcodePackageManagerUnavailable(envType, pc.manager,
-			"服务环境未设置 PNPM_HOME，无法确定 pnpm 全局目录")
+		return nil, errcodePackageManagerUnavailable(envType, pc.manager, i18n.T(ctx,
+			"服务环境未设置 PNPM_HOME，无法确定 pnpm 全局目录",
+			"The service environment does not set PNPM_HOME; cannot determine the pnpm global directory"))
 	case err != nil:
 		return nil, errcode.ErrEnvPackageListFailed.WithData(map[string]any{
-			"reason": "包清单命令执行失败或超时：" + firstLineOf(err.Error())})
+			"reason": i18n.T(ctx,
+				"包清单命令执行失败或超时："+firstLineOf(err.Error()),
+				"Package list command failed or timed out: "+firstLineOf(err.Error()))})
 	}
 	snap := s.panelUsageSnapshotOf(ctx)
 	packages := make([]PackageEntryDTO, 0, len(entries))
@@ -364,11 +378,11 @@ func (s *Service) PackageList(ctx context.Context, envType, manager string) (*Pa
 		}
 		packages = append(packages, PackageEntryDTO{
 			Name: e.Name, Version: e.Version,
-			Warning: panelDependencyWarning(pc.manager, e.Name, snap),
+			Warning: panelDependencyWarningCtx(ctx, pc.manager, e.Name, snap),
 		})
 	}
 	if len(packages) == 0 && note == "" {
-		note = "清单为空"
+		note = i18n.T(ctx, "清单为空", "The list is empty")
 	}
 	data := &PackageListData{
 		EnvType: envType, Manager: pc.manager, Managers: managers, Packages: packages,
@@ -420,29 +434,35 @@ func (s *Service) panelUsageSnapshotOf(ctx context.Context) panelUsageSnapshot {
 // PHP 扩展 ⇔ 对应数据库工具已部署；包管理器自身与本体恒在用。仅加重警示，
 // 服务端不硬阻断（知情决策沿 ⚠️A6）。
 func panelDependencyWarning(manager, name string, snap panelUsageSnapshot) *string {
+	return panelDependencyWarningCtx(context.Background(), manager, name, snap)
+}
+
+func panelDependencyWarningCtx(ctx context.Context, manager, name string, snap panelUsageSnapshot) *string {
 	var text string
 	inUse := false
 	switch manager {
 	case storeenv.ManagerNpm, storeenv.ManagerBun, storeenv.ManagerPnpm:
 		switch name {
 		case "pm2":
-			text, inUse = warnPM2, snap.nodeProjects
+			text, inUse = i18n.T(ctx, warnPM2, warnPM2En), snap.nodeProjects
 		case "mongo-express":
-			text, inUse = warnMongoExpress, snap.mongoExpress
+			text, inUse = i18n.T(ctx, warnMongoExpress, warnMongoExpressEn), snap.mongoExpress
 		case "npm":
-			text, inUse = warnNpm, true
+			text, inUse = i18n.T(ctx, warnNpm, warnNpmEn), true
 		case "bun":
-			text, inUse = fmt.Sprintf(warnManagerBody, "bun"), true
+			text, inUse = i18n.T(ctx,
+				fmt.Sprintf(warnManagerBody, "bun"), fmt.Sprintf(warnManagerBodyEn, "bun")), true
 		case "pnpm":
-			text, inUse = fmt.Sprintf(warnManagerBody, "pnpm"), true
+			text, inUse = i18n.T(ctx,
+				fmt.Sprintf(warnManagerBody, "pnpm"), fmt.Sprintf(warnManagerBodyEn, "pnpm")), true
 		}
 	case storeenv.ManagerPip:
 		if name == "pip" || name == "setuptools" {
-			text, inUse = warnPythonPackaging, true
+			text, inUse = i18n.T(ctx, warnPythonPackaging, warnPythonPackagingEn), true
 		}
 	case storeenv.ManagerDistro:
 		if ext, _ := phpExtName(name); phpPanelDependencyExts[ext] {
-			text, inUse = warnPhpExt, snap.phpMyAdmin
+			text, inUse = i18n.T(ctx, warnPhpExt, warnPhpExtEn), snap.phpMyAdmin
 		}
 	}
 	if text == "" || !inUse {

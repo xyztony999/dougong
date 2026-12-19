@@ -173,8 +173,8 @@ func (h *Handler) CertDeploy(c *gin.Context) {
 		return
 	}
 	if req.CertID <= 0 { // 单必填字段（I-05：AUTH_012 fields 通道）
-		response.FailWith(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "certId", Message: "certId 必填且须为正整数"}))
+		response.FailWith(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"certId", "certId 必填且须为正整数", "certId is required and must be a positive integer")))
 		return
 	}
 	id, ok := middleware.Identity(c)
@@ -236,7 +236,8 @@ func (h *Handler) UpdateCheck(c *gin.Context) {
 	response.OK(c, res)
 }
 
-// AppearanceGet GET /panel/appearance（两角色）：该账号的明暗选择。
+// AppearanceGet GET /panel/appearance/get（两角色，v3.7 D-P28 路径统一三段式）：
+// 该账号的明暗模式与配色主题（theme/explicit/palette/paletteExplicit）。
 func (h *Handler) AppearanceGet(c *gin.Context) {
 	id, ok := middleware.Identity(c)
 	if !ok {
@@ -251,23 +252,58 @@ func (h *Handler) AppearanceGet(c *gin.Context) {
 	response.OK(c, view)
 }
 
-type appearanceUpdateReq struct {
-	Theme string `json:"theme"`
-}
-
-// AppearanceUpdate POST /panel/appearance/update（两角色 + CSRF）：保存该账号的明暗选择。
+// AppearanceUpdate POST /panel/appearance/update（两角色 + CSRF，v3.7 D-P28）：
+// 保存该账号的明暗模式与/或配色主题（至少一项；未提供项不变）。
 func (h *Handler) AppearanceUpdate(c *gin.Context) {
 	id, ok := middleware.Identity(c)
 	if !ok {
 		response.FailWith(c, errcodeUnauthenticated())
 		return
 	}
-	var req appearanceUpdateReq
+	var req panelsvc.UpdateAppearanceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, bindError(err))
 		return
 	}
-	view, err := h.svc.UpdateAppearance(c.Request.Context(), id.UserID, req.Theme)
+	view, err := h.svc.UpdateAppearance(c.Request.Context(), id.UserID, req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, view)
+}
+
+// LanguageGet GET /panel/language/get（两角色，v3.7 D-P27）：该账号的界面
+// 语言偏好视图 {lang, explicit, default}。
+func (h *Handler) LanguageGet(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	view, err := h.svc.Language(c.Request.Context(), id.UserID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, view)
+}
+
+// LanguageUpdate POST /panel/language/update（两角色 + CSRF，v3.7 D-P27）：
+// 保存该账号的界面语言偏好（zh-CN / en-US；非法值 AUTH_012 fields field=lang；
+// 不写审计）。成功后下一次请求即按新语言解析错误文案。
+func (h *Handler) LanguageUpdate(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	var req panelsvc.UpdateLanguageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	view, err := h.svc.UpdateLanguage(c.Request.Context(), id.UserID, req.Lang)
 	if err != nil {
 		response.Fail(c, err)
 		return

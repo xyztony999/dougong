@@ -18,6 +18,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/phpfpm"
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
@@ -39,8 +40,9 @@ func (s *Service) Install(ctx context.Context, actor *authsvc.Identity, toolType
 	}
 	if toolType == storedbt.ToolMongoExpress {
 		if instanceID == nil {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "instanceId", Message: "mongo_express 安装须绑定目标实例"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"instanceId", "mongo_express 安装须绑定目标实例",
+				"mongo_express installation requires a target instance"))
 		}
 		if err := s.checkInstanceReady(ctx, *instanceID); err != nil {
 			return nil, err
@@ -303,7 +305,9 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 		return nil, fmt.Errorf("dbtools: list php-fpm pools: %w", err)
 	}
 	if len(pools) == 0 {
-		return nil, errors.New("dbtools: 未检出 PHP-FPM pool（请先经环境管理安装 PHP-FPM）")
+		return nil, errors.New(i18n.T(ctx,
+			"dbtools: 未检出 PHP-FPM pool（请先经环境管理安装 PHP-FPM）",
+			"dbtools: no PHP-FPM pool detected (install PHP-FPM in Environment Management first)"))
 	}
 	pool := pickPool(pools)
 	ring.append("[pool] " + pool.Name + " " + pool.Socket)
@@ -360,7 +364,8 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 		if err := s.rebakeEntryPathForRef(ctx, storedbt.ToolPHPMyAdmin, ref, pa,
 			entryPathStaleReport{gateStale: true}); err != nil {
 			return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-				"reason": "访问配置同步失败: " + err.Error()})
+				"reason": i18n.T(ctx, "访问配置同步失败: "+err.Error(),
+					"Failed to sync access configuration: "+err.Error())})
 		}
 	}
 	secret, err := s.ensureInternalSecret()
@@ -404,7 +409,8 @@ func (s *Service) installPHPMyAdmin(ctx context.Context, task storedbt.Task, rin
 	}
 	if err := s.injectToolLocations(ctx, storedbt.ToolPHPMyAdmin, ref, pa, secret, pool.Socket); err != nil {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "工具 location 注入失败: " + err.Error()})
+			"reason": i18n.T(ctx, "工具 location 注入失败: "+err.Error(),
+				"Failed to inject tool location: "+err.Error())})
 	}
 	ring.append("[inject] " + ref.File + " server#" + fmt.Sprintf("%d", ref.Index))
 	appendLandingHint(ring, ref, s.landingTLSPort(ctx, pa) != 0)
@@ -514,12 +520,14 @@ func (s *Service) installMongoExpress(ctx context.Context, task storedbt.Task, r
 		if err := s.rebakeEntryPathForRef(ctx, storedbt.ToolMongoExpress, ref, pa,
 			entryPathStaleReport{gateStale: true}); err != nil {
 			return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-				"reason": "访问配置同步失败: " + err.Error()})
+				"reason": i18n.T(ctx, "访问配置同步失败: "+err.Error(),
+					"Failed to sync access configuration: "+err.Error())})
 		}
 	}
 	if err := s.injectToolLocations(ctx, storedbt.ToolMongoExpress, ref, pa, secret, ""); err != nil {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "工具 location 注入失败: " + err.Error()})
+			"reason": i18n.T(ctx, "工具 location 注入失败: "+err.Error(),
+				"Failed to inject tool location: "+err.Error())})
 	}
 	appendLandingHint(ring, ref, s.landingTLSPort(ctx, pa) != 0)
 	cipher, err := s.vault.Encrypt(marshalToolCreds(toolCredJSON{BasicAuthPassword: password}))
@@ -574,7 +582,9 @@ func (s *Service) upgradePHPMyAdmin(ctx context.Context, ring *outputRing) (stri
 	// （任务失败 reason 可见，D-22）。
 	if a.DeployPath != "" && filepath.Clean(a.DeployPath) != filepath.Clean(s.phpMyAdminDir()) {
 		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": fmt.Sprintf("phpMyAdmin 程序目录已迁移到 %s，请先卸载后重新安装（数据库数据不受影响）", s.phpMyAdminDir())})
+			"reason": i18n.T(ctx,
+				fmt.Sprintf("phpMyAdmin 程序目录已迁移到 %s，请先卸载后重新安装（数据库数据不受影响）", s.phpMyAdminDir()),
+				fmt.Sprintf("The phpMyAdmin program directory has moved to %s; uninstall and reinstall first (database data is unaffected)", s.phpMyAdminDir()))})
 	}
 	localPath, err := s.deploy.DownloadTarball(ctx, PHPMyAdminTarballURL, s.mirror, DownloadTimeout)
 	if err != nil {
@@ -742,7 +752,8 @@ func (s *Service) uninstallPHPMyAdmin(ctx context.Context, ring *outputRing) err
 	}
 	if err := s.removeToolInjection(ctx, storedbt.ToolPHPMyAdmin, ref); err != nil {
 		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "撤除注入失败: " + err.Error()})
+			"reason": i18n.T(ctx, "撤除注入失败: "+err.Error(),
+				"Failed to remove injection: "+err.Error())})
 	}
 	// v1.3 清块判定（D-19⑥/I-C04）：两工具均卸载且 autoCreated → 移除整块。
 	if err := s.cleanupAutoLanding(ctx, storedbt.ToolPHPMyAdmin, ref, ring); err != nil {
@@ -789,7 +800,8 @@ func (s *Service) uninstallMongoExpress(ctx context.Context, ring *outputRing) e
 	}
 	if err := s.removeToolInjection(ctx, storedbt.ToolMongoExpress, ref); err != nil {
 		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "撤除注入失败: " + err.Error()})
+			"reason": i18n.T(ctx, "撤除注入失败: "+err.Error(),
+				"Failed to remove injection: "+err.Error())})
 	}
 	// v1.3 清块判定（D-19⑥/I-C04）：两工具均卸载且 autoCreated → 移除整块。
 	if err := s.cleanupAutoLanding(ctx, storedbt.ToolMongoExpress, ref, ring); err != nil {

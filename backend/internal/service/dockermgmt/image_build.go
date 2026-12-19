@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 )
 
@@ -26,7 +27,7 @@ func (s *Service) BuildImage(ctx context.Context, actor, dir, tag string) (*Imag
 		s.auditFailure(ctx, actor, AuditImageBuilt, ObjectTypeImage, strings.TrimSpace(dir), detail, err)
 		return err
 	}
-	real, err := resolveBuildDir(dir)
+	real, err := resolveBuildDir(ctx, dir)
 	if err != nil {
 		return nil, fail(err, map[string]any{"dir": strings.TrimSpace(dir)})
 	}
@@ -56,42 +57,46 @@ func (s *Service) BuildImage(ctx context.Context, actor, dir, tag string) (*Imag
 	return &ImageBuildData{ImageID: imageID, Tag: tag, Log: logText}, nil
 }
 
-func resolveBuildDir(raw string) (string, error) {
+func resolveBuildDir(ctx context.Context, raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || strings.ContainsRune(raw, 0) {
 		return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"field": "dir", "reason": "请填写含 Dockerfile 的目录"})
+			"field": "dir", "reason": i18n.T(ctx, "请填写含 Dockerfile 的目录",
+				"Provide a directory containing a Dockerfile")})
 	}
 	if !filepath.IsAbs(raw) {
 		return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"field": "dir", "reason": "目录必须是绝对路径"})
+			"field": "dir", "reason": i18n.T(ctx, "目录必须是绝对路径", "Directory must be an absolute path")})
 	}
 	clean := filepath.Clean(raw)
 	if isFSRoot(clean) {
 		return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"field": "dir", "reason": "不要用磁盘根目录"})
+			"field": "dir", "reason": i18n.T(ctx, "不要用磁盘根目录", "Do not use a filesystem root directory")})
 	}
 	real, err := filepath.EvalSymlinks(clean)
 	if err != nil {
 		return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"field": "dir", "reason": "目录不存在或无法访问"})
+			"field": "dir", "reason": i18n.T(ctx, "目录不存在或无法访问",
+				"Directory does not exist or is inaccessible")})
 	}
 	info, err := os.Stat(real)
 	if err != nil || !info.IsDir() {
 		return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"field": "dir", "reason": "目录不存在"})
+			"field": "dir", "reason": i18n.T(ctx, "目录不存在", "Directory does not exist")})
 	}
 	df := filepath.Join(real, "Dockerfile")
 	st, err := os.Lstat(df)
 	if err != nil || st.IsDir() || (!st.Mode().IsRegular() && st.Mode()&os.ModeSymlink == 0) {
 		return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-			"field": "dir", "reason": "这个目录里没有 Dockerfile"})
+			"field": "dir", "reason": i18n.T(ctx, "这个目录里没有 Dockerfile",
+				"There is no Dockerfile in this directory")})
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
 		target, err := filepath.EvalSymlinks(df)
 		if err != nil || !pathUnder(target, real) {
 			return "", errcode.ErrDkInvalidParam.WithData(map[string]any{
-				"field": "dir", "reason": "Dockerfile 不能指向目录外面"})
+				"field": "dir", "reason": i18n.T(ctx, "Dockerfile 不能指向目录外面",
+					"Dockerfile cannot point outside the directory")})
 		}
 	}
 	return real, nil

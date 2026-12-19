@@ -23,9 +23,8 @@ func identity(c *gin.Context) *authsvc.Identity {
 
 // bindError 绑定错误 → AUTH_012（site-mgmt 同法）。
 func bindError(err error) *errcode.Error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{
-		Field: "body", Message: err.Error(),
-	})
+	// 绑定错误原文为技术信息（Go/encoding-json 输出），中英请求同文原样透出。
+	return errcode.ErrValidation.WithFields(errcode.Field("body", err.Error(), err.Error()))
 }
 
 // queryInt query 整数参数（缺省/非法取 def）。
@@ -47,7 +46,7 @@ func respond(c *gin.Context, data any, err error) {
 		if hasValue(data) {
 			var ec *errcode.Error
 			if errors.As(err, &ec) {
-				c.JSON(200, response.Envelope{Code: ec.Symbol(), Message: ec.Message(), Data: data})
+				c.JSON(200, response.EnvelopeFor(c, ec, data))
 				return
 			}
 		}

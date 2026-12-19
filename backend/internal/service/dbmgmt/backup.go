@@ -115,8 +115,8 @@ func (s *Service) ImportDatabase(ctx context.Context, actor *authsvc.Identity,
 		return nil, err
 	}
 	if sizeBytes <= 0 {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "file", Message: "导入文件为空"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"file", "导入文件为空", "Import file is empty"))
 	}
 	if sizeBytes > DumpSizeLimit {
 		return nil, errcode.ErrDBMDumpSizeExceeded

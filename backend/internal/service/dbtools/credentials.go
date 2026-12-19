@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
@@ -133,20 +134,26 @@ func (s *Service) refreshMongoCredentials(ctx context.Context, actor *authsvc.Id
 	oldUnit, err := s.deploy.ReadFile(MongoExpressUnitPath)
 	if err != nil {
 		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "读取 systemd 单元文件失败: " + err.Error()})
+			"reason": i18n.T(ctx, "读取 systemd 单元文件失败: "+err.Error(),
+				"Failed to read systemd unit file: "+err.Error())})
 	}
 	rollback := func(cause error) error {
 		if rerr := s.deploy.WriteSecretFile(MongoExpressUnitPath, oldUnit); rerr != nil {
-			cause = fmt.Errorf("%v（回滚单元文件亦失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚单元文件亦失败: %v）",
+				"%v (rolling back the unit file also failed: %v)"), cause, rerr)
 		}
 		if rerr := s.sysd.DaemonReload(ctx); rerr != nil {
-			cause = fmt.Errorf("%v（回滚 daemon-reload 失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚 daemon-reload 失败: %v）",
+				"%v (rolling back daemon-reload failed: %v)"), cause, rerr)
 		}
 		if _, rerr := s.sysd.RestartUnit(ctx, MongoExpressUnitName); rerr != nil {
-			cause = fmt.Errorf("%v（回滚重启失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚重启失败: %v）",
+				"%v (rolling back restart failed: %v)"), cause, rerr)
 		}
 		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "数据库连接信息同步失败: " + cause.Error() + "，工具暂不可用"})
+			"reason": i18n.T(ctx,
+				"数据库连接信息同步失败: "+cause.Error()+"，工具暂不可用",
+				"Failed to sync database connection info: "+cause.Error()+"; the tool is temporarily unavailable")})
 	}
 	if err := s.deploy.WriteSecretFile(MongoExpressUnitPath, []byte(newUnit)); err != nil {
 		return rollback(err)

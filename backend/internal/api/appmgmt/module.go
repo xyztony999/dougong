@@ -9,6 +9,7 @@ import (
 	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	appsvc "github.com/dougong/dougong/internal/service/appmgmt"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	"github.com/gin-gonic/gin"
@@ -66,7 +67,8 @@ func (m *Module) list(c *gin.Context) {
 	runtime := strings.TrimSpace(c.Query("runtime"))
 	if runtime != "" && runtime != "python" && runtime != "node" {
 		response.Fail(c, errcode.ErrAppParamsInvalid.WithData(map[string]any{
-			"reason": "runtime 取值须为 python 或 node"}))
+			"reason": i18n.B("runtime 取值须为 python 或 node",
+				"runtime must be python or node")}))
 		return
 	}
 	data, err := m.svc.AppList(c.Request.Context(), runtime)
@@ -96,8 +98,8 @@ func (m *Module) delete(c *gin.Context) {
 func (m *Module) envGet(c *gin.Context) {
 	appID := queryInt(c, "appId", 0)
 	if appID <= 0 {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "appId", Message: "appId 必填"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"appId", "appId 必填", "appId is required")))
 		return
 	}
 	data, err := m.svc.EnvGet(c.Request.Context(), int64(appID))
@@ -161,8 +163,8 @@ func (m *Module) taskList(c *gin.Context) {
 func (m *Module) taskDetail(c *gin.Context) {
 	taskID := queryInt(c, "taskId", 0)
 	if taskID <= 0 {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "taskId", Message: "taskId 必填"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"taskId", "taskId 必填", "taskId is required")))
 		return
 	}
 	data, err := m.svc.TaskDetail(c.Request.Context(), int64(taskID))
@@ -184,8 +186,8 @@ func (m *Module) taskRetry(c *gin.Context) {
 func (m *Module) logTail(c *gin.Context) {
 	appID := queryInt(c, "appId", 0)
 	if appID <= 0 {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "appId", Message: "appId 必填"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"appId", "appId 必填", "appId is required")))
 		return
 	}
 	lines := queryInt(c, "lines", 200)

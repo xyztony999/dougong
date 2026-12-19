@@ -15,6 +15,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/dockerx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	"gopkg.in/yaml.v3"
@@ -205,7 +206,7 @@ func appCreateFailure(err error) error {
 func (s *Service) AppList(ctx context.Context) (*AppListData, error) {
 	panel, err := scanPanelRoot(s.composeRoot)
 	if err != nil {
-		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{"reason": err.Error()})
+		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{"reason": localizedErrorText(ctx, err)})
 	}
 	facts, err := s.comp.ListProjectFacts(ctx)
 	if err != nil {
@@ -241,26 +242,32 @@ func (s *Service) AppList(ctx context.Context) (*AppListData, error) {
 // ---------- AppCreate（S-62-02）----------
 
 // validateAppCreate 创建校验链（R-14 服务端权威；错误按语义归码）。
-func validateAppCreate(req AppCreateRequest) error {
+func validateAppCreate(ctx context.Context, req AppCreateRequest) error {
 	if !composeProjectRe.MatchString(req.Name) {
 		return errcode.ErrDKAppNameInvalid
 	}
 	if strings.TrimSpace(req.Image) == "" {
-		return errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "镜像必填"})
+		return errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "镜像必填", "Image is required")})
 	}
 	if !ValidateImageRef(req.Image) {
 		return errcode.ErrDkImageRefInvalid
 	}
 	if req.HostPort < 1 || req.HostPort > 65535 {
-		return errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "主机端口须为 1~65535 的数字"})
+		return errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "主机端口须为 1~65535 的数字",
+				"Host port must be a number between 1 and 65535")})
 	}
 	if req.ContainerPort < 1 || req.ContainerPort > 65535 {
-		return errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "容器端口须为 1~65535 的数字"})
+		return errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "容器端口须为 1~65535 的数字",
+				"Container port must be a number between 1 and 65535")})
 	}
 	switch req.RestartPolicy {
 	case "", "no", "always", "unless-stopped", "on-failure":
 	default:
-		return errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "重启策略取值非法"})
+		return errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "重启策略取值非法", "Invalid restart policy")})
 	}
 	for _, e := range req.Env {
 		if !appEnvKeyRe.MatchString(e.Key) {
@@ -291,7 +298,7 @@ type appComposeService struct {
 
 // renderAppCompose 渲染单服务应用编排（D-app-03：主机端口只绑 127.0.0.1；
 // D-app-05：写入归属标签）。
-func renderAppCompose(req AppCreateRequest) (string, error) {
+func renderAppCompose(ctx context.Context, req AppCreateRequest) (string, error) {
 	svc := appComposeService{
 		Image:   req.Image,
 		Ports:   []string{fmt.Sprintf("127.0.0.1:%d:%d", req.HostPort, req.ContainerPort)},
@@ -316,7 +323,8 @@ func renderAppCompose(req AppCreateRequest) (string, error) {
 	}
 	out, err := yaml.Marshal(appComposeFile{Services: map[string]appComposeService{appServiceName: svc}})
 	if err != nil {
-		return "", fmt.Errorf("应用编排渲染失败：%w", err)
+		return "", fmt.Errorf(i18n.T(ctx,
+			"应用编排渲染失败：%v", "Failed to render app compose file: %v"), err)
 	}
 	return string(out), nil
 }
@@ -329,13 +337,13 @@ func (s *Service) AppCreate(ctx context.Context, actor string, req AppCreateRequ
 			map[string]any{"app": req.Name, "image": req.Image, "hostPort": req.HostPort}, err)
 		return err
 	}
-	if err := validateAppCreate(req); err != nil {
+	if err := validateAppCreate(ctx, req); err != nil {
 		return nil, fail(err)
 	}
 	if hostPortInUse(req.HostPort) {
 		return nil, fail(errcode.ErrDKAppPortInUse.WithData(map[string]any{"port": req.HostPort}))
 	}
-	yamlText, err := renderAppCompose(req)
+	yamlText, err := renderAppCompose(ctx, req)
 	if err != nil {
 		return nil, fail(errcode.ErrDKAppOpFailed.WithData(map[string]any{"reason": err.Error()}))
 	}
@@ -365,7 +373,8 @@ func (s *Service) AppService(ctx context.Context, actor string, name, op string)
 	verbs := map[string]string{"start": dockerx.VerbUp, "stop": dockerx.VerbStop, "restart": dockerx.VerbRestart}
 	verb, ok := verbs[op]
 	if !ok {
-		return nil, errcode.ErrDkInvalidParam.WithData(map[string]any{"reason": "op 取值须为 start / stop / restart"})
+		return nil, errcode.ErrDkInvalidParam.WithData(map[string]any{
+			"reason": i18n.T(ctx, "op 取值须为 start / stop / restart", "op must be start / stop / restart")})
 	}
 	fail := func(err error) error {
 		s.auditFailure(ctx, actor, AuditAppService, ObjectTypeApp, name,
@@ -428,7 +437,9 @@ func (s *Service) AppDelete(ctx context.Context, actor string, name string) (*Ap
 	}
 	if err := os.RemoveAll(pc.workingDir); err != nil {
 		return nil, fail(errcode.ErrDKAppOpFailed.WithData(map[string]any{
-			"reason": "容器已移除，但删除项目目录失败：" + err.Error()}))
+			"reason": i18n.T(ctx,
+				"容器已移除，但删除项目目录失败："+err.Error(),
+				"Containers removed, but failed to delete the project directory: "+err.Error())}))
 	}
 	s.recordAudit(ctx, auditEntry(actor, AuditAppDeleted, ObjectTypeApp, name,
 		map[string]any{"app": name, "workingDir": pc.workingDir}, audit.ResultSuccess))
@@ -444,7 +455,9 @@ func (s *Service) AppSite(ctx context.Context, actor *authsvc.Identity, req AppS
 		return nil, err
 	}
 	if s.siteLink == nil {
-		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{"reason": "网站管理模块不可用，无法建站"})
+		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{
+			"reason": i18n.T(ctx, "网站管理模块不可用，无法建站",
+				"Site Management module is unavailable; cannot create a site")})
 	}
 	pc, err := s.findApp(req.Name)
 	if err != nil {
@@ -452,7 +465,9 @@ func (s *Service) AppSite(ctx context.Context, actor *authsvc.Identity, req AppS
 	}
 	if pc.hostPort == 0 {
 		return nil, errcode.ErrDKAppOpFailed.WithData(map[string]any{
-			"reason": "应用编排里没有可识别的端口映射，无法建站"})
+			"reason": i18n.T(ctx,
+				"应用编排里没有可识别的端口映射，无法建站",
+				"No recognizable port mapping in the app compose file; cannot create a site")})
 	}
 	domains := make([]string, 0, len(req.Domains))
 	for _, d := range req.Domains {
@@ -509,12 +524,16 @@ func (s *Service) ComposeDelete(ctx context.Context, actor, project string) (*Co
 		// 防止把 label 里伪造的路径当成删除目标。
 		if !composeProjectRe.MatchString(project) {
 			return nil, fail(errcode.ErrDkInvalidParam.WithData(map[string]any{
-				"reason": "项目名不符合面板命名规则，拒绝删除目录"}), detail)
+				"reason": i18n.T(ctx,
+					"项目名不符合面板命名规则，拒绝删除目录",
+					"Project name does not match the panel naming rules; refusing to delete the directory")}), detail)
 		}
 		dir := filepath.Join(s.composeRoot, project)
 		if err := os.RemoveAll(dir); err != nil {
 			return nil, fail(errcode.ErrDKComposeDeleteFailed.WithData(map[string]any{
-				"reason": "项目容器已停止并移除，但删除项目目录失败：" + err.Error()}), detail)
+				"reason": i18n.T(ctx,
+					"项目容器已停止并移除，但删除项目目录失败："+err.Error(),
+					"Project containers stopped and removed, but failed to delete the project directory: "+err.Error())}), detail)
 		}
 		deletedDir = true
 	}

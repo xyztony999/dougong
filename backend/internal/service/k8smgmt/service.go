@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -288,7 +289,7 @@ func (s *Service) PodLogs(ctx context.Context, namespace, name string, tail int)
 		return nil, err
 	}
 	if tail < 1 || tail > maxTail {
-		return nil, errK8sParam.WithData(map[string]any{"reason": "日志行数须在 1 到 2000 之间"})
+		return nil, errK8sParam.WithData(map[string]any{"reason": i18n.B("日志行数须在 1 到 2000 之间", "Log lines must be between 1 and 2000")})
 	}
 	cfg, _, err := s.load(ctx)
 	if err != nil {
@@ -323,7 +324,7 @@ func (s *Service) Scale(ctx context.Context, actor *authsvc.Identity, req ScaleR
 		return nil, err
 	}
 	if req.Replicas == nil || *req.Replicas < 0 || *req.Replicas > maxReplicas {
-		return nil, errK8sParam.WithData(map[string]any{"reason": "副本数须在 0 到 100 之间"})
+		return nil, errK8sParam.WithData(map[string]any{"reason": i18n.B("副本数须在 0 到 100 之间", "Replicas must be between 0 and 100")})
 	}
 	payload, err := json.Marshal(map[string]any{"spec": map[string]any{"replicas": *req.Replicas}})
 	if err != nil {
@@ -424,7 +425,7 @@ func (s *Service) getJSON(ctx context.Context, path string, dest any) error {
 		return statusErr(code, body)
 	}
 	if err := json.Unmarshal(body, dest); err != nil {
-		return errK8sAPI.WithData(map[string]any{"reason": "集群返回的内容无法解析"})
+		return errK8sAPI.WithData(map[string]any{"reason": i18n.B("集群返回的内容无法解析", "Cannot parse the cluster response")})
 	}
 	return nil
 }
@@ -452,7 +453,7 @@ func (s *Service) load(ctx context.Context) (resolvedConfig, string, error) {
 	if ok {
 		plain, err := s.vault.Decrypt(cipher)
 		if err != nil {
-			return resolvedConfig{}, "", errK8sBad.WithData(map[string]any{"reason": "已保存的 kubeconfig 无法解密"})
+			return resolvedConfig{}, "", errK8sBad.WithData(map[string]any{"reason": i18n.B("已保存的 kubeconfig 无法解密", "Cannot decrypt the stored kubeconfig")})
 		}
 		cfg, err := parseKubeconfig(plain)
 		if err != nil {
@@ -467,7 +468,7 @@ func (s *Service) load(ctx context.Context) (resolvedConfig, string, error) {
 			if os.IsNotExist(err) {
 				continue
 			}
-			return resolvedConfig{}, "", errK8sBad.WithData(map[string]any{"reason": "读取本机 kubeconfig 失败"})
+			return resolvedConfig{}, "", errK8sBad.WithData(map[string]any{"reason": i18n.B("读取本机 kubeconfig 失败", "Failed to read the local kubeconfig")})
 		}
 		cfg, err := parseKubeconfig(string(b))
 		if err != nil {
@@ -512,14 +513,14 @@ func (s *Service) writeCipher(ctx context.Context, cipher string) error {
 
 func requireNamespace(ns string) error {
 	if len(ns) == 0 || len(ns) > 63 || !k8sLabelRe.MatchString(ns) {
-		return errK8sParam.WithData(map[string]any{"reason": "命名空间名称不合法"})
+		return errK8sParam.WithData(map[string]any{"reason": i18n.B("命名空间名称不合法", "Invalid namespace name")})
 	}
 	return nil
 }
 
 func requireName(name string) error {
 	if len(name) == 0 || len(name) > 253 || !k8sNameRe.MatchString(name) {
-		return errK8sParam.WithData(map[string]any{"reason": "资源名称不合法"})
+		return errK8sParam.WithData(map[string]any{"reason": i18n.B("资源名称不合法", "Invalid resource name")})
 	}
 	return nil
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"sort"
+
+	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
 )
 
 // 本文件是 database-mgmt 对 cron-backup 的进程内 OHS（api-database-mgmt.md
@@ -42,8 +44,33 @@ func (s *Service) DumpStream(ctx context.Context, instanceID int64, database str
 }
 
 // DatabaseNames 实况库清单（整实例全库备份项的执行期展开，已滤系统库；按名
-// 字典序稳定产出——产物文件序确定性）。
+// 字典序稳定产出——产物文件序确定性）。v2.8：按实例引擎分流——mysql/mariadb
+// 走既有路径；postgres 走 dbpostgres 库清单（滤 postgres / template0 /
+// template1），签名不变（api-database-mgmt.md §4.10 D-31）。
 func (s *Service) DatabaseNames(ctx context.Context, instanceID int64) ([]string, error) {
+	inst, err := s.loadInstance(ctx, instanceID)
+	if err != nil {
+		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		_, t, c, err := s.governTargetByID(ctx, instanceID, familyPostgres)
+		if err != nil {
+			return nil, err
+		}
+		dbs, err := s.postgres.ListDatabases(ctx, t, c)
+		if err != nil {
+			return nil, translateGatewayErr(err)
+		}
+		names := make([]string, 0, len(dbs))
+		for _, d := range dbs {
+			if postgresSystemDB[d.Name] {
+				continue
+			}
+			names = append(names, d.Name)
+		}
+		sort.Strings(names)
+		return names, nil
+	}
 	_, t, c, err := s.governTargetByID(ctx, instanceID, familyMySQL)
 	if err != nil {
 		return nil, err
@@ -67,7 +94,7 @@ func (s *Service) DatabaseNames(ctx context.Context, instanceID int64) ([]string
 // ConnMode——可备份性判定 D-18 的数据源，消费方 cron-backup 按 D-18 实现规则）。
 type InstanceArchiveInfo struct {
 	Found        bool   // 实例档案是否存在（false 时其余字段为零值）
-	Engine       string // db_engine：mysql / mariadb / redis / mongodb
+	Engine       string // db_engine：mysql / mariadb / redis / mongodb / postgres
 	ConnMode     string // db_conn_mode：socket / tcp（v2.5 扩返回）
 	InstanceName string // 显示名（socket→"local"；tcp→"host-port"，hostPortLabel 既有口径）
 }
@@ -75,7 +102,8 @@ type InstanceArchiveInfo struct {
 // InstanceArchive db_instance 档案只读读取（cron-backup 消费：创建/编辑时
 // 悬空拒绝 CB_001 与可备份引擎门槛 I-12/D-18 的数据源——只读档案校验，
 // 不要求可达；执行期悬空/变为不可备份→run.failure 不级联）。本方法只如实
-// 返回事实，可备份规则由消费方实现。
+// 返回事实（engine 含 postgres——v0.8 实例档案；D-18/D-31），可备份规则由
+// 消费方实现。
 func (s *Service) InstanceArchive(ctx context.Context, instanceID int64) (InstanceArchiveInfo, error) {
 	inst, err := s.store.Instance().GetByID(ctx, instanceID)
 	if err != nil {

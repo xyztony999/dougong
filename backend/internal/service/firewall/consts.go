@@ -53,6 +53,12 @@ const (
 	DangerHintClientSourceUnknown = "无法确定你当前的访问地址，这条名单规则可能把你挡在面板之外；如确认继续，请重新提交并携带 confirmDanger=true"
 	// DangerHintZoneSwitch 区域维度：目标区域可能不放行面板端口。
 	DangerHintZoneSwitch = "目标区域可能不放行面板端口，切换后可能使面板失去访问入口；如确认继续，请重新提交并携带 confirmDanger=true"
+
+	// DangerHint*En 是上述中文警示文案的英文版本（v0.8.0 双语）。
+	DangerHintEn                    = "This operation hits a port the panel itself is listening on and may cut off access to the panel; if you are sure, resubmit with confirmDanger=true"
+	DangerHintClientSourceEn        = "This list rule applies to all ports, and its address range covers the address you are currently using to access the panel; once confirmed it may lock you out of the panel; if you are sure, resubmit with confirmDanger=true"
+	DangerHintClientSourceUnknownEn = "Unable to determine your current access address; this list rule may lock you out of the panel; if you are sure, resubmit with confirmDanger=true"
+	DangerHintZoneSwitchEn          = "The target zone may not allow the panel port, and switching may cut off access to the panel; if you are sure, resubmit with confirmDanger=true"
 )
 
 // FW_005 data.hit 涉险维度标识（D-16）。

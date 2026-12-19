@@ -18,6 +18,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
 )
@@ -135,8 +136,8 @@ func (s *Service) UpdateRow(ctx context.Context, actor *authsvc.Identity, req Ro
 		return nil, err
 	}
 	if len(req.Values) == 0 {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "values", Message: "values 必填（至少一列）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"values", "values 必填（至少一列）", "values is required (at least one column)"))
 	}
 	columnSet := make(map[string]bool, len(cols))
 	for _, col := range cols {
@@ -145,17 +146,21 @@ func (s *Service) UpdateRow(ctx context.Context, actor *authsvc.Identity, req Ro
 	changed := make([]string, 0, len(req.Values))
 	for name, v := range req.Values {
 		if name == pkColumn {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "values", Message: "主键列为定位键不可编辑（I-10）"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"values", "主键列为定位键不可编辑（I-10）",
+				"The primary key column is used for row location and cannot be edited (I-10)"))
 		}
 		if !columnSet[name] {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "values", Message: fmt.Sprintf("列 %q 不在表结构列集内", name)})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"values",
+				fmt.Sprintf("列 %q 不在表结构列集内", name),
+				fmt.Sprintf("Column %q is not in the table columns", name)))
 		}
 		if v != nil {
 			if _, ok := v.(string); !ok {
-				return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-					Field: "values", Message: "列值须为文本或 null（MySQL 会自动转换类型）"})
+				return nil, errcode.ErrValidation.WithFields(errcode.Field(
+					"values", "列值须为文本或 null（MySQL 会自动转换类型）",
+					"Column values must be text or null (MySQL converts types automatically)"))
 			}
 		}
 		changed = append(changed, name)
@@ -254,15 +259,20 @@ func (s *Service) rowWriteGuard(ctx context.Context, t dbconn.Target, c dbconn.C
 				pkCount++
 			}
 		}
-		reason := "该表无主键，无法稳定定位行"
+		reason := i18n.T(ctx, "该表无主键，无法稳定定位行",
+			"Table has no primary key; rows cannot be reliably located")
 		if pkCount > 1 {
-			reason = fmt.Sprintf("该表为复合主键（%d 列），不支持行级编辑/删除", pkCount)
+			reason = i18n.T(ctx,
+				fmt.Sprintf("该表为复合主键（%d 列），不支持行级编辑/删除", pkCount),
+				fmt.Sprintf("Table has a composite primary key (%d columns); row editing/deletion is not supported", pkCount))
 		}
 		return "", nil, errcode.ErrDBMNoSinglePK.WithData(map[string]string{"reason": reason})
 	}
 	if pkValue == "" || len(pkValue) > maxPKValueLen {
-		return "", nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "pkValue", Message: fmt.Sprintf("pkValue 须为 1~%d 字符", maxPKValueLen)})
+		return "", nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"pkValue",
+			fmt.Sprintf("pkValue 须为 1~%d 字符", maxPKValueLen),
+			fmt.Sprintf("pkValue must be 1 to %d characters", maxPKValueLen)))
 	}
 	return pkColumn, cols, nil
 }

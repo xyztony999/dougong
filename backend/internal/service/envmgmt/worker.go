@@ -149,7 +149,7 @@ func (s *Service) runTask(taskID int64) {
 		return
 	}
 	if task.Action == storeenv.ActionUninstall && pin.Purge {
-		if derr := s.deletePurgedInstance(pin); derr != nil {
+		if derr := s.deletePurgedInstance(ctx, pin); derr != nil {
 			e := derr.Error()
 			finish(storeenv.TaskFailed, &e, ring.String(), nil, nil)
 			return

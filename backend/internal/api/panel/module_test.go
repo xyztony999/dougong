@@ -22,6 +22,7 @@ import (
 	panelsvc "github.com/dougong/dougong/internal/service/panel"
 	"github.com/dougong/dougong/internal/store"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storemon "github.com/dougong/dougong/internal/store/monitoring"
 	storepanel "github.com/dougong/dougong/internal/store/panel"
 )
 
@@ -76,10 +77,12 @@ func newTestApp(t *testing.T) *testApp {
 	authSvcObj := authsvc.New(repo, hasher, authsvc.NewTotpService(nil), authsvc.DefaultSessionPolicy())
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
 
-	panelSvc := panelsvc.New(storepanel.New(db))
+	panelSvc := panelsvc.New(storepanel.New(db), panelsvc.WithPrefStore(storemon.NewPrefRepo(db)))
 	if _, err := panelSvc.Bootstrap(ctx); err != nil {
 		t.Fatalf("panel bootstrap: %v", err)
 	}
+	// v0.8.0：镜像 main 装配——auth 服务持有 panel 语言解析器（错误消息语言）。
+	authSvcObj.SetLanguageResolver(panelSvc)
 	// 镜像 main 的构建期菜单登记（D-P07：登记发生在装配期）。
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "panel-settings", Title: "面板设置", Path: "/settings",
@@ -455,7 +458,7 @@ func TestPanelValidationOverHTTP(t *testing.T) {
 	env, _ := do(t, app.ts, "POST", "/panel/config/update", map[string]any{"listenScope": "custom"}, &admin, true)
 	wantCode(t, env, "PANEL_001")
 
-	env, _ = do(t, app.ts, "POST", "/panel/config/update", map[string]any{"lang": "en-US"}, &admin, true)
+	env, _ = do(t, app.ts, "POST", "/panel/config/update", map[string]any{"lang": "fr-FR"}, &admin, true)
 	wantCode(t, env, "PANEL_006")
 
 	env, _ = do(t, app.ts, "POST", "/panel/config/update", map[string]any{"listenPort": 80}, &admin, true)

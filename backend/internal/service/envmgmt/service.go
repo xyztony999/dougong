@@ -397,12 +397,12 @@ func (s *Service) Install(ctx context.Context, actor *authsvc.Identity, envType,
 		return nil, errcodeInvalidEnvType()
 	}
 	if version != "" && !envpack.ValidPkgVersion(version) {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "version", Message: "版本号不合法"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"version", "版本号不合法", "Invalid version"))
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
+		return nil, errcodeChannelUnavailable(ctx, "包管理器不可用（未检出 apt/dnf/yum）")
 	}
 	action := storeenv.ActionInstall
 	if _, inst, ok := s.probeInstalled(ctx, entry, ch.Family); ok && inst {
@@ -434,7 +434,7 @@ func (s *Service) Uninstall(ctx context.Context, actor *authsvc.Identity, envTyp
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
+		return nil, errcodeChannelUnavailable(ctx, "包管理器不可用（未检出 apt/dnf/yum）")
 	}
 	if _, _, found, ok := s.installedPkg(ctx, entry, ch.Family); !ok || !found {
 		return nil, errcodeNotInstalled()

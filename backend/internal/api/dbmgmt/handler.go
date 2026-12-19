@@ -37,9 +37,8 @@ func identity(c *gin.Context) *authsvc.Identity {
 
 // bindError 绑定错误 → AUTH_012（先例同法）。
 func bindError(err error) *errcode.Error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{
-		Field: "body", Message: err.Error(),
-	})
+	// 绑定错误原文为技术信息（Go/encoding-json 输出），中英请求同文原样透出。
+	return errcode.ErrValidation.WithFields(errcode.Field("body", err.Error(), err.Error()))
 }
 
 // ---- instance（§4.1.4）----
@@ -310,8 +309,8 @@ func (h *Handler) ImportBackup(c *gin.Context) {
 	database := c.PostForm("database")
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "file", Message: "导入文件缺失"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"file", "导入文件缺失", "Import file is missing")))
 		return
 	}
 	if fileHeader.Size > dbmgmtsvc.DumpSizeLimit {
@@ -320,8 +319,8 @@ func (h *Handler) ImportBackup(c *gin.Context) {
 	}
 	f, err := fileHeader.Open()
 	if err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "file", Message: "导入文件无法读取"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"file", "导入文件无法读取", "Import file cannot be read")))
 		return
 	}
 	defer func() { _ = f.Close() }() // multipart 临时文件随请求清理（用后即删 D-06）

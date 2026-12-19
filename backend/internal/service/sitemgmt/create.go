@@ -22,7 +22,8 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	switch req.Type {
 	case SiteTypeStatic, SiteTypePHPFPM, SiteTypeReverseProx:
 	default:
-		return nil, fieldError("type", "type 须为 static|php_fpm|reverse_proxy")
+		return nil, fieldError("type", "type 须为 static|php_fpm|reverse_proxy",
+			"type must be static|php_fpm|reverse_proxy")
 	}
 	if e := validateDomainList(req.ServerNames); e != nil {
 		return nil, e
@@ -37,13 +38,14 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	switch req.Type {
 	case SiteTypeStatic:
 		if req.Root == "" {
-			return nil, fieldError("root", "type=static 时 root 必填")
+			return nil, fieldError("root", "type=static 时 root 必填", "root is required when type=static")
 		}
 	case SiteTypePHPFPM:
 		// root 为可选项（契约 §4.2.4：root?(type=static 必填)——Gate 2 F-1
 		// 修复：php_fpm 不强制 root，空则模板省略 root 指令）。
 		if req.PoolName == "" {
-			return nil, fieldError("poolName", "type=php_fpm 时 poolName 必填")
+			return nil, fieldError("poolName", "type=php_fpm 时 poolName 必填",
+				"poolName is required when type=php_fpm")
 		}
 	case SiteTypeReverseProx:
 		if e := validateUpstream(req.Upstream); e != nil {
@@ -59,7 +61,7 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 		poolSocket = pool.Socket // fastcgi_pass 绑定 socket 实况（D-14）
 	}
 	if req.Root != "" && !s.gw.Exists(req.Root) {
-		return nil, fieldError("root", "根目录不存在")
+		return nil, fieldError("root", "根目录不存在", "Root directory does not exist")
 	}
 	// D-15 防重：同「主域名+监听端口」server 块已存在（扫描实况；v0.7 以
 	// 全量为准——命中已移出管理的站点时 existingSiteId=null、unmanaged=true，

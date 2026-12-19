@@ -21,6 +21,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
@@ -256,7 +257,8 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 		runtime = storeapp.RuntimePython
 	}
 	if runtime != storeapp.RuntimePython && runtime != storeapp.RuntimeNode {
-		return nil, errParams("未知的运行时（应为 python 或 node）")
+		return nil, errParams(i18n.T(ctx, "未知的运行时（应为 python 或 node）",
+			"Unknown runtime (must be python or node)"))
 	}
 	// APP_001 应用名格式（D-03）。
 	if !appNameRe.MatchString(req.Name) {
@@ -270,15 +272,16 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 	// 沿 file-manager R-04 同构）。
 	dir := filepath.Clean(strings.TrimSpace(req.Dir))
 	if !filepath.IsAbs(dir) {
-		return nil, errDir("代码目录须为绝对路径")
+		return nil, errDir(i18n.T(ctx, "代码目录须为绝对路径", "Code directory must be an absolute path"))
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return nil, errDir("代码目录不存在")
+		return nil, errDir(i18n.T(ctx, "代码目录不存在", "Code directory does not exist"))
 	}
 	dir = resolved
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
-		return nil, errDir("代码目录不存在或不是目录")
+		return nil, errDir(i18n.T(ctx, "代码目录不存在或不是目录",
+			"Code directory does not exist or is not a directory"))
 	}
 	entry := filepath.Clean(strings.TrimSpace(req.Entry))
 	// 入口文件：Python 与 Node 启动文件方式必填且须存在；Node 的 npm 脚本方式
@@ -291,12 +294,13 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 		if entryOptional && entry == "" {
 			// 不需要入口文件
 		} else {
-			return nil, errDir("入口文件须为目录内相对路径")
+			return nil, errDir(i18n.T(ctx, "入口文件须为目录内相对路径",
+				"Entry file must be a relative path inside the directory"))
 		}
 	}
 	if entry != "" {
 		if _, err := os.Stat(filepath.Join(dir, entry)); err != nil {
-			return nil, errDir("入口文件不存在")
+			return nil, errDir(i18n.T(ctx, "入口文件不存在", "Entry file does not exist"))
 		}
 	}
 	if runtime == storeapp.RuntimeNode {
@@ -309,11 +313,14 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 		rd, err := s.envReady.PythonReadiness(ctx)
 		if err != nil {
 			return nil, errcode.ErrAppEnvMissing.WithData(map[string]any{
-				"reason": "Python 环境状态未探测（探测不可用），请到环境管理确认"})
+				"reason": i18n.T(ctx,
+					"Python 环境状态未探测（探测不可用），请到环境管理确认",
+					"Python environment status has not been detected (detection unavailable); check it in Environment Management")})
 		}
 		if !rd.Installed {
 			return nil, errcode.ErrAppEnvMissing.WithData(map[string]any{"missing": []string{"python"},
-				"reason": "Python 未安装，请到环境管理安装"})
+				"reason": i18n.T(ctx, "Python 未安装，请到环境管理安装",
+					"Python is not installed; install it in Environment Management")})
 		}
 		var missing []string
 		if !rd.VenvSupport {
@@ -324,13 +331,15 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 		}
 		if len(missing) > 0 {
 			return nil, errcode.ErrAppEnvMissing.WithData(map[string]any{"missing": missing,
-				"reason": "Python 环境能力缺失，请到环境管理补装（python3-venv/pip）"})
+				"reason": i18n.T(ctx, "Python 环境能力缺失，请到环境管理补装（python3-venv/pip）",
+					"Python environment capabilities are missing; install python3-venv/pip in Environment Management")})
 		}
 	}
 	// APP_005 端口冲突（本机监听查询；不静默换端口）。
 	if req.ListenPort < 1024 || req.ListenPort > 65535 {
 		return nil, errcode.ErrAppPortOccupied.WithData(map[string]any{
-			"port": req.ListenPort, "reason": "端口须在 1024-65535 范围"})
+			"port": req.ListenPort, "reason": i18n.T(ctx, "端口须在 1024-65535 范围",
+				"Port must be within 1024-65535")})
 	}
 	if listening, err := portListening(req.ListenPort); err == nil && listening {
 		return nil, errcode.ErrAppPortOccupied.WithData(map[string]any{"port": req.ListenPort})
@@ -349,7 +358,7 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 		}
 		startSpec = sp
 	} else {
-		if _, err := parseStartSpec(req.StartMode, mustJSON(req.StartSpec)); err != nil {
+		if _, err := parseStartSpec(ctx, req.StartMode, mustJSON(req.StartSpec)); err != nil {
 			return nil, err
 		}
 	}
@@ -357,7 +366,9 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity, req Creat
 	var nodeBin, npmBin string
 	if runtime == storeapp.RuntimeNode {
 		if s.node == nil || s.pm2 == nil {
-			return nil, errNodeEnv(nil, "Node 运行时不可用，无法托管 Node 项目")
+			return nil, errNodeEnv(nil, i18n.T(ctx,
+				"Node 运行时不可用，无法托管 Node 项目",
+				"Node runtime is unavailable; cannot host a Node project"))
 		}
 		nb, mb, err := s.node.ResolveBins(ctx)
 		if err != nil {
@@ -435,15 +446,18 @@ func (s *Service) Deps(ctx context.Context, actor *authsvc.Identity, appID int64
 	if appRuntime(app) == storeapp.RuntimeNode {
 		// Node：依赖清单为 package.json（ADR-033 D-18）；无清单如实拒绝。
 		if _, err := os.Stat(filepath.Join(app.Dir, "package.json")); err != nil {
-			return nil, errParams("项目里没有 package.json，无需安装依赖")
+			return nil, errParams(i18n.T(ctx, "项目里没有 package.json，无需安装依赖",
+				"The project has no package.json; no dependencies need to be installed"))
 		}
 	} else {
 		if !s.py.VenvExists(app.Dir) {
 			return nil, errcode.ErrAppVenvMissing.WithData(map[string]any{
-				"reason": "运行环境（venv）缺失，请删除后重建应用或先修复目录"})
+				"reason": i18n.T(ctx, "运行环境（venv）缺失，请删除后重建应用或先修复目录",
+					"The runtime environment (venv) is missing; delete and recreate the app, or repair the directory first")})
 		}
 		if _, err := os.Stat(filepath.Join(app.Dir, "requirements.txt")); err != nil {
-			return nil, errParams("应用无 requirements.txt，无需安装依赖")
+			return nil, errParams(i18n.T(ctx, "应用无 requirements.txt，无需安装依赖",
+				"The app has no requirements.txt; no dependencies need to be installed"))
 		}
 	}
 	taskID, err := s.createTask(ctx, actor, storeapp.AppTask{
@@ -505,7 +519,8 @@ func (s *Service) ParamsSave(ctx context.Context, actor *authsvc.Identity, req P
 	// 基线比对（D-09：现文件 mtime 与请求基线不一致=外部已修改，拒绝防覆盖）。
 	if fi, err := os.Stat(envPath); err == nil {
 		if req.BaseMtime != nil && *req.BaseMtime != fmtMtime(fi.ModTime().UTC()) {
-			return nil, errParams("文件已被外部修改，请刷新后重试")
+			return nil, errParams(i18n.T(ctx, "文件已被外部修改，请刷新后重试",
+				"The file was modified externally; refresh and try again"))
 		}
 	}
 	spec := app.StartSpec
@@ -513,7 +528,8 @@ func (s *Service) ParamsSave(ctx context.Context, actor *authsvc.Identity, req P
 	if req.StartSpec != nil {
 		raw, jerr := jsonMarshal(*req.StartSpec)
 		if jerr != nil {
-			return nil, errParams("启动参数序列化失败")
+			return nil, errParams(i18n.T(ctx, "启动参数序列化失败",
+				"Failed to serialize start parameters"))
 		}
 		if isNode {
 			// Node 启动方式校验（APP_016）；值对象以规整结果入库。
@@ -524,7 +540,7 @@ func (s *Service) ParamsSave(ctx context.Context, actor *authsvc.Identity, req P
 			nraw, _ := jsonMarshal(nsp)
 			raw, spec = nraw, nraw
 		} else {
-			if _, verr := parseStartSpec(app.StartMode, raw); verr != nil {
+			if _, verr := parseStartSpec(ctx, app.StartMode, raw); verr != nil {
 				return nil, verr
 			}
 			spec = raw
@@ -551,7 +567,9 @@ func (s *Service) ParamsSave(ctx context.Context, actor *authsvc.Identity, req P
 		if isNode {
 			if err := s.nodeReregister(ctx, app, *req.StartSpec); err != nil {
 				// .env 已写不回滚（外部事实源合法更新）；注册失败如实拒绝。
-				return nil, errParams("Node 进程重新注册失败：" + err.Error())
+				return nil, errParams(i18n.T(ctx,
+					"Node 进程重新注册失败："+err.Error(),
+					"Failed to re-register the Node process: "+err.Error()))
 			}
 			needRestart = false // 进程已按新参数重新注册，无需再手动重启
 		} else {
@@ -560,7 +578,9 @@ func (s *Service) ParamsSave(ctx context.Context, actor *authsvc.Identity, req P
 			if werr != nil {
 				// .env 已写不回滚（外部事实源合法更新）；单元失败如实拒绝并提示。
 				_ = rb
-				return nil, errParams("服务单元更新失败（已回滚原单元）：" + werr.Error())
+				return nil, errParams(i18n.T(ctx,
+					"服务单元更新失败（已回滚原单元）："+werr.Error(),
+					"Failed to update the service unit (original unit rolled back): "+werr.Error()))
 			}
 		}
 	}
@@ -595,7 +615,8 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 	// Node 运行时经 PM2（ADR-033 D-17：enable/disable 会同时启动/停止并保存进程列表）。
 	if appRuntime(app) == storeapp.RuntimeNode {
 		if s.pm2 == nil {
-			return nil, errUnitOp("PM2 不可用，无法操作 Node 项目")
+			return nil, errUnitOp(i18n.T(ctx, "PM2 不可用，无法操作 Node 项目",
+				"PM2 is unavailable; cannot operate on Node projects"))
 		}
 		if err := s.nodeServiceOp(ctx, app, op); err != nil {
 			return nil, err
@@ -609,15 +630,18 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 	}
 	switch op {
 	case "start":
-		if err := jobResultErr(s.sysd.StartUnit(ctx, app.UnitName)); err != nil {
+		jr, err := s.sysd.StartUnit(ctx, app.UnitName)
+		if err := jobResultErr(ctx, jr, err); err != nil {
 			return nil, err
 		}
 	case "stop":
-		if err := jobResultErr(s.sysd.StopUnit(ctx, app.UnitName)); err != nil {
+		jr, err := s.sysd.StopUnit(ctx, app.UnitName)
+		if err := jobResultErr(ctx, jr, err); err != nil {
 			return nil, err
 		}
 	case "restart":
-		if err := jobResultErr(s.sysd.RestartUnit(ctx, app.UnitName)); err != nil {
+		jr, err := s.sysd.RestartUnit(ctx, app.UnitName)
+		if err := jobResultErr(ctx, jr, err); err != nil {
 			return nil, err
 		}
 	case "enable":
@@ -629,7 +653,7 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 			return nil, errUnitOp(err.Error())
 		}
 	default:
-		return nil, errParams("未知服务操作")
+		return nil, errParams(i18n.T(ctx, "未知服务操作", "Unknown service operation"))
 	}
 	e := auditEntry(actor, auditActionForService(op), ObjTypeApp, fmtID(app.ID),
 		map[string]any{"appId": app.ID, "unit": app.UnitName})
@@ -643,17 +667,18 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, appID 
 // Succeeded=false → APP_010（reason 取 systemd 的 Reason，如 exit-code/timeout）；
 // ErrJobTimeout 等待超时 → 同码，reason 固定可读文案；其余 err 原样透传原因。
 // 与 env-mgmt D-09 同源修正（v0.6.x 实况丢弃 JobResult 只看 err）。
-func jobResultErr(jr sysd.JobResult, err error) error {
+func jobResultErr(ctx context.Context, jr sysd.JobResult, err error) error {
 	if err != nil {
 		if errors.Is(err, sysd.ErrJobTimeout) {
-			return errUnitOp("服务操作超时（90 秒内未完成）")
+			return errUnitOp(i18n.T(ctx, "服务操作超时（90 秒内未完成）",
+				"Service operation timed out (not completed within 90 seconds)"))
 		}
 		return errUnitOp(err.Error())
 	}
 	if !jr.Succeeded {
 		reason := jr.Reason
 		if reason == "" {
-			reason = "systemd 任务未成功完成"
+			reason = i18n.T(ctx, "systemd 任务未成功完成", "systemd job did not complete successfully")
 		}
 		return errUnitOp(reason)
 	}
@@ -663,8 +688,8 @@ func jobResultErr(jr sysd.JobResult, err error) error {
 // jobResultReason 任务链输出环用：按 jobResultErr 同口径归一失败原因，返回
 // 人读文案（不带错误码——任务输出是用户可见文本，ER-04 内部编号不得出现；
 // ServiceOp 走接口错误包络，worker 链只把原因记进输出环）。成功返回 ""。
-func jobResultReason(jr sysd.JobResult, err error) string {
-	e := jobResultErr(jr, err)
+func jobResultReason(ctx context.Context, jr sysd.JobResult, err error) string {
+	e := jobResultErr(ctx, jr, err)
 	if e == nil {
 		return ""
 	}
@@ -722,7 +747,9 @@ func (s *Service) TaskRetry(ctx context.Context, actor *authsvc.Identity, taskID
 	}
 	if t.Status != storeapp.TaskFailed || (t.Action != storeapp.ActionCreate && t.Action != storeapp.ActionDepsInstall) {
 		return nil, errcode.ErrAppTaskNotFound.WithData(map[string]any{
-			"reason": "该任务不可重试（仅失败状态的创建/依赖安装任务支持重试）"})
+			"reason": i18n.T(ctx,
+				"该任务不可重试（仅失败状态的创建/依赖安装任务支持重试）",
+				"This task cannot be retried (only failed create/dependency-install tasks can be retried)")})
 	}
 	// I-05 互斥复查（重试时若同应用已有新在途任务如实拒绝）。
 	if inflight, err := s.store.Task().InFlightByName(ctx, t.AppName); err != nil {
@@ -756,7 +783,8 @@ func (s *Service) LogTail(ctx context.Context, appID int64, lines int) (*LogData
 	// Node 运行时取 PM2 日志文件尾部（ADR-033）。
 	if appRuntime(app) == storeapp.RuntimeNode {
 		if s.pm2 == nil {
-			return nil, errUnitOp("日志查询失败：PM2 不可用")
+			return nil, errUnitOp(i18n.T(ctx, "日志查询失败：PM2 不可用",
+				"Log query failed: PM2 is unavailable"))
 		}
 		content, err := s.nodeLogTail(ctx, app, lines)
 		if err != nil {
@@ -766,7 +794,8 @@ func (s *Service) LogTail(ctx context.Context, appID int64, lines int) (*LogData
 	}
 	content, err := s.py.Tail(ctx, app.UnitName, lines)
 	if err != nil {
-		return nil, errUnitOp("日志查询失败：" + err.Error())
+		return nil, errUnitOp(i18n.T(ctx,
+			"日志查询失败："+err.Error(), "Log query failed: "+err.Error()))
 	}
 	return &LogData{AppID: app.ID, Unit: app.UnitName, Lines: lines, Content: content}, nil
 }
@@ -787,17 +816,30 @@ func (s *Service) SiteLink(ctx context.Context, actor *authsvc.Identity, req Sit
 		return nil, errcode.ErrAppNotFound
 	}
 	if s.siteLink == nil {
-		return nil, errSiteLink("网站管理模块不可用，无法建站")
+		return nil, errSiteLink(i18n.T(ctx, "网站管理模块不可用，无法建站",
+			"Site Management module is unavailable; cannot create a site"))
 	}
 	if _, err := s.siteLink.CreateReverseProxySite(ctx, actor, app.Name, app.ListenPort, strings.TrimSpace(req.Domain)); err != nil {
-		return nil, errSiteLink(err.Error()) // site-mgmt 错误语义透传（D-12）
+		return nil, errSiteLink(localizedErrorText(ctx, err)) // site-mgmt 错误语义透传（D-12）
 	}
 	if err := s.store.Audit().Append(ctx, auditEntry(actor, AuditActionSiteLinked, ObjTypeApp,
 		fmtID(app.ID), map[string]any{"appName": app.Name, "domain": req.Domain}), s.clock()); err != nil {
 		return nil, fmt.Errorf("appmgmt: site link audit: %w", err)
 	}
 	return &SiteLinkData{AppID: app.ID,
-		Note: "站点已创建；域名绑定与 HTTPS 请到站点管理配置"}, nil
+		Note: i18n.T(ctx, "站点已创建；域名绑定与 HTTPS 请到站点管理配置",
+			"Site created; configure the domain binding and HTTPS in Sites Management")}, nil
+}
+
+// localizedErrorText 将 *errcode.Error 按请求语言展开为「symbol: message」文本；
+// 其余错误原文透传。
+func localizedErrorText(ctx context.Context, err error) string {
+	var ec *errcode.Error
+	if errors.As(err, &ec) {
+		loc := ec.Localized(i18n.FromContext(ctx))
+		return loc.Symbol() + ": " + loc.Message()
+	}
+	return err.Error()
 }
 
 // ---- 内部辅助 ----

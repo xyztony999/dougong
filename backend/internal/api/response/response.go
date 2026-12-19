@@ -11,6 +11,7 @@ import (
 	"log/slog"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,12 +28,41 @@ func OK(c *gin.Context, data any) {
 	c.JSON(200, Envelope{Code: 0, Message: "ok", Data: data})
 }
 
-// Fail 输出失败包络：errcode.Error 携带 symbol/message/data 原样透出；
-// 未知错误不外泄内部细节（全量细节进结构化日志，响应给脱敏 INTERNAL）。
+// requestLang 取当前请求语言（v0.8.0 错误消息语言机制：中间件已把解析结果
+// 挂在请求 context 上；无请求上下文时回落默认 zh-CN）。
+func requestLang(c *gin.Context) string {
+	if c == nil || c.Request == nil {
+		return i18n.DefaultLang
+	}
+	return i18n.FromContext(c.Request.Context())
+}
+
+// localizedEnvelope 构造按请求语言选字的失败包络：message、data.fields[].message
+// 与 data 中面向用户的说明字段按请求语言输出；code 符号与机器字段不变。
+func localizedEnvelope(c *gin.Context, ec *errcode.Error, data any, overrideData bool) Envelope {
+	lang := requestLang(c)
+	loc := ec.Localized(lang)
+	if overrideData {
+		if data != nil {
+			data = i18n.LocalizeValue(data, lang)
+		}
+		return Envelope{Code: loc.Symbol(), Message: loc.Message(), Data: data}
+	}
+	return Envelope{Code: loc.Symbol(), Message: loc.Message(), Data: loc.Data()}
+}
+
+// EnvelopeFor 供各模块自定义 respond 路径构造错误包络（保留错误为指定 data
+// 载荷，同时按请求语言本地化 message 与 data 中的双语字段）。
+func EnvelopeFor(c *gin.Context, ec *errcode.Error, data any) Envelope {
+	return localizedEnvelope(c, ec, data, true)
+}
+
+// Fail 输出失败包络：errcode.Error 携带 symbol/message/data 按请求语言选字后
+// 透出；未知错误不外泄内部细节（全量细节进结构化日志，响应给脱敏 INTERNAL）。
 func Fail(c *gin.Context, err error) {
 	var ec *errcode.Error
 	if errors.As(err, &ec) {
-		c.JSON(200, Envelope{Code: ec.Symbol(), Message: ec.Message(), Data: ec.Data()})
+		c.JSON(200, localizedEnvelope(c, ec, nil, false))
 		return
 	}
 	if errors.Is(err, context.Canceled) {
@@ -40,24 +70,24 @@ func Fail(c *gin.Context, err error) {
 		// 不按未处理错误记 ERROR（降 DEBUG 保留排查线索）；对外响应语义不变。
 		slog.DebugContext(c.Request.Context(), "request canceled by client",
 			"path", c.FullPath(), "method", c.Request.Method, "err", err)
-		c.JSON(200, Envelope{Code: errcode.ErrInternal.Symbol(), Message: errcode.ErrInternal.Message(), Data: nil})
+		c.JSON(200, localizedEnvelope(c, errcode.ErrInternal, nil, false))
 		return
 	}
 	slog.ErrorContext(c.Request.Context(), "unhandled error",
 		"path", c.FullPath(), "method", c.Request.Method, "err", err)
-	c.JSON(200, Envelope{Code: errcode.ErrInternal.Symbol(), Message: errcode.ErrInternal.Message(), Data: nil})
+	c.JSON(200, localizedEnvelope(c, errcode.ErrInternal, nil, false))
 }
 
-// FailWith 直接以错误定义输出失败包络（middleware 快速路径）。
+// FailWith 直接以错误定义输出失败包络（middleware 快速路径，按请求语言选字）。
 func FailWith(c *gin.Context, ec *errcode.Error) {
-	c.JSON(200, Envelope{Code: ec.Symbol(), Message: ec.Message(), Data: ec.Data()})
+	c.JSON(200, localizedEnvelope(c, ec, nil, false))
 }
 
 // FailWithStatus 以指定 HTTP 状态输出失败包络（WS 握手拒绝通道：
 // 升级前仍是 HTTP 语义——api-terminal.md §3.1；常规 HTTP 接口仍用
 // 200 包络通道，不经过本函数）。
 func FailWithStatus(c *gin.Context, status int, ec *errcode.Error) {
-	c.JSON(status, Envelope{Code: ec.Symbol(), Message: ec.Message(), Data: ec.Data()})
+	c.JSON(status, localizedEnvelope(c, ec, nil, false))
 }
 
 // HTTPStatus 映射错误标识的 HTTP 状态档（api-terminal.md §3.4 语义档位 →

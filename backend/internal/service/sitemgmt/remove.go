@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	"github.com/dougong/dougong/internal/service/fileman"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
@@ -176,8 +177,8 @@ func (s *Service) RemovePreview(ctx context.Context, siteID string) (*RemovePrev
 		v := tr.cause
 		data.RootTrashableCause = &v
 	}
-	if tr.message != "" {
-		v := tr.message
+	if tr.message.Zh != "" {
+		v := tr.message.For(i18n.FromContext(ctx))
 		data.RootTrashableMessage = &v
 	}
 	return data, nil
@@ -186,9 +187,9 @@ func (s *Service) RemovePreview(ctx context.Context, siteID string) (*RemovePrev
 // rootTrashVerdict 根目录处理评估结论（预检与执行同口径）。
 type rootTrashVerdict struct {
 	trashable bool
-	reason    string // SITE_018 data.reason
-	cause     string // 上游错误码或 site_mgmt
-	message   string // 面向用户的自然语言说明
+	reason    string    // SITE_018 data.reason
+	cause     string    // 上游错误码或 site_mgmt
+	message   i18n.Text // 面向用户的自然语言说明（双语）
 }
 
 // assessRootTrash 根目录业务守卫（本模块）+ 提供方结构性预检（只读）。业务
@@ -196,7 +197,8 @@ type rootTrashVerdict struct {
 func (s *Service) assessRootTrash(ctx context.Context, a *removalAssess) rootTrashVerdict {
 	if a.root == "" {
 		return rootTrashVerdict{reason: RootReasonNoRoot,
-			message: "该站点没有声明网站根目录（反向代理站点常见），无需处理根目录"}
+			message: i18n.B("该站点没有声明网站根目录（反向代理站点常见），无需处理根目录",
+				"This site does not declare a root directory (common for reverse proxy sites); no root handling is needed")}
 	}
 	// 聚合组内各块 root 去重后唯一（multiple_roots）。
 	roots := map[string]bool{}
@@ -207,13 +209,16 @@ func (s *Service) assessRootTrash(ctx context.Context, a *removalAssess) rootTra
 	}
 	if len(roots) > 1 {
 		return rootTrashVerdict{reason: RootReasonMultipleRoots,
-			message: "该站点的多个配置块声明了不同的根目录，不能一并移入回收站；请先统一根目录或只删配置"}
+			message: i18n.B("该站点的多个配置块声明了不同的根目录，不能一并移入回收站；请先统一根目录或只删配置",
+				"Multiple configuration blocks of this site declare different root directories and cannot be moved to trash together; unify the roots first or delete only the configuration")}
 	}
 	// 共用目录守卫：其他站点（全量扫描为准，含已移出管理的站点）的 root 与
 	// 该目录相同、位于其内或包含它 → 不可移入（shared_root）。
 	if other, ok := sharedRootWith(a.scan, a.group, a.root); ok {
 		return rootTrashVerdict{reason: RootReasonSharedRoot,
-			message: "网站根目录被其他站点（如 " + other + "）共用，移入回收站会影响其运行；请只删除配置，目录到文件管理单独处理"}
+			message: i18n.B(
+				"网站根目录被其他站点（如 "+other+"）共用，移入回收站会影响其运行；请只删除配置，目录到文件管理单独处理",
+				"The site root is shared with other sites (e.g. "+other+"); moving it to trash would affect them; delete only the configuration and handle the directory separately in File Manager")}
 	}
 	// 面板自身目录守卫：PANEL_OWNED_DIRS 本身或其上级/下级（protected，
 	// cause=site_mgmt；系统关键目录清单归 file-manager）。
@@ -222,7 +227,8 @@ func (s *Service) assessRootTrash(ctx context.Context, a *removalAssess) rootTra
 		r := filepath.Clean(a.root)
 		if r == e || isUnderPath(r, e) || isUnderPath(e, r) {
 			return rootTrashVerdict{reason: RootReasonProtected, cause: RootCauseSiteMgmt,
-				message: "该目录是面板自身使用的目录，不能移入回收站"}
+				message: i18n.B("该目录是面板自身使用的目录，不能移入回收站",
+					"This directory is used by the panel itself and cannot be moved to trash")}
 		}
 	}
 	// 提供方结构性校验（CheckTrashable 只读零变更）。
@@ -230,7 +236,8 @@ func (s *Service) assessRootTrash(ctx context.Context, a *removalAssess) rootTra
 		// 防御：装配缺回收站通道时保护性拒绝（fail-closed；本模块无直接
 		// 删除路径兜底，I-18）。
 		return rootTrashVerdict{reason: RootReasonProtected, cause: RootCauseSiteMgmt,
-			message: "回收站通道不可用，网站根目录保持原位置；可只删除站点配置"}
+			message: i18n.B("回收站通道不可用，网站根目录保持原位置；可只删除站点配置",
+				"The trash channel is unavailable; the site root stays in place; you can delete only the site configuration")}
 	}
 	if err := s.trash.CheckTrashable(ctx, a.root); err != nil {
 		return s.mapTrashCheckErr(err)
@@ -244,37 +251,47 @@ func (s *Service) mapTrashCheckErr(err error) rootTrashVerdict {
 	var ec *errcode.Error
 	if !errors.As(err, &ec) {
 		return rootTrashVerdict{reason: RootReasonInvalidPath, cause: RootCauseSiteMgmt,
-			message: "网站根目录不满足移入回收站的条件，已保留在原位置"}
+			message: i18n.B("网站根目录不满足移入回收站的条件，已保留在原位置",
+				"The site root does not meet the requirements for moving to trash and was kept in place")}
 	}
 	switch ec.Symbol() {
 	case "FILE_001":
 		return rootTrashVerdict{reason: RootReasonInvalidPath, cause: ec.Symbol(),
-			message: "网站根目录路径形态非法，不能移入回收站"}
+			message: i18n.B("网站根目录路径形态非法，不能移入回收站",
+				"The site root path is invalid and cannot be moved to trash")}
 	case "FILE_003":
 		// 根目录已不存在：预检禁用勾选项；执行期不报错（跳过并告知）。
 		return rootTrashVerdict{reason: RootReasonNotExists, cause: ec.Symbol(),
-			message: "网站根目录已不存在，无需移入回收站"}
+			message: i18n.B("网站根目录已不存在，无需移入回收站",
+				"The site root no longer exists; no need to move it to trash")}
 	case "FILE_012":
 		return rootTrashVerdict{reason: RootReasonNotDirectory, cause: ec.Symbol(),
-			message: "网站根目录路径不是一个目录，不能移入回收站"}
+			message: i18n.B("网站根目录路径不是一个目录，不能移入回收站",
+				"The site root path is not a directory and cannot be moved to trash")}
 	case "FILE_016":
 		reason := trashReasonOf(ec)
-		msg := "网站根目录不满足移入回收站的条件，已保留在原位置"
+		msg := i18n.B("网站根目录不满足移入回收站的条件，已保留在原位置",
+			"The site root does not meet the requirements for moving to trash and was kept in place")
 		switch reason {
 		case fileman.ReasonSymlink:
-			msg = "网站根目录自身是符号链接，不能移入回收站"
+			msg = i18n.B("网站根目录自身是符号链接，不能移入回收站",
+				"The site root itself is a symbolic link and cannot be moved to trash")
 		case fileman.ReasonMountPoint:
-			msg = "网站根目录是独立的挂载点，不能移入回收站"
+			msg = i18n.B("网站根目录是独立的挂载点，不能移入回收站",
+				"The site root is a separate mount point and cannot be moved to trash")
 		case fileman.ReasonCrossDev:
-			msg = "网站目录与回收站不在同一块磁盘上，无法移入回收站"
+			msg = i18n.B("网站目录与回收站不在同一块磁盘上，无法移入回收站",
+				"The site directory and the trash are not on the same disk; cannot move to trash")
 		case fileman.ReasonProtected:
-			msg = "该目录是系统关键目录或面板使用的目录，不能移入回收站"
+			msg = i18n.B("该目录是系统关键目录或面板使用的目录，不能移入回收站",
+				"This directory is a critical system directory or used by the panel and cannot be moved to trash")
 		}
 		return rootTrashVerdict{reason: reason, cause: ec.Symbol(), message: msg}
 	default:
 		// FILE_013 等执行期失败不在预检映射面（执行期入 warnings）。
 		return rootTrashVerdict{reason: RootReasonInvalidPath, cause: ec.Symbol(),
-			message: "网站根目录不满足移入回收站的条件，已保留在原位置"}
+			message: i18n.B("网站根目录不满足移入回收站的条件，已保留在原位置",
+				"The site root does not meet the requirements for moving to trash and was kept in place")}
 	}
 }
 
@@ -363,10 +380,12 @@ func (s *Service) DeleteSite(ctx context.Context, actor *authsvc.Identity, req S
 		case tr.reason == RootReasonNotExists:
 			// 例外：根目录已不存在不拒绝——跳过处理并以告警告知。
 			trashRoot = false
-			warnings = append(warnings, WarningItem{Kind: WarnRootNotExists, Message: tr.message})
+			warnings = append(warnings, WarningItem{Kind: WarnRootNotExists,
+				Message: tr.message.For(i18n.FromContext(ctx))})
 		default:
 			return nil, errcode.ErrSiteRootNotTrashable.WithData(RootTrashData{
-				Reason: tr.reason, Cause: tr.cause, Message: tr.message})
+				Reason: tr.reason, Cause: tr.cause,
+				Message: tr.message.For(i18n.FromContext(ctx))})
 		}
 	}
 	blockIDs := make([]string, 0, len(a.group))
@@ -394,7 +413,9 @@ func (s *Service) DeleteSite(ctx context.Context, actor *authsvc.Identity, req S
 	// (3) reload（失败 → 跳过根目录处理，SITE_004 + data；配置已删除不回滚）。
 	if rerr := s.reloadAfterWrite(ctx); rerr != nil {
 		data.Warnings = append(data.Warnings, WarningItem{Kind: WarnRootTrashSkipped,
-			Message: "重载失败，网站根目录未移入回收站（nginx 可能仍在服务该站点）；手动重载成功后可到文件管理处理该目录"})
+			Message: i18n.T(ctx,
+				"重载失败，网站根目录未移入回收站（nginx 可能仍在服务该站点）；手动重载成功后可到文件管理处理该目录",
+				"Reload failed; the site root was not moved to trash (nginx may still be serving this site); after a successful manual reload, handle the directory in File Manager")})
 		out := reloadOutput(rerr)
 		data.Output = out
 		data.Reloaded = false
@@ -455,8 +476,10 @@ func (s *Service) trashSiteRoot(ctx context.Context, actor *authsvc.Identity, a 
 	if err != nil {
 		slog.WarnContext(ctx, "site-mgmt: trash site root failed (site deletion stands)",
 			"root", a.root, "site", a.entry.SiteID, "err", err)
-		msg := "网站根目录移入回收站失败，目录仍在原位置：" + trashFailMessage(err) +
-			"；可到文件管理手动处理"
+		msg := i18n.T(ctx, "网站根目录移入回收站失败，目录仍在原位置：",
+			"Failed to move the site root to trash; the directory remains in place: ") +
+			trashFailMessage(ctx, err) +
+			i18n.T(ctx, "；可到文件管理手动处理", "; you can handle it manually in File Manager")
 		data.Warnings = append(data.Warnings, WarningItem{Kind: WarnRootTrashFailed, Message: msg})
 		return
 	}
@@ -470,25 +493,29 @@ func (s *Service) trashSiteRoot(ctx context.Context, actor *authsvc.Identity, a 
 }
 
 // trashFailMessage 移入回收站失败的原因提炼（人话；FILE_013 原样语义）。
-func trashFailMessage(err error) string {
+func trashFailMessage(ctx context.Context, err error) string {
 	var ec *errcode.Error
 	if errors.As(err, &ec) {
 		switch ec.Symbol() {
 		case "FILE_016":
 			switch trashReasonOf(ec) {
 			case fileman.ReasonCrossDev:
-				return "网站目录与回收站不在同一块磁盘上"
+				return i18n.T(ctx, "网站目录与回收站不在同一块磁盘上",
+					"The site directory and the trash are not on the same disk")
 			case fileman.ReasonMountPoint:
-				return "网站根目录是独立的挂载点"
+				return i18n.T(ctx, "网站根目录是独立的挂载点",
+					"The site root is a separate mount point")
 			case fileman.ReasonSymlink:
-				return "网站根目录自身是符号链接"
+				return i18n.T(ctx, "网站根目录自身是符号链接",
+					"The site root itself is a symbolic link")
 			}
-			return "该目录是系统关键目录或面板使用的目录"
+			return i18n.T(ctx, "该目录是系统关键目录或面板使用的目录",
+				"This directory is a critical system directory or used by the panel")
 		case "FILE_003":
-			return "网站根目录已不存在"
+			return i18n.T(ctx, "网站根目录已不存在", "The site root no longer exists")
 		}
 	}
-	return "文件系统操作失败"
+	return i18n.T(ctx, "文件系统操作失败", "File system operation failed")
 }
 
 // siteDeletedDetail 审计 detail（D-25/I-04：trashOriginalPath 为固定字段——
@@ -526,7 +553,9 @@ func (s *Service) clearGroupDeployRefs(ctx context.Context, deployed []CertRefIt
 				slog.WarnContext(ctx, "site-mgmt: clear deploy prev ref failed",
 					"cert", c.CertID, "site", sid, "err", err)
 				*warnings = append(*warnings, WarningItem{Kind: WarnCertRefClearFail,
-					Message: "证书部署记录清理失败（证书已保留，可在证书页重新解除部署）"})
+					Message: i18n.T(ctx,
+						"证书部署记录清理失败（证书已保留，可在证书页重新解除部署）",
+						"Failed to clear the certificate deployment record (the certificate is preserved; you can undeploy it again on the Certificates page)")})
 			}
 		}
 	}

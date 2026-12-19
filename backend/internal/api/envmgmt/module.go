@@ -151,8 +151,8 @@ func (m *Module) taskList(c *gin.Context) {
 func (m *Module) taskDetail(c *gin.Context) {
 	taskID := queryInt(c, "taskId", 0)
 	if taskID <= 0 {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "taskId", Message: "taskId 必填"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"taskId", "taskId 必填", "taskId is required")))
 		return
 	}
 	data, err := m.svc.TaskDetail(c.Request.Context(), int64(taskID))
@@ -191,8 +191,8 @@ func (m *Module) configFileSave(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		var mb *http.MaxBytesError
 		if errors.As(err, &mb) {
-			response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "body", Message: "请求体超过大小上限"}))
+			response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+				"body", "请求体超过大小上限", "Request body exceeds the size limit")))
 			return
 		}
 		response.Fail(c, bindError(err))
@@ -213,8 +213,8 @@ func (m *Module) settingsSave(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		var mb *http.MaxBytesError
 		if errors.As(err, &mb) {
-			response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "body", Message: "请求体超过大小上限"}))
+			response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+				"body", "请求体超过大小上限", "Request body exceeds the size limit")))
 			return
 		}
 		response.Fail(c, bindError(err))

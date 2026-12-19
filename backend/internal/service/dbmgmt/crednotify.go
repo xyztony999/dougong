@@ -75,6 +75,6 @@ func (s *Service) notifyOne(ctx context.Context, sub CredentialChangeSubscriber,
 	}
 }
 
-// SetDataDir 注入面板数据目录（main 装配；MongoDumpTarget 临时密码文件专用
-// 子目录落位基准，§4.10）。
+// SetDataDir 注入面板数据目录（main 装配；MongoDumpTarget/PgDumpTarget 临时
+// 密码文件专用子目录落位基准，§4.10）。
 func (s *Service) SetDataDir(dir string) { s.dataDir = dir }

@@ -71,7 +71,7 @@ type UpdateCheckView struct {
 	EffectMode string `json:"effectMode"`
 }
 
-// LangView 界面语言组（MVP 单值 zh-CN，I-P08）。
+// LangView 界面语言组（v3.7：zh-CN / en-US；value 为面板级默认语言，I-P08/D-P27）。
 type LangView struct {
 	Value      string   `json:"value"`
 	Supported  []string `json:"supported"`
@@ -238,8 +238,10 @@ type CertAcmeResultCert struct {
 }
 
 // ReasonData PANEL_008/009 的 data.reason 载荷（沿 site-mgmt 同形先例）。
+// Reason 为 any：静态原因可放 i18n.Text（错误响应的 data.reason 按请求语言
+// 选字，审计 detail/last_error 取中文默认），外部命令原始输出保持原字符串。
 type ReasonData struct {
-	Reason string `json:"reason"`
+	Reason any `json:"reason"`
 }
 
 // CurrentSourceData PANEL_010 data.currentSource 载荷（无行时 null）。

@@ -1,6 +1,10 @@
 package panel
 
-import "time"
+import (
+	"time"
+
+	"github.com/dougong/dougong/internal/i18n"
+)
 
 // 配置生效方式（config_effect_mode 枚举，D1 AA 附录C：仅 listen.* 为
 // restart_required，其余全部 immediate——api-panel-core.md §3.4）。
@@ -15,13 +19,15 @@ const (
 	ListenPortMax = 65535
 )
 
-// 界面语言（I-P08：MVP 仅 zh-CN；多语言二期再登记 panel_lang 枚举）。
+// 界面语言（I-P08 v3.7：zh-CN / en-US；面板级默认 panel_config.lang，
+// 账号偏好存 user_pref 键 panel.lang，D-P27）。
 const (
-	LangZhCN = "zh-CN"
+	LangZhCN = i18n.LangZhCN
+	LangEnUS = i18n.LangEnUS
 )
 
-// SupportedLangs 是 lang.supported 响应值（detail 只读下发）。
-var SupportedLangs = []string{LangZhCN}
+// SupportedLangs 是 lang.supported 响应值（detail 只读下发：zh-CN / en-US）。
+var SupportedLangs = []string{LangZhCN, LangEnUS}
 
 // 安全入口路径（I-P03：生成器输出空间 ^[A-Za-z0-9_-]{8,32}$）。
 const (

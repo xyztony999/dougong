@@ -104,10 +104,12 @@ type InitWizardRequest struct {
 	TotpCode   string `json:"totpCode"`
 }
 
-// InitStatus GET /auth/init/check 响应。
+// InitStatus GET /auth/init/check 响应。v2.7（additive）：Lang=面板全局默认
+// 界面语言 panel_config.lang（未登录页面渲染用；未设置/非法回落 zh-CN）。
 type InitStatus struct {
-	Initialized bool `json:"initialized"`
-	AllowWizard bool `json:"allowWizard"`
+	Initialized bool   `json:"initialized"`
+	AllowWizard bool   `json:"allowWizard"`
+	Lang        string `json:"lang"`
 }
 
 // TotpSetupResponse totp-setup 响应（secret 仅此一次下发，I-09）。

@@ -337,10 +337,11 @@ func (h *Handler) AuditExport(c *gin.Context) {
 		return
 	}
 	if total > auditsvc.MaxExportRows {
-		response.FailWith(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field:   "range",
-			Message: fmt.Sprintf("结果共 %d 行超过上限 %d，请缩小筛选范围", total, auditsvc.MaxExportRows),
-		}))
+		response.FailWith(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"range",
+			fmt.Sprintf("结果共 %d 行超过上限 %d，请缩小筛选范围", total, auditsvc.MaxExportRows),
+			fmt.Sprintf("Result has %d rows exceeding the limit of %d; narrow the filter range", total, auditsvc.MaxExportRows),
+		)))
 		return
 	}
 	c.Header("Content-Type", "text/csv; charset=utf-8")
@@ -470,9 +471,8 @@ func (h *Handler) clearSessionCookie(c *gin.Context) {
 
 // bindError 将 gin 绑定错误转 AUTH_012（body 字段级提示）。
 func bindError(err error) *errcode.Error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{
-		Field: "body", Message: err.Error(),
-	})
+	// 绑定错误原文为技术信息（Go/encoding-json 输出），中英请求同文原样透出。
+	return errcode.ErrValidation.WithFields(errcode.Field("body", err.Error(), err.Error()))
 }
 
 // parseAuditQuery 解析审计查询 query（from/to=RFC3339、page/pageSize 公共分页）。
@@ -482,7 +482,7 @@ func parseAuditQuery(c *gin.Context) (cond auditsvc.Condition, page, pageSize in
 	if v := c.Query("page"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
-			fields = append(fields, errcode.FieldError{Field: "page", Message: "page 须为正整数"})
+			fields = append(fields, errcode.Field("page", "page 须为正整数", "page must be a positive integer"))
 		} else {
 			page = n
 		}
@@ -490,7 +490,7 @@ func parseAuditQuery(c *gin.Context) (cond auditsvc.Condition, page, pageSize in
 	if v := c.Query("pageSize"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
-			fields = append(fields, errcode.FieldError{Field: "pageSize", Message: "pageSize 须为正整数"})
+			fields = append(fields, errcode.Field("pageSize", "pageSize 须为正整数", "pageSize must be a positive integer"))
 		} else {
 			pageSize = n
 		}
@@ -506,7 +506,7 @@ func parseAuditQuery(c *gin.Context) (cond auditsvc.Condition, page, pageSize in
 		if v := c.Query(fn.key); v != "" {
 			t, err := time.Parse(time.RFC3339, v)
 			if err != nil {
-				fields = append(fields, errcode.FieldError{Field: fn.field, Message: "时间须为 RFC3339 格式"})
+				fields = append(fields, errcode.Field(fn.field, "时间须为 RFC3339 格式", "Time must be in RFC3339 format"))
 			} else {
 				*fn.dest = &t
 			}

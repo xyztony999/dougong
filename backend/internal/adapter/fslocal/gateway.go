@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dougong/dougong/internal/i18n"
 	filemansvc "github.com/dougong/dougong/internal/service/fileman"
 )
 
@@ -326,7 +327,7 @@ func (g *Gateway) ChmodTree(ctx context.Context, realPath string, mode string) (
 			// 目标自身枚举失败时子树无从展开，停止遍历（如实汇总）。
 			res.Failed++
 			res.Failures = append(res.Failures, filemansvc.ChmodFailure{
-				Path: path, Reason: "无法读取目录内容"})
+				Path: path, Reason: i18n.T(ctx, "无法读取目录内容", "Cannot read directory contents")})
 			if path == realPath {
 				return filepath.SkipAll
 			}
@@ -342,7 +343,7 @@ func (g *Gateway) ChmodTree(ctx context.Context, realPath string, mode string) (
 		if err := os.Chmod(path, fs.FileMode(v)); err != nil {
 			res.Failed++
 			res.Failures = append(res.Failures, filemansvc.ChmodFailure{
-				Path: path, Reason: chmodFailReason(err)})
+				Path: path, Reason: chmodFailReason(ctx, err)})
 			return nil
 		}
 		res.Applied++
@@ -358,14 +359,14 @@ func (g *Gateway) ChmodTree(ctx context.Context, realPath string, mode string) (
 }
 
 // chmodFailReason 子项 chmod 失败的粗分原因（可呈现；全量细节进日志）。
-func chmodFailReason(err error) string {
+func chmodFailReason(ctx context.Context, err error) string {
 	switch {
 	case errors.Is(err, fs.ErrPermission):
-		return "权限不足"
+		return i18n.T(ctx, "权限不足", "Permission denied")
 	case errors.Is(err, fs.ErrNotExist):
-		return "条目已不存在"
+		return i18n.T(ctx, "条目已不存在", "Entry no longer exists")
 	default:
-		return "系统不允许修改该条目"
+		return i18n.T(ctx, "系统不允许修改该条目", "The system does not allow modifying this entry")
 	}
 }
 

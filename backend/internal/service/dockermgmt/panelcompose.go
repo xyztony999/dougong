@@ -54,7 +54,10 @@ func scanPanelRoot(root string) ([]panelCompose, error) {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("读取落盘根失败：%w", err)
+		return nil, &localizedMessageError{
+			zh: fmt.Sprintf("读取落盘根失败：%v", err),
+			en: fmt.Sprintf("Failed to read compose root: %v", err),
+		}
 	}
 	var out []panelCompose
 	for _, e := range entries {

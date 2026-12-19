@@ -106,15 +106,16 @@ func validateSignal(body SignalBody) (int32, string, error) {
 	var fields []errcode.FieldError
 	var pid int32
 	if body.PID == nil {
-		fields = append(fields, errcode.FieldError{Field: "pid", Message: "请填写 PID"})
+		fields = append(fields, errcode.Field("pid", "请填写 PID", "PID is required"))
 	} else if *body.PID > math.MaxInt32 || *body.PID < math.MinInt32 {
-		fields = append(fields, errcode.FieldError{Field: "pid", Message: "PID 超出范围"})
+		fields = append(fields, errcode.Field("pid", "PID 超出范围", "PID is out of range"))
 	} else {
 		pid = int32(*body.PID)
 	}
 	sig := body.Signal
 	if sig != signalTerm && sig != signalKill {
-		fields = append(fields, errcode.FieldError{Field: "signal", Message: "信号只能是 term 或 kill"})
+		fields = append(fields, errcode.Field("signal", "信号只能是 term 或 kill",
+			"Signal must be term or kill"))
 	}
 	if len(fields) > 0 {
 		return 0, "", errcode.ErrValidation.WithFields(fields...)

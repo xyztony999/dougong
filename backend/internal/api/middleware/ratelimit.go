@@ -31,6 +31,7 @@
 package middleware
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net"
@@ -41,6 +42,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // AuthRateLimitPaths 认证入口集合（api-panel-core.md §3.4 常量
@@ -81,6 +83,9 @@ type RateLimitOptions struct {
 	// 模块前缀下的一切请求计入 global；非模块前缀 GET/HEAD 为 SPA 页面导航
 	// （豁免）。
 	ModulePrefixes []string
+	// PanelLanguage 取面板全局默认界面语言（v0.8.0 错误消息语言：限流发生在
+	// 身份识别之前/边缘，RATE_LIMITED 文案按面板默认语言输出；nil 回落 zh-CN）。
+	PanelLanguage func(ctx context.Context) string
 }
 
 // RateLimitHandler 构造限流中间件。阈值非法属装配编程错误：config.Load 已
@@ -115,7 +120,11 @@ func RateLimitHandler(opts RateLimitOptions, next http.Handler) http.Handler {
 		if !ok {
 			slog.WarnContext(r.Context(), "rate limit: request rejected",
 				"ip", ip, "bucket", scope, "path", pathPrefixOf(path))
-			writeRateLimited(w, retryAfter, scope)
+			lang := i18n.DefaultLang
+			if opts.PanelLanguage != nil {
+				lang = i18n.Normalize(opts.PanelLanguage(r.Context()))
+			}
+			writeRateLimited(w, lang, retryAfter, scope)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -268,7 +277,7 @@ func pathPrefixOf(path string) string {
 
 // writeRateLimited 超限响应（D-P24⑤）：HTTP 429 + Retry-After + 包络
 // RATE_LIMITED。retryAfter 向上取整且 ≥1 秒。
-func writeRateLimited(w http.ResponseWriter, retryAfter time.Duration, scope string) {
+func writeRateLimited(w http.ResponseWriter, lang string, retryAfter time.Duration, scope string) {
 	secs := int((retryAfter + time.Second - 1) / time.Second)
 	if secs < 1 {
 		secs = 1
@@ -282,7 +291,7 @@ func writeRateLimited(w http.ResponseWriter, retryAfter time.Duration, scope str
 		Data    errcode.RateLimitData `json:"data"`
 	}{
 		Code:    errcode.ErrRateLimited.Symbol(),
-		Message: errcode.ErrRateLimited.Message(),
+		Message: errcode.ErrRateLimited.Localized(lang).Message(),
 		Data:    errcode.RateLimitData{RetryAfterSeconds: secs, Scope: scope},
 	})
 }

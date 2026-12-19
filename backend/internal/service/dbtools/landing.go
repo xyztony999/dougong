@@ -16,6 +16,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	panelsvc "github.com/dougong/dougong/internal/service/panel"
 )
 
@@ -56,21 +57,25 @@ func (s *Service) ensureLandingTLS(ctx context.Context, pa PanelAccess) (landing
 		if errors.Is(err, sql.ErrNoRows) {
 			return landingTLS{}, nil // 未配置证书=常态
 		}
-		return landingTLS{}, fmt.Errorf("读取面板证书失败: %w", err)
+		return landingTLS{}, fmt.Errorf(i18n.T(ctx,
+			"读取面板证书失败: %v", "Failed to read panel certificate: %v"), err)
 	}
 	if certPEM == "" || keyPEM == "" {
 		return landingTLS{}, nil
 	}
 	if err := s.deploy.MkdirAll(s.toolDir, 0o700); err != nil {
-		return landingTLS{}, fmt.Errorf("工具目录创建失败: %w", err)
+		return landingTLS{}, fmt.Errorf(i18n.T(ctx,
+			"工具目录创建失败: %v", "Failed to create tool directory: %v"), err)
 	}
 	certPath := filepath.Join(s.toolDir, LandingCertFileName)
 	keyPath := filepath.Join(s.toolDir, LandingKeyFileName)
 	if err := s.deploy.WriteSecretFile(certPath, []byte(certPEM)); err != nil {
-		return landingTLS{}, fmt.Errorf("落地证书落盘失败: %w", err)
+		return landingTLS{}, fmt.Errorf(i18n.T(ctx,
+			"落地证书落盘失败: %v", "Failed to write landing certificate: %v"), err)
 	}
 	if err := s.deploy.WriteSecretFile(keyPath, []byte(keyPEM)); err != nil {
-		return landingTLS{}, fmt.Errorf("落地私钥落盘失败: %w", err)
+		return landingTLS{}, fmt.Errorf(i18n.T(ctx,
+			"落地私钥落盘失败: %v", "Failed to write landing private key: %v"), err)
 	}
 	sum := sha256.Sum256([]byte(certPEM))
 	return landingTLS{certPath: certPath, keyPath: keyPath, fp: hex.EncodeToString(sum[:8])}, nil
@@ -111,46 +116,57 @@ func (s *Service) autoCreateLanding(ctx context.Context, pa PanelAccess) (siteRe
 		// 保守拒绝——不覆盖用户内容（fail-closed）。
 		if !isLandingBlock(content) {
 			return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-				"reason": ToolLandingConfName + " 已存在但非面板自动落地块，请经站点管理处理后重试"})
+				"reason": i18n.T(ctx,
+					ToolLandingConfName+" 已存在但非面板自动落地块，请经站点管理处理后重试",
+					ToolLandingConfName+" already exists but is not the panel's auto landing block; handle it in Sites Management and retry")})
 		}
 		// 惰性校正（D-20④）：server_name 跟随当前 BindDomain、TLS 监听行
 		// 跟随面板 HTTPS 态（旧版本所建 http-only 块升级后经此补齐 D-24）；
 		// 安装链刷新失败=任务 failed 如实（块形态不一致将致工具不可达）。
 		if _, rerr := s.refreshLandingBlock(ctx, file, content, pa.BindDomain, tls); rerr != nil {
 			return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-				"reason": "落地块刷新失败: " + rerr.Error()})
+				"reason": i18n.T(ctx, "落地块刷新失败: "+rerr.Error(),
+					"Failed to refresh landing block: "+rerr.Error())})
 		}
 		return landingRef(file, pa.BindDomain), nil
 	} else if !errors.Is(rerr, os.ErrNotExist) {
 		// 注意用 errors.Is 而非 os.IsNotExist：nginxx.ReadFile 以 %w 包装错误，
 		// os.IsNotExist 不拆包装，会把「文件不存在」误判成读取失败（新服务器首装必踩）。
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "读取自动落地块失败: " + rerr.Error()})
+			"reason": i18n.T(ctx, "读取自动落地块失败: "+rerr.Error(),
+				"Failed to read auto landing block: "+rerr.Error())})
 	}
 	// 端口占用探针（D-19③：即探即放，参数化非常量拼接；TLS 态加探 2087）。
 	ok, err := s.deploy.ProbePortAvailable(ToolLandingPort)
 	if err != nil {
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "工具端口探针失败: " + err.Error()})
+			"reason": i18n.T(ctx, "工具端口探针失败: "+err.Error(),
+				"Tool port probe failed: "+err.Error())})
 	}
 	if !ok {
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": fmt.Sprintf("工具端口 %d 被占用，请释放后重试", ToolLandingPort)})
+			"reason": i18n.T(ctx,
+				fmt.Sprintf("工具端口 %d 被占用，请释放后重试", ToolLandingPort),
+				fmt.Sprintf("Tool port %d is in use; free it and retry", ToolLandingPort))})
 	}
 	if tls.active() {
 		okTLS, err := s.deploy.ProbePortAvailable(ToolLandingTLSPort)
 		if err != nil {
 			return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-				"reason": "工具端口探针失败: " + err.Error()})
+				"reason": i18n.T(ctx, "工具端口探针失败: "+err.Error(),
+					"Tool port probe failed: "+err.Error())})
 		}
 		if !okTLS {
 			return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-				"reason": fmt.Sprintf("工具 HTTPS 端口 %d 被占用，请释放后重试", ToolLandingTLSPort)})
+				"reason": i18n.T(ctx,
+					fmt.Sprintf("工具 HTTPS 端口 %d 被占用，请释放后重试", ToolLandingTLSPort),
+					fmt.Sprintf("Tool HTTPS port %d is in use; free it and retry", ToolLandingTLSPort))})
 		}
 	}
 	if err := s.pipeline.ConfigApply(ctx, file, renderLandingConf(pa.BindDomain, tls), true); err != nil {
 		return siteRef{}, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "自动落地块写入失败: " + err.Error()})
+			"reason": i18n.T(ctx, "自动落地块写入失败: "+err.Error(),
+				"Failed to write auto landing block: "+err.Error())})
 	}
 	return landingRef(file, pa.BindDomain), nil
 }
@@ -165,7 +181,8 @@ func (s *Service) landingConfPath(ctx context.Context) (string, error) {
 	files, err := s.nginx.ScanConfDirs()
 	if err != nil {
 		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "扫描 nginx 配置目录失败: " + err.Error()})
+			"reason": i18n.T(ctx, "扫描 nginx 配置目录失败: "+err.Error(),
+				"Failed to scan nginx configuration directories: "+err.Error())})
 	}
 	for _, f := range files {
 		if f.Name == ToolLandingConfName {
@@ -175,7 +192,8 @@ func (s *Service) landingConfPath(ctx context.Context) (string, error) {
 	dir, _, err := s.pipeline.ManagedWriteDir(ctx)
 	if err != nil {
 		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "nginx 配置目录不可用: " + err.Error()})
+			"reason": i18n.T(ctx, "nginx 配置目录不可用: "+err.Error(),
+				"nginx configuration directory is unavailable: "+err.Error())})
 	}
 	return filepath.Join(dir, ToolLandingConfName), nil
 }
@@ -620,7 +638,8 @@ func (s *Service) cleanupAutoLanding(ctx context.Context, toolType string, ref s
 	}
 	if err := s.pipeline.ConfigRemove(ctx, ref.File); err != nil {
 		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "清块失败: " + err.Error()})
+			"reason": i18n.T(ctx, "清块失败: "+err.Error(),
+				"Failed to remove block: "+err.Error())})
 	}
 	ring.append("[landing] 两工具均卸载，自动落地块已移除（" + ref.File + "）")
 	return nil

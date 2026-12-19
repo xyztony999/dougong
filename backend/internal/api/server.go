@@ -22,6 +22,7 @@ import (
 	"github.com/dougong/dougong/internal/api/middleware"
 	"github.com/dougong/dougong/internal/api/response"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/web"
 	"github.com/gin-gonic/gin"
 )
@@ -32,6 +33,13 @@ import (
 type Module interface {
 	Prefix() string
 	Register(rg *gin.RouterGroup)
+}
+
+// LanguageResolverProvider 可由模块实现以向全局请求语言中间件提供语言解析器
+// （v0.8.0：panel-core 模块提供 panelsvc.Service，account-auth 模块代理已注入
+// 的解析器；RegisterModules 在注册路由前检测并挂载全局 RequestLanguage）。
+type LanguageResolverProvider interface {
+	LanguageResolver() i18n.Resolver
 }
 
 // Server 持有 gin engine 与已注册模块。
@@ -306,7 +314,17 @@ func acceptsGzip(header string) bool {
 }
 
 // RegisterModules 按序挂载业务模块（前缀冲突由 gin panic 快速暴露——启动期）。
+// 若任一模块提供语言解析器（LanguageResolverProvider），先于全部路由挂载
+// 全局请求语言中间件（v0.8.0 错误消息语言：入口处解析面板默认语言）。
 func (s *Server) RegisterModules(mods ...Module) {
+	for _, mod := range mods {
+		if p, ok := mod.(LanguageResolverProvider); ok {
+			if r := p.LanguageResolver(); r != nil {
+				s.engine.Use(middleware.RequestLanguage(r))
+				break
+			}
+		}
+	}
 	for _, mod := range mods {
 		s.modules = append(s.modules, mod)
 		mod.Register(s.engine.Group(mod.Prefix()))

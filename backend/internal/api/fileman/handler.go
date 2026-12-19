@@ -22,9 +22,8 @@ func identity(c *gin.Context) (*authsvc.Identity, bool) { return middleware.Iden
 
 // bindError 将 gin 绑定错误转 AUTH_012（body 字段级提示，A-S9 先例）。
 func bindError(err error) *errcode.Error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{
-		Field: "body", Message: err.Error(),
-	})
+	// 绑定错误原文为技术信息（Go/encoding-json 输出），中英请求同文原样透出。
+	return errcode.ErrValidation.WithFields(errcode.Field("body", err.Error(), err.Error()))
 }
 
 // ScopeGet GET /files/path-scope/get（admin）：白名单配置查看（FR-02）。

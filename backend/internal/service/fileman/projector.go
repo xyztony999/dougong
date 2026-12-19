@@ -26,14 +26,12 @@ func (s *Service) ListDir(ctx context.Context, path, sortBy, order string) (*Lis
 		order = OrderAsc // 默认 asc
 	}
 	if sortBy != SortFieldName && sortBy != SortFieldSize && sortBy != SortFieldMtime {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "sort", Message: "取值域 name|size|mtime",
-		})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"sort", "取值域 name|size|mtime", "Must be name|size|mtime"))
 	}
 	if order != OrderAsc && order != OrderDesc {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "order", Message: "取值域 asc|desc",
-		})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"order", "取值域 asc|desc", "Must be asc|desc"))
 	}
 	if strings.TrimSpace(path) == "" {
 		path = s.guard.Snapshot().RootPath // A-F20：缺省=受管根

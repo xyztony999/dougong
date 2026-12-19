@@ -85,8 +85,8 @@ func TestInitWizardArbitration(t *testing.T) {
 	ctx := context.Background()
 
 	st, err := svc.InitCheck(ctx)
-	if err != nil || st.Initialized || !st.AllowWizard {
-		t.Fatalf("init check = %+v err=%v, want uninitialized+allow", st, err)
+	if err != nil || st.Initialized || !st.AllowWizard || st.Lang != "zh-CN" {
+		t.Fatalf("init check = %+v err=%v, want uninitialized+allow+zh-CN", st, err)
 	}
 	if _, err := svc.InitWizard(ctx, InitWizardRequest{Username: "admin", Password: "admin12345"}, RequestMeta{}); err != nil {
 		t.Fatalf("wizard first: %v", err)
@@ -429,8 +429,8 @@ func TestUserAndSessionQueriesService(t *testing.T) {
 		t.Fatalf("IsInitialized = (%v, %v), want true", ok, err)
 	}
 	st, err := svc.InitCheck(ctx)
-	if err != nil || !st.Initialized || st.AllowWizard {
-		t.Fatalf("InitCheck = %+v err=%v, want initialized+!allowWizard", st, err)
+	if err != nil || !st.Initialized || st.AllowWizard || st.Lang != "zh-CN" {
+		t.Fatalf("InitCheck = %+v err=%v, want initialized+!allowWizard+zh-CN", st, err)
 	}
 
 	// ListUsers：脱敏字段（无哈希/密钥），totpEnabled=false。

@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -26,7 +27,8 @@ func (s *Service) Content(ctx context.Context, path string) (*ContentData, error
 	}
 	if snap.Size > EditSizeLimit {
 		return nil, errcode.ErrFileTooLarge.WithData(ReasonData{
-			Reason: "编辑上限 1MiB，请下载后本地处理",
+			Reason: i18n.T(ctx, "编辑上限 1MiB，请下载后本地处理",
+				"Edit limit is 1MiB; download and edit locally"),
 		})
 	}
 	data, err := s.gw.ReadFile(ctx, real, EditSizeLimit)
@@ -74,7 +76,7 @@ func (s *Service) ContentSave(ctx context.Context, actor *authsvc.Identity,
 	raw := []byte(content)
 	if int64(len(raw)) > EditSizeLimit {
 		return nil, fail(errcode.ErrFileTooLarge.WithData(ReasonData{
-			Reason: "编辑内容上限 1MiB",
+			Reason: i18n.T(ctx, "编辑内容上限 1MiB", "Content edit limit is 1MiB"),
 		}))
 	}
 	if !utf8.Valid(raw) {

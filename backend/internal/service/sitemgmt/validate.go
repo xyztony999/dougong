@@ -135,9 +135,9 @@ func normalizeDomain(domain string) string {
 }
 
 // fieldError AUTH_012 逐字段错误（A-S6 先例：root 存在性等无专码校验）。
-func fieldError(field, msg string) *errcode.Error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{Field: field, Message: msg})
+func fieldError(field, zh, en string) *errcode.Error {
+	return errcode.ErrValidation.WithFields(errcode.Field(field, zh, en))
 }
 
 // bindFieldError 同 fieldError（查询参数版命名别名）。
-func bindFieldError(field, msg string) *errcode.Error { return fieldError(field, msg) }
+func bindFieldError(field, zh, en string) *errcode.Error { return fieldError(field, zh, en) }

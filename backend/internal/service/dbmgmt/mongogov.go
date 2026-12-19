@@ -17,6 +17,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
 )
@@ -155,7 +156,7 @@ func (s *Service) MongoInsertDocument(ctx context.Context, actor *authsvc.Identi
 	if err := s.mongoCollTarget(ctx, t, c, req.Database, req.Collection); err != nil {
 		return nil, err
 	}
-	doc, err := parseDocumentJSON(req.Document)
+	doc, err := parseDocumentJSON(ctx, req.Document)
 	if err != nil {
 		return nil, err
 	}
@@ -186,18 +187,20 @@ func (s *Service) MongoReplaceDocument(ctx context.Context, actor *authsvc.Ident
 		return nil, err
 	}
 	if req.ID == nil {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "id", Message: "id 必填（取列表返回的 _id 原值）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"id", "id 必填（取列表返回的 _id 原值）",
+			"id is required (use the raw _id value returned by the list)"))
 	}
-	doc, err := parseDocumentJSON(req.Document)
+	doc, err := parseDocumentJSON(ctx, req.Document)
 	if err != nil {
 		return nil, err
 	}
 	if docID, present := doc["_id"]; present {
 		same, cerr := sameJSONValue(docID, req.ID)
 		if cerr != nil || !same {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "document._id", Message: "_id 不可变更（须与 id 一致）"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"document._id", "_id 不可变更（须与 id 一致）",
+				"_id cannot be changed (must match id)"))
 		}
 	} else {
 		doc["_id"] = req.ID // 缺省由服务端以 id 补入
@@ -230,8 +233,9 @@ func (s *Service) MongoDeleteDocument(ctx context.Context, actor *authsvc.Identi
 		return nil, err
 	}
 	if req.ID == nil {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "id", Message: "id 必填（取列表返回的 _id 原值）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"id", "id 必填（取列表返回的 _id 原值）",
+			"id is required (use the raw _id value returned by the list)"))
 	}
 	deleted, err := s.mongo.DeleteDocument(ctx, t, c, req.Database, req.Collection, req.ID)
 	if err != nil {
@@ -294,21 +298,22 @@ func (s *Service) mongoCollTarget(ctx context.Context, t dbconn.Target, c dbconn
 // parseDocumentJSON 文档 JSON 服务端校验（DBM_026，R-14 双层校验服务端兜底）：
 // 须为合法 JSON 对象（非数组/标量/空载荷）；UseNumber 解码保数值精度
 // （_id 大整数 int64 不经 float64 失真，A-DB18）。
-func parseDocumentJSON(raw json.RawMessage) (map[string]any, error) {
+func parseDocumentJSON(ctx context.Context, raw json.RawMessage) (map[string]any, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, errcode.ErrDBMInvalidDocumentJSON.WithData(map[string]string{"reason": "document 必填"})
+		return nil, errcode.ErrDBMInvalidDocumentJSON.WithData(map[string]string{
+			"reason": i18n.T(ctx, "document 必填", "document is required")})
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil || doc == nil {
 		return nil, errcode.ErrDBMInvalidDocumentJSON.WithData(map[string]string{
-			"reason": "document 须为合法 JSON 对象"})
+			"reason": i18n.T(ctx, "document 须为合法 JSON 对象", "document must be a valid JSON object")})
 	}
 	// 拒绝尾随内容（"{...} garbage" 形态）。
 	if dec.More() {
 		return nil, errcode.ErrDBMInvalidDocumentJSON.WithData(map[string]string{
-			"reason": "document 须为单一 JSON 对象"})
+			"reason": i18n.T(ctx, "document 须为单一 JSON 对象", "document must be a single JSON object")})
 	}
 	return doc, nil
 }

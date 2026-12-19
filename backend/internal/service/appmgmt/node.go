@@ -15,6 +15,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/pmx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
 )
 
@@ -43,11 +44,11 @@ var npmScriptRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 // 存 app.unit_name 列——Node 项目复用该列承载托管对象名）。
 func pm2NameFor(name string) string { return UnitPrefix + name }
 
-func errNodeEnv(missing []string, reason string) *errcode.Error {
+func errNodeEnv(missing []string, reason any) *errcode.Error {
 	return errcode.ErrAppNodeEnvIncomplete.WithData(map[string]any{"missing": missing, "reason": reason})
 }
 
-func errNodeSpec(reason string) *errcode.Error {
+func errNodeSpec(reason any) *errcode.Error {
 	return errcode.ErrAppNodeStartSpecInvalid.WithData(map[string]any{"reason": reason})
 }
 
@@ -58,7 +59,9 @@ func errNodeSpec(reason string) *errcode.Error {
 func (s *Service) checkNodeReady(ctx context.Context) error {
 	rd, err := s.envReady.NodeReadiness(ctx)
 	if err != nil {
-		return errNodeEnv(nil, "Node 环境状态未探测（探测不可用），请到环境管理确认")
+		return errNodeEnv(nil, i18n.T(ctx,
+			"Node 环境状态未探测（探测不可用），请到环境管理确认",
+			"Node environment status has not been detected (detection unavailable); check it in Environment Management"))
 	}
 	var missing []string
 	if !rd.NodeAvailable {
@@ -71,8 +74,9 @@ func (s *Service) checkNodeReady(ctx context.Context) error {
 		missing = append(missing, "pm2")
 	}
 	if len(missing) > 0 {
-		return errNodeEnv(missing,
-			"Node 环境不完整，请到环境管理安装或升级 Node（已装 Node 的主机经「升级」补装 PM2）")
+		return errNodeEnv(missing, i18n.T(ctx,
+			"Node 环境不完整，请到环境管理安装或升级 Node（已装 Node 的主机经「升级」补装 PM2）",
+			"Node environment is incomplete; install or upgrade Node in Environment Management (hosts that already have Node can use Upgrade to add PM2)"))
 	}
 	return nil
 }
@@ -100,10 +104,12 @@ func normalizeNodeStartSpec(mode string, sp StartSpec) (StartSpec, error) {
 	case storeapp.StartModeNodeFile:
 		f := strings.TrimSpace(sp.File)
 		if f == "" {
-			return sp, errNodeSpec("须填写入口文件（项目内的相对路径，如 server.js）")
+			return sp, errNodeSpec(i18n.B("须填写入口文件（项目内的相对路径，如 server.js）",
+				"Entry file is required (a relative path inside the project, e.g. server.js)"))
 		}
 		if isAbsAny(f) || strings.Contains(f, "..") {
-			return sp, errNodeSpec("入口文件须为项目内的相对路径")
+			return sp, errNodeSpec(i18n.B("入口文件须为项目内的相对路径",
+				"Entry file must be a relative path inside the project"))
 		}
 		sp.File = filepath.ToSlash(filepath.Clean(f))
 	case storeapp.StartModeNpmScript:
@@ -112,11 +118,12 @@ func normalizeNodeStartSpec(mode string, sp StartSpec) (StartSpec, error) {
 			s = "start"
 		}
 		if !npmScriptRe.MatchString(s) {
-			return sp, errNodeSpec("脚本名只允许字母、数字与 . _ : -")
+			return sp, errNodeSpec(i18n.B("脚本名只允许字母、数字与 . _ : -",
+				"Script name may only contain letters, digits, and . _ : -"))
 		}
 		sp.Script = s
 	default:
-		return sp, errNodeSpec("未知的 Node 启动方式")
+		return sp, errNodeSpec(i18n.B("未知的 Node 启动方式", "Unknown Node start mode"))
 	}
 	return sp, nil
 }
@@ -153,7 +160,7 @@ func (s *Service) runNodeCreate(ctx context.Context, task storeapp.AppTask, plan
 		s.finish(ctx, task.ID, task, storeapp.TaskFailed, &e, ring, nil)
 		return
 	}
-	launcher, err := pmx.EnsureLauncher(filepath.Join(s.dataDir, "app"))
+	launcher, err := pmx.EnsureLauncherCtx(ctx, filepath.Join(s.dataDir, "app"))
 	if err != nil {
 		e := "启动器落位失败：" + err.Error()
 		s.finish(ctx, task.ID, task, storeapp.TaskFailed, &e, ring, nil)
@@ -256,7 +263,9 @@ func (s *Service) nodeServiceOp(ctx context.Context, app storeapp.App, op string
 			return errUnitOp(err.Error())
 		}
 		if _, err := s.pm2.Save(ctx); err != nil {
-			return errUnitOp("保存进程列表失败，开机自启设置未生效：" + err.Error())
+			return errUnitOp(i18n.T(ctx,
+				"保存进程列表失败，开机自启设置未生效："+err.Error(),
+				"Failed to save process list; the autostart setting did not take effect: "+err.Error()))
 		}
 		return nil
 	}
@@ -269,7 +278,7 @@ func (s *Service) nodeServiceOp(ctx context.Context, app storeapp.App, op string
 	case "restart":
 		_, err = s.pm2.Restart(ctx, name)
 	default:
-		return errParams("未知服务操作")
+		return errParams(i18n.T(ctx, "未知服务操作", "Unknown service operation"))
 	}
 	if err != nil {
 		return errUnitOp(err.Error())
@@ -285,9 +294,9 @@ func (s *Service) nodeServiceOp(ctx context.Context, app storeapp.App, op string
 // 不出现「已注销但注册不上」的中间态。
 func (s *Service) nodeReregister(ctx context.Context, app storeapp.App, sp StartSpec) error {
 	if s.node == nil || s.pm2 == nil || s.dataDir == "" {
-		return errUnitOp("Node 运行时不可用")
+		return errUnitOp(i18n.T(ctx, "Node 运行时不可用", "Node runtime is unavailable"))
 	}
-	launcher, err := pmx.EnsureLauncher(filepath.Join(s.dataDir, "app"))
+	launcher, err := pmx.EnsureLauncherCtx(ctx, filepath.Join(s.dataDir, "app"))
 	if err != nil {
 		return err
 	}
@@ -331,7 +340,8 @@ func (s *Service) nodeReregister(ctx context.Context, app storeapp.App, sp Start
 func (s *Service) nodeLogTail(ctx context.Context, app storeapp.App, lines int) (string, error) {
 	procs, err := s.pm2.List(ctx)
 	if err != nil {
-		return "", errUnitOp("日志查询失败：" + err.Error())
+		return "", errUnitOp(i18n.T(ctx,
+			"日志查询失败："+err.Error(), "Log query failed: "+err.Error()))
 	}
 	for _, p := range procs {
 		if p.Name != app.UnitName {
@@ -339,11 +349,14 @@ func (s *Service) nodeLogTail(ctx context.Context, app storeapp.App, lines int) 
 		}
 		out, err := s.pm2.Tail(ctx, p.OutLogPath, p.ErrLogPath, lines)
 		if err != nil {
-			return "", errUnitOp("日志查询失败：" + err.Error())
+			return "", errUnitOp(i18n.T(ctx,
+				"日志查询失败："+err.Error(), "Log query failed: "+err.Error()))
 		}
 		return strings.Join(out, "\n"), nil
 	}
-	return "", errUnitOp("日志查询失败：PM2 进程未注册（可能已在面板外删除）")
+	return "", errUnitOp(i18n.T(ctx,
+		"日志查询失败：PM2 进程未注册（可能已在面板外删除）",
+		"Log query failed: PM2 process is not registered (it may have been removed outside the panel)"))
 }
 
 // nodeProbe Node 实况探测：进程未注册时全部 null（如实区分「未注册」与

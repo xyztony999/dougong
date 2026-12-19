@@ -14,12 +14,15 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 //go:embed launcher.js
@@ -109,7 +112,9 @@ func (g *Gateway) Available() bool { return g.bin != "" }
 // run 执行 pm2 命令（R-08 参数数组；PM2_HOME 经子进程环境注入）。
 func (g *Gateway) run(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
 	if g.bin == "" {
-		return "", fmt.Errorf("pmx: pm2 不可用（未找到可执行文件；请经环境管理安装 Node 环境）")
+		return "", errors.New(i18n.T(ctx,
+			"pmx: pm2 不可用（未找到可执行文件；请经环境管理安装 Node 环境）",
+			"pmx: pm2 is unavailable (executable not found; install the Node environment in Environment Management)"))
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -189,9 +194,17 @@ type jlistEntry struct {
 // parseJList 解析 jlist 输出（纯函数；uptime 由 pm_uptime 起始时刻推算，
 // 非 online 态为 0）。
 func parseJList(data []byte, now time.Time) ([]Proc, error) {
+	out, err := parseJListRaw(data, now)
+	if err != nil {
+		return nil, fmt.Errorf("pmx: jlist 解析失败: %w", err)
+	}
+	return out, nil
+}
+
+func parseJListRaw(data []byte, now time.Time) ([]Proc, error) {
 	var entries []jlistEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
-		return nil, fmt.Errorf("pmx: jlist 解析失败: %w", err)
+		return nil, err
 	}
 	out := make([]Proc, 0, len(entries))
 	for _, e := range entries {
@@ -215,7 +228,12 @@ func (g *Gateway) List(ctx context.Context) ([]Proc, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseJList([]byte(out), time.Now())
+	out2, perr := parseJListRaw([]byte(out), time.Now())
+	if perr != nil {
+		return nil, fmt.Errorf(i18n.T(ctx,
+			"pmx: jlist 解析失败: %v", "pmx: failed to parse jlist: %v"), perr)
+	}
+	return out2, nil
 }
 
 // SavedStatus 读保存文件中某进程的保存时状态（开机自启判定，D-17）。
@@ -271,7 +289,8 @@ func (g *Gateway) Tail(ctx context.Context, outPath, errPath string, lines int) 
 			return nil, nil
 		}
 		if err != nil {
-			return nil, fmt.Errorf("pmx: 读取日志失败: %w", err)
+			return nil, fmt.Errorf(i18n.T(ctx,
+				"pmx: 读取日志失败: %v", "pmx: failed to read log: %v"), err)
 		}
 		return tailLines(string(data), lines), nil
 	}
@@ -289,7 +308,7 @@ func (g *Gateway) Tail(ctx context.Context, outPath, errPath string, lines int) 
 		return nil, err
 	}
 	for _, l := range e {
-		out = append(out, "[错误] "+l)
+		out = append(out, i18n.T(ctx, "[错误] ", "[error] ")+l)
 	}
 	return out, nil
 }
@@ -297,12 +316,19 @@ func (g *Gateway) Tail(ctx context.Context, outPath, errPath string, lines int) 
 // EnsureLauncher 把内嵌启动器脚本落到指定目录（内容不一致时覆盖；返回路径）。
 // 启动器是面板资产而非用户文件，覆盖安全。
 func EnsureLauncher(dir string) (string, error) {
+	return EnsureLauncherCtx(context.Background(), dir)
+}
+
+// EnsureLauncherCtx 同 EnsureLauncher，失败前缀按 ctx 语言选字。
+func EnsureLauncherCtx(ctx context.Context, dir string) (string, error) {
 	data, err := launcherFS.ReadFile("launcher.js")
 	if err != nil {
-		return "", fmt.Errorf("pmx: 读取内嵌启动器失败: %w", err)
+		return "", fmt.Errorf(i18n.T(ctx,
+			"pmx: 读取内嵌启动器失败: %v", "pmx: failed to read embedded launcher: %v"), err)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("pmx: 创建启动器目录失败: %w", err)
+		return "", fmt.Errorf(i18n.T(ctx,
+			"pmx: 创建启动器目录失败: %v", "pmx: failed to create launcher directory: %v"), err)
 	}
 	p := filepath.Join(dir, LauncherName)
 	if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, data) {
@@ -310,11 +336,13 @@ func EnsureLauncher(dir string) (string, error) {
 	}
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return "", fmt.Errorf("pmx: 写入启动器失败: %w", err)
+		return "", fmt.Errorf(i18n.T(ctx,
+			"pmx: 写入启动器失败: %v", "pmx: failed to write launcher: %v"), err)
 	}
 	if err := os.Rename(tmp, p); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("pmx: 落位启动器失败: %w", err)
+		return "", fmt.Errorf(i18n.T(ctx,
+			"pmx: 落位启动器失败: %v", "pmx: failed to install launcher: %v"), err)
 	}
 	return p, nil
 }

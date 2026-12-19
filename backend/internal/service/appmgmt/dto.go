@@ -1,12 +1,14 @@
 package appmgmt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -108,32 +110,35 @@ type StartSpec struct {
 
 // parseStartSpec 解析并校验启动方式值对象（D-06/APP_012 白名单：
 // custom 须 .venv/bin/ 相对路径开头且无 shell 元字符；preset 须 module/app 非空）。
-func parseStartSpec(mode, raw string) (StartSpec, error) {
+func parseStartSpec(ctx context.Context, mode, raw string) (StartSpec, error) {
 	var sp StartSpec
 	if raw != "" {
 		if err := json.Unmarshal([]byte(raw), &sp); err != nil {
 			return sp, errcode.ErrAppParamsInvalid.WithData(map[string]any{
-				"reason": "启动参数 JSON 非法"})
+				"reason": i18n.T(ctx, "启动参数 JSON 非法", "Start parameters JSON is invalid")})
 		}
 	}
 	if mode == "custom" {
 		cmd := strings.TrimSpace(sp.Command)
 		if cmd == "" {
 			return sp, errcode.ErrAppParamsInvalid.WithData(map[string]any{
-				"reason": "自定义启动命令为空"})
+				"reason": i18n.T(ctx, "自定义启动命令为空", "Custom start command is empty")})
 		}
 		if !strings.HasPrefix(cmd, ".venv/bin/") {
 			return sp, errcode.ErrAppParamsInvalid.WithData(map[string]any{
-				"reason": "自定义命令须以 .venv/bin/ 相对路径开头"})
+				"reason": i18n.T(ctx, "自定义命令须以 .venv/bin/ 相对路径开头",
+					"Custom command must start with a relative path under .venv/bin/")})
 		}
 		if strings.ContainsAny(cmd, ";|&$`<>\"'\\\n") {
 			return sp, errcode.ErrAppParamsInvalid.WithData(map[string]any{
-				"reason": "自定义命令含非法字符（shell 元字符）"})
+				"reason": i18n.T(ctx, "自定义命令含非法字符（shell 元字符）",
+					"Custom command contains invalid characters (shell metacharacters)")})
 		}
 	} else {
 		if strings.TrimSpace(sp.Module) == "" || strings.TrimSpace(sp.App) == "" {
 			return sp, errcode.ErrAppParamsInvalid.WithData(map[string]any{
-				"reason": "FastAPI 预设须填写模块与实例名（如 app:app）"})
+				"reason": i18n.T(ctx, "FastAPI 预设须填写模块与实例名（如 app:app）",
+					"FastAPI preset requires the module and app name (e.g. app:app)")})
 		}
 	}
 	return sp, nil
@@ -293,19 +298,19 @@ func errTaskInFlight(taskID int64) *errcode.Error {
 	return errcode.ErrAppTaskInFlight.WithData(map[string]any{"taskId": taskID})
 }
 
-func errUnitOp(reason string) *errcode.Error {
+func errUnitOp(reason any) *errcode.Error {
 	return errcode.ErrAppUnitOpFailed.WithData(map[string]any{"reason": reason})
 }
 
-func errSiteLink(reason string) *errcode.Error {
+func errSiteLink(reason any) *errcode.Error {
 	return errcode.ErrAppSiteLinkFailed.WithData(map[string]any{"reason": reason})
 }
 
-func errParams(reason string) *errcode.Error {
+func errParams(reason any) *errcode.Error {
 	return errcode.ErrAppParamsInvalid.WithData(map[string]any{"reason": reason})
 }
 
-func errDir(reason string) *errcode.Error {
+func errDir(reason any) *errcode.Error {
 	return errcode.ErrAppDirInvalid.WithData(map[string]any{"reason": reason})
 }
 

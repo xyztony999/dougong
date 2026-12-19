@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/shirou/gopsutil/v4/host"
 )
 
@@ -31,15 +32,16 @@ func readSystemInfo(ctx context.Context) SystemInfoData {
 		data.UptimeSeconds = &u
 	} else {
 		errs = append(errs,
-			InfoFieldError{Field: "distro", Reason: "主机信息读取失败"},
-			InfoFieldError{Field: "kernel", Reason: "主机信息读取失败"},
-			InfoFieldError{Field: "uptimeSeconds", Reason: "主机信息读取失败"})
+			InfoFieldError{Field: "distro", Reason: i18n.T(ctx, "主机信息读取失败", "Failed to read host information")},
+			InfoFieldError{Field: "kernel", Reason: i18n.T(ctx, "主机信息读取失败", "Failed to read host information")},
+			InfoFieldError{Field: "uptimeSeconds", Reason: i18n.T(ctx, "主机信息读取失败", "Failed to read host information")})
 	}
 
 	if hn, err := os.Hostname(); err == nil && hn != "" {
 		data.Hostname = &hn
 	} else {
-		errs = append(errs, InfoFieldError{Field: "hostname", Reason: "主机名读取失败"})
+		errs = append(errs, InfoFieldError{Field: "hostname",
+			Reason: i18n.T(ctx, "主机名读取失败", "Failed to read hostname")})
 	}
 
 	if len(errs) > 0 {

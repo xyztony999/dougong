@@ -139,6 +139,7 @@ type testApp struct {
 	exec *fakeExec
 	svc  *cronbacksvc.Service
 	st   *storecron.Store
+	auth *authsvc.Service
 }
 
 func newTestApp(t *testing.T) *testApp {
@@ -190,7 +191,7 @@ func newTestAppWithTab(t *testing.T, tab cronbacksvc.CronTabGateway) *testApp {
 	)
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &testApp{ts: ts, exec: exec, svc: svc, st: st}
+	return &testApp{ts: ts, exec: exec, svc: svc, st: st, auth: authSvcObj}
 }
 
 type session struct{ cookie, csrf string }

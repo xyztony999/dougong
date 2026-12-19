@@ -9,6 +9,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/envpack"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
@@ -64,8 +65,8 @@ func (s *Service) PackageInstall(ctx context.Context, actor *authsvc.Identity,
 		return nil, errcodeInvalidPackageName("")
 	}
 	if version != "" && !envpack.ValidPkgVersion(version) {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "version", Message: "版本号不合法"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"version", "版本号不合法", "Invalid version"))
 	}
 	action := storeenv.ActionInstall
 	if version != "" {
@@ -115,17 +116,19 @@ func (s *Service) PackageUninstall(ctx context.Context, actor *authsvc.Identity,
 		return nil, ec
 	}
 	if len(packageNames) == 0 || len(packageNames) > PkgBatchUninstallMax {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field:   "packageNames",
-			Message: fmt.Sprintf("卸载的包数量须在 1~%d 之间", PkgBatchUninstallMax)})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"packageNames",
+			fmt.Sprintf("卸载的包数量须在 1~%d 之间", PkgBatchUninstallMax),
+			fmt.Sprintf("Number of packages to uninstall must be between 1 and %d", PkgBatchUninstallMax)))
 	}
 	for _, name := range packageNames {
 		if !validatePackageName(pc.manager, name) {
 			return nil, errcodeInvalidPackageName(name)
 		}
 		if pc.manager == storeenv.ManagerDistro && isPhpBasePackage(name) {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "packageName", Message: "这是 PHP 运行时基础包，如需移除 PHP 请使用环境卸载"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"packageName", "这是 PHP 运行时基础包，如需移除 PHP 请使用环境卸载",
+				"This is a base PHP runtime package; to remove PHP, use environment uninstall"))
 		}
 	}
 	for _, name := range packageNames {
@@ -142,11 +145,11 @@ func (s *Service) PackageUninstall(ctx context.Context, actor *authsvc.Identity,
 }
 
 func errcodeInvalidPackageName(name string) *errcode.Error {
-	msg := "包名不合法"
+	zh, en := "包名不合法", "Invalid package name"
 	if name != "" {
-		msg = "包名不合法：" + name
+		zh, en = "包名不合法："+name, "Invalid package name: "+name
 	}
-	return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "packageName", Message: msg})
+	return errcode.ErrValidation.WithFields(errcode.Field("packageName", zh, en))
 }
 
 func errcodePackageNotInstalled(name string) *errcode.Error {
@@ -215,14 +218,16 @@ func (s *Service) PackageTaskList(ctx context.Context, envType, manager, status 
 		return nil, errcodeInvalidEnvType()
 	}
 	if manager != "" && packageNamePatterns[manager] == nil {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "manager", Message: "包管理器筛选值非法（package_manager 取值域）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"manager", "包管理器筛选值非法（package_manager 取值域）",
+			"Invalid package manager filter (not a package_manager value)"))
 	}
 	known := map[string]bool{storeenv.TaskPending: true, storeenv.TaskRunning: true,
 		storeenv.TaskSucceeded: true, storeenv.TaskFailed: true}
 	if status != "" && !known[status] {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "status", Message: "status 筛选值非法（env_task_status 取值域）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"status", "status 筛选值非法（env_task_status 取值域）",
+			"Invalid status filter (not an env_task_status value)"))
 	}
 	if page < 1 {
 		page = 1
@@ -309,7 +314,8 @@ func (s *Service) runPackageTask(taskID int64) {
 func (s *Service) distroFamily(ctx context.Context, ring *outputRing) (string, error) {
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return "", errors.New("包管理器不可用（未检出 apt/dnf/yum）")
+		return "", errors.New(i18n.T(ctx,
+			"包管理器不可用（未检出 apt/dnf/yum）", "Package manager is unavailable (apt/dnf/yum not detected)"))
 	}
 	ring.append(fmt.Sprintf("[channel] %s", ch.Family))
 	return ch.Family, nil
@@ -342,7 +348,8 @@ func (s *Service) installPackage(ctx context.Context, task storeenv.PackageTask,
 		out, err = s.pack.RefreshIndex(ctx, family)
 		ring.append(out)
 		if err != nil {
-			return fmt.Errorf("刷新包索引失败: %w", err)
+			return fmt.Errorf(i18n.T(ctx,
+				"刷新包索引失败: %v", "Failed to refresh package index: %v"), err)
 		}
 		switch {
 		case task.Version != "":
@@ -382,7 +389,8 @@ func (s *Service) installPackage(ctx context.Context, task storeenv.PackageTask,
 	}
 	ring.append(out)
 	if err != nil {
-		return fmt.Errorf("安装 %s 失败: %w", pkg, err)
+		return fmt.Errorf(i18n.T(ctx,
+			"安装 %s 失败: %v", "Failed to install %s: %v"), pkg, err)
 	}
 	// 代装 bun/pnpm（D-32④）：全局命令目录默认不在管理员终端的 PATH 上，如实
 	// 告知——面板不改写 shell 配置。
@@ -428,11 +436,13 @@ func (s *Service) uninstallPackages(ctx context.Context, task storeenv.PackageTa
 		}
 		ring.append(out)
 		if err != nil {
-			msg := fmt.Sprintf("卸载 %s 失败: %v", pkg, err)
+			zh := fmt.Sprintf("卸载 %s 失败: %v", pkg, err)
+			en := fmt.Sprintf("Failed to uninstall %s: %v", pkg, err)
 			if rest := len(task.PackageNames) - i - 1; rest > 0 {
-				msg += fmt.Sprintf("（其余 %d 个包未处理）", rest)
+				zh += fmt.Sprintf("（其余 %d 个包未处理）", rest)
+				en += fmt.Sprintf(" (%d remaining packages were not processed)", rest)
 			}
-			return errors.New(msg)
+			return errors.New(i18n.T(ctx, zh, en))
 		}
 	}
 	return nil

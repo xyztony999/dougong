@@ -46,8 +46,8 @@ func (s *Service) RedisSlowlog(ctx context.Context, instanceID, limitRaw string)
 	if limitRaw != "" {
 		v, perr := strconv.Atoi(limitRaw)
 		if perr != nil || v < 1 || v > SlowlogLimit {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "limit", Message: "limit 须为 1~200 的整数"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"limit", "limit 须为 1~200 的整数", "limit must be an integer between 1 and 200"))
 		}
 		limit = v
 	}
@@ -90,8 +90,8 @@ func (s *Service) ListKeys(ctx context.Context, instanceID, cursorRaw, pattern s
 		cursorRaw = "0"
 	}
 	if _, cerr := strconv.ParseUint(cursorRaw, 10, 64); cerr != nil {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "cursor", Message: "cursor 须为非负整数"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"cursor", "cursor 须为非负整数", "cursor must be a non-negative integer"))
 	}
 	if pattern == "" {
 		pattern = "*"

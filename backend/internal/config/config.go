@@ -124,6 +124,9 @@ type Cron struct {
 	// MongodumpBin mongodump 二进制（默认 "mongodump"；仅 MongoDB 源备份执行时
 	// 调用，需 MongoDB Database Tools 100.3 及以上——v2.0 新增）。
 	MongodumpBin string `json:"mongodump_bin"`
+	// PgDumpBin pg_dump 二进制（默认 "pg_dump"；仅 PostgreSQL 源备份执行时
+	// 调用，需 14 及以上——v2.3/D-20 新增）。
+	PgDumpBin string `json:"pg_dump_bin"`
 	// RsyncBin rsync 二进制（默认 "rsync"；远程目标推送/拉回/清理）。
 	RsyncBin string `json:"rsync_bin"`
 	// ShellBin 代执行 shell（默认 "/bin/sh"；D-05 shell 语义）。
@@ -153,7 +156,7 @@ func Defaults() Config {
 		Sites:   Sites{NginxBin: "nginx", ConfRoot: "/etc/nginx"},
 		ACME:    ACME{DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory"},
 		DB:      DB{MySQLBin: "mysql", MysqldumpBin: "mysqldump", RedisCliBin: "redis-cli"},
-		Cron:    Cron{CrontabBin: "crontab", JournalctlBin: "journalctl", MongodumpBin: "mongodump", RsyncBin: "rsync", ShellBin: "/bin/sh"},
+		Cron:    Cron{CrontabBin: "crontab", JournalctlBin: "journalctl", MongodumpBin: "mongodump", PgDumpBin: "pg_dump", RsyncBin: "rsync", ShellBin: "/bin/sh"},
 		// 与 service/dockermgmt.DefaultComposeRootDir 同值（create_test.go 锁定两处一致）。
 		Docker: Docker{ComposeRoot: "/opt/dougong-compose"},
 		// api-terminal.md v1.2 D-11 粘贴确认阈值默认值（行数 30 / 字符数 4096）。
@@ -246,6 +249,9 @@ func overrideByEnv(cfg *Config) error {
 	}
 	if v := os.Getenv("DOUGONG_MONGODUMP_BIN"); v != "" {
 		cfg.Cron.MongodumpBin = v
+	}
+	if v := os.Getenv("DOUGONG_PG_DUMP_BIN"); v != "" {
+		cfg.Cron.PgDumpBin = v
 	}
 	if v := os.Getenv("DOUGONG_RSYNC_BIN"); v != "" {
 		cfg.Cron.RsyncBin = v
@@ -350,7 +356,7 @@ func (c *Config) validate() error {
 			root)
 	}
 	if c.Cron.CrontabBin == "" || c.Cron.JournalctlBin == "" || c.Cron.MongodumpBin == "" ||
-		c.Cron.RsyncBin == "" || c.Cron.ShellBin == "" {
+		c.Cron.PgDumpBin == "" || c.Cron.RsyncBin == "" || c.Cron.ShellBin == "" {
 		return fmt.Errorf("cron.* binary names must not be empty")
 	}
 	// terminal.paste_confirm_*：非负整数（D-11 启动期一次性校验，非法 fail-fast

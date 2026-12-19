@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/envpack"
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // C5 环境新版本检测（api-env-mgmt.md v1.6/v1.8，D-24）：只读、依据本机包
@@ -122,12 +123,12 @@ func (s *Service) upgradeCheckFor(ctx context.Context, e *CatalogEntry, family s
 	}
 	_, ver, found, probeOK := s.installedPkg(ctx, e, family)
 	if !probeOK {
-		note := "探测不可用"
+		note := i18n.T(ctx, "探测不可用", "Detection unavailable")
 		return UpgradeCheckItem{EnvType: e.Type, Note: &note}
 	}
 	installed := found
 	if !found {
-		note := "未安装"
+		note := i18n.T(ctx, "未安装", "Not installed")
 		return UpgradeCheckItem{EnvType: e.Type, Installed: &installed, Note: &note}
 	}
 	cur := ver
@@ -138,7 +139,7 @@ func (s *Service) upgradeCheckFor(ctx context.Context, e *CatalogEntry, family s
 		return s.pack.UpgradeCheck(cctx, family, pkg, cur)
 	}, s.clock)
 	if err != nil {
-		note := "检测失败：" + err.Error()
+		note := i18n.T(ctx, "检测失败："+err.Error(), "Detection failed: "+err.Error())
 		return UpgradeCheckItem{EnvType: e.Type, Installed: &installed, Current: &cur, Note: &note}
 	}
 	return upgradeItemOf(e.Type, &installed, &cur, verdict, checkedAt)
@@ -173,7 +174,7 @@ func (s *Service) UpgradeCheck(ctx context.Context) (*UpgradeCheckData, error) {
 	for i := range Catalog {
 		e := &Catalog[i]
 		if !ch.Available {
-			note := "包管理器通道不可用"
+			note := i18n.T(ctx, "包管理器通道不可用", "Package manager channel is unavailable")
 			items = append(items, UpgradeCheckItem{EnvType: e.Type, Note: &note})
 			continue
 		}
@@ -192,7 +193,7 @@ func (s *Service) versionsVerdict(ctx context.Context, envType, family, pkg, cur
 		return s.pack.UpgradeCheck(cctx, family, pkg, current)
 	}, s.clock)
 	if err != nil {
-		v := "检测失败：" + err.Error()
+		v := i18n.T(ctx, "检测失败："+err.Error(), "Detection failed: "+err.Error())
 		return nil, nil, &v
 	}
 	if verdict.Latest != "" {

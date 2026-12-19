@@ -60,23 +60,30 @@ func (f fakeArchEngines) InstanceArchive(_ context.Context, id int64) (InstanceA
 	return InstanceArchiveInfo{Found: true, Engine: engine, ConnMode: cm, InstanceName: "inst"}, nil
 }
 
-// TestBackupEligibilityGate 可备份引擎门槛（I-12/D-18）：redis 拒、mongodb
-// socket 拒、mongodb tcp 与 mysql 族放行（保存期前移，CB_001 字段错误文案）。
+// TestBackupEligibilityGate 可备份引擎门槛（I-12/D-18；v2.3 扩 postgres）：
+// redis 拒、mongodb/postgres socket 拒、mongodb/postgres tcp 与 mysql 族放行
+// （保存期前移，CB_001 字段错误中英双语文案）。
 func TestBackupEligibilityGate(t *testing.T) {
 	env := newEnv(t, "")
 	env.svc.instArchive = fakeArchEngines{engines: map[int64]string{
 		1: "redis", 2: "mongodb", 3: "mongodb", 4: "mariadb",
-	}, connModes: map[int64]string{2: "socket", 3: "tcp"}}
+		5: "postgres", 6: "postgres", 7: "mysql",
+	}, connModes: map[int64]string{2: "socket", 3: "tcp", 5: "tcp", 6: "socket"}}
 	ctx := context.Background()
 	cases := []struct {
-		id      int64
-		allowed bool
-		contain string
+		id        int64
+		allowed   bool
+		contain   string
+		containEn string
 	}{
-		{1, false, "Redis 实例不支持作为备份源"},
-		{2, false, "socket 连接方式的 MongoDB 实例暂不支持备份"},
-		{3, true, ""},
-		{4, true, ""},
+		{1, false, "Redis 实例不支持作为备份源", "Redis instances cannot be used as a backup source"},
+		{2, false, "socket 连接方式的 MongoDB 实例暂不支持备份", "Socket-mode MongoDB instances cannot be backed up yet"},
+		{3, true, "", ""},
+		{4, true, "", ""},
+		{5, true, "", ""},
+		{6, false, "socket 连接方式的 PostgreSQL 实例暂不支持备份，请改用 TCP 连接方式的实例档案",
+			"Socket-mode PostgreSQL instances cannot be backed up yet; please use a TCP instance profile instead"},
+		{7, true, "", ""},
 	}
 	for _, tc := range cases {
 		req := validReq()
@@ -88,15 +95,41 @@ func TestBackupEligibilityGate(t *testing.T) {
 			}
 			continue
 		}
-		msg := ""
+		var fe errcode.FieldError
 		if ec != nil {
 			if vd, ok := ec.Data().(errcode.ValidationData); ok && len(vd.Fields) > 0 {
-				msg = vd.Fields[0].Message
+				fe = vd.Fields[0]
 			}
 		}
-		if ec == nil || ec.Symbol() != "CB_001" || !strings.Contains(msg, tc.contain) {
-			t.Fatalf("instance %d: ec = %v (msg=%q), want CB_001 containing %q", tc.id, ec, msg, tc.contain)
+		if ec == nil || ec.Symbol() != "CB_001" || !strings.Contains(fe.Message, tc.contain) {
+			t.Fatalf("instance %d: ec = %v (msg=%q), want CB_001 containing %q", tc.id, ec, fe.Message, tc.contain)
 		}
+		if tc.containEn != "" && !strings.Contains(fe.MessageEn, tc.containEn) {
+			t.Fatalf("instance %d: en msg = %q, want containing %q", tc.id, fe.MessageEn, tc.containEn)
+		}
+		if fe.Field != "sourceItems" {
+			t.Fatalf("instance %d: field = %q, want sourceItems", tc.id, fe.Field)
+		}
+	}
+}
+
+// TestBackupEligibilityPostgresLocalized 英文请求下 postgres socket 文案为英文。
+func TestBackupEligibilityPostgresLocalized(t *testing.T) {
+	env := newEnv(t, "")
+	env.svc.instArchive = fakeArchEngines{engines: map[int64]string{6: "postgres"}, connModes: map[int64]string{6: "socket"}}
+	req := validReq()
+	req.SourceItems = []SourceItemReq{{Type: "database", InstanceID: 6}}
+	_, ec := env.svc.validateJobDef(context.Background(), req)
+	if ec == nil || ec.Symbol() != "CB_001" {
+		t.Fatalf("ec = %v, want CB_001", ec)
+	}
+	loc := ec.Localized("en-US")
+	vd, ok := loc.Data().(errcode.ValidationData)
+	if !ok || len(vd.Fields) == 0 {
+		t.Fatalf("localized data = %#v", loc.Data())
+	}
+	if vd.Fields[0].Message != "Socket-mode PostgreSQL instances cannot be backed up yet; please use a TCP instance profile instead" {
+		t.Fatalf("en message = %q", vd.Fields[0].Message)
 	}
 }
 

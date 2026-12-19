@@ -22,10 +22,13 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
 )
 
@@ -43,8 +46,9 @@ var ErrArtifactMissing = errors.New("backupx: artifact missing")
 // SourceSpec 是执行期源项（service 从 job 定义+实例档案组装；整实例全库项
 // Database 为空，执行期经 DumpSource.DatabaseNames 展开，A-C6；v2.0：Engine
 // 驱动 database 项执行分流——mysql/mariadb=mysqldump 流、mongodb=mongodump
-// 归档〔整实例单归档不逐库展开，D-17〕；存量 manifest 无 engine 字段读为
-// null——空值 omitempty）。
+// 归档〔整实例单归档不逐库展开，D-17〕；v2.3：postgres=pg_dump 直接落
+// db-{实例名}-{库名}.sql.gz，整实例按 DatabaseNames 逐库展开，D-20；
+// 存量 manifest 无 engine 字段读为 null——空值 omitempty）。
 // Ref 是契约引用字段（§4.1.4 sourceSummary/§4.2.4 detail sources 共用形状
 // {type, ref}，Gate 2 E1 修复）：site_dir→目录路径 / database→「实例名·库名」
 // ——manifest 快照落盘，detail.sources 经 manifest 语义外发（A-C5）。
@@ -55,7 +59,7 @@ type SourceSpec struct {
 	InstanceID   int64  `json:"instanceId,omitempty"`
 	InstanceName string `json:"instanceName,omitempty"` // 档案显示名（产物命名用）
 	Database     string `json:"database,omitempty"`
-	Engine       string `json:"engine,omitempty"` // db_engine（v2.0；mysql|mariadb|mongodb）
+	Engine       string `json:"engine,omitempty"` // db_engine（v2.0；mysql|mariadb|mongodb；v2.3 +postgres）
 }
 
 // SourceRef 组装 site_dir 项引用串（目录路径原样，E1）。
@@ -117,46 +121,69 @@ type ExecResult struct {
 
 // DumpSource 是 database-mgmt OHS 消费契约（§3.2 DbGateway.DumpDatabase 消费
 // 登记：导出流 + 实况库清单；v2.0 扩 MongoDumpTarget——MongoDB 连接信息与
-// 0600 临时密码文件，§4.10 OHS；实现=service/dbmgmt.Service，main 装配注入）。
+// 0600 临时密码文件，§4.10 OHS；v2.3 扩 PgDumpTarget——PostgreSQL 连接信息
+// 与 0600 临时密码文件（PGPASSFILE 形态），D-20/D-31；实现=service/dbmgmt.Service，
+// main 装配注入）。
 type DumpSource interface {
 	// DumpStream 单库导出流（凭据解密在 database-mgmt 域内完成）。
 	DumpStream(ctx context.Context, instanceID int64, database string) (io.ReadCloser, error)
-	// DatabaseNames 实况库清单（整实例全库展开，已滤系统库）。
+	// DatabaseNames 实况库清单（整实例全库展开，已滤系统库；v2.3 扩 postgres）。
 	DatabaseNames(ctx context.Context, instanceID int64) ([]string, error)
 	// MongoDumpTarget MongoDB 连接信息与登录信息（临时密码文件形态：路径跨
 	// 边界、内容不跨边界——调用方把 PasswordFile 传给 mongodump --config，
 	// 进程退出后必须调用 Release，D-17）。
 	MongoDumpTarget(ctx context.Context, instanceID int64) (MongoDumpTarget, error)
+	// PgDumpTarget PostgreSQL 连接信息与登录信息（临时密码文件形态：调用方
+	// 以环境变量 PGPASSFILE 传路径给 pg_dump，进程退出后必须调用 Release，
+	// D-20/D-31）。
+	PgDumpTarget(ctx context.Context, instanceID int64) (PgDumpTarget, error)
 }
 
 // MongoDumpTarget 别名引用提供方定义（单一定义在 dbmgmt——§4.10 OHS 契约块；
 // dbtools ReadyInfo 先例）。
 type MongoDumpTarget = dbmgmtsvc.MongoDumpTarget
 
+// PgDumpTarget 别名引用提供方定义（单一定义在 dbmgmt——§4.10 OHS 契约块，
+// D-31）。
+type PgDumpTarget = dbmgmtsvc.PgDumpTarget
+
 // Executor 是 BackupExecutor 实现。
 type Executor struct {
 	rsyncBin       string
 	mongodumpBin   string // mongodump 二进制（配置键 cron.mongodump_bin；LookPath 预解析）
 	mongoLookupErr error  // mongodump 未检出原因（MongoDB 源执行时如实失败，不预阻断）
+	pgDumpBin      string // pg_dump 二进制（配置键 cron.pg_dump_bin；LookPath 预解析）
+	pgLookupErr    error  // pg_dump 未检出原因（PostgreSQL 源执行时如实失败，不预阻断）
 	dump           DumpSource
 	clock          func() time.Time
 }
 
-// NewExecutor 构造（rsyncBin 默认 "rsync"；mongodumpBin 默认 "mongodump"，
-// 经 exec.LookPath 预解析——缺失不阻断非 MongoDB 源备份，D-17；dump 为
-// database-mgmt OHS 视图）。
-func NewExecutor(rsyncBin, mongodumpBin string, dump DumpSource) *Executor {
+// NewExecutor 构造（rsyncBin 默认 "rsync"；mongodumpBin 默认 "mongodump"、
+// pgDumpBin 默认 "pg_dump"，均经 exec.LookPath 预解析——缺失不阻断其他引擎
+// 源备份，D-17/D-20；dump 为 database-mgmt OHS 视图）。
+func NewExecutor(rsyncBin, mongodumpBin, pgDumpBin string, dump DumpSource) *Executor {
 	if rsyncBin == "" {
 		rsyncBin = "rsync"
 	}
 	if mongodumpBin == "" {
 		mongodumpBin = "mongodump"
 	}
-	e := &Executor{rsyncBin: rsyncBin, mongodumpBin: mongodumpBin, dump: dump, clock: time.Now}
+	if pgDumpBin == "" {
+		pgDumpBin = "pg_dump"
+	}
+	e := &Executor{
+		rsyncBin: rsyncBin, mongodumpBin: mongodumpBin, pgDumpBin: pgDumpBin,
+		dump: dump, clock: time.Now,
+	}
 	if p, err := exec.LookPath(mongodumpBin); err != nil {
 		e.mongoLookupErr = err
 	} else {
 		e.mongodumpBin = p
+	}
+	if p, err := exec.LookPath(pgDumpBin); err != nil {
+		e.pgLookupErr = err
+	} else {
+		e.pgDumpBin = p
 	}
 	return e
 }
@@ -226,7 +253,9 @@ func (e *Executor) executeStaging(ctx context.Context, spec JobSpec, staging str
 		case KindDatabase:
 			// v2.0（D-17）：MongoDB 源执行分流——mongodump 归档，指定库项
 			// mongo-{实例名}-{库名}.archive.gz、整实例项单归档（不逐库展开）；
-			// 其余引擎沿既有逐库导出流（DatabaseNames 执行期展开 A-C6）。
+			// v2.3（D-20）：PostgreSQL 源走 pg_dump 直接落盘
+			// db-{实例名}-{库名}.sql.gz（整实例按 DatabaseNames 逐库展开，与
+			// MySQL 族同口径）；其余引擎沿既有逐库导出流（A-C6）。
 			if src.Engine == "mongodb" {
 				db := src.Database
 				name := fmt.Sprintf("mongo-%s.archive.gz", sanitizeLabel(src.InstanceName))
@@ -247,6 +276,12 @@ func (e *Executor) executeStaging(ctx context.Context, spec JobSpec, staging str
 			if src.Database == "" { // 整实例全库：执行期展开（A-C6）
 				names, err := e.dump.DatabaseNames(ctx, src.InstanceID)
 				if err != nil {
+					// 实例未就绪（提供方 DBM 语义）等：errcode 原因按 ctx 语言展开。
+					var ec *errcode.Error
+					if errors.As(err, &ec) {
+						return ExecResult{}, fmt.Errorf("database %s: list databases: %s",
+							src.InstanceName, localizedErrMessage(ctx, err))
+					}
 					return ExecResult{}, fmt.Errorf("database %s: list databases: %w", src.InstanceName, err)
 				}
 				if len(names) == 0 {
@@ -256,7 +291,13 @@ func (e *Executor) executeStaging(ctx context.Context, spec JobSpec, staging str
 			}
 			for _, db := range dbs {
 				name := fmt.Sprintf("db-%s-%s.sql.gz", sanitizeLabel(src.InstanceName), sanitizeLabel(db))
-				size, err := e.dumpOne(ctx, staging, name, src.InstanceID, db)
+				var size int64
+				var err error
+				if src.Engine == "postgres" {
+					size, err = e.pgDumpOne(ctx, staging, name, src.InstanceID, db)
+				} else {
+					size, err = e.dumpOne(ctx, staging, name, src.InstanceID, db)
+				}
 				if err != nil {
 					return ExecResult{}, fmt.Errorf("database %s/%s: %w", src.InstanceName, db, err)
 				}
@@ -298,12 +339,16 @@ func (e *Executor) executeStaging(ctx context.Context, spec JobSpec, staging str
 // database tools 100.3 及以上）/ 实例未就绪（提供方 DBM 语义）/ stderr 首行。
 func (e *Executor) mongoDumpOne(ctx context.Context, staging, name string, instanceID int64, database string) (int64, error) {
 	if e.mongoLookupErr != nil {
-		return 0, fmt.Errorf("mongodump 不可用（未在 PATH 检出 %q，请安装 MongoDB Database Tools 100.3 及以上）: %v",
+		return 0, fmt.Errorf(i18n.T(ctx,
+			"mongodump 不可用（未在 PATH 检出 %q，请安装 MongoDB Database Tools 100.3 及以上）: %v",
+			"mongodump is unavailable (not found in PATH: %q; install MongoDB Database Tools 100.3 or later): %v"),
 			e.mongodumpBin, e.mongoLookupErr)
 	}
 	t, err := e.dump.MongoDumpTarget(ctx, instanceID)
 	if err != nil {
-		return 0, fmt.Errorf("获取 MongoDB 连接信息: %w", err)
+		return 0, fmt.Errorf(i18n.T(ctx,
+			"获取 MongoDB 连接信息: %v", "get MongoDB connection info: %v"),
+			localizedErrMessage(ctx, err))
 	}
 	if t.Release != nil {
 		defer t.Release() // 进程退出（含失败）后删除临时密码文件（D-17 边界义务）
@@ -324,7 +369,7 @@ func (e *Executor) mongoDumpOne(ctx context.Context, staging, name string, insta
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return 0, classifyMongoDumpFailure(err, stderr.String())
+		return 0, classifyMongoDumpFailure(ctx, err, stderr.String())
 	}
 	st, err := os.Stat(out)
 	if err != nil {
@@ -335,7 +380,7 @@ func (e *Executor) mongoDumpOne(ctx context.Context, staging, name string, insta
 
 // classifyMongoDumpFailure mongodump 退出码/stderr 归一为可读失败原因
 // （MongoDumper 领域服务语义，§4.2.1；--config 不被识别=database tools 过旧）。
-func classifyMongoDumpFailure(runErr error, stderr string) error {
+func classifyMongoDumpFailure(ctx context.Context, runErr error, stderr string) error {
 	line := stderr
 	if i := strings.IndexByte(line, '\n'); i >= 0 {
 		line = line[:i]
@@ -346,11 +391,150 @@ func classifyMongoDumpFailure(runErr error, stderr string) error {
 		if strings.Contains(low, "config") && (strings.Contains(low, "unknown") ||
 			strings.Contains(low, "unrecognized") || strings.Contains(low, "parse") ||
 			strings.Contains(low, "not supported") || strings.Contains(low, "invalid option")) {
-			return fmt.Errorf("mongodump 版本过旧（不支持 --config），需 MongoDB Database Tools 100.3 及以上: %s", line)
+			return fmt.Errorf(i18n.T(ctx,
+				"mongodump 版本过旧（不支持 --config），需 MongoDB Database Tools 100.3 及以上: %s",
+				"mongodump is too old (does not support --config); MongoDB Database Tools 100.3 or later is required: %s"), line)
 		}
-		return fmt.Errorf("mongodump 失败: %s", line)
+		return fmt.Errorf(i18n.T(ctx, "mongodump 失败: %s", "mongodump failed: %s"), line)
 	}
-	return fmt.Errorf("mongodump 失败: %v", runErr)
+	return fmt.Errorf(i18n.T(ctx, "mongodump 失败: %v", "mongodump failed: %v"), runErr)
+}
+
+// pgDumpOne PostgreSQL 单库备份（v2.3/D-20）：取 PgDumpTarget（登录信息在
+// database-mgmt 域内解密并落 0600 临时密码文件）→ pg_dump --version 探测
+// （主版本 < 14 拒绝）→ 参数数组执行 pg_dump（R-08；PGPASSFILE 环境变量仅
+// 传文件路径，密码不进 argv/env 值/日志）→ stdout 经 gzip 落产物 → 进程
+// 退出（含失败）后 Release 删除临时文件；失败清理半成品。失败原因可辨且
+// 双语：未找到 pg_dump / 版本不适 / 实例未就绪（提供方 DBM 语义）/ stderr 首行。
+func (e *Executor) pgDumpOne(ctx context.Context, staging, name string, instanceID int64, database string) (int64, error) {
+	if e.pgLookupErr != nil {
+		return 0, errors.New(i18n.T(ctx,
+			"未找到 pg_dump，请安装 postgresql-client",
+			"pg_dump not found, please install postgresql-client"))
+	}
+	t, err := e.dump.PgDumpTarget(ctx, instanceID)
+	if err != nil {
+		return 0, fmt.Errorf(i18n.T(ctx, "获取 PostgreSQL 连接信息: %v", "get PostgreSQL connection info: %v"),
+			localizedErrMessage(ctx, err))
+	}
+	if t.Release != nil {
+		defer t.Release() // 进程退出（含失败）后删除临时密码文件（D-20 边界义务）
+	}
+	if err := e.checkPgDumpVersion(ctx); err != nil {
+		return 0, err
+	}
+	out := filepath.Join(staging, name)
+	outFile, err := os.Create(out)
+	if err != nil {
+		return 0, fmt.Errorf("create artifact: %w", err)
+	}
+	gz := gzip.NewWriter(outFile)
+	args := []string{
+		"--no-password",
+		"--host=127.0.0.1",
+		"--port=" + strconv.Itoa(t.Port),
+		"--username=" + t.Username,
+		"--dbname=" + database,
+		"--no-owner",
+		"--no-privileges",
+	}
+	cmd := exec.CommandContext(ctx, e.pgDumpBin, args...) // 字面量参数数组（R-08）
+	cmd.Env = append(os.Environ(), "PGPASSFILE="+t.PasswordFile)
+	cmd.Stdout = gz
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	runErr := cmd.Run()
+	gzErr := gz.Close()
+	closeErr := outFile.Close()
+	if runErr != nil {
+		_ = os.Remove(out) // 失败清理半成品（I-04 failure 不可下载）
+		return 0, classifyPgDumpFailure(ctx, runErr, stderr.String())
+	}
+	if gzErr != nil {
+		_ = os.Remove(out)
+		return 0, fmt.Errorf("gzip close: %w", gzErr)
+	}
+	if closeErr != nil {
+		_ = os.Remove(out)
+		return 0, fmt.Errorf("close artifact: %w", closeErr)
+	}
+	st, err := os.Stat(out)
+	if err != nil {
+		return 0, fmt.Errorf("stat artifact: %w", err)
+	}
+	return st.Size(), nil
+}
+
+// checkPgDumpVersion 以 `pg_dump --version` 探测主版本；< 14 或无法识别 →
+// 版本不适（D-20 失败原因可辨）。每次执行探测（本地快速、无状态缓存——避免
+// 二进制替换后沿用旧结论）。
+func (e *Executor) checkPgDumpVersion(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, e.pgDumpBin, "--version")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf(i18n.T(ctx, "查询 pg_dump 版本失败: %v", "failed to query pg_dump version: %v"), err)
+	}
+	major, ok := parsePgDumpMajorVersion(string(out))
+	if !ok || major < 14 {
+		return errors.New(i18n.T(ctx,
+			"pg_dump 版本不适，需 14 及以上",
+			"pg_dump version is not supported; version 14 or later is required"))
+	}
+	return nil
+}
+
+var pgDumpVersionRe = regexp.MustCompile(`(?i)pg_dump\s*\(PostgreSQL\)\s*(\d+)`)
+
+// parsePgDumpMajorVersion 从 `pg_dump --version` 输出解析主版本（典型形态
+// `pg_dump (PostgreSQL) 16.4`；无法匹配时退化为扫描首个 `数字.` 段）。
+func parsePgDumpMajorVersion(out string) (int, bool) {
+	if m := pgDumpVersionRe.FindStringSubmatch(out); len(m) == 2 {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			return n, true
+		}
+	}
+	for i := 0; i < len(out); i++ {
+		if out[i] < '0' || out[i] > '9' {
+			continue
+		}
+		j := i
+		for j < len(out) && out[j] >= '0' && out[j] <= '9' {
+			j++
+		}
+		if j < len(out) && out[j] == '.' {
+			if n, err := strconv.Atoi(out[i:j]); err == nil {
+				return n, true
+			}
+		}
+		i = j - 1
+	}
+	return 0, false
+}
+
+// classifyPgDumpFailure pg_dump 退出码/stderr 归一为可读失败原因（PgDumper
+// 领域语义；stderr 首行原样透传——外部命令原始输出不翻译，前缀按请求语言）。
+func classifyPgDumpFailure(ctx context.Context, runErr error, stderr string) error {
+	line := stderr
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line = line[:i]
+	}
+	line = strings.TrimSpace(line)
+	if line != "" {
+		return fmt.Errorf(i18n.T(ctx, "pg_dump 失败: %s", "pg_dump failed: %s"), line)
+	}
+	return fmt.Errorf(i18n.T(ctx, "pg_dump 失败: %v", "pg_dump failed: %v"), runErr)
+}
+
+// localizedErrMessage 将提供方 errcode 按 ctx 语言展开（保留 symbol 便于
+// 失败原因仍是机器可辨的 DBM 码；非 errcode 原样返回）。外部命令原始输出等
+// 仍按原文透传。
+func localizedErrMessage(ctx context.Context, err error) string {
+	var ec *errcode.Error
+	if errors.As(err, &ec) {
+		loc := ec.Localized(i18n.FromContext(ctx))
+		return loc.Symbol() + ": " + loc.Message()
+	}
+	return err.Error()
 }
 
 // cleanupPartial 失败清理（best-effort）：暂存目录连同其 job 级父目录（local；
@@ -371,7 +555,7 @@ func (e *Executor) cleanupPartial(ctx context.Context, spec JobSpec, staging, fi
 func (e *Executor) dumpOne(ctx context.Context, staging, name string, instanceID int64, db string) (int64, error) {
 	stream, err := e.dump.DumpStream(ctx, instanceID, db)
 	if err != nil {
-		return 0, fmt.Errorf("dump open: %w", err)
+		return 0, fmt.Errorf("dump open: %s", localizedErrMessage(ctx, err))
 	}
 	defer func() { _ = stream.Close() }()
 	out, err := os.Create(filepath.Join(staging, name))

@@ -15,6 +15,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
@@ -34,8 +35,9 @@ type Service struct {
 	busy     *BusyTable
 	clock    clockNow
 
-	// dataDir 面板数据目录（v0.7 MongoDumpTarget 临时密码文件专用子目录的
-	// 落位基准，§4.10；SetDataDir 由 main 装配注入；测试可注入临时目录）。
+	// dataDir 面板数据目录（v0.7 MongoDumpTarget / v2.8 PgDumpTarget 临时密码
+	// 文件专用子目录的落位基准，§4.10；SetDataDir 由 main 装配注入；测试可注入
+	// 临时目录）。
 	dataDir string
 
 	// 引擎引导窄接口（v2.2 安装后配置就绪 OHS，§4.6；SetBootstrapAdapters 注入，
@@ -106,10 +108,12 @@ const (
 	familyMySQL dbFamily = iota
 	familyRedis
 	familyMongo
+	familyPostgres // v2.8：PostgreSQL 备份 OHS/PgDumpTarget 前置链（D-31）
 )
 
 // checkEngine 引擎匹配（DBM_018：mysql 族接口要求 engine∈mysql/mariadb；
-// redis 族接口要求 engine=redis；mongo 族接口要求 engine=mongodb）。
+// redis 族接口要求 engine=redis；mongo 族接口要求 engine=mongodb；
+// postgres 族接口要求 engine=postgres）。
 func checkEngine(inst *storedb.Instance, family dbFamily) error {
 	switch family {
 	case familyMySQL:
@@ -122,6 +126,10 @@ func checkEngine(inst *storedb.Instance, family dbFamily) error {
 		}
 	case familyMongo:
 		if inst.Engine != storedb.EngineMongoDB {
+			return errcode.ErrDBMEngineMismatch
+		}
+	case familyPostgres:
+		if !storedb.IsPostgresEngine(inst.Engine) {
 			return errcode.ErrDBMEngineMismatch
 		}
 	}
@@ -152,7 +160,8 @@ func (s *Service) governTargetByID(ctx context.Context, id int64, family dbFamil
 	if inst.ConnState != storedb.ConnStateReachable {
 		return nil, dbconn.Target{}, dbconn.Creds{},
 			errcode.ErrDBMInstanceUnreachable.WithData(map[string]string{
-				"reason": "连接状态 unreachable；实例启停归服务管理模块"})
+				"reason": i18n.T(ctx, "连接状态 unreachable；实例启停归服务管理模块",
+					"Connection state is unreachable; instance start/stop is managed by Service Management")})
 	}
 	if !inst.CredentialsSet() {
 		return nil, dbconn.Target{}, dbconn.Creds{},

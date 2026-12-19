@@ -9,6 +9,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/envpack"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
 )
 
@@ -58,19 +59,22 @@ func (s *Service) PackageVersions(ctx context.Context, envType, manager, package
 	defer cancel()
 	var list []string
 	var latest string
-	fail := func(reason string) (*PackageVersionsData, error) {
+	fail := func(zh, en string) (*PackageVersionsData, error) {
 		return nil, errcode.ErrEnvPackageVersionListFailed.WithData(map[string]any{
-			"envType": envType, "manager": pc.manager, "packageName": packageName, "reason": reason})
+			"envType": envType, "manager": pc.manager, "packageName": packageName,
+			"reason": i18n.T(ctx, zh, en)})
 	}
 	switch pc.manager {
 	case storeenv.ManagerDistro:
 		vers, err := s.pack.ListVersions(cctx, pc.family, packageName)
 		if err != nil {
-			return fail("查询仓库可用版本失败：" + firstLineOf(err.Error()))
+			return fail("查询仓库可用版本失败："+firstLineOf(err.Error()),
+				"Failed to query available versions from the repository: "+firstLineOf(err.Error()))
 		}
 		list = s.orderDistroVersions(cctx, pc.family, vers)
 		if len(list) == 0 {
-			return fail("仓库里没有这个包的可用版本，请确认包名")
+			return fail("仓库里没有这个包的可用版本，请确认包名",
+				"No available versions for this package in the repository; check the package name")
 		}
 		latest = list[0]
 	case storeenv.ManagerPip:
@@ -78,25 +82,29 @@ func (s *Service) PackageVersions(ctx context.Context, envType, manager, package
 		if err != nil {
 			// pip 对「包在源里不存在」与「源不可达」报同一句 No matching distribution
 			// found——失败原因只能如实合写（附 pip 的输出尾行）。
-			detail := "pip 命令执行失败"
+			detailZh, detailEn := "pip 命令执行失败", "pip command failed"
 			var pe *envpack.PipIndexError
 			if errors.As(err, &pe) && pe.Detail != "" {
-				detail = pe.Detail
+				detailZh, detailEn = pe.Detail, pe.Detail
 			}
-			return fail("包在 pip 源里不存在，或源不可达：" + detail)
+			return fail("包在 pip 源里不存在，或源不可达："+detailZh,
+				"Package not found in the pip index, or the index is unreachable: "+detailEn)
 		}
 		list, latest = vers, vers[0]
 	default: // npm / bun / pnpm 三通道共用 npm 源包元数据
 		reg, err := s.pack.NpmRegistryVersions(cctx, packageName)
 		switch {
 		case errors.Is(err, envpack.ErrPackageNotFound):
-			return fail("npm 源里没有这个包，请确认包名")
+			return fail("npm 源里没有这个包，请确认包名",
+				"Package not found in the npm registry; check the package name")
 		case err != nil:
-			return fail("查询 npm 源失败：" + firstLineOf(err.Error()))
+			return fail("查询 npm 源失败："+firstLineOf(err.Error()),
+				"Failed to query the npm registry: "+firstLineOf(err.Error()))
 		}
 		list = stableFirst(reverseStrings(reg.Versions))
 		if len(list) == 0 {
-			return fail("npm 源里没有这个包的可用版本")
+			return fail("npm 源里没有这个包的可用版本",
+				"No available versions for this package in the npm registry")
 		}
 		latest = reg.Latest
 	}
@@ -111,7 +119,7 @@ func (s *Service) PackageVersions(ctx context.Context, envType, manager, package
 	if latest != "" {
 		data.Latest = &latest
 	}
-	if note := truncateVersions(&list); note != "" {
+	if note := truncateVersions(ctx, &list); note != "" {
 		data.Note = &note
 	}
 	for _, v := range list {
@@ -149,12 +157,14 @@ func isNpmPrerelease(v string) bool {
 
 // truncateVersions 新→旧截取到 PkgVersionsMax（超出在 note 说明；返回注记，空串=无。
 // v1.10 起列表按稳定版优先排序，截断说明同步写明）。
-func truncateVersions(list *[]string) string {
+func truncateVersions(ctx context.Context, list *[]string) string {
 	if len(*list) <= PkgVersionsMax {
 		return ""
 	}
 	*list = (*list)[:PkgVersionsMax]
-	return fmt.Sprintf("可用版本超过 %d 个，仅显示前 %d 个（稳定版优先，测试版在后）", PkgVersionsMax, PkgVersionsMax)
+	return i18n.T(ctx,
+		fmt.Sprintf("可用版本超过 %d 个，仅显示前 %d 个（稳定版优先，测试版在后）", PkgVersionsMax, PkgVersionsMax),
+		fmt.Sprintf("More than %d versions are available; showing only the first %d (stable versions first, prereleases after)", PkgVersionsMax, PkgVersionsMax))
 }
 
 // orderDistroVersions 仓库版本列表规整为新→旧：apt-cache madison 本身新→旧；

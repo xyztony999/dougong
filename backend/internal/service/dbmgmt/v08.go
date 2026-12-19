@@ -13,6 +13,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
 	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
 )
@@ -50,7 +51,8 @@ func (s *Service) governRelationalByID(ctx context.Context, id int64) (*storedb.
 	if inst.ConnState != storedb.ConnStateReachable {
 		return nil, dbconn.Target{}, dbconn.Creds{},
 			errcode.ErrDBMInstanceUnreachable.WithData(map[string]string{
-				"reason": "连接状态 unreachable；实例启停归服务管理模块"})
+				"reason": i18n.T(ctx, "连接状态 unreachable；实例启停归服务管理模块",
+					"Connection state is unreachable; instance start/stop is managed by Service Management")})
 	}
 	if !inst.CredentialsSet() {
 		return nil, dbconn.Target{}, dbconn.Creds{},
@@ -97,12 +99,13 @@ func normalizeSQL(raw string) (string, bool, error) {
 	return body, query, nil
 }
 
-func translateSQLErr(err error) error {
+func translateSQLErr(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errcode.ErrDBMSQLFailed.WithData(map[string]string{"reason": "执行超过 30 秒"})
+		return errcode.ErrDBMSQLFailed.WithData(map[string]string{
+			"reason": i18n.T(ctx, "执行超过 30 秒", "Execution exceeded 30 seconds")})
 	}
 	err = translateGatewayErr(err)
 	if errors.Is(err, dbmysql.ErrQueryFailed) || errors.Is(err, dbpostgres.ErrQueryFailed) {
@@ -111,8 +114,8 @@ func translateSQLErr(err error) error {
 	return err
 }
 
-func fieldErr(field, message string) error {
-	return errcode.ErrValidation.WithFields(errcode.FieldError{Field: field, Message: message})
+func fieldErr(field, zh, en string) error {
+	return errcode.ErrValidation.WithFields(errcode.Field(field, zh, en))
 }
 
 // CreateTable POST /db/table/create。仅 MySQL / MariaDB。
@@ -128,7 +131,7 @@ func (s *Service) CreateTable(ctx context.Context, actor *authsvc.Identity, req 
 		return nil, err
 	}
 	if len(req.Columns) == 0 || len(req.Columns) > 64 {
-		return nil, fieldErr("columns", "请添加 1 到 64 列")
+		return nil, fieldErr("columns", "请添加 1 到 64 列", "Provide 1 to 64 columns")
 	}
 	if err := s.mysqlDatabaseExists(ctx, t, c, req.Database); err != nil {
 		return nil, err
@@ -147,7 +150,7 @@ func (s *Service) CreateTable(ctx context.Context, actor *authsvc.Identity, req 
 			return nil, err
 		}
 		if seen[col.Name] {
-			return nil, fieldErr("columns", "列名重复")
+			return nil, fieldErr("columns", "列名重复", "Duplicate column name")
 		}
 		seen[col.Name] = true
 		sqlType, err := mysqlColumnSQL(col)
@@ -157,10 +160,10 @@ func (s *Service) CreateTable(ctx context.Context, actor *authsvc.Identity, req 
 		if col.PrimaryKey {
 			pkCount++
 			if col.Type == "text" {
-				return nil, fieldErr("columns", "长文本不能作为主键")
+				return nil, fieldErr("columns", "长文本不能作为主键", "TEXT cannot be used as a primary key")
 			}
 			if col.Nullable {
-				return nil, fieldErr("columns", "主键不能为空")
+				return nil, fieldErr("columns", "主键不能为空", "Primary key cannot be null")
 			}
 		}
 		cols = append(cols, dbmysql.ColumnDef{
@@ -170,10 +173,10 @@ func (s *Service) CreateTable(ctx context.Context, actor *authsvc.Identity, req 
 		_ = i
 	}
 	if pkCount > 1 {
-		return nil, fieldErr("columns", "只能有一个主键")
+		return nil, fieldErr("columns", "只能有一个主键", "Only one primary key is allowed")
 	}
 	if err := s.mysql.CreateTable(ctx, t, c, req.Database, req.Table, cols); err != nil {
-		err = translateSQLErr(err)
+		err = translateSQLErr(ctx, err)
 		s.recordAudit(ctx, auditEntry(actor, ActionTableCreated, ObjectTypeDataTable,
 			tableObjectID(inst, req.Database, req.Table), nil, false))
 		return nil, err
@@ -199,7 +202,8 @@ func mysqlColumnSQL(col ColumnSpec) (string, error) {
 			n = 255
 		}
 		if n < 1 || n > 16383 {
-			return "", fieldErr("columns", "短文本长度须为 1 到 16383")
+			return "", fieldErr("columns", "短文本长度须为 1 到 16383",
+				"VARCHAR length must be between 1 and 16383")
 		}
 		return fmt.Sprintf("VARCHAR(%d)", n), nil
 	case "text":
@@ -212,13 +216,15 @@ func mysqlColumnSQL(col ColumnSpec) (string, error) {
 			p, sc = 10, 2
 		}
 		if p < 1 || p > 65 || sc < 0 || sc > 30 || sc > p {
-			return "", fieldErr("columns", "小数的精度须为 1 到 65，小数位数不能超过精度")
+			return "", fieldErr("columns", "小数的精度须为 1 到 65，小数位数不能超过精度",
+				"Decimal precision must be 1 to 65 and scale cannot exceed precision")
 		}
 		return fmt.Sprintf("DECIMAL(%d,%d)", p, sc), nil
 	case "bool":
 		return "BOOLEAN", nil
 	default:
-		return "", fieldErr("columns", "列类型只支持整数、大整数、短文本、长文本、日期时间、小数、是否")
+		return "", fieldErr("columns", "列类型只支持整数、大整数、短文本、长文本、日期时间、小数、是否",
+			"Column type must be int, bigint, varchar, text, datetime, decimal, or bool")
 	}
 }
 
@@ -233,7 +239,7 @@ func (s *Service) InsertRow(ctx context.Context, actor *authsvc.Identity, req Ro
 		return nil, err
 	}
 	if len(req.Values) == 0 {
-		return nil, fieldErr("values", "请至少填写一列")
+		return nil, fieldErr("values", "请至少填写一列", "Provide at least one column")
 	}
 	known := map[string]bool{}
 	for _, col := range cols {
@@ -245,15 +251,17 @@ func (s *Service) InsertRow(ctx context.Context, actor *authsvc.Identity, req Ro
 			return nil, err
 		}
 		if !known[name] {
-			return nil, fieldErr("values", fmt.Sprintf("列 %s 不在这张表里", name))
+			return nil, fieldErr("values", fmt.Sprintf("列 %s 不在这张表里", name),
+				fmt.Sprintf("Column %s is not in this table", name))
 		}
 		if v != nil {
 			text, ok := v.(string)
 			if !ok {
-				return nil, fieldErr("values", "列值须为文本或空")
+				return nil, fieldErr("values", "列值须为文本或空", "Column value must be text or empty")
 			}
 			if utf8.RuneCountInString(text) > maxCellRunes {
-				return nil, fieldErr("values", "单个值最长 1048576 个字符")
+				return nil, fieldErr("values", "单个值最长 1048576 个字符",
+					"A single value can be at most 1048576 characters")
 			}
 		}
 		names = append(names, name)
@@ -265,7 +273,7 @@ func (s *Service) InsertRow(ctx context.Context, actor *authsvc.Identity, req Ro
 	}
 	affected, err := s.mysql.InsertRow(ctx, t, c, req.Database, req.Table, names, values)
 	if err != nil {
-		err = translateSQLErr(err)
+		err = translateSQLErr(ctx, err)
 		s.recordAudit(ctx, auditEntry(actor, ActionRowInserted, ObjectTypeTableRow,
 			tableObjectID(inst, req.Database, req.Table), map[string]any{"columns": names}, false))
 		return nil, err
@@ -326,7 +334,7 @@ func (s *Service) ExecSQL(ctx context.Context, actor *authsvc.Identity, req SQLE
 	if execErr != nil {
 		s.recordAudit(ctx, auditEntry(actor, ActionSQLExecuted, ObjectTypeSQLStatement,
 			dbObjectID(inst, req.Database), detail, false))
-		return nil, translateSQLErr(execErr)
+		return nil, translateSQLErr(ctx, execErr)
 	}
 	if err := s.txAuditOnly(ctx, auditEntry(actor, ActionSQLExecuted, ObjectTypeSQLStatement,
 		dbObjectID(inst, req.Database), detail, true)); err != nil {
@@ -360,7 +368,8 @@ func (s *Service) SetRedisString(ctx context.Context, actor *authsvc.Identity, r
 		return nil, err
 	}
 	if utf8.RuneCountInString(req.Value) > maxCellRunes {
-		return nil, fieldErr("value", "值最长 1048576 个字符")
+		return nil, fieldErr("value", "值最长 1048576 个字符",
+			"Value can be at most 1048576 characters")
 	}
 	detail := map[string]any{"instanceId": inst.ID, "key": req.Key, "value": snippet(req.Value, auditSnippetRunes)}
 	if err := s.redis.SetString(ctx, t, c, req.Key, req.Value); err != nil {
@@ -382,7 +391,8 @@ func (s *Service) AppendRedisKey(ctx context.Context, actor *authsvc.Identity, r
 		return nil, err
 	}
 	if utf8.RuneCountInString(req.Value) > maxCellRunes {
-		return nil, fieldErr("value", "值最长 1048576 个字符")
+		return nil, fieldErr("value", "值最长 1048576 个字符",
+			"Value can be at most 1048576 characters")
 	}
 	var affected int64
 	switch req.Type {
@@ -392,11 +402,13 @@ func (s *Service) AppendRedisKey(ctx context.Context, actor *authsvc.Identity, r
 		affected, err = s.redis.AppendSet(ctx, t, c, req.Key, req.Value)
 	case "hash":
 		if req.Field == "" || utf8.RuneCountInString(req.Field) > 512 {
-			return nil, fieldErr("field", "哈希字段须为 1 到 512 个字符")
+			return nil, fieldErr("field", "哈希字段须为 1 到 512 个字符",
+				"Hash field must be 1 to 512 characters")
 		}
 		affected, err = s.redis.SetHashField(ctx, t, c, req.Key, req.Field, req.Value)
 	default:
-		return nil, fieldErr("type", "追加类型只支持列表、集合、哈希")
+		return nil, fieldErr("type", "追加类型只支持列表、集合、哈希",
+			"Append type must be list, set, or hash")
 	}
 	detail := map[string]any{
 		"instanceId": inst.ID, "key": req.Key, "type": req.Type,
@@ -441,7 +453,8 @@ func (s *Service) ExpireRedisKey(ctx context.Context, actor *authsvc.Identity, r
 		return nil, err
 	}
 	if req.TTLSec < 0 || req.TTLSec > 2147483647 {
-		return nil, fieldErr("ttlSec", "过期秒数须为 0 到 2147483647")
+		return nil, fieldErr("ttlSec", "过期秒数须为 0 到 2147483647",
+			"TTL seconds must be between 0 and 2147483647")
 	}
 	ok, err := s.redis.ExpireKey(ctx, t, c, req.Key, req.TTLSec)
 	detail := map[string]any{"instanceId": inst.ID, "key": req.Key, "ttlSec": req.TTLSec}
@@ -488,21 +501,22 @@ func (s *Service) postgresCreateDatabase(ctx context.Context, actor *authsvc.Ide
 		return nil, err
 	}
 	if postgresSystemDB[req.Name] {
-		return nil, fieldErr("name", "不能使用这个系统库名")
+		return nil, fieldErr("name", "不能使用这个系统库名", "This system database name cannot be used")
 	}
 	encoding := req.Charset
 	if encoding == "" {
 		encoding = "UTF8"
 	}
 	if !pgEncodingRe.MatchString(encoding) {
-		return nil, fieldErr("charset", "字符集名称不合法")
+		return nil, fieldErr("charset", "字符集名称不合法", "Invalid charset name")
 	}
 	encodings, err := s.postgres.ShowEncodings(ctx, t, c)
 	if err != nil {
 		return nil, translateGatewayErr(err)
 	}
 	if !containsFold(encodings, encoding) {
-		return nil, fieldErr("charset", "字符集不在这个实例支持的列表里")
+		return nil, fieldErr("charset", "字符集不在这个实例支持的列表里",
+			"Charset is not in the list supported by this instance")
 	}
 	exists, err := s.postgres.DatabaseExists(ctx, t, c, req.Name)
 	if err != nil {
@@ -526,7 +540,7 @@ func (s *Service) postgresDeleteDatabase(ctx context.Context, actor *authsvc.Ide
 		return nil, err
 	}
 	if postgresSystemDB[req.Name] {
-		return nil, fieldErr("name", "这个系统库不能删除")
+		return nil, fieldErr("name", "这个系统库不能删除", "This system database cannot be dropped")
 	}
 	exists, err := s.postgres.DatabaseExists(ctx, t, c, req.Name)
 	if err != nil {

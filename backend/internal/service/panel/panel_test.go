@@ -157,7 +157,7 @@ func TestUpdateConfigValidationMatrix(t *testing.T) {
 		{"custom 缺地址（I-P02→PANEL_001）", UpdateConfigRequest{ListenScope: ptr("custom")}, "PANEL_001"},
 		{"custom 地址格式非法（R-14 字段级）", UpdateConfigRequest{ListenScope: ptr("custom"), ListenAddress: ptr("not a host!!")}, "AUTH_012"},
 		{"非 custom 携带地址", UpdateConfigRequest{ListenScope: ptr("all"), ListenAddress: ptr("127.0.0.1")}, "AUTH_012"},
-		{"语言不受支持（I-P08）", UpdateConfigRequest{Lang: ptr("en-US")}, "PANEL_006"},
+		{"语言不受支持（I-P08）", UpdateConfigRequest{Lang: ptr("fr-FR")}, "PANEL_006"},
 		{"httpsMode 非法枚举", UpdateConfigRequest{HTTPSMode: ptr("on")}, "AUTH_012"},
 		{"切 imported 无证书（I-P04）", UpdateConfigRequest{HTTPSMode: ptr("imported")}, "PANEL_003"},
 	}
@@ -205,7 +205,7 @@ func TestUpdateConfigHappyPaths(t *testing.T) {
 	if detail.PendingRestart {
 		t.Fatal("fresh boot must not be pending restart")
 	}
-	if len(detail.Lang.Supported) != 1 || detail.Lang.Supported[0] != LangZhCN {
+	if len(detail.Lang.Supported) != 2 || detail.Lang.Supported[0] != LangZhCN || detail.Lang.Supported[1] != LangEnUS {
 		t.Fatalf("supported langs = %v", detail.Lang.Supported)
 	}
 	startupPort := detail.Listen.Port

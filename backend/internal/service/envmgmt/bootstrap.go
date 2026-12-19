@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
@@ -38,7 +39,9 @@ func (s *Service) runBootstrap(ctx context.Context, task storeenv.Task, ring *ou
 	}
 	if s.bootstrap == nil {
 		s.recordBootstrapAudit(ctx, task, storeenv.BootstrapFailed)
-		return bootstrapResult(storeenv.BootstrapFailed, "数据库管理模块不可用，无法自动初始化", ring, task)
+		return bootstrapResult(storeenv.BootstrapFailed, i18n.T(ctx,
+			"数据库管理模块不可用，无法自动初始化",
+			"Database Management module is unavailable; automatic initialization is not possible"), ring, task)
 	}
 	// 服务就绪：幂等 start 目录 DB 单元（⚠️A15；start 对已运行无副作用，enable
 	// 不强制沿 ⚠️A5）。启动失败不阻断——db-mgmt 引导有界重试等待就绪，最终如实。
@@ -54,7 +57,8 @@ func (s *Service) runBootstrap(ctx context.Context, task storeenv.Task, ring *ou
 	out, err := s.bootstrap.BootstrapAfterInstall(ctx, task.EnvType, task.RequestedBy)
 	if err != nil {
 		s.recordBootstrapAudit(ctx, task, storeenv.BootstrapFailed)
-		return bootstrapResult(storeenv.BootstrapFailed, "引导失败: "+err.Error(), ring, task)
+		return bootstrapResult(storeenv.BootstrapFailed, i18n.T(ctx,
+			"引导失败: "+err.Error(), "Bootstrap failed: "+err.Error()), ring, task)
 	}
 	s.recordBootstrapAudit(ctx, task, out.Status)
 	return bootstrapResult(out.Status, out.Note, ring, task)

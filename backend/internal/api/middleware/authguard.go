@@ -7,6 +7,7 @@ import (
 
 	"github.com/dougong/dougong/internal/api/response"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	"github.com/gin-gonic/gin"
 )
@@ -93,6 +94,15 @@ func AuthRequired(tv TokenVerifier) gin.HandlerFunc {
 			}
 			c.Abort()
 			return
+		}
+		// v0.8.0：会话验证成功后按当前账号语言偏好覆盖请求语言（账号偏好
+		// → 面板全局默认 → zh-CN；无解析器时保持入口处面板默认）。
+		if lr, ok := tv.(interface {
+			UserLanguage(ctx context.Context, userID int64) string
+		}); ok {
+			if lang := lr.UserLanguage(c.Request.Context(), id.UserID); lang != "" {
+				c.Request = c.Request.WithContext(i18n.WithLanguage(c.Request.Context(), lang))
+			}
 		}
 		SetIdentity(c, id)
 		c.Next()

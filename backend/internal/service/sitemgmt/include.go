@@ -7,6 +7,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // 配置加载目录识别（v0.7 D-22，S-68-01）：service 侧消费 nginxx.IncludeDetector
@@ -98,15 +99,19 @@ func (s *Service) coverageDirs(report *nginxx.IncludeReport) []CoverageDir {
 
 // coverageReason 用户可见的自然语言原因（可直接呈现，不带内部编号——Gate 1
 // W-05 订正；status=ok 时 nil）。
-func coverageReason(report *nginxx.IncludeReport) *string {
+func coverageReason(ctx context.Context, report *nginxx.IncludeReport) *string {
 	var msg string
 	switch report.Status {
 	case CoverageStatusUnknown:
 		// 「沿用固定优先级」不再写死进原因：无可写目录时该说法失真
 		//（回退择定与否由 coverage.writableDir/fallback 如实承载）。
-		msg = "无法读取 nginx 主配置（" + report.MainConf + "），不能确认哪些配置目录被加载"
+		msg = i18n.T(ctx,
+			"无法读取 nginx 主配置（"+report.MainConf+"），不能确认哪些配置目录被加载",
+			"Cannot read the nginx main configuration ("+report.MainConf+"); cannot confirm which configuration directories are loaded")
 	case CoverageStatusPartial:
-		msg = "部分被包含的配置文件无法读取或超出解析上限，检测结论按已解析部分给出"
+		msg = i18n.T(ctx,
+			"部分被包含的配置文件无法读取或超出解析上限，检测结论按已解析部分给出",
+			"Some included configuration files cannot be read or exceed the parse limit; the detection result is based on the parsed portion")
 	default:
 		return nil
 	}
@@ -146,8 +151,20 @@ func (s *Service) http01CandidatesLoaded(report *nginxx.IncludeReport, entries [
 // data.reason 说明并建议 DNS-01）。
 type errSiteConfNotLoaded struct{ file string }
 
+func (e *errSiteConfNotLoaded) texts() (zh, en string) {
+	return "相关站点配置文件所在目录未被 nginx 加载（" + e.file + "），无法完成文件验证；请在网站管理页查看提示或改用 DNS-01",
+		"The directory containing the relevant site configuration file is not loaded by nginx (" + e.file + "), so file validation cannot be completed; check the prompt on the Sites page or use DNS-01 instead"
+}
+
 func (e *errSiteConfNotLoaded) Error() string {
-	return "相关站点配置文件所在目录未被 nginx 加载（" + e.file + "），无法完成文件验证；请在网站管理页查看提示或改用 DNS-01"
+	zh, _ := e.texts()
+	return zh
+}
+
+// localized 按请求语言返回失败原因（用于错误响应 data.reason）。
+func (e *errSiteConfNotLoaded) localized(ctx context.Context) string {
+	zh, en := e.texts()
+	return i18n.T(ctx, zh, en)
 }
 
 // isSiteConfNotLoaded 判定错误是否为加载结论导致的注入前置失败。

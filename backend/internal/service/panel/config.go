@@ -26,10 +26,10 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 
 	// D-P08：会话参数载体=配置文件，接口层拒绝 session 字段。
 	if req.Session != nil {
-		return nil, invalid(errcode.FieldError{Field: "session", Message: "会话参数由配置文件管理（改文件+重启），不提供接口修改"})
+		return nil, invalid(errcode.Field("session", "会话参数由配置文件管理（改文件+重启），不提供接口修改", "Session parameters are managed by the configuration file (edit the file and restart); they cannot be modified via this endpoint"))
 	}
 	if !req.AnySet() {
-		return nil, invalid(errcode.FieldError{Field: "body", Message: "未包含任何可更新字段"})
+		return nil, invalid(errcode.Field("body", "未包含任何可更新字段", "No updatable fields provided"))
 	}
 
 	cur, err := s.st.Config().Get(ctx)
@@ -51,7 +51,7 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 				merged.ListenScope = v
 			}
 		default:
-			return nil, invalid(errcode.FieldError{Field: "listenScope", Message: "取值须为 all / localhost / custom"})
+			return nil, invalid(errcode.Field("listenScope", "取值须为 all / localhost / custom", "Must be all, localhost or custom"))
 		}
 	}
 	if req.ListenAddress != nil {
@@ -64,7 +64,7 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 			}
 			merged.ListenAddress = nil
 		} else if !validHost(v) {
-			return nil, invalid(errcode.FieldError{Field: "listenAddress", Message: "监听地址须为合法 IP 或主机名"})
+			return nil, invalid(errcode.Field("listenAddress", "监听地址须为合法 IP 或主机名", "Listen address must be a valid IP or hostname"))
 		} else {
 			if cur.ListenAddress == nil || *cur.ListenAddress != v {
 				changes.ListenAddress = &v
@@ -80,10 +80,9 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 	if req.ListenPort != nil {
 		v := *req.ListenPort
 		if v < ListenPortMin || v > ListenPortMax {
-			return nil, invalid(errcode.FieldError{
-				Field:   "listenPort",
-				Message: fmt.Sprintf("监听端口须在 %d..%d 范围内", ListenPortMin, ListenPortMax),
-			})
+			return nil, invalid(errcode.Field("listenPort",
+				fmt.Sprintf("监听端口须在 %d..%d 范围内", ListenPortMin, ListenPortMax),
+				fmt.Sprintf("Listen port must be within %d..%d", ListenPortMin, ListenPortMax)))
 		}
 		if v != cur.ListenPort {
 			changes.ListenPort = &v
@@ -137,7 +136,7 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 				modeTransition = v
 			}
 		default:
-			return nil, invalid(errcode.FieldError{Field: "httpsMode", Message: "取值须为 off / self_signed / imported / acme"})
+			return nil, invalid(errcode.Field("httpsMode", "取值须为 off / self_signed / imported / acme", "Must be off, self_signed, imported or acme"))
 		}
 	}
 	if req.UpdateCheck != nil {
@@ -151,7 +150,7 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 	if req.Lang != nil {
 		v := strings.TrimSpace(*req.Lang)
 		if v == "" {
-			return nil, invalid(errcode.FieldError{Field: "lang", Message: "界面语言不能为空"})
+			return nil, invalid(errcode.Field("lang", "界面语言不能为空", "Interface language cannot be empty"))
 		}
 		if v != cur.Lang {
 			changes.Lang = &v
@@ -169,10 +168,9 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 	} else {
 		// 本次请求携带非空地址而结果态 scope 非 custom → 字段级拒绝。
 		if req.ListenAddress != nil && strings.TrimSpace(*req.ListenAddress) != "" {
-			return nil, invalid(errcode.FieldError{
-				Field:   "listenAddress",
-				Message: "仅监听范围 custom 接受监听地址（all/localhost 请置空）",
-			})
+			return nil, invalid(errcode.Field("listenAddress",
+				"仅监听范围 custom 接受监听地址（all/localhost 请置空）",
+				"Listen address is only accepted when listen scope is custom (leave empty for all/localhost)"))
 		}
 		// 存量地址残留（scope 自 custom 切走且未显式清空）→ 自动清空（落审计 delta）。
 		if cur.ListenAddress != nil && *cur.ListenAddress != "" {
@@ -183,8 +181,8 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 		}
 	}
 
-	// ---- 3) I-P08 语言枚举（PANEL_006）----
-	if merged.Lang != LangZhCN {
+	// ---- 3) I-P08 语言枚举（PANEL_006；v3.7 取值域 zh-CN / en-US）----
+	if merged.Lang != LangZhCN && merged.Lang != LangEnUS {
 		return nil, errcode.ErrLangNotSupported
 	}
 
@@ -307,15 +305,18 @@ func parseBindDomain(raw json.RawMessage) (string, *errcode.FieldError) {
 	}
 	var v string
 	if err := json.Unmarshal(raw, &v); err != nil {
-		return "", &errcode.FieldError{Field: "bindDomain", Message: "bindDomain 须为字符串或 null"}
+		fe := errcode.Field("bindDomain", "bindDomain 须为字符串或 null", "bindDomain must be a string or null")
+		return "", &fe
 	}
 	v = strings.TrimSpace(v)
 	if v == "" {
 		return "", nil // 空串=解绑（与 null 同义，D-P12 置空语义）
 	}
 	if !validDomain(v) {
-		return "", &errcode.FieldError{Field: "bindDomain",
-			Message: "绑定域名须为 RFC 1123 主机名（≤253 字符，不含协议/路径/端口）"}
+		fe := errcode.Field("bindDomain",
+			"绑定域名须为 RFC 1123 主机名（≤253 字符，不含协议/路径/端口）",
+			"Bound domain must be an RFC 1123 hostname (up to 253 characters, without scheme/path/port)")
+		return "", &fe
 	}
 	return v, nil
 }
@@ -394,8 +395,8 @@ func (s *Service) UploadCertificate(ctx context.Context, actor *authsvc.Identity
 	now := s.now()
 	if strings.TrimSpace(req.CertPEM) == "" || strings.TrimSpace(req.KeyPEM) == "" {
 		return nil, invalid(
-			errcode.FieldError{Field: "certPem", Message: "证书 PEM 内容不能为空"},
-			errcode.FieldError{Field: "keyPem", Message: "私钥 PEM 内容不能为空"},
+			errcode.Field("certPem", "证书 PEM 内容不能为空", "Certificate PEM content cannot be empty"),
+			errcode.Field("keyPem", "私钥 PEM 内容不能为空", "Private key PEM content cannot be empty"),
 		)
 	}
 	fields, err := ValidateCertPair(req.CertPEM, req.KeyPEM)

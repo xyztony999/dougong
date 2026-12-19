@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
 )
@@ -24,7 +25,7 @@ func (s *Service) requireInstalledRunning(ctx context.Context, toolType string) 
 		return nil, errcode.ErrDBTNotInstalled.WithData(map[string]any{"installed": false})
 	}
 	if r := s.probeRunning(ctx, toolType, a); r == nil || !*r {
-		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{"reason": "工具服务未运行"})
+		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{"reason": i18n.T(ctx, "工具服务未运行", "Tool service is not running")})
 	}
 	return a, nil
 }
@@ -73,14 +74,17 @@ func (s *Service) Open(ctx context.Context, actor *authsvc.Identity, toolType st
 	base, dynamic := s.toolBaseHost(ref, pa, requestHost, tlsPort)
 	if dynamic {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "无法确定工具访问域名（站点配置无具体 server_name 且未绑定域名）"})
+			"reason": i18n.T(ctx,
+				"无法确定工具访问域名（站点配置无具体 server_name 且未绑定域名）",
+				"Cannot determine the tool access domain (site config has no concrete server_name and no domain is bound)")})
 	}
 	data := &OpenData{ToolType: toolType}
 	detail := map[string]any{"toolType": toolType}
 	if toolType == storedbt.ToolPHPMyAdmin {
 		if instanceID == nil {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "instanceId", Message: "phpmyadmin 打开须指定目标实例"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"instanceId", "phpmyadmin 打开须指定目标实例",
+				"phpmyadmin open requires a target instance"))
 		}
 		if err := s.checkInstanceReady(ctx, *instanceID); err != nil {
 			return nil, err
@@ -128,7 +132,7 @@ func (s *Service) Reopen(ctx context.Context, actor *authsvc.Identity, instanceI
 	base, dynamic := s.toolBaseHost(ref, pa, requestHost, tlsPort)
 	if dynamic {
 		return "", errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "无法确定工具访问域名"})
+			"reason": i18n.T(ctx, "无法确定工具访问域名", "Cannot determine the tool access domain")})
 	}
 	token, _, ierr := s.signon.Issue(ctx, actorSessionDigest(actor), instanceID)
 	if ierr != nil {
@@ -157,7 +161,7 @@ func (s *Service) Rotate(ctx context.Context, actor *authsvc.Identity, toolType 
 		return nil, errcode.ErrDBTNotInstalled.WithData(map[string]any{"installed": false})
 	}
 	if a.InstanceID == nil {
-		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{"reason": "档案缺少目标实例引用"})
+		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{"reason": i18n.T(ctx, "档案缺少目标实例引用", "Archive is missing the target instance reference")})
 	}
 	var oldCreds toolCredJSON
 	if err := s.decryptToolCreds(a.CredCipher, &oldCreds); err != nil {
@@ -177,12 +181,14 @@ func (s *Service) Rotate(ctx context.Context, actor *authsvc.Identity, toolType 
 	oldAuthConf, err := s.deploy.ReadFile(authConfPath)
 	if err != nil {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "读取 basic auth 秘密文件失败: " + err.Error()})
+			"reason": i18n.T(ctx, "读取 basic auth 秘密文件失败: "+err.Error(),
+				"Failed to read basic auth secret file: "+err.Error())})
 	}
 	oldUnit, err := s.deploy.ReadFile(MongoExpressUnitPath)
 	if err != nil {
 		return nil, errcode.ErrDBTDeployOpFailed.WithData(map[string]any{
-			"reason": "读取 systemd 单元文件失败: " + err.Error()})
+			"reason": i18n.T(ctx, "读取 systemd 单元文件失败: "+err.Error(),
+				"Failed to read systemd unit file: "+err.Error())})
 	}
 	globalRoot, err := s.deploy.NpmGlobalRoot(ctx)
 	if err != nil {
@@ -209,16 +215,20 @@ func (s *Service) Rotate(ctx context.Context, actor *authsvc.Identity, toolType 
 	// 四步链路：秘密文件+单元更新 → daemon-reload → 重启；失败回滚。
 	rollback := func(cause error) error {
 		if rerr := s.deploy.WriteSecretFile(authConfPath, oldAuthConf); rerr != nil {
-			cause = fmt.Errorf("%v（回滚 auth.conf 亦失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚 auth.conf 亦失败: %v）",
+				"%v (rolling back auth.conf also failed: %v)"), cause, rerr)
 		}
 		if rerr := s.deploy.WriteSecretFile(MongoExpressUnitPath, oldUnit); rerr != nil {
-			cause = fmt.Errorf("%v（回滚单元文件亦失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚单元文件亦失败: %v）",
+				"%v (rolling back the unit file also failed: %v)"), cause, rerr)
 		}
 		if rerr := s.sysd.DaemonReload(ctx); rerr != nil {
-			cause = fmt.Errorf("%v（回滚 daemon-reload 失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚 daemon-reload 失败: %v）",
+				"%v (rolling back daemon-reload failed: %v)"), cause, rerr)
 		}
 		if _, rerr := s.sysd.RestartUnit(ctx, MongoExpressUnitName); rerr != nil {
-			cause = fmt.Errorf("%v（回滚重启失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回滚重启失败: %v）",
+				"%v (rolling back restart failed: %v)"), cause, rerr)
 		}
 		return errcode.ErrDBTDeployOpFailed.WithData(map[string]any{"reason": cause.Error()})
 	}

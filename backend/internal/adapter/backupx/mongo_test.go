@@ -21,6 +21,10 @@ func TestMain(m *testing.M) {
 		runMongodumpHelper()
 		return
 	}
+	if os.Getenv("BE_PGDUMP_HELPER") == "1" {
+		runPgDumpHelper()
+		return
+	}
 	os.Exit(m.Run())
 }
 
@@ -97,7 +101,7 @@ func fakeDumpForMongo(t *testing.T) (*fakeDump, *bool) {
 func TestMongoDumpWholeInstanceSingleArchive(t *testing.T) {
 	root := t.TempDir()
 	d, released := fakeDumpForMongo(t)
-	e := NewExecutor("", helperExec(t), d)
+	e := NewExecutor("", helperExec(t), "", d)
 	t.Setenv("BE_MONGODUMP_HELPER", "1")
 	res, err := e.Execute(context.Background(), mongoSpec(root, 5, ""), time.Now())
 	if err != nil {
@@ -127,7 +131,7 @@ func TestMongoDumpWholeInstanceSingleArchive(t *testing.T) {
 func TestMongoDumpNamedDatabaseArchive(t *testing.T) {
 	root := t.TempDir()
 	d, _ := fakeDumpForMongo(t)
-	e := NewExecutor("", helperExec(t), d)
+	e := NewExecutor("", helperExec(t), "", d)
 	t.Setenv("BE_MONGODUMP_HELPER", "1")
 	res, err := e.Execute(context.Background(), mongoSpec(root, 5, "shopdb"), time.Now())
 	if err != nil {
@@ -147,7 +151,7 @@ func TestMongoDumpNamedDatabaseArchive(t *testing.T) {
 func TestMongoDumpFailureStderrFirstLine(t *testing.T) {
 	root := t.TempDir()
 	d, released := fakeDumpForMongo(t)
-	e := NewExecutor("", helperExec(t), d)
+	e := NewExecutor("", helperExec(t), "", d)
 	t.Setenv("BE_MONGODUMP_HELPER", "1")
 	t.Setenv("MONGO_HELPER_FAIL", "1")
 	t.Setenv("MONGO_HELPER_STDERR", "2026-11-30T10:00:00.123+0800 E QUERY  [main] error running auth")
@@ -175,18 +179,18 @@ func TestMongoDumpFailureStderrFirstLine(t *testing.T) {
 // TestMongoDumpVersionTooOldClassified --config 不被识别 → 版本过旧专文案
 // （需 database tools ≥ 100.3）。
 func TestMongoDumpVersionTooOldClassified(t *testing.T) {
-	err := classifyMongoDumpFailure(fmt.Errorf("exit status 2"),
+	err := classifyMongoDumpFailure(context.Background(), fmt.Errorf("exit status 2"),
 		"Error parsing command line: unknown long option --config\ntry 'mongodump --help'")
 	if !strings.Contains(err.Error(), "版本过旧") || !strings.Contains(err.Error(), "100.3") {
 		t.Fatalf("classify = %v, want version-too-old message", err)
 	}
 	// 普通 stderr → 首行直出。
-	err = classifyMongoDumpFailure(fmt.Errorf("exit status 14"), "authentication failed\nextra")
+	err = classifyMongoDumpFailure(context.Background(), fmt.Errorf("exit status 14"), "authentication failed\nextra")
 	if !strings.Contains(err.Error(), "mongodump 失败: authentication failed") {
 		t.Fatalf("classify = %v", err)
 	}
 	// 无 stderr → 回落运行错误。
-	err = classifyMongoDumpFailure(fmt.Errorf("exit status 1"), "")
+	err = classifyMongoDumpFailure(context.Background(), fmt.Errorf("exit status 1"), "")
 	if !strings.Contains(err.Error(), "mongodump 失败") {
 		t.Fatalf("classify = %v", err)
 	}
@@ -197,7 +201,7 @@ func TestMongoDumpVersionTooOldClassified(t *testing.T) {
 func TestMongoDumpBinaryMissingReason(t *testing.T) {
 	root := t.TempDir()
 	d, _ := fakeDumpForMongo(t)
-	e := NewExecutor("", "dougong-definitely-absent-mongodump", d)
+	e := NewExecutor("", "dougong-definitely-absent-mongodump", "", d)
 	_, err := e.Execute(context.Background(), mongoSpec(root, 5, ""), time.Now())
 	if err == nil || !strings.Contains(err.Error(), "mongodump") || !strings.Contains(err.Error(), "100.3") {
 		t.Fatalf("missing binary err = %v, want install hint", err)
@@ -205,7 +209,7 @@ func TestMongoDumpBinaryMissingReason(t *testing.T) {
 	// MongoDumpTarget 替身失败（实例未就绪类，DBM 语义）→ 原因透传。
 	d2, _ := fakeDumpForMongo(t)
 	d2.mongoErr = fmt.Errorf("DBM_003: 实例连接不可达")
-	e2 := NewExecutor("", helperExec(t), d2)
+	e2 := NewExecutor("", helperExec(t), "", d2)
 	_, err = e2.Execute(context.Background(), mongoSpec(root, 5, ""), time.Now())
 	if err == nil || !strings.Contains(err.Error(), "获取 MongoDB 连接信息") {
 		t.Fatalf("target err passthrough = %v", err)

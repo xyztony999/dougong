@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
 )
@@ -24,6 +25,9 @@ type Service struct {
 	clock   func() time.Time
 	rand    io.Reader
 	wa      WebAuthnFactory
+	// v0.8.0 请求语言解析（api-account-auth.md v2.7 §3.4）：main 注入 panel-core
+	// 语言解析器（SetLanguageResolver）；nil 时回落 zh-CN。
+	langResolver i18n.Resolver
 }
 
 // Option 是 Service 可选注入（测试用时钟/随机源）。

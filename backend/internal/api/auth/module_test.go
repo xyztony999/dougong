@@ -136,11 +136,15 @@ func TestFullFlowOverHTTP(t *testing.T) {
 	env, _ := do(t, ts, "GET", "/auth/init/check", nil, nil)
 	wantCode(t, env, "0")
 	var st struct {
-		Initialized bool `json:"initialized"`
-		AllowWizard bool `json:"allowWizard"`
+		Initialized bool   `json:"initialized"`
+		AllowWizard bool   `json:"allowWizard"`
+		Lang        string `json:"lang"`
 	}
 	if err := json.Unmarshal(env.Data, &st); err != nil || st.Initialized || !st.AllowWizard {
 		t.Fatalf("init/check data=%s", env.Data)
+	}
+	if st.Lang != "zh-CN" {
+		t.Fatalf("init/check lang = %q, want zh-CN（无解析器回落默认）", st.Lang)
 	}
 
 	// 2. I-01：初始化前登录被拦（AUTH_009）。

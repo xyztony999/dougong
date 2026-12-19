@@ -16,6 +16,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
 )
@@ -564,28 +565,32 @@ func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileDa
 }
 
 // errConfigTooLarge ENV_007 超读取上限形态（D-26：data={path,sizeBytes,limitBytes,reason}）。
-func errConfigTooLarge(path string, size int64) *errcode.Error {
+func errConfigTooLarge(ctx context.Context, path string, size int64) *errcode.Error {
 	return errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
 		"path": path, "sizeBytes": size, "limitBytes": int64(ConfigFileMaxBytes),
-		"reason": "文件大小超过读取上限 " + ConfigFileMaxBytesHuman + "，无法在面板中打开"})
+		"reason": i18n.T(ctx,
+			"文件大小超过读取上限 "+ConfigFileMaxBytesHuman+"，无法在面板中打开",
+			"File size exceeds the read limit of "+ConfigFileMaxBytesHuman+" and cannot be opened in the panel")})
 }
 
 // ConfigFileGet GET /env/env/config-file。v1.7（D-26）：读取前取文件大小，超限
 // 拒绝（不读取内容），ENV_007 data={path,sizeBytes,limitBytes,reason}。
-func (s *Service) ConfigFileGet(_ context.Context, envType, fileID string) (*ConfigFileContentData, error) {
+func (s *Service) ConfigFileGet(ctx context.Context, envType, fileID string) (*ConfigFileContentData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
 	}
 	f, ok := s.fileByID(envType, fileID)
 	if !ok {
-		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"reason": "未知配置文件"})
+		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
+			"reason": i18n.T(ctx, "未知配置文件", "Unknown configuration file")})
 	}
 	if !f.Exists {
-		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"path": f.Path, "reason": "文件不存在"})
+		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
+			"path": f.Path, "reason": i18n.T(ctx, "文件不存在", "File does not exist")})
 	}
 	if s.cfs.fileSize != nil {
 		if size, err := s.cfs.fileSize(f.Path); err == nil && size > ConfigFileMaxBytes {
-			return nil, errConfigTooLarge(f.Path, size)
+			return nil, errConfigTooLarge(ctx, f.Path, size)
 		}
 	}
 	b, err := s.cfs.readFile(f.Path)
@@ -604,16 +609,19 @@ func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, e
 		return nil, errcodeInvalidEnvType()
 	}
 	if len(content) > ConfigFileMaxBytes {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "content", Message: "内容超过 " + ConfigFileMaxBytesHuman + " 大小上限"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"content",
+			"内容超过 "+ConfigFileMaxBytesHuman+" 大小上限",
+			"Content exceeds the "+ConfigFileMaxBytesHuman+" size limit"))
 	}
 	f, ok := s.fileByID(envType, fileID)
 	if !ok || !f.Exists {
-		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"reason": "配置文件不存在"})
+		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
+			"reason": i18n.T(ctx, "配置文件不存在", "Configuration file does not exist")})
 	}
 	if s.cfs.fileSize != nil {
 		if size, err := s.cfs.fileSize(f.Path); err == nil && size > ConfigFileMaxBytes {
-			return nil, errConfigTooLarge(f.Path, size)
+			return nil, errConfigTooLarge(ctx, f.Path, size)
 		}
 	}
 	apply, perr := s.saveConfigPipeline(ctx, envType, []saveItem{{file: f, content: []byte(content)}})
@@ -637,7 +645,9 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 	}
 	defs := envSettingDefs(envType)
 	if len(defs) == 0 {
-		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"reason": "该环境没有可调的常用项"})
+		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
+			"reason": i18n.T(ctx, "该环境没有可调的常用项",
+				"This environment has no tunable common settings")})
 	}
 	byKey := map[string]settingDef{}
 	for _, d := range defs {
@@ -649,11 +659,13 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 	for k, raw := range values {
 		d, ok := byKey[k]
 		if !ok {
-			return nil, errcode.ErrValidation.WithFields(errcode.FieldError{Field: k, Message: "未知配置项"})
+			return nil, errcode.ErrValidation.WithFields(errcode.Field(
+				k, "未知配置项", "Unknown configuration item"))
 		}
 		v, err := sanitizeSettingValue(raw)
 		if err != nil {
-			return nil, errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": "取值不合法：" + k})
+			return nil, errcode.ErrEnvConfigInvalid.WithData(map[string]any{
+				"reason": i18n.T(ctx, "取值不合法："+k, "Invalid value: "+k)})
 		}
 		v = storeSettingValue(d.Unit, v)
 		if perFile[d.FileID] == nil {
@@ -664,7 +676,8 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 	}
 	if len(keys) == 0 {
 		// 空提交：无文件写入、不生效（D-22：apply.outcome=skipped 如实）。
-		skip := applySkipped("没有需要保存的配置项", "")
+		skip := applySkipped(i18n.T(ctx, "没有需要保存的配置项",
+			"There are no configuration items to save"), "")
 		s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
 			applyAuditDetail(map[string]any{"envType": envType, "keys": keys}, skip))
 		return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: skip}, nil
@@ -683,11 +696,12 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 	for _, fileID := range fileIDs {
 		f, ok := s.fileByID(envType, fileID)
 		if !ok || !f.Exists {
-			return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{"reason": "配置文件不存在", "fileId": fileID})
+			return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
+				"reason": i18n.T(ctx, "配置文件不存在", "Configuration file does not exist"), "fileId": fileID})
 		}
 		if s.cfs.fileSize != nil {
 			if size, err := s.cfs.fileSize(f.Path); err == nil && size > ConfigFileMaxBytes {
-				return nil, errConfigTooLarge(f.Path, size)
+				return nil, errConfigTooLarge(ctx, f.Path, size)
 			}
 		}
 		b, err := s.cfs.readFile(f.Path)
@@ -711,7 +725,9 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 		}
 		if len(content) > ConfigFileMaxBytes {
 			return nil, errcode.ErrEnvConfigInvalid.WithData(map[string]any{
-				"reason": "改写后的 " + f.Label + " 将超过 " + ConfigFileMaxBytesHuman + " 大小上限，无法保存"})
+				"reason": i18n.T(ctx,
+					"改写后的 "+f.Label+" 将超过 "+ConfigFileMaxBytesHuman+" 大小上限，无法保存",
+					"The rewritten "+f.Label+" would exceed the "+ConfigFileMaxBytesHuman+" size limit and cannot be saved")})
 		}
 		items = append(items, saveItem{file: f, content: []byte(content)})
 	}
@@ -743,7 +759,9 @@ func (s *Service) saveConfigPipeline(ctx context.Context, envType string, items 
 		orig, err := s.cfs.readFile(it.file.Path)
 		if err != nil {
 			return ApplyResult{}, errcode.ErrEnvConfigUnavailable.WithData(
-				map[string]any{"path": it.file.Path, "reason": "读取原内容失败：" + err.Error()})
+				map[string]any{"path": it.file.Path, "reason": i18n.T(ctx,
+					"读取原内容失败："+err.Error(),
+					"Failed to read original content: "+err.Error())})
 		}
 		origins[i] = orig
 	}
@@ -751,24 +769,29 @@ func (s *Service) saveConfigPipeline(ctx context.Context, envType string, items 
 	written := 0
 	for i, it := range items {
 		if err := s.cfs.writeFile(it.file.Path, it.content, 0o644); err != nil {
-			reason := "写入失败：" + it.file.Label + "（已恢复原内容）：" + err.Error()
+			zh := "写入失败：" + it.file.Label + "（已恢复原内容）：" + err.Error()
+			en := "Write failed: " + it.file.Label + " (original content restored): " + err.Error()
 			if rerr := s.restoreAll(items[:written], origins[:written]); rerr != nil {
-				reason += "；还原失败，请人工检查：" + strings.Join(rerr, "、")
+				zh += "；还原失败，请人工检查：" + strings.Join(rerr, "、")
+				en += "; restore failed, please check manually: " + strings.Join(rerr, "; ")
 			}
 			return ApplyResult{}, errcode.ErrEnvConfigInvalid.WithData(
-				map[string]any{"reason": reason, "fileId": it.file.ID})
+				map[string]any{"reason": i18n.T(ctx, zh, en), "fileId": it.file.ID})
 		}
 		written = i + 1
 	}
 	// 校验一次；失败 → 全部还原（I-10：配置保存不写坏文件）。
 	if verr := s.validateConfig(ctx, envType); verr != nil {
-		reason := verr.Error()
+		zh := verr.Error()
+		en := zh
 		if rerr := s.restoreAll(items, origins); rerr != nil {
-			reason += "；还原失败，请人工检查：" + strings.Join(rerr, "、")
+			zh += "；还原失败，请人工检查：" + strings.Join(rerr, "、")
+			en += "; restore failed, please check manually: " + strings.Join(rerr, "; ")
 		} else {
-			reason += "（已恢复原内容）"
+			zh += "（已恢复原内容）"
+			en += " (original content restored)"
 		}
-		return ApplyResult{}, errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": reason})
+		return ApplyResult{}, errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": i18n.T(ctx, zh, en)})
 	}
 	return s.applyConfig(ctx, envType), nil
 }
@@ -792,15 +815,19 @@ func (s *Service) restoreAll(items []saveItem, origins [][]byte) []string {
 func (s *Service) applyConfig(ctx context.Context, envType string) ApplyResult {
 	entry := CatalogByType(envType)
 	if entry == nil || (len(entry.UnitByFamily) == 0 && len(entry.UnitPatternByFamily) == 0) {
-		return applySkipped("该环境没有需要重新加载的服务", "")
+		return applySkipped(i18n.T(ctx, "该环境没有需要重新加载的服务",
+			"This environment has no services that need reloading"), "")
 	}
 	ch := s.pack.DetectChannel()
 	unit, detail, _ := s.unitFor(ctx, entry, ch.Family)
 	if unit == "" {
-		return applySkipped("该环境没有需要重新加载的服务", "")
+		return applySkipped(i18n.T(ctx, "该环境没有需要重新加载的服务",
+			"This environment has no services that need reloading"), "")
 	}
 	if detail.ActiveState != "active" {
-		return applySkipped("服务当前未运行，新配置将在服务下次启动时生效", unit)
+		return applySkipped(i18n.T(ctx,
+			"服务当前未运行，新配置将在服务下次启动时生效",
+			"The service is currently not running; the new configuration will take effect on next start"), unit)
 	}
 	if envType == storeenv.EnvNginx {
 		if p, err := s.cfs.lookPath("nginx"); err == nil {
@@ -813,24 +840,33 @@ func (s *Service) applyConfig(ctx context.Context, envType string) ApplyResult {
 				if reason == "" {
 					reason = rerr.Error()
 				}
-				return applyFailed("reload", "重新加载失败："+truncateApplyReason(reason), unit)
+				return applyFailed("reload", i18n.T(ctx,
+					"重新加载失败："+truncateApplyReason(reason),
+					"Reload failed: "+truncateApplyReason(reason)), unit)
 			}
 		}
-		return applyFailed("reload", "重新加载失败：找不到 nginx，无法重新加载配置", unit)
+		return applyFailed("reload", i18n.T(ctx,
+			"重新加载失败：找不到 nginx，无法重新加载配置",
+			"Reload failed: nginx not found; cannot reload configuration"), unit)
 	}
 	jr, err := s.sysd.RestartUnit(ctx, unit)
 	if err != nil {
 		if errors.Is(err, sysd.ErrJobTimeout) {
-			return applyFailed("restart", "服务重启超时（90 秒内未完成），服务可能仍在启动中", unit)
+			return applyFailed("restart", i18n.T(ctx,
+				"服务重启超时（90 秒内未完成），服务可能仍在启动中",
+				"Service restart timed out (not completed within 90 seconds); the service may still be starting"), unit)
 		}
-		return applyFailed("restart", "服务重启失败："+truncateApplyReason(err.Error()), unit)
+		return applyFailed("restart", i18n.T(ctx,
+			"服务重启失败："+truncateApplyReason(err.Error()),
+			"Service restart failed: "+truncateApplyReason(err.Error())), unit)
 	}
 	if !jr.Succeeded {
 		reason := jr.Reason
 		if reason == "" {
-			reason = "systemd 任务未成功完成"
+			reason = i18n.T(ctx, "systemd 任务未成功完成", "systemd job did not complete successfully")
 		}
-		return applyFailed("restart", "服务重启失败（"+reason+"）", unit)
+		return applyFailed("restart", i18n.T(ctx,
+			"服务重启失败（"+reason+"）", "Service restart failed ("+reason+")"), unit)
 	}
 	return applyDone("restart", "")
 }
@@ -905,7 +941,8 @@ func (s *Service) validateConfig(ctx context.Context, envType string) error {
 	if bin == "nginx" {
 		p, err := s.cfs.lookPath("nginx")
 		if err != nil {
-			return fmt.Errorf("找不到 nginx，无法校验配置")
+			return errors.New(i18n.T(ctx,
+				"找不到 nginx，无法校验配置", "nginx not found; cannot validate configuration"))
 		}
 		bin = p
 	}
@@ -934,7 +971,7 @@ func (s *Service) ListVersions(ctx context.Context, envType string) (*VersionLis
 	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
-		return nil, errcodeChannelUnavailable("包管理器不可用（未检出 apt/dnf/yum）")
+		return nil, errcodeChannelUnavailable(ctx, "包管理器不可用（未检出 apt/dnf/yum）")
 	}
 	cands := entry.PkgByFamily[ch.Family]
 	if len(cands) == 0 {

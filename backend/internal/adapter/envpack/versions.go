@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // 包版本白名单（R-08：进入 argv 前收窄，防把用户输入拼进命令）。
@@ -96,7 +98,7 @@ func (g *Gateway) UpgradeCheck(ctx context.Context, family, pkgName, installed s
 		return UpgradeVerdict{}, errors.New("envpack: empty package name")
 	}
 	if installed == "" {
-		return UpgradeVerdict{Note: "未安装"}, nil
+		return UpgradeVerdict{Note: i18n.T(ctx, "未安装", "Not installed")}, nil
 	}
 	switch family {
 	case "apt":
@@ -132,7 +134,8 @@ func (g *Gateway) upgradeCheckApt(ctx context.Context, pkgName, installed string
 	}
 	candidate := aptPolicyValue(out, "Candidate")
 	if candidate == "" || candidate == "(none)" {
-		return verdictUnknown("仓库索引中未找到候选版本"), nil
+		return verdictUnknown(i18n.T(ctx,
+			"仓库索引中未找到候选版本", "No candidate version found in the repository index")), nil
 	}
 	if candidate == installed {
 		return verdictUpToDate(), nil
@@ -170,12 +173,15 @@ func (g *Gateway) upgradeCheckRpm(ctx context.Context, family, pkgName, installe
 	if ee, ok := exitCodeOf(err); ok && ee == 100 {
 		latest := parseRpmCheckUpdate(out, pkgName)
 		if latest == "" {
-			return verdictUnknown("有更新输出但未能解析版本"), nil
+			return verdictUnknown(i18n.T(ctx,
+				"有更新输出但未能解析版本", "Update output was present but the version could not be parsed")), nil
 		}
 		return verdictLatest(latest), nil
 	}
 	if rpmCacheStaleHint(out) {
-		v := verdictUnknown("包索引缓存可能过期，无法判断是否新版本")
+		v := verdictUnknown(i18n.T(ctx,
+			"包索引缓存可能过期，无法判断是否新版本",
+			"The package index cache may be stale; cannot determine whether a new version exists"))
 		v.CacheStale = true
 		return v, nil
 	}

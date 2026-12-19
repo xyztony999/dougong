@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dougong/dougong/internal/i18n"
 	storecron "github.com/dougong/dougong/internal/store/cronback"
 )
 
@@ -98,11 +99,11 @@ func (s *Service) fireCronRun(ctx context.Context, j storecron.Job, now time.Tim
 	it, werr := s.makeWork(&j, runID, now)
 	if werr != nil {
 		slog.ErrorContext(ctx, "cronback: s3 secret unseal", "jobId", j.ID, "err", werr)
-		s.failRunDirect(ctx, runID, now, "对象存储密钥无法解密")
+		s.failRunDirect(ctx, runID, now, i18n.T(ctx, "对象存储密钥无法解密", "Cannot decrypt object storage secret"))
 		return
 	}
 	if !s.enqueue(it) {
-		s.failRunDirect(ctx, runID, now, "执行队列已满，请稍后重试")
+		s.failRunDirect(ctx, runID, now, i18n.T(ctx, "执行队列已满，请稍后重试", "Execution queue is full; please try again later"))
 	}
 	slog.InfoContext(ctx, "cronback: scheduled run started",
 		"jobId", j.ID, "jobName", j.Name, "runId", runID)

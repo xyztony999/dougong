@@ -9,6 +9,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/firewallx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -232,7 +233,7 @@ func (s *Service) CreateServiceRule(ctx context.Context, actor *authsvc.Identity
 		if (marked == nil || *marked) && !req.ConfirmDanger {
 			return nil, errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
 				Hit: HitPanelPort, PanelPort: int(port), RulePort: nil,
-				Action: req.Action, Service: &req.Service, Hint: DangerHint,
+				Action: req.Action, Service: &req.Service, Hint: i18n.T(ctx, DangerHint, DangerHintEn),
 			}) // FW_005 拒绝未发生变更不记审计（I-07/I-12）
 		}
 	}
@@ -320,7 +321,7 @@ func (s *Service) DeleteServiceRule(ctx context.Context, actor *authsvc.Identity
 			svc := target.Service
 			return nil, errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
 				Hit: HitPanelPort, PanelPort: int(port), RulePort: nil,
-				Action: target.Action, Service: &svc, Hint: DangerHint,
+				Action: target.Action, Service: &svc, Hint: i18n.T(ctx, DangerHint, DangerHintEn),
 			})
 		}
 	}

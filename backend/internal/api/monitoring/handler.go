@@ -207,13 +207,16 @@ func readJSON(c *gin.Context, dst any) error {
 		return errcode.ErrInternal
 	}
 	if len(raw) > monitoringBodyLimit {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "body", Message: "请求体过大"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求体过大", "Request body is too large"))
 	}
 	if len(raw) == 0 {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "body", Message: "请求体为空"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求体为空", "Request body is empty"))
 	}
 	if err := json.Unmarshal(raw, dst); err != nil {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "body", Message: "请求体不是合法的 JSON"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求体不是合法的 JSON", "Request body is not valid JSON"))
 	}
 	return nil
 }

@@ -25,7 +25,11 @@ func (s *Service) InitCheck(ctx context.Context) (InitStatus, error) {
 	if err != nil {
 		return InitStatus{}, fmt.Errorf("auth: init check: %w", err)
 	}
-	return InitStatus{Initialized: st.Initialized, AllowWizard: !st.Initialized}, nil
+	return InitStatus{
+		Initialized: st.Initialized,
+		AllowWizard: !st.Initialized,
+		Lang:        s.PanelLanguage(ctx),
+	}, nil
 }
 
 // InitWizard POST /auth/init/wizard：Web 向导初始化（创建首个 admin 并直接登录）。
@@ -153,7 +157,7 @@ func (s *Service) prepareInit(req InitWizardRequest, now time.Time) (string, err
 		fields = append(fields, *fe)
 	}
 	if (req.TotpSecret == "") != (req.TotpCode == "") {
-		fields = append(fields, errcode.FieldError{Field: "totpSecret", Message: "totpSecret 与 totpCode 必须成对提供"})
+		fields = append(fields, errcode.Field("totpSecret", "totpSecret 与 totpCode 必须成对提供", "totpSecret and totpCode must be provided together"))
 	}
 	if len(fields) > 0 {
 		return "", invalid(fields...)

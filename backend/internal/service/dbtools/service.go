@@ -312,8 +312,9 @@ func (s *Service) TaskList(ctx context.Context, toolType, status string, page, p
 	known := map[string]bool{storedbt.TaskPending: true, storedbt.TaskRunning: true,
 		storedbt.TaskSucceeded: true, storedbt.TaskFailed: true}
 	if status != "" && !known[status] {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "status", Message: "status 筛选值非法（db_tool_task_status 取值域）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"status", "status 筛选值非法（db_tool_task_status 取值域）",
+			"Invalid status filter (not a db_tool_task_status value)"))
 	}
 	if page < 1 {
 		page = 1

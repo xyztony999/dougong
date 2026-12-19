@@ -7,6 +7,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
 
@@ -357,7 +358,8 @@ func (s *Service) UpdateProxy(ctx context.Context, actor *authsvc.Identity, req 
 	loc := proxyLocation(tgt.block)
 	if loc == nil {
 		return nil, errcode.ErrSiteNotFound.WithData(ReasonData{
-			Reason: "站点没有反向代理配置（proxy）",
+			Reason: i18n.T(ctx, "站点没有反向代理配置（proxy）",
+				"Site has no reverse proxy configuration (proxy)"),
 		})
 	}
 	hostHeader := req.HostHeader

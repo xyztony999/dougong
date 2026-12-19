@@ -250,6 +250,11 @@ func run(args []string) error {
 		closeErr := db.Close()
 		return errors.Join(fmt.Errorf("panel bootstrap: %w", err), closeErr)
 	}
+	// v0.8.0 错误消息语言（api-account-auth.md v2.7 §3.4）：auth 服务持有
+	// panel-core 语言解析器（账号偏好 user_pref panel.lang → 面板全局
+	// panel_config.lang → zh-CN），供全局 RequestLanguage 中间件、AuthRequired
+	// 与 init/check.lang 使用。
+	authSvc.SetLanguageResolver(panelSvc)
 	// 构建期菜单登记（D-P07：ModuleMenuRegistry 单一数据源；业务模块随
 	// 其 Module 挂载在此追加；面板设置/关于为本模块自身页面，PageSpec 5.1/5.2）。
 	panelSvc.Menus().Register(
@@ -398,6 +403,8 @@ func run(args []string) error {
 	// 遗留的 0600 密码文件兜底删除）。
 	dbSvc.SetDataDir(panelDataDir)
 	dbSvc.SweepMongoDumpTempFiles()
+	// v2.8（§4.10/D-31）：PgDumpTarget 临时密码文件（tmp-pg-dump）启动清扫。
+	dbSvc.SweepPgDumpTempFiles()
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "database", Title: "数据库", Path: "/databases",
 			Icon: "database", Order: 500, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -497,8 +504,9 @@ func run(args []string) error {
 	// /cron 与 /cron/backup 两角色可见（PageSpec 第 7 节，readonly 可看 ADR-018）。
 	cronStore := storecronback.New(db)
 	// v2.0：mongodumpBin=配置键 cron.mongodump_bin（MongoDB 源备份执行通道，
-	// LookPath 预解析缺失不阻断非 Mongo 源备份）。
-	backupExec := backupx.NewExecutor(cfg.Cron.RsyncBin, cfg.Cron.MongodumpBin, dbSvc) // DumpSource=dbmgmt OHS
+	// LookPath 预解析缺失不阻断非 Mongo 源备份）；v2.3：pgDumpBin=配置键
+	// cron.pg_dump_bin（PostgreSQL 源备份执行通道，同口径）。
+	backupExec := backupx.NewExecutor(cfg.Cron.RsyncBin, cfg.Cron.MongodumpBin, cfg.Cron.PgDumpBin, dbSvc) // DumpSource=dbmgmt OHS
 	cronSvc := cronbacksvc.New(cronx.New(cfg.Cron.CrontabBin),
 		cronx.NewLogSource(cfg.Cron.JournalctlBin),
 		cronx.NewRunner(cfg.Cron.ShellBin),
@@ -678,6 +686,8 @@ func run(args []string) error {
 				AuthPerMinute:   cfg.RateLimit.AuthPerMinute,
 				TrustedProxies:  cfg.TrustedProxies,
 				ModulePrefixes:  server.Prefixes(),
+				// v0.8.0：边缘限流错误按面板默认语言输出（身份识别之前）。
+				PanelLanguage: panelSvc.PanelLanguage,
 			}, server.Handler())))
 
 	httpSrv := &http.Server{

@@ -9,6 +9,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 type panelChallengeRecord struct {
@@ -29,16 +30,16 @@ func normalizePanelChallenge(domain string, req CertRequestInput) (string, int64
 	switch ch {
 	case ChallengePanelCert, ChallengeDNS01:
 	default:
-		return "", 0, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "challenge", Message: "挑战方式只能是 http_01 或 dns_01"})
+		return "", 0, errcode.ErrValidation.WithFields(errcode.Field("challenge",
+			"挑战方式只能是 http_01 或 dns_01", "Challenge must be http_01 or dns_01"))
 	}
 	if domainIsWildcard(domain) && ch != ChallengeDNS01 {
-		return "", 0, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "challenge", Message: "通配符域名只能使用 DNS-01"})
+		return "", 0, errcode.ErrValidation.WithFields(errcode.Field("challenge",
+			"通配符域名只能使用 DNS-01", "Wildcard domains can only use DNS-01"))
 	}
 	if ch == ChallengeDNS01 && req.DNSCredentialID <= 0 {
-		return "", 0, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "dnsCredentialId", Message: "请选择 DNS 凭据"})
+		return "", 0, errcode.ErrValidation.WithFields(errcode.Field("dnsCredentialId",
+			"请选择 DNS 凭据", "Please select a DNS credential"))
 	}
 	if ch != ChallengeDNS01 {
 		return ch, 0, nil
@@ -81,14 +82,18 @@ func (s *Service) savePanelChallenge(challenge string, credID int64, domain stri
 
 func (s *Service) runDNS01(ctx context.Context, domain string, credID int64) (*acme.IssueResult, *errcode.Error) {
 	if s.acme == nil {
-		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: "面板证书 ACME 通道未装配"})
+		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{
+			Reason: i18n.B("面板证书 ACME 通道未装配", "The panel certificate ACME channel is not configured"),
+		})
 	}
 	if credID <= 0 {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "dnsCredentialId", Message: "请选择 DNS 凭据"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field("dnsCredentialId",
+			"请选择 DNS 凭据", "Please select a DNS credential"))
 	}
 	if s.dnsCreds == nil {
-		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: "DNS 凭据通道未装配"})
+		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{
+			Reason: i18n.B("DNS 凭据通道未装配", "The DNS credential channel is not configured"),
+		})
 	}
 	provider, cred, err := s.dnsCreds.DNSCredentialMaterial(ctx, credID)
 	if err != nil {
@@ -96,7 +101,9 @@ func (s *Service) runDNS01(ctx context.Context, domain string, credID int64) (*a
 		if errors.As(err, &ec) {
 			return nil, ec
 		}
-		return nil, errcode.ErrPanelAcmeFailed.WithData(ReasonData{Reason: "读取 DNS 凭据失败"})
+		return nil, errcode.ErrPanelAcmeFailed.WithData(ReasonData{
+			Reason: i18n.B("读取 DNS 凭据失败", "Failed to read DNS credential"),
+		})
 	}
 	acmeMu.Lock()
 	defer acmeMu.Unlock()

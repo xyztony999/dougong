@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // 代配常量（api-env-mgmt.md §3.4 业务常量；模板编译期内置）。
@@ -93,17 +95,17 @@ func (g *Gateway) EnsureVendorRepo(ctx context.Context, envType, family string) 
 		case "apt":
 			return g.ensureMongoApt(ctx, rel)
 		case "dnf", "yum":
-			return g.ensureMongoYum(rel)
+			return g.ensureMongoYum(ctx, rel)
 		}
 		return "", fmt.Errorf("envpack: vendor repo unsupported family %q", family)
 	case envType == "docker" && (family == "dnf" || family == "yum"):
-		return g.ensureDockerCEYum(rel)
+		return g.ensureDockerCEYum(ctx, rel)
 	case envType == "node":
 		switch family {
 		case "apt":
 			return g.ensureNodeApt(ctx, rel)
 		case "dnf", "yum":
-			return g.ensureNodeYum(rel)
+			return g.ensureNodeYum(ctx, rel)
 		}
 		return "", fmt.Errorf("envpack: vendor repo unsupported family %q", family)
 	}
@@ -119,7 +121,7 @@ func (g *Gateway) ensureNodeApt(ctx context.Context, rel osRelease) (string, err
 	switch rel.ID {
 	case "ubuntu", "debian": // nodistro 仓库覆盖全部现行代际
 	default:
-		return unsupportedMsg("nodejs", rel)
+		return unsupportedMsg(ctx, "nodejs", rel)
 	}
 	opts := "signed-by=" + nodeKeyPath
 	switch runtime.GOARCH { // NodeSource apt 仅 amd64/arm64（官方脚本同限定）
@@ -137,9 +139,9 @@ func (g *Gateway) ensureNodeApt(ctx context.Context, rel osRelease) (string, err
 // ensureNodeYum RHEL 系 NodeSource 源（官方 setup_22.x 取证：baseurl=
 // pub_22.x/nodistro/nodejs/$basearch，gpgkey=ns-operations-public.key，
 // module_hotfixes=1——RHEL 8/9 模块化过滤放行）。支持主版本 8/9（mongodb 同矩阵）。
-func (g *Gateway) ensureNodeYum(rel osRelease) (string, error) {
+func (g *Gateway) ensureNodeYum(ctx context.Context, rel osRelease) (string, error) {
 	if !rel.isRHELFamily() || rel.rhelMajor() != "8" && rel.rhelMajor() != "9" {
-		return unsupportedMsg("nodejs", rel)
+		return unsupportedMsg(ctx, "nodejs", rel)
 	}
 	content := fmt.Sprintf(`[nodesource-nodejs]
 name=Node.js Packages for Linux RPM based distros - $basearch
@@ -169,17 +171,17 @@ func (g *Gateway) ensureMongoApt(ctx context.Context, rel osRelease) (string, er
 		switch suite {
 		case "focal", "jammy", "noble": // MongoDB 8.0 支持代际
 		default:
-			return unsupportedMsg("mongodb", rel)
+			return unsupportedMsg(ctx, "mongodb", rel)
 		}
 	case "debian":
 		suite, component = rel.Codename, "main"
 		switch suite {
 		case "bullseye", "bookworm":
 		default:
-			return unsupportedMsg("mongodb", rel)
+			return unsupportedMsg(ctx, "mongodb", rel)
 		}
 	default:
-		return unsupportedMsg("mongodb", rel)
+		return unsupportedMsg(ctx, "mongodb", rel)
 	}
 	// v0.1.3b 实机修正：单行源格式多个选项以空格分隔——逗号会被并入 arch
 	// 值、signed-by 被静默吞掉 → apt 退回默认信任库 → NO_PUBKEY（实机教训，
@@ -202,9 +204,9 @@ func (g *Gateway) ensureMongoApt(ctx context.Context, rel osRelease) (string, er
 
 // ensureMongoYum：RHEL 系 mongodb-org 源（$releasever/$basearch 由 dnf·yum
 // 展开；gpgkey URL 内联，首装时包管理器导入）。支持主版本 8/9。
-func (g *Gateway) ensureMongoYum(rel osRelease) (string, error) {
+func (g *Gateway) ensureMongoYum(ctx context.Context, rel osRelease) (string, error) {
 	if !rel.isRHELFamily() || rel.rhelMajor() != "8" && rel.rhelMajor() != "9" {
-		return unsupportedMsg("mongodb", rel)
+		return unsupportedMsg(ctx, "mongodb", rel)
 	}
 	content := fmt.Sprintf(`[mongodb-org-%s]
 name=MongoDB Repository
@@ -222,9 +224,9 @@ gpgkey=%s
 
 // ensureDockerCEYum：RHEL 系 docker-ce 源（download.docker.com centos 路径；
 // Rocky/Alma 的 $releasever 同构映射）。支持主版本 8/9。
-func (g *Gateway) ensureDockerCEYum(rel osRelease) (string, error) {
+func (g *Gateway) ensureDockerCEYum(ctx context.Context, rel osRelease) (string, error) {
 	if !rel.isRHELFamily() || rel.rhelMajor() != "8" && rel.rhelMajor() != "9" {
-		return unsupportedMsg("docker-ce", rel)
+		return unsupportedMsg(ctx, "docker-ce", rel)
 	}
 	content := `[docker-ce-stable]
 name=Docker CE Stable - $basearch
@@ -315,12 +317,15 @@ func (g *Gateway) readOSRelease() (osRelease, error) {
 }
 
 // unsupportedMsg 支持矩阵外组合：明确错误（任务 failed 如实），零文件写入。
-func unsupportedMsg(what string, rel osRelease) (string, error) {
+func unsupportedMsg(ctx context.Context, what string, rel osRelease) (string, error) {
 	detail := rel.ID + " " + rel.VersionID
 	if rel.Codename != "" {
 		detail = rel.ID + " " + rel.Codename
 	}
-	return "", fmt.Errorf("envpack: %s 官方仓库不支持 %s（支持矩阵外，未写入任何源文件）", what, detail)
+	return "", fmt.Errorf(i18n.T(ctx,
+		"envpack: %s 官方仓库不支持 %s（支持矩阵外，未写入任何源文件）",
+		"envpack: %s official repository does not support %s (outside the support matrix; no source files were written)"),
+		what, detail)
 }
 
 // HTTPStatusError HTTP 非 2xx 响应（Error 文本沿用既有「HTTP <码>」形态；

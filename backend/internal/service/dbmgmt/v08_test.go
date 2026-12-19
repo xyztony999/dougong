@@ -125,6 +125,7 @@ type fakePostgres struct {
 	structures map[string][]dbpostgres.ColumnInfo
 	rows       map[string][]map[string]any
 	pingErr    error
+	listDBErr  error // 库清单注入失败（DatabaseNames postgres 分支测试）
 	lastSQL    string
 }
 
@@ -136,6 +137,9 @@ func (f *fakePostgres) ServerVersion(context.Context, dbconn.Target, dbconn.Cred
 	return f.version, nil
 }
 func (f *fakePostgres) ListDatabases(context.Context, dbconn.Target, dbconn.Creds) ([]dbpostgres.DatabaseInfo, error) {
+	if f.listDBErr != nil {
+		return nil, f.listDBErr
+	}
 	out := make([]dbpostgres.DatabaseInfo, 0, len(f.dbs))
 	for name, cs := range f.dbs {
 		out = append(out, dbpostgres.DatabaseInfo{Name: name, Charset: cs})

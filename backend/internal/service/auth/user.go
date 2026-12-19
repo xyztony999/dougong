@@ -115,7 +115,7 @@ func (s *Service) DeleteUser(ctx context.Context, actor *Identity, userID int64)
 	now := s.now()
 	target, err := s.st.Users().GetByID(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return invalid(errcode.FieldError{Field: "userId", Message: "用户不存在"})
+		return invalid(errcode.Field("userId", "用户不存在", "User not found"))
 	}
 	if err != nil {
 		return fmt.Errorf("auth: delete user get: %w", err)
@@ -157,7 +157,7 @@ func (s *Service) ResetPassword(ctx context.Context, actor *Identity, userID int
 	}
 	target, err := s.st.Users().GetByID(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return invalid(errcode.FieldError{Field: "userId", Message: "用户不存在"})
+		return invalid(errcode.Field("userId", "用户不存在", "User not found"))
 	}
 	if err != nil {
 		return fmt.Errorf("auth: reset password get: %w", err)
@@ -217,7 +217,7 @@ func (s *Service) ChangePassword(ctx context.Context, id *Identity, oldPassword,
 // otpauth URI + secret 仅此一次下发（I-09）；未生效不审计。已启用者须先解绑。
 func (s *Service) TOTPSetup(ctx context.Context, id *Identity) (*TotpSetupResponse, error) {
 	if cred, err := s.st.Totp().GetByUser(ctx, id.UserID); err == nil && cred.Enabled {
-		return nil, invalid(errcode.FieldError{Field: "totp", Message: "已绑定动态码，请先解绑后再重新生成"})
+		return nil, invalid(errcode.Field("totp", "已绑定动态码，请先解绑后再重新生成", "TOTP is already enabled; disable it before generating a new secret"))
 	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("auth: totp setup get: %w", err)
 	}
@@ -274,7 +274,7 @@ func (s *Service) TOTPDisable(ctx context.Context, id *Identity, password string
 		return errcode.ErrBadCredentials
 	}
 	if _, err := s.st.Totp().GetByUser(ctx, id.UserID); errors.Is(err, sql.ErrNoRows) {
-		return invalid(errcode.FieldError{Field: "totp", Message: "未绑定动态码"})
+		return invalid(errcode.Field("totp", "未绑定动态码", "TOTP is not enabled"))
 	} else if err != nil {
 		return fmt.Errorf("auth: totp disable get: %w", err)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/appx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
 )
@@ -65,7 +66,7 @@ type healthConclusion struct {
 }
 
 // errHealth APP_017 便捷构造（data.reason + data.field）。
-func errHealth(field, reason string) *errcode.Error {
+func errHealth(field string, reason any) *errcode.Error {
 	return errcode.ErrAppHealthConfigInvalid.WithData(map[string]any{"reason": reason, "field": field})
 }
 
@@ -79,43 +80,51 @@ func validateHealthURL(raw string) error {
 		return nil
 	}
 	if len(raw) > HealthURLMaxLen {
-		return errHealth("url", fmt.Sprintf("地址过长（上限 %d 字符）", HealthURLMaxLen))
+		return errHealth("url", i18n.B(
+			fmt.Sprintf("地址过长（上限 %d 字符）", HealthURLMaxLen),
+			fmt.Sprintf("Address is too long (limit %d characters)", HealthURLMaxLen)))
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return errHealth("url", "地址无法解析（应为 http 或 https 开头的完整地址）")
+		return errHealth("url", i18n.B("地址无法解析（应为 http 或 https 开头的完整地址）",
+			"Address cannot be parsed (must be a full http or https URL)"))
 	}
 	if !u.IsAbs() || (u.Scheme != "http" && u.Scheme != "https") {
-		return errHealth("url", "地址须为 http 或 https 开头的完整地址")
+		return errHealth("url", i18n.B("地址须为 http 或 https 开头的完整地址",
+			"Address must be a full URL starting with http or https"))
 	}
 	host := u.Hostname() // IPv6 环回 [::1] 经 url 解析为 ::1
 	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
-		return errHealth("url", "健康地址的主机只能是本机（127.0.0.1 / localhost / [::1]）")
+		return errHealth("url", i18n.B("健康地址的主机只能是本机（127.0.0.1 / localhost / [::1]）",
+			"Health check address host must be loopback (127.0.0.1 / localhost / [::1])"))
 	}
 	if p := u.Port(); p != "" {
 		port := 0
 		for _, r := range p {
 			if r < '0' || r > '9' {
-				return errHealth("url", "端口不是数字")
+				return errHealth("url", i18n.B("端口不是数字", "Port is not a number"))
 			}
 			port = port*10 + int(r-'0')
 		}
 		if port < 1 || port > 65535 {
-			return errHealth("url", "端口须在 1~65535 之间")
+			return errHealth("url", i18n.B("端口须在 1~65535 之间", "Port must be between 1 and 65535"))
 		}
 	}
 	if u.User != nil {
-		return errHealth("url", "地址不能包含用户名密码（user@host 形态）")
+		return errHealth("url", i18n.B("地址不能包含用户名密码（user@host 形态）",
+			"Address must not contain credentials (user@host form)"))
 	}
 	// 路径与查询串为 ASCII 可见字符，禁空白/#/反引号/引号/尖括号/反斜杠（D-21 ④）。
 	pathAndQuery := raw[strings.Index(raw, u.Host)+len(u.Host):]
 	for _, r := range pathAndQuery {
 		if r <= 0x20 || r >= 0x7F {
-			return errHealth("url", "地址含空白或非 ASCII 字符")
+			return errHealth("url", i18n.B("地址含空白或非 ASCII 字符",
+				"Address contains whitespace or non-ASCII characters"))
 		}
 	}
 	if strings.ContainsAny(pathAndQuery, "#`\"'<>\\") {
-		return errHealth("url", "地址含不允许的字符（# ` 引号 尖括号 反斜杠）")
+		return errHealth("url", i18n.B("地址含不允许的字符（# ` 引号 尖括号 反斜杠）",
+			"Address contains disallowed characters (# ` quotes angle brackets backslash)"))
 	}
 	return nil
 }
@@ -146,8 +155,9 @@ func (s *Service) SaveHealthConfig(ctx context.Context, actr *authsvc.Identity, 
 	if req.IntervalSeconds != nil {
 		interval = *req.IntervalSeconds
 		if interval < HealthIntervalMin || interval > HealthIntervalMax {
-			return nil, errHealth("intervalSeconds",
-				fmt.Sprintf("检查间隔须在 %d~%d 秒之间", HealthIntervalMin, HealthIntervalMax))
+			return nil, errHealth("intervalSeconds", i18n.T(ctx,
+				fmt.Sprintf("检查间隔须在 %d~%d 秒之间", HealthIntervalMin, HealthIntervalMax),
+				fmt.Sprintf("Check interval must be between %d and %d seconds", HealthIntervalMin, HealthIntervalMax)))
 		}
 	}
 	expected := app.HealthExpectedStatus
@@ -157,8 +167,9 @@ func (s *Service) SaveHealthConfig(ctx context.Context, actr *authsvc.Identity, 
 	if req.ExpectedStatus != nil {
 		expected = *req.ExpectedStatus
 		if expected < HealthStatusMin || expected > HealthStatusMax {
-			return nil, errHealth("expectedStatus",
-				fmt.Sprintf("期望状态码须在 %d~%d 之间", HealthStatusMin, HealthStatusMax))
+			return nil, errHealth("expectedStatus", i18n.T(ctx,
+				fmt.Sprintf("期望状态码须在 %d~%d 之间", HealthStatusMin, HealthStatusMax),
+				fmt.Sprintf("Expected status code must be between %d and %d", HealthStatusMin, HealthStatusMax)))
 		}
 	}
 	// UPDATE 三列（与审计同事务）；关闭时 health_url 写 NULL。
@@ -208,14 +219,14 @@ func (s *Service) probeOnce(ctx context.Context, rawURL string, expected int) *h
 	res := s.healthProbe.Probe(ctx, rawURL, expected, HealthCheckTimeout)
 	c := &healthConclusion{checkedAt: s.clock(), status: HealthStatusUnhealthy}
 	if res.Err != nil {
-		detail := "连接失败"
+		detail := i18n.T(ctx, "连接失败", "Connection failed")
 		msg := res.Err.Error()
 		switch {
 		case errors.Is(res.Err, context.DeadlineExceeded) || strings.Contains(msg, "timeout") ||
 			strings.Contains(msg, "Timeout"):
-			detail = "连接超时"
+			detail = i18n.T(ctx, "连接超时", "Connection timed out")
 		case strings.Contains(msg, "refused"):
-			detail = "连接被拒绝"
+			detail = i18n.T(ctx, "连接被拒绝", "Connection refused")
 		}
 		c.detail = &detail
 		return c
@@ -226,7 +237,9 @@ func (s *Service) probeOnce(ctx context.Context, rawURL string, expected int) *h
 		c.latencyMs = &lat
 		return c
 	}
-	detail := fmt.Sprintf("返回 %d", res.StatusCode)
+	detail := i18n.T(ctx,
+		fmt.Sprintf("返回 %d", res.StatusCode),
+		fmt.Sprintf("Returned %d", res.StatusCode))
 	c.detail = &detail
 	return c
 }

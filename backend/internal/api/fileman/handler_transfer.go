@@ -11,6 +11,7 @@ import (
 
 	"github.com/dougong/dougong/internal/api/response"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	filemansvc "github.com/dougong/dougong/internal/service/fileman"
 	"github.com/gin-gonic/gin"
 )
@@ -32,9 +33,9 @@ func (h *Handler) Upload(c *gin.Context) {
 	dir := form.Value["dir"]
 	onConflict := form.Value["onConflict"]
 	if len(dir) == 0 {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "dir", Message: "必填",
-		}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"dir", "必填", "Required",
+		)))
 		return
 	}
 	oc := ""
@@ -46,7 +47,9 @@ func (h *Handler) Upload(c *gin.Context) {
 	for _, fh := range files {
 		if fh.Size > filemansvc.DirectUploadLimit { // 先检不读体（A-F8）
 			response.Fail(c, errcode.ErrFileTooLarge.WithData(filemansvc.ReasonData{
-				Reason: fmt.Sprintf("%s 超过单文件 %d 字节上限，请走分块上传", fh.Filename, filemansvc.DirectUploadLimit),
+				Reason: i18n.T(c.Request.Context(),
+					fmt.Sprintf("%s 超过单文件 %d 字节上限，请走分块上传", fh.Filename, filemansvc.DirectUploadLimit),
+					fmt.Sprintf("%s exceeds the %d-byte per-file limit; use chunked upload instead", fh.Filename, filemansvc.DirectUploadLimit)),
 			}))
 			return
 		}

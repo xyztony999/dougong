@@ -43,9 +43,8 @@ func (s *Service) Create(ctx context.Context, actor *authsvc.Identity,
 		return nil, fail(err)
 	}
 	if entryType != TypeFile && entryType != TypeDirectory { // A-F9
-		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "type", Message: "取值域 file|directory",
-		}))
+		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"type", "取值域 file|directory", "Must be file|directory")))
 	}
 	dirReal, err := s.resolveDir(ctx, dir)
 	if err != nil {
@@ -119,9 +118,8 @@ func (s *Service) Move(ctx context.Context, actor *authsvc.Identity,
 		onConflict = ConflictAsk
 	}
 	if onConflict != ConflictAsk && onConflict != ConflictOverwrite && onConflict != ConflictSkip {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "onConflict", Message: "取值域 ask|overwrite|skip",
-		})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"onConflict", "取值域 ask|overwrite|skip", "Must be ask|overwrite|skip"))
 	}
 	fail := func(objectID string, err error) error {
 		if isScopeReject(err) {

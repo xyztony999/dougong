@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // cronexpr.go 是 CronExpr 领域服务（§4.1.1/D-03）：标准五段（分 时 日 月 周）
@@ -41,6 +43,29 @@ var exprDomains = []fieldDomain{
 
 var fieldNames = []string{"分钟", "小时", "日", "月", "周"}
 
+var fieldNamesEn = []string{"minute", "hour", "day", "month", "weekday"}
+
+// cronFieldError 携带中英双语的表达式解析错误（Error 返回中文默认）。
+type cronFieldError struct {
+	zh, en string
+}
+
+func (e *cronFieldError) Error() string { return e.zh }
+
+func (e *cronFieldError) text(lang string) string {
+	if i18n.Normalize(lang) == i18n.LangEnUS {
+		return e.en
+	}
+	return e.zh
+}
+
+func cronText(lang, zh, en string) string {
+	if i18n.Normalize(lang) == i18n.LangEnUS {
+		return en
+	}
+	return zh
+}
+
 // CronExpr 是解析后的五段表达式。
 type CronExpr struct {
 	minutes map[int]bool
@@ -63,12 +88,20 @@ func NormalizeCronExpr(expr string) string {
 	return trimmed
 }
 
-// ParseCronExpr 解析五段表达式；失败返回段位级错误清单（CB_002 data.errors[]）。
+// ParseCronExpr 解析五段表达式；失败返回段位级错误清单（CB_002 data.errors[]，
+// 中文默认——对外响应请经 parseCronExprLang 按请求语言选字）。
 func ParseCronExpr(expr string) (*CronExpr, []string) {
+	return parseCronExprLang(expr, i18n.LangZhCN)
+}
+
+// parseCronExprLang 解析五段表达式并按语言生成段位级错误清单。
+func parseCronExprLang(expr, lang string) (*CronExpr, []string) {
 	fields := strings.Fields(NormalizeCronExpr(expr))
 	var errs []string
 	if len(fields) != 5 {
-		return nil, []string{fmt.Sprintf("表达式须为五段（分 时 日 月 周），当前 %d 段", len(fields))}
+		return nil, []string{cronText(lang,
+			fmt.Sprintf("表达式须为五段（分 时 日 月 周），当前 %d 段", len(fields)),
+			fmt.Sprintf("Expression must have 5 fields (minute hour day month weekday), got %d", len(fields)))}
 	}
 	sets := make([]map[int]bool, 5)
 	star := make([]bool, 5)
@@ -76,7 +109,15 @@ func ParseCronExpr(expr string) (*CronExpr, []string) {
 		// 仅周段把 7 折成 0。分/时/日/月的 7 是合法取值，不能跟周日混用。
 		s, isStar, err := parseField(f, exprDomains[i], i == 4)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s段 %q: %v", fieldNames[i], f, err))
+			if ce, ok := err.(*cronFieldError); ok {
+				if i18n.Normalize(lang) == i18n.LangEnUS {
+					errs = append(errs, fmt.Sprintf("%s field %q: %s", fieldNamesEn[i], f, ce.text(lang)))
+				} else {
+					errs = append(errs, fmt.Sprintf("%s段 %q: %v", fieldNames[i], f, err))
+				}
+			} else {
+				errs = append(errs, fmt.Sprintf("%s段 %q: %v", fieldNames[i], f, err))
+			}
 			continue
 		}
 		sets[i] = s
@@ -102,7 +143,7 @@ func parseField(f string, d fieldDomain, foldDow bool) (map[int]bool, bool, erro
 		var err error
 		step, err = strconv.Atoi(f[i+1:])
 		if err != nil || step < 1 {
-			return nil, false, fmt.Errorf("步进非法（/后须为正整数）")
+			return nil, false, &cronFieldError{"步进非法（/后须为正整数）", "invalid step (a positive integer is required after /)"}
 		}
 	}
 	put := func(v int) {
@@ -125,28 +166,30 @@ func parseField(f string, d fieldDomain, foldDow bool) (map[int]bool, bool, erro
 			lo, lerr = strconv.Atoi(part[:j])
 			hi, rerr = strconv.Atoi(part[j+1:])
 			if lerr != nil || rerr != nil {
-				return nil, false, fmt.Errorf("区间非法")
+				return nil, false, &cronFieldError{"区间非法", "invalid range"}
 			}
 			if lo > hi {
-				return nil, false, fmt.Errorf("区间起点大于终点")
+				return nil, false, &cronFieldError{"区间起点大于终点", "range start is greater than end"}
 			}
 		} else {
 			var perr error
 			lo, perr = strconv.Atoi(part)
 			if perr != nil {
-				return nil, false, fmt.Errorf("非数字")
+				return nil, false, &cronFieldError{"非数字", "not a number"}
 			}
 			hi = lo
 		}
 		if lo < d.lo || hi > d.hi {
-			return nil, false, fmt.Errorf("取值越界（%d..%d）", d.lo, d.hi)
+			return nil, false, &cronFieldError{
+				fmt.Sprintf("取值越界（%d..%d）", d.lo, d.hi),
+				fmt.Sprintf("value out of range (%d..%d)", d.lo, d.hi)}
 		}
 		for v := lo; v <= hi; v += step {
 			put(v)
 		}
 	}
 	if len(set) == 0 {
-		return nil, false, fmt.Errorf("空集合")
+		return nil, false, &cronFieldError{"空集合", "empty set"}
 	}
 	return set, false, nil
 }

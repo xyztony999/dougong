@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
 
@@ -41,10 +42,10 @@ func (s *Service) UpdateSession(ctx context.Context, actor *authsvc.Identity, re
 	// ① 字段类型与存在性（两项必填、整体替换）。
 	fields := []errcode.FieldError{}
 	if req.AbsoluteTimeout == nil {
-		fields = append(fields, errcode.FieldError{Field: "absoluteTimeout", Message: "absoluteTimeout 必填（单位秒）"})
+		fields = append(fields, errcode.Field("absoluteTimeout", "absoluteTimeout 必填（单位秒）", "absoluteTimeout is required (in seconds)"))
 	}
 	if req.IdleTimeout == nil {
-		fields = append(fields, errcode.FieldError{Field: "idleTimeout", Message: "idleTimeout 必填（单位秒）"})
+		fields = append(fields, errcode.Field("idleTimeout", "idleTimeout 必填（单位秒）", "idleTimeout is required (in seconds)"))
 	}
 	if len(fields) > 0 {
 		return nil, errcode.ErrValidation.WithFields(fields...)
@@ -58,7 +59,7 @@ func (s *Service) UpdateSession(ctx context.Context, actor *authsvc.Identity, re
 	// 未装配存储（测试缺省/装配遗漏）→ fail-closed 拒绝写入。
 	if s.sessionStore == nil {
 		return nil, errcode.ErrConfigFileWriteFailed.WithData(map[string]any{
-			"reason": "会话配置存储不可用，无法保存"})
+			"reason": i18n.B("会话配置存储不可用，无法保存", "Session configuration storage is unavailable; cannot save")})
 	}
 
 	// ③ 范围与倒置（SESSION_TIMEOUT_MIN ≤ idle ≤ absolute ≤ SESSION_TIMEOUT_MAX）。
@@ -97,20 +98,20 @@ func (s *Service) UpdateSession(ctx context.Context, actor *authsvc.Identity, re
 func validateSessionTimeouts(abs, idle int64) []errcode.FieldError {
 	fields := []errcode.FieldError{}
 	if abs < int64(SessionTimeoutMin/time.Second) {
-		fields = append(fields, errcode.FieldError{Field: "absoluteTimeout",
-			Message: "会话时长不能小于 1 分钟"})
+		fields = append(fields, errcode.Field("absoluteTimeout",
+			"会话时长不能小于 1 分钟", "Session timeout cannot be less than 1 minute"))
 	}
 	if abs > int64(SessionTimeoutMax/time.Second) {
-		fields = append(fields, errcode.FieldError{Field: "absoluteTimeout",
-			Message: "会话时长不能超过 30 天"})
+		fields = append(fields, errcode.Field("absoluteTimeout",
+			"会话时长不能超过 30 天", "Session timeout cannot exceed 30 days"))
 	}
 	if idle < int64(SessionTimeoutMin/time.Second) {
-		fields = append(fields, errcode.FieldError{Field: "idleTimeout",
-			Message: "空闲时限不能小于 1 分钟"})
+		fields = append(fields, errcode.Field("idleTimeout",
+			"空闲时限不能小于 1 分钟", "Idle timeout cannot be less than 1 minute"))
 	}
 	if idle > abs {
-		fields = append(fields, errcode.FieldError{Field: "idleTimeout",
-			Message: "空闲时限不能大于会话时长"})
+		fields = append(fields, errcode.Field("idleTimeout",
+			"空闲时限不能大于会话时长", "Idle timeout cannot exceed session timeout"))
 	}
 	return fields
 }
@@ -156,14 +157,14 @@ func (s *Service) rollbackSessionFile(ctx context.Context, snapshot []byte, exis
 		// 文件原不存在 → 移除本次新建文件恢复「不存在」原状；原存在 → 字节级
 		// 精确回写留存内容。
 		if rerr := comp.WriteRaw(ctx, snapshot, existed); rerr != nil {
-			cause = fmt.Errorf("%v（回写原值亦失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回写原值亦失败: %v）", "%v (rollback write also failed: %v)"), cause, rerr)
 			slog.ErrorContext(ctx, "panel: update-session rollback failed", "err", rerr)
 		}
 		return errcode.ErrConfigFileWriteFailed.WithData(map[string]any{"reason": cause.Error()})
 	}
 	if found {
 		if rerr := s.sessionStore.WriteSessionKeys(ctx, curAbs, curIdle); rerr != nil {
-			cause = fmt.Errorf("%v（回写原值亦失败: %v）", cause, rerr)
+			cause = fmt.Errorf(i18n.T(ctx, "%v（回写原值亦失败: %v）", "%v (rollback write also failed: %v)"), cause, rerr)
 			slog.ErrorContext(ctx, "panel: update-session rollback failed", "err", rerr)
 		}
 		return errcode.ErrConfigFileWriteFailed.WithData(map[string]any{"reason": cause.Error()})

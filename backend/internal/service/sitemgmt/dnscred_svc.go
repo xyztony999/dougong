@@ -17,6 +17,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
@@ -50,22 +51,26 @@ func (s *Service) dnsOpts(c storesitemgmt.DnsCredential) (*dnsIssueOpts, error) 
 
 // dnsCredPayloadFor 校验凭据材料按 provider 形态（R-14：形态校验非有效性
 // 验证——有效性在签发时经服务商 API 验证，不缓存校验态，D-20/W8）。
-func dnsCredPayloadFor(provider string, p DnsCredentialPayload) error {
+func dnsCredPayloadFor(ctx context.Context, provider string, p DnsCredentialPayload) error {
 	switch provider {
 	case storesitemgmt.ProviderCloudflare:
 		if p.APIToken == "" {
-			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "cloudflare 须填写 apiToken"})
+			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: i18n.T(ctx,
+				"cloudflare 须填写 apiToken", "cloudflare requires apiToken")})
 		}
 	case storesitemgmt.ProviderAliyun:
 		if p.AccessKeyID == "" || p.AccessKeySecret == "" {
-			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "aliyun 须填写 accessKeyId 与 accessKeySecret"})
+			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: i18n.T(ctx,
+				"aliyun 须填写 accessKeyId 与 accessKeySecret", "aliyun requires accessKeyId and accessKeySecret")})
 		}
 	case storesitemgmt.ProviderDNSPod:
 		if p.SecretID == "" || p.SecretKey == "" {
-			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "dnspod 须填写 secretId 与 secretKey"})
+			return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: i18n.T(ctx,
+				"dnspod 须填写 secretId 与 secretKey", "dnspod requires secretId and secretKey")})
 		}
 	default:
-		return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "provider 取值非法（cloudflare|aliyun|dnspod）"})
+		return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: i18n.T(ctx,
+			"provider 取值非法（cloudflare|aliyun|dnspod）", "Invalid provider (cloudflare|aliyun|dnspod)")})
 	}
 	return nil
 }
@@ -126,9 +131,9 @@ func (s *Service) DnsCredentialList(ctx context.Context) (*DnsCredentialListData
 func (s *Service) DnsCredentialCreate(ctx context.Context, actor *authsvc.Identity, req DnsCredentialCreateRequest) (*DnsCredentialCreateData, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" || len(name) > 64 {
-		return nil, fieldError("name", "显示名须为 1~64 字符")
+		return nil, fieldError("name", "显示名须为 1~64 字符", "Display name must be 1 to 64 characters")
 	}
-	if err := dnsCredPayloadFor(req.Provider, req.Credential); err != nil {
+	if err := dnsCredPayloadFor(ctx, req.Provider, req.Credential); err != nil {
 		return nil, err
 	}
 	if s.dnsVault == nil {

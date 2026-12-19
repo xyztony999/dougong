@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/client"
+	"github.com/dougong/dougong/internal/i18n"
 )
 
 // sdkImageBuilder 用 Docker Engine API 客户端执行 build。和守护进程网关同一套客户端库，
@@ -21,7 +23,7 @@ import (
 type sdkImageBuilder struct{}
 
 func (sdkImageBuilder) BuildImage(ctx context.Context, dir string, tags []string) (string, string, error) {
-	tarPath, err := tarBuildContext(dir)
+	tarPath, err := tarBuildContext(ctx, dir)
 	if err != nil {
 		return "", "", err
 	}
@@ -33,7 +35,8 @@ func (sdkImageBuilder) BuildImage(ctx context.Context, dir string, tags []string
 	defer body.Close()
 	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
 	if err != nil {
-		return "", "", fmt.Errorf("连接 Docker 失败: %w", err)
+		return "", "", fmt.Errorf(i18n.T(ctx,
+			"连接 Docker 失败: %v", "Failed to connect to Docker: %v"), err)
 	}
 	defer cli.Close()
 	resp, err := cli.ImageBuild(ctx, body, types.ImageBuildOptions{
@@ -48,7 +51,7 @@ func (sdkImageBuilder) BuildImage(ctx context.Context, dir string, tags []string
 	return readBuildLog(resp.Body)
 }
 
-func tarBuildContext(root string) (string, error) {
+func tarBuildContext(ctx context.Context, root string) (string, error) {
 	f, err := os.CreateTemp("", "dougong-image-build-*.tar")
 	if err != nil {
 		return "", err
@@ -97,7 +100,8 @@ func tarBuildContext(root string) (string, error) {
 	}
 	if closeErr != nil || fileErr != nil {
 		os.Remove(name)
-		return "", fmt.Errorf("打包构建目录失败")
+		return "", errors.New(i18n.T(ctx,
+			"打包构建目录失败", "Failed to package build context"))
 	}
 	return name, nil
 }

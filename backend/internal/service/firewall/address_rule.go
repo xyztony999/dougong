@@ -9,6 +9,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/firewallx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -151,7 +152,7 @@ func (s *Service) CreateAddressRule(ctx context.Context, actor *authsvc.Identity
 			return nil, errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
 				Hit: HitClientSource, PanelPort: int(port), RulePort: nil,
 				Action: req.Action, Address: &req.Address, ClientIP: clientIP,
-				Hint: s.clientSourceHint(cs),
+				Hint: s.clientSourceHint(ctx, cs),
 			})
 		}
 	}
@@ -223,7 +224,7 @@ func (s *Service) DeleteAddressRule(ctx context.Context, actor *authsvc.Identity
 			return nil, errcode.ErrFwPanelPortAtRisk.WithData(DangerData{
 				Hit: HitClientSource, PanelPort: int(port), RulePort: nil,
 				Action: target.Action, Address: &target.Address, ClientIP: clientIP,
-				Hint: s.clientSourceHint(cs),
+				Hint: s.clientSourceHint(ctx, cs),
 			})
 		}
 	}
@@ -251,9 +252,9 @@ func (s *Service) DeleteAddressRule(ctx context.Context, actor *authsvc.Identity
 
 // clientSourceHint 来源维度警示文案（无法归因时文案改为「无法确定你当前的
 // 访问地址……」——Gate 1 W-03 裁定口径）。
-func (s *Service) clientSourceHint(cs ClientSource) string {
+func (s *Service) clientSourceHint(ctx context.Context, cs ClientSource) string {
 	if s.sourceAttributable(cs) {
-		return DangerHintClientSource
+		return i18n.T(ctx, DangerHintClientSource, DangerHintClientSourceEn)
 	}
-	return DangerHintClientSourceUnknown
+	return i18n.T(ctx, DangerHintClientSourceUnknown, DangerHintClientSourceUnknownEn)
 }

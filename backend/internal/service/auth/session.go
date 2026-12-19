@@ -150,13 +150,13 @@ func (s *Service) RevokeSession(ctx context.Context, actor *Identity, sessionID 
 	now := s.now()
 	target, err := s.st.Sessions().FindActiveByDigest(ctx, sessionID, now)
 	if errors.Is(err, sql.ErrNoRows) {
-		return invalid(errcode.FieldError{Field: "sessionId", Message: "会话不存在或已失效"})
+		return invalid(errcode.Field("sessionId", "会话不存在或已失效", "Session does not exist or has expired"))
 	}
 	if err != nil {
 		return fmt.Errorf("auth: revoke find session: %w", err)
 	}
 	if target.Digest() == actor.SessionDigest {
-		return invalid(errcode.FieldError{Field: "sessionId", Message: "不能吊销当前会话，请使用登出"})
+		return invalid(errcode.Field("sessionId", "不能吊销当前会话，请使用登出", "Cannot revoke the current session; use logout instead"))
 	}
 	return s.withTx(ctx, func(tx *storeauth.TxStore) error {
 		if err := tx.Sessions().Revoke(ctx, target.TokenHash, now, storeauth.EndReasonForcedLogout); err != nil {

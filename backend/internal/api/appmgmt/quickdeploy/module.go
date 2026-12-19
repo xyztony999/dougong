@@ -45,8 +45,8 @@ func (m *Module) templates(c *gin.Context) {
 func (m *Module) up(c *gin.Context) {
 	var req qsvc.QuickDeployRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "body", Message: "请求格式不正确"}))
+		response.Fail(c, errcode.ErrValidation.WithFields(errcode.Field(
+			"body", "请求格式不正确", "Invalid request format")))
 		return
 	}
 	id, _ := middleware.Identity(c)

@@ -15,6 +15,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/journalx"
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -108,7 +109,7 @@ func (s *Service) Logs(ctx context.Context, actor *authsvc.Identity, name, lines
 	if rerr != nil {
 		slog.WarnContext(ctx, "service-mgmt: journal read failed",
 			"unit", name, "lines", lines, "continuation", afterCursor != "", "err", rerr)
-		return nil, mapJournalError(rerr)
+		return nil, mapJournalError(ctx, rerr)
 	}
 
 	// 组装（D-11）：游标续读超 lines → 只留最新 lines 行并置 truncated；
@@ -152,19 +153,19 @@ func lastCursor(entries []journalx.Entry) string {
 
 // mapJournalError 系统日志哨兵错误 → SVC_009 + data.reason 五类固定文案
 // （api 4.1.4 实现约定①；不返回过期内容、不拿上次结果冒充）。
-func mapJournalError(err error) *errcode.Error {
+func mapJournalError(ctx context.Context, err error) *errcode.Error {
 	var reason string
 	switch {
 	case errors.Is(err, journalx.ErrBinNotFound):
-		reason = LogReasonBinMissing
+		reason = i18n.T(ctx, LogReasonBinMissing, LogReasonBinMissingEn)
 	case errors.Is(err, journalx.ErrDenied):
-		reason = LogReasonDenied
+		reason = i18n.T(ctx, LogReasonDenied, LogReasonDeniedEn)
 	case errors.Is(err, journalx.ErrTimeout):
-		reason = LogReasonTimeout
+		reason = i18n.T(ctx, LogReasonTimeout, LogReasonTimeoutEn)
 	case errors.Is(err, journalx.ErrCursorInvalid):
-		reason = LogReasonCursorInvalid
+		reason = i18n.T(ctx, LogReasonCursorInvalid, LogReasonCursorInvalidEn)
 	default:
-		reason = LogReasonUnexpectedFail
+		reason = i18n.T(ctx, LogReasonUnexpectedFail, LogReasonUnexpectedFailEn)
 	}
 	return errcode.ErrSvcLogUnavailable.WithData(LogUnavailableData{Reason: reason})
 }
@@ -219,7 +220,8 @@ func (s *Service) jobAction(ctx context.Context, actor *authsvc.Identity, action
 			// 超时（D-01）：Job 仍在执行，终态经列表刷新确认；审计 failure+timeout。
 			s.auditAction(ctx, actor, action, name, audit.ResultFailure,
 				map[string]any{"error": errcode.ErrSvcOperationTimeout.Symbol(), "timeout": true})
-			return nil, errcode.ErrSvcOperationTimeout.WithData(TimeoutData{Name: name, Note: TimeoutNote})
+			return nil, errcode.ErrSvcOperationTimeout.WithData(TimeoutData{
+				Name: name, Note: i18n.T(ctx, TimeoutNote, TimeoutNoteEn)})
 		}
 		gerr := mapGatewayErrorWithReason(err, name)
 		s.auditAction(ctx, actor, action, name, audit.ResultFailure, detailError(gerr))

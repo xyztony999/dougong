@@ -11,6 +11,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/backupx"
 	"github.com/dougong/dougong/internal/adapter/cronx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storecron "github.com/dougong/dougong/internal/store/cronback"
@@ -109,7 +110,7 @@ func fillSystemEntryDescriptions(sys cronx.SystemEntries) cronx.SystemEntries {
 
 // CreateCronJob POST /cron/job/create：宏归一化（D-03）+ 标记注释写入（D-02）。
 func (s *Service) CreateCronJob(ctx context.Context, actor *authsvc.Identity, req *CronJobCreateReq) (*JobKeyData, error) {
-	normExpr, ec := validateCronJobInput(req.Expr, req.Command)
+	normExpr, ec := validateCronJobInput(ctx, req.Expr, req.Command)
 	if ec != nil {
 		return nil, ec
 	}
@@ -124,7 +125,7 @@ func (s *Service) CreateCronJob(ctx context.Context, actor *authsvc.Identity, re
 
 // UpdateCronJob POST /cron/job/update：删旧写新（jobKey 随内容变更，D-01）。
 func (s *Service) UpdateCronJob(ctx context.Context, actor *authsvc.Identity, req *CronJobUpdateReq) (*JobKeyData, error) {
-	normExpr, ec := validateCronJobInput(req.Expr, req.Command)
+	normExpr, ec := validateCronJobInput(ctx, req.Expr, req.Command)
 	if ec != nil {
 		return nil, ec
 	}
@@ -149,7 +150,7 @@ func (s *Service) DeleteCronJob(ctx context.Context, actor *authsvc.Identity, re
 
 // ValidateCronExpr POST /cron/job/validate：纯计算无副作用（D-03）。
 func (s *Service) ValidateCronExpr(ctx context.Context, req *CronExprValidateReq) (*CronExprValidateData, error) {
-	_, errs := ParseCronExpr(req.Expr)
+	_, errs := parseCronExprLang(req.Expr, i18n.FromContext(ctx))
 	if len(errs) > 0 {
 		return nil, errcode.ErrCronExprInvalid.WithData(map[string]any{"errors": errs})
 	}
@@ -193,7 +194,9 @@ func (s *Service) TailCronLog(ctx context.Context, linesParam string) (string, e
 	if err != nil {
 		if errors.Is(err, cronx.ErrNoLogSource) {
 			return "", errcode.ErrInternal.WithData(map[string]string{
-				"reason": "cron 日志来源不可用（journalctl / /var/log/syslog / /var/log/cron 均缺失）"})
+				"reason": i18n.T(ctx,
+					"cron 日志来源不可用（journalctl / /var/log/syslog / /var/log/cron 均缺失）",
+					"Cron log source is unavailable (journalctl / /var/log/syslog / /var/log/cron are all missing)")})
 		}
 		return "", fmt.Errorf("cronback: tail cron log: %w", err)
 	}

@@ -81,18 +81,19 @@ func guardLogLines(lines int) *errcode.Error {
 			return nil
 		}
 	}
-	return errcode.ErrValidation.WithFields(errcode.FieldError{
-		Field: "lines", Message: "行数只支持 200、500、1000",
-	})
+	return errcode.ErrValidation.WithFields(errcode.Field(
+		"lines", "行数只支持 200、500、1000", "Lines must be 200, 500, or 1000",
+	))
 }
 
 // guardLogCursor 校验续读游标格式（AUTH_012 field=afterCursor：LOG_CURSOR_
 // PATTERN 字符集与长度校验、不解析语义，D-10）。
 func guardLogCursor(cursor string) *errcode.Error {
 	if !logCursorRe.MatchString(cursor) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "afterCursor", Message: "日志读取位置格式不正确，请重新加载",
-		})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"afterCursor", "日志读取位置格式不正确，请重新加载",
+			"Invalid log cursor format; please reload",
+		))
 	}
 	return nil
 }

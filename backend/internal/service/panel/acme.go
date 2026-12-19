@@ -21,6 +21,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storepanel "github.com/dougong/dougong/internal/store/panel"
@@ -378,8 +379,8 @@ func (s *Service) runAcmeIssuance(ctx context.Context, domain, challenge string,
 		challenge = ChallengePanelCert
 	}
 	if domainIsWildcard(domain) && challenge != ChallengeDNS01 {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "challenge", Message: "通配符域名只能使用 DNS-01"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field("challenge",
+			"通配符域名只能使用 DNS-01", "Wildcard domains can only use DNS-01"))
 	}
 	if challenge == ChallengeDNS01 {
 		return s.runDNS01(ctx, domain, credID)
@@ -391,7 +392,7 @@ func (s *Service) runAcmeIssuance(ctx context.Context, domain, challenge string,
 	defer acmeMu.Unlock()
 	webroot, cleanup, perr := s.injectChallengeLocation(ctx, domain)
 	if perr != nil {
-		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: perr.Error()})
+		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: reasonValue(perr)})
 	}
 	actx, cancel := context.WithTimeout(ctx, AcmeTimeout)
 	res, ierr := s.acme.Issue(actx, []string{domain}, challenge, webroot)
@@ -408,12 +409,37 @@ func (s *Service) runAcmeIssuance(ctx context.Context, domain, challenge string,
 // 通道未装配（测试/裁配环境）或 nginx 二进制未检出均拒绝。
 func (s *Service) requirePanelAcmeChannel() *errcode.Error {
 	if s.acme == nil || s.nginx == nil {
-		return errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: "面板证书 ACME 通道未装配"})
+		return errcode.ErrPanelNginxUnavailable.WithData(ReasonData{
+			Reason: i18n.B("面板证书 ACME 通道未装配", "The panel certificate ACME channel is not configured"),
+		})
 	}
 	if err := s.nginx.Available(); err != nil {
 		return errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: err.Error()})
 	}
 	return nil
+}
+
+// reasonError 是携带中英双语原因的内部错误：Error() 始终返回中文默认文案
+// （日志 / 审计 detail / last_error 落库不随请求语言翻译），localized() 供
+// 错误响应 data.reason 按请求语言选字（i18n.Text）。
+type reasonError struct {
+	zh string
+	en string
+}
+
+func (e *reasonError) Error() string { return e.zh }
+
+func (e *reasonError) localized() i18n.Text { return i18n.B(e.zh, e.en) }
+
+func reasonErr(zh, en string) error { return &reasonError{zh: zh, en: en} }
+
+// reasonValue 把内部错误转为 data.reason 载荷值：reasonError 携带双语
+// i18n.Text（响应按语言选字），其余错误（外部命令原始输出等）原样透传。
+func reasonValue(err error) any {
+	if re, ok := err.(*reasonError); ok {
+		return re.localized()
+	}
+	return err.Error()
 }
 
 // injectChallengeLocation D-P15 挑战 location 注入：落点选择（优先 server_name
@@ -425,7 +451,9 @@ func (s *Service) requirePanelAcmeChannel() *errcode.Error {
 func (s *Service) injectChallengeLocation(ctx context.Context, domain string) (string, func(), error) {
 	files, err := s.nginx.ScanConfDirs()
 	if err != nil {
-		return "", nil, fmt.Errorf("扫描 nginx 配置目录: %w", err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("扫描 nginx 配置目录: %v", err),
+			fmt.Sprintf("Scan nginx configuration directories: %v", err))
 	}
 	type candidate struct {
 		file  nginxx.FileSnapshot
@@ -459,7 +487,9 @@ func (s *Service) injectChallengeLocation(ctx context.Context, domain string) (s
 		target = first80
 	}
 	if target == nil {
-		return "", nil, fmt.Errorf("未发现监听 80 端口的 server 块（%s）", domain)
+		return "", nil, reasonErr(
+			fmt.Sprintf("未发现监听 80 端口的 server 块（%s）", domain),
+			fmt.Sprintf("No server block listening on port 80 was found (%s)", domain))
 	}
 
 	// 既有 acme-challenge location → 复用（零写回）。
@@ -472,24 +502,32 @@ func (s *Service) injectChallengeLocation(ctx context.Context, domain string) (s
 				return parent, func() {}, nil
 			}
 		}
-		return "", nil, fmt.Errorf("目标 server 块已有不兼容的 acme-challenge location，无法注入")
+		return "", nil, reasonErr(
+			"目标 server 块已有不兼容的 acme-challenge location，无法注入",
+			"The target server block already has an incompatible acme-challenge location; unable to inject")
 	}
 
 	// 注入：备份 → 原子写 → `nginx -t`（失败恢复原字节）→ reload 生效。
 	orig, _, err := s.nginx.ReadFile(target.file.Path)
 	if err != nil {
-		return "", nil, fmt.Errorf("读取目标配置 %s: %w", target.file.Path, err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("读取目标配置 %s: %v", target.file.Path, err),
+			fmt.Sprintf("Read target configuration %s: %v", target.file.Path, err))
 	}
 	challengeDir := filepath.Join(s.webrootDir, ".well-known", "acme-challenge")
 	if err := s.nginx.MkdirAll(challengeDir); err != nil {
-		return "", nil, fmt.Errorf("创建挑战目录: %w", err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("创建挑战目录: %v", err),
+			fmt.Sprintf("Create challenge directory: %v", err))
 	}
-	bak, err := s.challengeBackupPath(target.file.Path)
+	bak, err := s.challengeBackupPath(ctx, target.file.Path)
 	if err != nil {
 		return "", nil, err
 	}
 	if err := s.nginx.CopyFile(target.file.Path, bak); err != nil {
-		return "", nil, fmt.Errorf("写前备份: %w", err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("写前备份: %v", err),
+			fmt.Sprintf("Pre-write backup: %v", err))
 	}
 
 	indent := target.tree.IndentOf(target.block.Node)
@@ -498,45 +536,65 @@ func (s *Service) injectChallengeLocation(ctx context.Context, domain string) (s
 		indent + "    }"
 	if err := target.tree.Apply(target.tree.EndOfBlockBody(target.block.Node),
 		target.tree.EndOfBlockBody(target.block.Node), insert); err != nil {
-		return "", nil, fmt.Errorf("注入挑战 location: %w", err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("注入挑战 location: %v", err),
+			fmt.Sprintf("Inject challenge location: %v", err))
 	}
 	content, err := target.tree.Serialize()
 	if err != nil {
-		return "", nil, fmt.Errorf("序列化注入结果: %w", err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("序列化注入结果: %v", err),
+			fmt.Sprintf("Serialize injection result: %v", err))
 	}
 	restore := func() error { // 恢复原字节 + `nginx -t`（异常再回滚备份）
 		if err := s.nginx.WriteFileAtomic(target.file.Path, []byte(orig)); err != nil {
 			if rerr := s.nginx.CopyFile(bak, target.file.Path); rerr != nil {
-				return fmt.Errorf("撤除失败（备份回滚亦失败，配置可能残留挑战 location）: %v / %v", err, rerr)
+				return reasonErr(
+					fmt.Sprintf("撤除失败（备份回滚亦失败，配置可能残留挑战 location）: %v / %v", err, rerr),
+					fmt.Sprintf("Removal failed (backup rollback also failed; challenge location may remain in config): %v / %v", err, rerr))
 			}
-			return fmt.Errorf("撤除失败（已回滚备份）: %v", err)
+			return reasonErr(
+				fmt.Sprintf("撤除失败（已回滚备份）: %v", err),
+				fmt.Sprintf("Removal failed (backup rolled back): %v", err))
 		}
 		if tr, terr := s.nginx.TestConfig(ctx); terr != nil || !tr.OK {
 			if rerr := s.nginx.CopyFile(bak, target.file.Path); rerr != nil {
-				return fmt.Errorf("撤除后 nginx -t 未通过且回滚失败: %v", rerr)
+				return reasonErr(
+					fmt.Sprintf("撤除后 nginx -t 未通过且回滚失败: %v", rerr),
+					fmt.Sprintf("nginx -t failed after removal and rollback failed: %v", rerr))
 			}
-			return fmt.Errorf("撤除后 nginx -t 未通过（已回滚备份）")
+			return reasonErr(
+				"撤除后 nginx -t 未通过（已回滚备份）",
+				"nginx -t failed after removal (backup rolled back)")
 		}
 		if out, rerr := s.nginx.Reload(ctx); rerr != nil {
-			return fmt.Errorf("撤除后 reload 失败（配置已恢复，下次重载生效）: %v / %s", rerr, out)
+			return reasonErr(
+				fmt.Sprintf("撤除后 reload 失败（配置已恢复，下次重载生效）: %v / %s", rerr, out),
+				fmt.Sprintf("reload failed after removal (config restored; effective on next reload): %v / %s", rerr, out))
 		}
 		return nil
 	}
 
 	if err := s.nginx.WriteFileAtomic(target.file.Path, []byte(content)); err != nil {
-		return "", nil, fmt.Errorf("写入挑战 location: %w", err)
+		return "", nil, reasonErr(
+			fmt.Sprintf("写入挑战 location: %v", err),
+			fmt.Sprintf("Write challenge location: %v", err))
 	}
 	if tr, terr := s.nginx.TestConfig(ctx); terr != nil || !tr.OK {
 		if rerr := restore(); rerr != nil {
 			slog.ErrorContext(ctx, "panel: challenge inject rollback failed", "err", rerr)
 		}
-		return "", nil, fmt.Errorf("注入后 nginx -t 未通过，已恢复原状")
+		return "", nil, reasonErr(
+			"注入后 nginx -t 未通过，已恢复原状",
+			"nginx -t failed after injection; original state restored")
 	}
 	if out, rerr := s.nginx.Reload(ctx); rerr != nil {
 		if rerr2 := restore(); rerr2 != nil {
 			slog.ErrorContext(ctx, "panel: challenge inject rollback failed", "err", rerr2)
 		}
-		return "", nil, fmt.Errorf("注入后 reload 失败: %v / %s", rerr, out)
+		return "", nil, reasonErr(
+			fmt.Sprintf("注入后 reload 失败: %v / %s", rerr, out),
+			fmt.Sprintf("reload failed after injection: %v / %s", rerr, out))
 	}
 	cleanup := func() {
 		if rerr := restore(); rerr != nil { // 撤除失败：尽力回滚已做，日志留痕（I-P10）
@@ -548,10 +606,12 @@ func (s *Service) injectChallengeLocation(ctx context.Context, domain string) (s
 
 // challengeBackupPath 挑战注入写前备份路径（{backupRoot}/{文件基名}/{unixnano}.conf，
 // R-06 同法于 site-mgmt backupPathFor）。
-func (s *Service) challengeBackupPath(file string) (string, error) {
+func (s *Service) challengeBackupPath(ctx context.Context, file string) (string, error) {
 	bucket := filepath.Join(s.backupRoot, filepath.Base(file))
 	if err := s.nginx.MkdirAll(bucket); err != nil {
-		return "", fmt.Errorf("创建备份目录: %w", err)
+		return "", reasonErr(
+			fmt.Sprintf("创建备份目录: %v", err),
+			fmt.Sprintf("Create backup directory: %v", err))
 	}
 	return filepath.Join(bucket, strconv.FormatInt(s.now().UnixNano(), 10)+".conf"), nil
 }
@@ -633,9 +693,16 @@ func stripChallengeSuffix(alias string) (string, bool) {
 }
 
 // failErrReason 提取 *errcode.Error 携带的 reason（PANEL_008/009 data.reason）。
+// 用于 last_error 落库与审计 detail——服务端记录不随请求语言翻译：双语
+// 静态原因取中文默认，外部命令原始输出原样返回。
 func failErrReason(e *errcode.Error) string {
 	if d, ok := e.Data().(ReasonData); ok {
-		return d.Reason
+		switch v := d.Reason.(type) {
+		case string:
+			return v
+		case i18n.Text:
+			return v.For(i18n.LangZhCN)
+		}
 	}
 	return e.Message()
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	storedbt "github.com/dougong/dougong/internal/store/dbtools"
 )
 
@@ -193,7 +194,8 @@ func (s *SignonService) Verify(ctx context.Context, token, forwardedSession, ins
 	creds, err := s.creds.InstanceCredentialsForTool(ctx, p.InstanceID)
 	if err != nil {
 		return fail(p.Jti, errcode.ErrDBTTokenInvalid.WithData(map[string]any{
-			"reason": "实例账号密码不可用（请到数据库管理配置）"}))
+			"reason": i18n.T(ctx, "实例账号密码不可用（请到数据库管理配置）",
+				"Instance account credentials are unavailable (configure them in Database Management)")}))
 	}
 	return SignonVerifyData{User: creds.Username, Password: creds.Password, Host: creds.Host, Port: creds.Port}, nil
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
@@ -28,7 +29,8 @@ import (
 // → 引用推导 → 筛选（source/status 推算后过滤）→ not_after 升序。
 func (s *Service) CertList(ctx context.Context, source, status string) (*CertListData, error) {
 	if source != "" && source != storesitemgmt.SourceAcme && source != storesitemgmt.SourceImported {
-		return nil, fieldError("source", "source 筛选值非法（acme|imported）")
+		return nil, fieldError("source", "source 筛选值非法（acme|imported）",
+			"Invalid source filter (acme|imported)")
 	}
 	knownStatus := map[string]bool{
 		storesitemgmt.StatusPending: true, storesitemgmt.StatusValid: true,
@@ -36,7 +38,8 @@ func (s *Service) CertList(ctx context.Context, source, status string) (*CertLis
 		storesitemgmt.StatusRenewFailed: true,
 	}
 	if status != "" && !knownStatus[status] {
-		return nil, fieldError("status", "status 筛选值非法（cert_status 取值域）")
+		return nil, fieldError("status", "status 筛选值非法（cert_status 取值域）",
+			"Invalid status filter (not a cert_status value)")
 	}
 	rows, err := s.store.Cert().List(ctx)
 	if err != nil {
@@ -98,7 +101,8 @@ func (s *Service) CertRequest(ctx context.Context, actor *authsvc.Identity, req 
 	}
 	if (req.SiteID == "") == (len(req.Domains) == 0) {
 		return nil, errcode.ErrCertInvalidDomainInput.WithData(ReasonData{
-			Reason: "siteId 与 domains 必须二选一"})
+			Reason: i18n.T(ctx, "siteId 与 domains 必须二选一",
+				"Provide exactly one of siteId or domains")})
 	}
 	var entry *SiteEntry
 	var domains []string
@@ -200,6 +204,10 @@ func (s *Service) issueForSite(ctx context.Context, actor *authsvc.Identity, ent
 		if err != nil {
 			if isSiteConfNotLoaded(err) {
 				reason := err.Error()
+				var nle *errSiteConfNotLoaded
+				if errors.As(err, &nle) {
+					reason = nle.localized(ctx)
+				}
 				if ferr := s.finalizeRenewal(ctx, certID, failStatus, &reason,
 					nil, nil, "", "", resultAction, auditSource, actorName, actorID,
 					map[string]any{"challenge": challenge, "reason": reason}); ferr != nil {

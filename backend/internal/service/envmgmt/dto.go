@@ -9,6 +9,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
@@ -126,8 +127,9 @@ func (s *Service) TaskList(ctx context.Context, envType, status string, page, pa
 	known := map[string]bool{storeenv.TaskPending: true, storeenv.TaskRunning: true,
 		storeenv.TaskSucceeded: true, storeenv.TaskFailed: true}
 	if status != "" && !known[status] {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "status", Message: "status 筛选值非法（env_task_status 取值域）"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"status", "status 筛选值非法（env_task_status 取值域）",
+			"Invalid status filter (not an env_task_status value)"))
 	}
 	if page < 1 {
 		page = 1
@@ -179,7 +181,9 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 	// 如实拒绝（ENV_006 data.reason），不发起任何 systemd 调用。
 	if len(entry.UnitByFamily) == 0 && len(entry.UnitPatternByFamily) == 0 {
 		return nil, errcode.ErrEnvUnitOpFailed.WithData(map[string]any{
-			"reason": "运行时环境无常驻服务单元，服务操作不适用（" + envType + "）"})
+			"reason": i18n.T(ctx,
+				"运行时环境无常驻服务单元，服务操作不适用（"+envType+"）",
+				"The runtime environment has no long-running service unit; service operations are not applicable ("+envType+")")})
 	}
 	ch := s.pack.DetectChannel()
 	if ch.Available {
@@ -193,15 +197,18 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 	}
 	switch op {
 	case "start":
-		if err := jobResultErr(s.sysd.StartUnit(ctx, unit)); err != nil {
+		jr, jerr := s.sysd.StartUnit(ctx, unit)
+		if err := jobResultErr(ctx, jr, jerr); err != nil {
 			return nil, err
 		}
 	case "stop":
-		if err := jobResultErr(s.sysd.StopUnit(ctx, unit)); err != nil {
+		jr, jerr := s.sysd.StopUnit(ctx, unit)
+		if err := jobResultErr(ctx, jr, jerr); err != nil {
 			return nil, err
 		}
 	case "restart":
-		if err := jobResultErr(s.sysd.RestartUnit(ctx, unit)); err != nil {
+		jr, jerr := s.sysd.RestartUnit(ctx, unit)
+		if err := jobResultErr(ctx, jr, jerr); err != nil {
 			return nil, err
 		}
 	case "enable":
@@ -213,8 +220,8 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 			return nil, errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": err.Error()})
 		}
 	default:
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "op", Message: "服务动作非法"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"op", "服务动作非法", "Invalid service action"))
 	}
 	s.recordAudit(ctx, actor, serviceAuditAction(op), ObjectTypeEnv, envType,
 		map[string]any{"envType": envType, "unit": unit})
@@ -224,18 +231,19 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 // jobResultErr 归一 systemd Job 结果（v1.8 W-05，D-09）：err 为 nil 但
 // Succeeded=false → ENV_006（reason 取 systemd 的 Reason，如 exit-code/timeout）；
 // ErrJobTimeout 等待超时 → 同码，reason 固定可读文案；其余 err 原样透传原因。
-func jobResultErr(jr sysd.JobResult, err error) error {
+func jobResultErr(ctx context.Context, jr sysd.JobResult, err error) error {
 	if err != nil {
 		if errors.Is(err, sysd.ErrJobTimeout) {
 			return errcode.ErrEnvUnitOpFailed.WithData(map[string]any{
-				"reason": "服务操作超时（90 秒内未完成）"})
+				"reason": i18n.T(ctx, "服务操作超时（90 秒内未完成）",
+					"Service operation timed out (not completed within 90 seconds)")})
 		}
 		return errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": err.Error()})
 	}
 	if !jr.Succeeded {
 		reason := jr.Reason
 		if reason == "" {
-			reason = "systemd 任务未成功完成"
+			reason = i18n.T(ctx, "systemd 任务未成功完成", "systemd job did not complete successfully")
 		}
 		return errcode.ErrEnvUnitOpFailed.WithData(map[string]any{"reason": reason})
 	}
@@ -300,7 +308,10 @@ func auditEntry(actor *authsvc.Identity, action, objectType, objectID string, de
 // ---- errcode 便捷构造 ----
 
 func errcodeInvalidEnvType() *errcode.Error { return errcode.ErrEnvInvalidType }
-func errcodeChannelUnavailable(reason string) *errcode.Error {
+func errcodeChannelUnavailable(ctx context.Context, reason string) *errcode.Error {
+	if reason == "包管理器不可用（未检出 apt/dnf/yum）" {
+		reason = i18n.T(ctx, reason, "Package manager is unavailable (apt/dnf/yum not detected)")
+	}
 	return errcode.ErrEnvChannelUnavailable.WithData(map[string]any{"reason": reason})
 }
 

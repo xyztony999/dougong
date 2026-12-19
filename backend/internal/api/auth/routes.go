@@ -3,6 +3,7 @@ package auth
 import (
 	"github.com/dougong/dougong/internal/api"
 	"github.com/dougong/dougong/internal/api/middleware"
+	"github.com/dougong/dougong/internal/i18n"
 	auditsvc "github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	"github.com/gin-gonic/gin"
@@ -82,6 +83,10 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	write.POST("/webauthn/delete", m.h.WebAuthnDelete)
 	write.POST("/recovery-codes/generate", m.h.RecoveryGenerate)
 }
+
+// LanguageResolver 供全局请求语言中间件解析面板默认 / 账号语言（v0.8.0；
+// 返回已注入的 panel-core 解析器，未注入时为 nil）。
+func (m *Module) LanguageResolver() i18n.Resolver { return m.svc.LanguageResolver() }
 
 // 编译期断言：Module 实现 api.Module 契约（后续模块同构挂载）。
 var _ api.Module = (*Module)(nil)

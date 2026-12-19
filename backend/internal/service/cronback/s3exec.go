@@ -3,6 +3,7 @@ package cronback
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/backupx"
+	"github.com/dougong/dougong/internal/i18n"
 	storecron "github.com/dougong/dougong/internal/store/cronback"
 )
 
@@ -54,7 +56,8 @@ func (s *Service) dialS3(conn s3Conn) (s3API, error) {
 
 func (s *Service) executeS3(ctx context.Context, it workItem) (backupx.ExecResult, error) {
 	if it.s3 == nil {
-		return backupx.ExecResult{}, fmt.Errorf("对象存储目标缺少连接参数")
+		return backupx.ExecResult{}, errors.New(i18n.T(ctx,
+			"对象存储目标缺少连接参数", "Object storage target is missing connection parameters"))
 	}
 	conn := s3Conn{
 		Endpoint: it.s3.Endpoint, Bucket: it.s3.Bucket, Region: it.s3.Region,
@@ -128,7 +131,8 @@ func (s *Service) executeS3(ctx context.Context, it workItem) (backupx.ExecResul
 func (s *Service) uploadDatabaseDumps(ctx context.Context, api s3API, it workItem, sources []backupx.SourceSpec, prefix string) ([]backupx.FileEntry, []string, error) {
 	tmp, err := os.MkdirTemp("", "dougong-s3-db-*")
 	if err != nil {
-		return nil, nil, fmt.Errorf("创建数据库备份暂存目录: %w", err)
+		return nil, nil, fmt.Errorf(i18n.T(ctx,
+			"创建数据库备份暂存目录: %v", "Failed to create temporary database backup directory: %v"), err)
 	}
 	defer os.RemoveAll(tmp)
 	spec := it.spec
@@ -158,7 +162,8 @@ func (s *Service) uploadDatabaseDumps(ctx context.Context, api s3API, it workIte
 		}
 		key := prefix + "/db/" + rel
 		if err := api.PutFile(ctx, key, p); err != nil {
-			return fmt.Errorf("上传数据库备份 %s: %w", rel, err)
+			return fmt.Errorf(i18n.T(ctx,
+				"上传数据库备份 %s: %v", "Failed to upload database backup %s: %v"), rel, err)
 		}
 		keys = append(keys, key)
 		entries = append(entries, backupx.FileEntry{Name: "db/" + rel, Size: info.Size()})
@@ -171,7 +176,7 @@ func (s *Service) uploadDatabaseDumps(ctx context.Context, api s3API, it workIte
 }
 
 func (s *Service) uploadChangedDirs(ctx context.Context, api s3API, jobID int64, sources []backupx.SourceSpec, prefix string) ([]backupx.FileEntry, []string, error) {
-	prev, err := s.loadDirIndex(jobID)
+	prev, err := s.loadDirIndex(ctx, jobID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -183,9 +188,10 @@ func (s *Service) uploadChangedDirs(ctx context.Context, api s3API, jobID int64,
 	var changed []dirSig
 	var localPaths []string
 	for i, src := range sources {
-		files, err := collectDirFiles(src.Path)
+		files, err := collectDirFiles(ctx, src.Path)
 		if err != nil {
-			return nil, nil, fmt.Errorf("读取目录 %s: %w", src.Path, err)
+			return nil, nil, fmt.Errorf(i18n.T(ctx,
+				"读取目录 %s: %v", "Failed to read directory %s: %v"), src.Path, err)
 		}
 		base := fmt.Sprintf("dir/%d", i)
 		for _, f := range files {
@@ -205,7 +211,8 @@ func (s *Service) uploadChangedDirs(ctx context.Context, api s3API, jobID int64,
 	for i, sig := range changed {
 		key := prefix + "/" + sig.Rel
 		if err := api.PutFile(ctx, key, localPaths[i]); err != nil {
-			return entries, keys, fmt.Errorf("上传 %s: %w", sig.Rel, err)
+			return entries, keys, fmt.Errorf(i18n.T(ctx,
+				"上传 %s: %v", "Failed to upload %s: %v"), sig.Rel, err)
 		}
 		keys = append(keys, key)
 		entries = append(entries, backupx.FileEntry{Name: sig.Rel, Size: sig.Size})
@@ -225,7 +232,8 @@ func (s *Service) uploadChangedDirs(ctx context.Context, api s3API, jobID int64,
 		defer os.Remove(indexPath)
 		indexKey := prefix + "/index.json"
 		if err := api.PutFile(ctx, indexKey, indexPath); err != nil {
-			return entries, keys, fmt.Errorf("上传目录索引: %w", err)
+			return entries, keys, fmt.Errorf(i18n.T(ctx,
+				"上传目录索引: %v", "Failed to upload directory index: %v"), err)
 		}
 		keys = append(keys, indexKey)
 		entries = append(entries, backupx.FileEntry{Name: "index.json", Size: int64(len(indexBody))})
@@ -236,13 +244,13 @@ func (s *Service) uploadChangedDirs(ctx context.Context, api s3API, jobID int64,
 	return entries, keys, nil
 }
 
-func collectDirFiles(root string) ([]dirSig, error) {
+func collectDirFiles(ctx context.Context, root string) ([]dirSig, error) {
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("%s 不是目录", root)
+		return nil, fmt.Errorf(i18n.T(ctx, "%s 不是目录", "%s is not a directory"), root)
 	}
 	var out []dirSig
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
@@ -277,7 +285,7 @@ func collectDirFiles(root string) ([]dirSig, error) {
 	return out, nil
 }
 
-func (s *Service) loadDirIndex(jobID int64) ([]dirSig, error) {
+func (s *Service) loadDirIndex(ctx context.Context, jobID int64) ([]dirSig, error) {
 	b, err := os.ReadFile(s.dirIndexPath(jobID))
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -287,7 +295,8 @@ func (s *Service) loadDirIndex(jobID int64) ([]dirSig, error) {
 	}
 	var files []dirSig
 	if err := json.Unmarshal(b, &files); err != nil {
-		return nil, fmt.Errorf("cronback: 目录索引损坏: %w", err)
+		return nil, fmt.Errorf(i18n.T(ctx,
+			"cronback: 目录索引损坏: %v", "cronback: directory index is corrupted: %v"), err)
 	}
 	return files, nil
 }
@@ -349,7 +358,8 @@ func (s *Service) pullS3(ctx context.Context, runID int64, name string) (string,
 	}
 	secret, err := s.unsealSecret(rec.SecretEnc)
 	if err != nil {
-		return "", nil, fmt.Errorf("对象存储密钥无法解密")
+		return "", nil, errors.New(i18n.T(ctx,
+			"对象存储密钥无法解密", "Cannot decrypt object storage secret"))
 	}
 	api, err := s.dialS3(s3Conn{
 		Endpoint: rec.Endpoint, Bucket: rec.Bucket, Region: rec.Region,

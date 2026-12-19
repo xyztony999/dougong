@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -71,9 +72,8 @@ func (s *Service) Archive(ctx context.Context, actor *authsvc.Identity,
 		return nil, fail(errcode.ErrFileInvalidArchiveFormat)
 	}
 	if len(paths) == 0 {
-		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "paths", Message: "至少一个条目",
-		}))
+		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"paths", "至少一个条目", "At least one entry is required")))
 	}
 	// 全量守卫预检 + 实况存在性（任一失败整体不执行，§4.2.4）。
 	reals := make([]string, 0, len(paths))
@@ -273,9 +273,8 @@ func (s *Service) Unarchive(ctx context.Context, actor *authsvc.Identity,
 		onConflict = ConflictAsk
 	}
 	if onConflict != ConflictAsk && onConflict != ConflictOverwrite && onConflict != ConflictSkip {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "onConflict", Message: "取值域 ask|overwrite|skip",
-		})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"onConflict", "取值域 ask|overwrite|skip", "Must be ask|overwrite|skip"))
 	}
 	fail := func(err error) error {
 		if isScopeReject(err) {
@@ -703,7 +702,7 @@ func (s *Service) collectDownloadEntries(ctx context.Context, rootReal string) (
 		}
 		files++
 		total += size
-		if lim := downloadLimitError(files, maxFiles, total, maxBytes); lim != nil {
+		if lim := downloadLimitError(ctx, files, maxFiles, total, maxBytes); lim != nil {
 			return lim
 		}
 		out = append(out, archiveEntry{relName: rel, real: real, isDir: false, snap: snap})
@@ -720,7 +719,7 @@ func (s *Service) collectDownloadEntries(ctx context.Context, rootReal string) (
 }
 
 // downloadLimitError 文件数或未压缩总量超限时返回 FILE_017；未超限返回 nil。
-func downloadLimitError(files, maxFiles int, total, maxBytes int64) error {
+func downloadLimitError(ctx context.Context, files, maxFiles int, total, maxBytes int64) error {
 	if maxFiles < 1 {
 		maxFiles = ArchiveDownloadMaxFiles
 	}
@@ -729,17 +728,22 @@ func downloadLimitError(files, maxFiles int, total, maxBytes int64) error {
 	}
 	if files > maxFiles {
 		return errcode.ErrFileArchiveDownloadLimit.WithData(ReasonData{
-			Reason: fmt.Sprintf("目录内文件超过 %d 个，无法打包下载", maxFiles),
+			Reason: i18n.T(ctx,
+				fmt.Sprintf("目录内文件超过 %d 个，无法打包下载", maxFiles),
+				fmt.Sprintf("The directory contains more than %d files and cannot be packaged for download", maxFiles)),
 		})
 	}
 	if total > maxBytes {
 		if maxBytes == ArchiveDownloadMaxBytes {
 			return errcode.ErrFileArchiveDownloadLimit.WithData(ReasonData{
-				Reason: "目录未压缩总量超过 1GiB，无法打包下载",
+				Reason: i18n.T(ctx, "目录未压缩总量超过 1GiB，无法打包下载",
+					"The uncompressed directory size exceeds 1GiB and cannot be packaged for download"),
 			})
 		}
 		return errcode.ErrFileArchiveDownloadLimit.WithData(ReasonData{
-			Reason: fmt.Sprintf("目录未压缩总量超过 %d 字节，无法打包下载", maxBytes),
+			Reason: i18n.T(ctx,
+				fmt.Sprintf("目录未压缩总量超过 %d 字节，无法打包下载", maxBytes),
+				fmt.Sprintf("The uncompressed directory size exceeds %d bytes and cannot be packaged for download", maxBytes)),
 		})
 	}
 	return nil

@@ -106,12 +106,14 @@ func (spec ConnTargetSpec) resolve(inst *storedb.Instance) (dbconn.Target, strin
 	// I-07 显式互斥校验：请求显式携带与最终 mode 不匹配的纠正字段即 AUTH_012
 	//（不静默忽略——服务端校验 R-14）。
 	if mode == storedb.ConnModeSocket && (spec.Host != nil || spec.Port != nil) {
-		return dbconn.Target{}, "", errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "connMode", Message: "socket 模式不支持 host/port 纠正（I-07）"})
+		return dbconn.Target{}, "", errcode.ErrValidation.WithFields(errcode.Field(
+			"connMode", "socket 模式不支持 host/port 纠正（I-07）",
+			"socket mode does not accept host/port overrides (I-07)"))
 	}
 	if mode == storedb.ConnModeTCP && spec.SocketPath != nil {
-		return dbconn.Target{}, "", errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "connMode", Message: "tcp 模式不支持 socketPath 纠正（I-07）"})
+		return dbconn.Target{}, "", errcode.ErrValidation.WithFields(errcode.Field(
+			"connMode", "tcp 模式不支持 socketPath 纠正（I-07）",
+			"tcp mode does not accept a socketPath override (I-07)"))
 	}
 	// 按最终 mode 求值字段（I-07 互斥：socket 模式唯一来源 socketPath、
 	// tcp 模式 host/port 唯一——纠正连接方式即整体切换目标形态）。
@@ -154,23 +156,32 @@ func validateConnTarget(mode, socketPath, host string, port int) error {
 	switch mode {
 	case storedb.ConnModeSocket:
 		if socketPath == "" || !strings.HasPrefix(socketPath, "/") {
-			fields = append(fields, errcode.FieldError{Field: "socketPath", Message: "socket 模式须提供绝对路径"})
+			fields = append(fields, errcode.Field("socketPath",
+				"socket 模式须提供绝对路径", "socket mode requires an absolute path"))
 		}
 		if host != "" || port != 0 {
-			fields = append(fields, errcode.FieldError{Field: "connMode", Message: "socket 模式 host/port 必须为空（I-07）"})
+			fields = append(fields, errcode.Field("connMode",
+				"socket 模式 host/port 必须为空（I-07）",
+				"socket mode requires host/port to be empty (I-07)"))
 		}
 	case storedb.ConnModeTCP:
 		if host == "" {
-			fields = append(fields, errcode.FieldError{Field: "host", Message: "tcp 模式 host 必填（默认 localhost）"})
+			fields = append(fields, errcode.Field("host",
+				"tcp 模式 host 必填（默认 localhost）",
+				"tcp mode requires host (default localhost)"))
 		}
 		if port < 1 || port > 65535 {
-			fields = append(fields, errcode.FieldError{Field: "port", Message: "tcp 模式端口须为 1~65535（I-08）"})
+			fields = append(fields, errcode.Field("port",
+				"tcp 模式端口须为 1~65535（I-08）",
+				"tcp mode port must be between 1 and 65535 (I-08)"))
 		}
 		if socketPath != "" {
-			fields = append(fields, errcode.FieldError{Field: "connMode", Message: "tcp 模式 socketPath 必须为空（I-07）"})
+			fields = append(fields, errcode.Field("connMode",
+				"tcp 模式 socketPath 必须为空（I-07）",
+				"tcp mode requires socketPath to be empty (I-07)"))
 		}
 	default:
-		fields = append(fields, errcode.FieldError{Field: "connMode", Message: "connMode 须为 socket|tcp"})
+		fields = append(fields, errcode.Field("connMode", "connMode 须为 socket|tcp", "connMode must be socket|tcp"))
 	}
 	if len(fields) > 0 {
 		return errcode.ErrValidation.WithFields(fields...)
@@ -190,8 +201,10 @@ var (
 // validateDatabaseName 库名白名单校验。
 func validateDatabaseName(name string) error {
 	if name == "" || len(name) > maxDatabaseNameLen || !databaseNameRe.MatchString(name) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "name", Message: fmt.Sprintf("库名须为 %d 字符内的字母/数字/下划线", maxDatabaseNameLen)})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"name",
+			fmt.Sprintf("库名须为 %d 字符内的字母/数字/下划线", maxDatabaseNameLen),
+			fmt.Sprintf("Database name must be up to %d characters of letters, digits, or underscores", maxDatabaseNameLen)))
 	}
 	return nil
 }
@@ -199,8 +212,10 @@ func validateDatabaseName(name string) error {
 // validateUsername 用户名白名单校验。
 func validateUsername(username string) error {
 	if username == "" || len(username) > maxUsernameLen || !usernameRe.MatchString(username) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "username", Message: fmt.Sprintf("用户名须为 %d 字符内的字母/数字/下划线", maxUsernameLen)})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"username",
+			fmt.Sprintf("用户名须为 %d 字符内的字母/数字/下划线", maxUsernameLen),
+			fmt.Sprintf("Username must be up to %d characters of letters, digits, or underscores", maxUsernameLen)))
 	}
 	return nil
 }
@@ -208,8 +223,9 @@ func validateUsername(username string) error {
 // validateUserHost host 白名单校验（% 通配惯例，4.3.4）。
 func validateUserHost(host string) error {
 	if host == "" || len(host) > maxHostLen || !hostRe.MatchString(host) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "host", Message: "host 形态非法（字母/数字/点/冒号/百分号/连字符）"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"host", "host 形态非法（字母/数字/点/冒号/百分号/连字符）",
+			"Invalid host format (letters, digits, dots, colons, percent signs, hyphens)"))
 	}
 	return nil
 }
@@ -218,8 +234,10 @@ func validateUserHost(host string) error {
 // 转义组装，A-DB3）。
 func validatePassword(field, password string) error {
 	if password == "" || len(password) > maxPasswordLen {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: field, Message: fmt.Sprintf("密码须为 1~%d 字符", maxPasswordLen)})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			field,
+			fmt.Sprintf("密码须为 1~%d 字符", maxPasswordLen),
+			fmt.Sprintf("Password must be 1 to %d characters", maxPasswordLen)))
 	}
 	return nil
 }
@@ -236,8 +254,8 @@ func validateKeyPattern(pattern string) error {
 // validateRedisKey TTL 查询 key 校验。
 func validateRedisKey(key string) error {
 	if key == "" || len(key) > maxKeyLen {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "key", Message: "key 须为 1~512 字符"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"key", "key 须为 1~512 字符", "key must be 1 to 512 characters"))
 	}
 	return nil
 }
@@ -249,8 +267,9 @@ var strictIdentRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
 func validateStrictIdent(field, name string) error {
 	if !strictIdentRe.MatchString(name) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: field, Message: "名称只能包含字母、数字和下划线，并且要以字母或下划线开头（最长 64 个字符）"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			field, "名称只能包含字母、数字和下划线，并且要以字母或下划线开头（最长 64 个字符）",
+			"Name may only contain letters, digits, and underscores, and must start with a letter or underscore (up to 64 characters)"))
 	}
 	return nil
 }
@@ -259,8 +278,10 @@ func validateStrictIdent(field, name string) error {
 // quoteIdent 引擎侧组装前置防线）。
 func validateTableName(name string) error {
 	if name == "" || len(name) > maxTableNameLen || !databaseNameRe.MatchString(name) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "table", Message: fmt.Sprintf("表名须为 %d 字符内的字母/数字/下划线", maxTableNameLen)})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"table",
+			fmt.Sprintf("表名须为 %d 字符内的字母/数字/下划线", maxTableNameLen),
+			fmt.Sprintf("Table name must be up to %d characters of letters, digits, or underscores", maxTableNameLen)))
 	}
 	return nil
 }
@@ -272,8 +293,9 @@ func validateTableName(name string) error {
 func validateCollectionNameForm(name string) error {
 	if name == "" || len(name) > maxCollectionNameLen ||
 		strings.HasPrefix(name, "$") || strings.ContainsRune(name, 0) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "name", Message: "集合名须非空且不含 $ 前缀/空字符"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"name", "集合名须非空且不含 $ 前缀/空字符",
+			"Collection name must be non-empty and must not start with $ or contain null characters"))
 	}
 	return nil
 }
@@ -285,8 +307,9 @@ func validateCollectionName(name string) error {
 		return err
 	}
 	if strings.HasPrefix(name, "system.") {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "name", Message: "集合名不可以 system. 保留前缀开头（系统集合不可创建）"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"name", "集合名不可以 system. 保留前缀开头（系统集合不可创建）",
+			"Collection name must not start with the reserved prefix system. (system collections cannot be created)"))
 	}
 	return nil
 }
@@ -298,16 +321,16 @@ func parsePagination(pageRaw, pageSizeRaw string, defaultSize, limit int) (page,
 	if pageRaw != "" {
 		p, perr := strconv.Atoi(pageRaw)
 		if perr != nil || p < 1 {
-			return 0, 0, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "page", Message: "page 须为 ≥1 的整数"})
+			return 0, 0, errcode.ErrValidation.WithFields(errcode.Field(
+				"page", "page 须为 ≥1 的整数", "page must be an integer ≥ 1"))
 		}
 		page = p
 	}
 	if pageSizeRaw != "" {
 		ps, perr := strconv.Atoi(pageSizeRaw)
 		if perr != nil || ps < 1 {
-			return 0, 0, errcode.ErrValidation.WithFields(errcode.FieldError{
-				Field: "pageSize", Message: "pageSize 须为 ≥1 的整数"})
+			return 0, 0, errcode.ErrValidation.WithFields(errcode.Field(
+				"pageSize", "pageSize 须为 ≥1 的整数", "pageSize must be an integer ≥ 1"))
 		}
 		pageSize = ps
 	}

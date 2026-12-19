@@ -110,8 +110,8 @@ func (s *Service) MongoCreateUser(ctx context.Context, actor *authsvc.Identity, 
 		return nil, err
 	}
 	if !dbmongo.MongoRoleValid(req.Role) {
-		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "role", Message: "role 须为 read|readWrite|dbAdmin"})
+		return nil, errcode.ErrValidation.WithFields(errcode.Field(
+			"role", "role 须为 read|readWrite|dbAdmin", "role must be read|readWrite|dbAdmin"))
 	}
 	if err := s.mongo.CreateUser(ctx, t, c, req.Username, req.Password, req.DB, req.Role); err != nil {
 		return nil, translateGatewayErr(err)
@@ -213,8 +213,8 @@ func (s *Service) validateMongoRoleTarget(req MongoUserRoleRequest) error {
 		return err
 	}
 	if !dbmongo.MongoRoleValid(req.Role) {
-		return errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "role", Message: "role 须为 read|readWrite|dbAdmin"})
+		return errcode.ErrValidation.WithFields(errcode.Field(
+			"role", "role 须为 read|readWrite|dbAdmin", "role must be read|readWrite|dbAdmin"))
 	}
 	return nil
 }

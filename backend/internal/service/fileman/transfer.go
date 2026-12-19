@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -34,9 +35,8 @@ func (s *Service) Upload(ctx context.Context, actor *authsvc.Identity,
 		onConflict = ConflictAsk
 	}
 	if onConflict != ConflictAsk && onConflict != ConflictOverwrite && onConflict != ConflictSkip {
-		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "onConflict", Message: "取值域 ask|overwrite|skip",
-		})
+		return nil, errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"onConflict", "取值域 ask|overwrite|skip", "Must be ask|overwrite|skip"))
 	}
 	fail := func(err error) error {
 		if isScopeReject(err) {
@@ -47,15 +47,16 @@ func (s *Service) Upload(ctx context.Context, actor *authsvc.Identity,
 		return err
 	}
 	if len(files) == 0 {
-		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
-			Field: "files", Message: "至少一个文件",
-		}))
+		return nil, fail(errcode.ErrFileInvalidPath.WithFields(errcode.Field(
+			"files", "至少一个文件", "At least one file is required")))
 	}
 	// 超限先检不读体（A-F8：整体拒绝零落盘；D-04 提示走分块）。
 	for _, f := range files {
 		if f.Size > DirectUploadLimit || int64(len(f.Data)) > DirectUploadLimit {
 			return nil, fail(errcode.ErrFileTooLarge.WithData(ReasonData{
-				Reason: fmt.Sprintf("单文件上限 %d 字节，超限请走分块上传", DirectUploadLimit),
+				Reason: i18n.T(ctx,
+					fmt.Sprintf("单文件上限 %d 字节，超限请走分块上传", DirectUploadLimit),
+					fmt.Sprintf("Per-file limit is %d bytes; use chunked upload if exceeded", DirectUploadLimit)),
 			}))
 		}
 		if err := ValidateName(f.Name); err != nil {

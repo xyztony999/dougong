@@ -12,6 +12,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbmongo"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
 )
@@ -110,17 +111,21 @@ func (s *Service) BootstrapAfterInstall(ctx context.Context, engine, actorName s
 	// ① 幂等前置：已配置凭据 → 保守跳过（不覆盖用户已有凭据，⚠️A13）。
 	existing, err := s.store.Instance().GetByIdentity(ctx, key)
 	if err != nil {
-		return bootstrapFailed("读取实例档案失败: " + err.Error()), nil
+		return bootstrapFailed(i18n.T(ctx,
+			"读取实例档案失败: "+err.Error(), "Failed to read instance archive: "+err.Error())), nil
 	}
 	if existing != nil && existing.CredentialsSet() {
 		id := existing.ID
-		return BootstrapOutcome{Status: BootstrapStatusSkipped, Note: "实例已配置账号密码，跳过（不覆盖）", InstanceID: &id}, nil
+		return BootstrapOutcome{Status: BootstrapStatusSkipped,
+			Note: i18n.T(ctx, "实例已配置账号密码，跳过（不覆盖）",
+				"Instance credentials are already configured; skipped (not overwritten)"), InstanceID: &id}, nil
 	}
 
 	// ② 引导通道建账户/设密码（随机强密码；有界重试等待引擎就绪）。
 	password, err := genBootstrapPassword()
 	if err != nil {
-		return bootstrapFailed("生成随机密码失败: " + err.Error()), nil
+		return bootstrapFailed(i18n.T(ctx,
+			"生成随机密码失败: "+err.Error(), "Failed to generate random password: "+err.Error())), nil
 	}
 	username := BootstrapAccountName
 	if engine == storedb.EngineRedis {
@@ -142,23 +147,30 @@ func (s *Service) BootstrapAfterInstall(ctx context.Context, engine, actorName s
 	// ③ 治理通道 TCP Ping 验证新凭据（装完即可管；失败不写未验证凭据，D-03）。
 	creds := dbconn.Creds{Username: username, Password: password}
 	if err := s.bootstrapPing(ctx, engine, target, creds); err != nil {
-		return bootstrapFailed("管理账户已创建，但面板连接验证失败: " + reasonOf(err) +
-			"（MySQL 请确认 skip-name-resolve 未开启使 localhost 匹配 TCP 来源）"), nil
+		return bootstrapFailed(i18n.T(ctx,
+			"管理账户已创建，但面板连接验证失败: "+reasonOf(err)+
+				"（MySQL 请确认 skip-name-resolve 未开启使 localhost 匹配 TCP 来源）",
+			"Admin account was created, but panel connection verification failed: "+reasonOf(err)+
+				" (for MySQL, make sure skip-name-resolve is disabled so localhost matches TCP sources)")), nil
 	}
 	version := s.bootstrapVersion(ctx, engine, target, creds)
 
 	// ④ 加密 + 同事务 UPSERT 档案与凭据 + 审计（脱敏）。
 	cipher, err := s.vault.Encrypt(password)
 	if err != nil {
-		return bootstrapFailed("账号密码加密失败: " + err.Error()), nil
+		return bootstrapFailed(i18n.T(ctx,
+			"账号密码加密失败: "+err.Error(), "Failed to encrypt account credentials: "+err.Error())), nil
 	}
 	id, err := s.registerBootstrapped(ctx, target, key, username, cipher, version, actorName)
 	if err != nil {
-		return bootstrapFailed("保存实例账号密码失败: " + err.Error()), nil
+		return bootstrapFailed(i18n.T(ctx,
+			"保存实例账号密码失败: "+err.Error(), "Failed to save instance credentials: "+err.Error())), nil
 	}
 	return BootstrapOutcome{
-		Status:     BootstrapStatusSucceeded,
-		Note:       "已创建管理账户并注册到数据库管理，可直接管理",
+		Status: BootstrapStatusSucceeded,
+		Note: i18n.T(ctx,
+			"已创建管理账户并注册到数据库管理，可直接管理",
+			"Admin account created and registered in Database Management; it can be managed directly"),
 		InstanceID: &id,
 	}, nil
 }
@@ -194,11 +206,14 @@ func (s *Service) bootstrapEngine(ctx context.Context, engine string, target dbc
 		}
 		lastErr = err
 		if !isConnError(engine, err) || time.Now().After(deadline) {
-			return false, "自动初始化连接/配置失败: " + reasonOf(err), lastErr
+			return false, i18n.T(ctx,
+				"自动初始化连接/配置失败: "+reasonOf(err),
+				"Auto-initialization connection/configuration failed: "+reasonOf(err)), lastErr
 		}
 		select {
 		case <-ctx.Done():
-			return false, "引导取消: " + ctx.Err().Error(), ctx.Err()
+			return false, i18n.T(ctx,
+				"引导取消: "+ctx.Err().Error(), "Bootstrap canceled: "+ctx.Err().Error()), ctx.Err()
 		case <-time.After(BootstrapRetryInterval):
 		}
 	}
@@ -219,7 +234,9 @@ func (s *Service) bootstrapEngineOnce(ctx context.Context, engine string, target
 			exists, err := s.mysqlBoot.BootstrapAdminUser(ctx, pt.SocketPath, username, password)
 			if err == nil {
 				if exists {
-					return true, "管理账户 dougong@localhost 已存在，保守跳过（不重置密码）", nil
+					return true, i18n.T(ctx,
+						"管理账户 dougong@localhost 已存在，保守跳过（不重置密码）",
+						"Admin account dougong@localhost already exists; skipped conservatively (password not reset)"), nil
 				}
 				return false, "", nil
 			}
@@ -238,10 +255,14 @@ func (s *Service) bootstrapEngineOnce(ctx context.Context, engine string, target
 			return false, "", err
 		}
 		if alreadySet {
-			return true, "Redis 已设置 requirepass，保守跳过（不覆盖）", nil
+			return true, i18n.T(ctx,
+				"Redis 已设置 requirepass，保守跳过（不覆盖）",
+				"Redis already has requirepass set; skipped conservatively (not overwritten)"), nil
 		}
 		if !loopback {
-			return false, "requirepass 已设；注意 bind 非纯本机（fresh install 默认 127.0.0.1，请人工核查）", nil
+			return false, i18n.T(ctx,
+				"requirepass 已设；注意 bind 非纯本机（fresh install 默认 127.0.0.1，请人工核查）",
+				"requirepass is set; note that bind is not loopback-only (fresh install defaults to 127.0.0.1; please verify manually)"), nil
 		}
 		return false, "", nil
 	case storedb.EngineMongoDB:
@@ -253,7 +274,9 @@ func (s *Service) bootstrapEngineOnce(ctx context.Context, engine string, target
 			return false, "", err
 		}
 		if exists {
-			return true, "MongoDB 已有用户或已开鉴权，保守跳过（localhost exception 不适用）", nil
+			return true, i18n.T(ctx,
+				"MongoDB 已有用户或已开鉴权，保守跳过（localhost exception 不适用）",
+				"MongoDB already has users or authentication enabled; skipped conservatively (localhost exception does not apply)"), nil
 		}
 		return false, "", nil
 	}

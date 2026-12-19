@@ -500,6 +500,7 @@ type testApp struct {
 	mg      *stubMongo
 	vault   *dbmgmtsvc.CredentialVault
 	dbStore *storedb.Store
+	auth    *authsvc.Service
 }
 
 func newTestApp(t *testing.T) *testApp {
@@ -553,7 +554,7 @@ func newTestApp(t *testing.T) *testApp {
 	)
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &testApp{ts: ts, my: my, rd: rd, mg: mg, vault: vault, dbStore: st}
+	return &testApp{ts: ts, my: my, rd: rd, mg: mg, vault: vault, dbStore: st, auth: authSvcObj}
 }
 
 type session struct{ cookie, csrf string }

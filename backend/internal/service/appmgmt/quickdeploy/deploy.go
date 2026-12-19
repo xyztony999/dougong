@@ -18,6 +18,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/dockerx"
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 )
@@ -28,12 +29,14 @@ const quickMarker = "# dougong-quick-deploy\n"
 var quickProjectRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 var (
-	errQuickUnknown   = errcode.New("QD_001", "没有这个模板")
-	errQuickDir       = errcode.New("QD_002", "目录不可用")
-	errQuickPort      = errcode.New("QD_003", "宿主机端口不合法")
-	errQuickExists    = errcode.New("QD_004", "目录里已经有编排文件")
-	errQuickUp        = errcode.New("QD_005", "启动失败")
-	errQuickNoCompose = errcode.New("QD_006", "本机不能执行 docker compose")
+	errQuickUnknown = errcode.New("QD_001", "没有这个模板", "Template not found")
+	errQuickDir     = errcode.New("QD_002", "目录不可用", "Directory unavailable")
+	errQuickPort    = errcode.New("QD_003", "宿主机端口不合法", "Invalid host port")
+	errQuickExists  = errcode.New("QD_004", "目录里已经有编排文件",
+		"An orchestration file already exists in the directory")
+	errQuickUp        = errcode.New("QD_005", "启动失败", "Failed to start")
+	errQuickNoCompose = errcode.New("QD_006", "本机不能执行 docker compose",
+		"docker compose cannot be executed on this host")
 )
 
 // ComposeUp 是既有 compose 通道（*dockerx.ComposeRunner 实现）。
@@ -144,17 +147,18 @@ func (q *QuickDeploy) Deploy(ctx context.Context, actor *authsvc.Identity, req Q
 	if req.HostPort < 1 || req.HostPort > 65535 {
 		return nil, errQuickPort
 	}
-	dir, project, err := cleanDeployDir(req.Directory)
+	dir, project, err := cleanDeployDir(ctx, req.Directory)
 	if err != nil {
 		return nil, err
 	}
 	configPath := filepath.Join(dir, "docker-compose.yml")
-	if err := ensureComposeWritable(dir, configPath); err != nil {
+	if err := ensureComposeWritable(ctx, dir, configPath); err != nil {
 		return nil, err
 	}
 	body := renderQuickCompose(def, req.HostPort)
 	if err := os.WriteFile(configPath, []byte(body), 0o644); err != nil {
-		return nil, errQuickDir.WithData(map[string]any{"reason": "编排文件写不进去"})
+		return nil, errQuickDir.WithData(map[string]any{"reason": i18n.T(ctx,
+			"编排文件写不进去", "Cannot write the orchestration file")})
 	}
 	result := &QuickDeployResult{
 		TemplateID: def.id, ProjectName: project, Directory: dir,
@@ -168,7 +172,7 @@ func (q *QuickDeploy) Deploy(ctx context.Context, actor *authsvc.Identity, req Q
 		Project: project, WorkingDir: dir, ConfigFile: configPath,
 	}, dockerx.VerbUp)
 	if runErr != nil {
-		mapped := mapComposeUpError(runErr)
+		mapped := mapComposeUpError(ctx, runErr)
 		symbol := "QD_005"
 		var ec *errcode.Error
 		if errors.As(mapped, &ec) {
@@ -191,26 +195,32 @@ func findQuickTemplate(id string) (quickTemplate, bool) {
 	return quickTemplate{}, false
 }
 
-func cleanDeployDir(raw string) (dir, project string, err error) {
+func cleanDeployDir(ctx context.Context, raw string) (dir, project string, err error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || strings.ContainsRune(raw, 0) {
-		return "", "", errQuickDir.WithData(map[string]any{"reason": "请填写目录"})
+		return "", "", errQuickDir.WithData(map[string]any{
+			"reason": i18n.T(ctx, "请填写目录", "Directory is required")})
 	}
 	dir = filepath.Clean(raw)
 	if !filepath.IsAbs(dir) {
-		return "", "", errQuickDir.WithData(map[string]any{"reason": "请填绝对路径"})
+		return "", "", errQuickDir.WithData(map[string]any{
+			"reason": i18n.T(ctx, "请填绝对路径", "Directory must be an absolute path")})
 	}
 	if isFilesystemRoot(dir) {
-		return "", "", errQuickDir.WithData(map[string]any{"reason": "不能选磁盘根目录"})
+		return "", "", errQuickDir.WithData(map[string]any{
+			"reason": i18n.T(ctx, "不能选磁盘根目录", "Cannot use a filesystem root directory")})
 	}
 	info, statErr := os.Stat(dir)
 	if statErr != nil || !info.IsDir() {
-		return "", "", errQuickDir.WithData(map[string]any{"reason": "目录不存在"})
+		return "", "", errQuickDir.WithData(map[string]any{
+			"reason": i18n.T(ctx, "目录不存在", "Directory does not exist")})
 	}
 	project = filepath.Base(dir)
 	if !quickProjectRe.MatchString(project) {
 		return "", "", errQuickDir.WithData(map[string]any{
-			"reason": "目录名会作为项目名，只能用小写字母、数字和连字符，且不能以连字符开头"})
+			"reason": i18n.T(ctx,
+				"目录名会作为项目名，只能用小写字母、数字和连字符，且不能以连字符开头",
+				"Directory name is used as the project name; use only lowercase letters, digits, and hyphens, and do not start with a hyphen")})
 	}
 	return dir, project, nil
 }
@@ -224,10 +234,11 @@ func isFilesystemRoot(dir string) bool {
 	return vol != "" && clean == vol+string(filepath.Separator)
 }
 
-func ensureComposeWritable(dir, configPath string) error {
+func ensureComposeWritable(ctx context.Context, dir, configPath string) error {
 	for _, name := range foreignComposeNames {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			return errQuickExists.WithData(map[string]any{"reason": "目录里已有 " + name})
+			return errQuickExists.WithData(map[string]any{
+				"reason": i18n.T(ctx, "目录里已有 "+name, "Directory already contains "+name)})
 		}
 	}
 	f, err := os.Open(configPath)
@@ -235,16 +246,21 @@ func ensureComposeWritable(dir, configPath string) error {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return errQuickDir.WithData(map[string]any{"reason": "无法读取已有编排文件"})
+		return errQuickDir.WithData(map[string]any{
+			"reason": i18n.T(ctx, "无法读取已有编排文件", "Cannot read the existing orchestration file")})
 	}
 	defer f.Close()
 	buf := make([]byte, len(quickMarker))
 	n, readErr := io.ReadFull(f, buf)
 	if readErr != nil && !errors.Is(readErr, io.ErrUnexpectedEOF) && !errors.Is(readErr, io.EOF) {
-		return errQuickDir.WithData(map[string]any{"reason": "无法读取已有编排文件"})
+		return errQuickDir.WithData(map[string]any{
+			"reason": i18n.T(ctx, "无法读取已有编排文件", "Cannot read the existing orchestration file")})
 	}
 	if string(buf[:n]) != quickMarker {
-		return errQuickExists.WithData(map[string]any{"reason": "目录里已有 docker-compose.yml，且不是面板写的"})
+		return errQuickExists.WithData(map[string]any{
+			"reason": i18n.T(ctx,
+				"目录里已有 docker-compose.yml，且不是面板写的",
+				"Directory already contains docker-compose.yml that was not written by the panel")})
 	}
 	return nil
 }
@@ -268,9 +284,12 @@ func renderQuickCompose(def quickTemplate, hostPort int) string {
 	return b.String()
 }
 
-func mapComposeUpError(err error) error {
+func mapComposeUpError(ctx context.Context, err error) error {
 	if errors.Is(err, dockerx.ErrBusy) {
-		return errQuickUp.WithData(map[string]any{"reason": "这个项目正在执行别的 compose 操作，请稍后再试"})
+		return errQuickUp.WithData(map[string]any{
+			"reason": i18n.T(ctx,
+				"这个项目正在执行别的 compose 操作，请稍后再试",
+				"This project is running another compose operation; please try again later")})
 	}
 	var ee *dockerx.ExecError
 	if errors.As(err, &ee) {
@@ -279,7 +298,7 @@ func mapComposeUpError(err error) error {
 			return errQuickNoCompose.WithData(map[string]any{"reason": reason})
 		}
 		if reason == "" {
-			reason = "docker compose 没有成功"
+			reason = i18n.T(ctx, "docker compose 没有成功", "docker compose did not succeed")
 		}
 		return errQuickUp.WithData(map[string]any{"reason": reason})
 	}
