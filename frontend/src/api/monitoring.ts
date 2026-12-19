@@ -1,14 +1,20 @@
 /**
- * monitoring api 层 —— 4 Action 与 api-monitoring.md 接口一一对应（S7，无虚构接口）。
- * 全部 GET 只读（无 CSRF 注入需求）；命名遵循 PageSpec 第 2 节 Action 定义。
+ * monitoring api 层 —— 快照、趋势、进程、系统信息，以及布局、告警和进程信号。
+ * 读接口两角色可用；写接口带 CSRF。
  */
 import type {
+  AlertRule,
+  AlertRuleList,
+  AlertRuleWrite,
+  AlertsData,
   MetricsHistoryData,
   MetricsHistoryQuery,
   MetricsSnapshot,
-  ProcessesTopData,
-  SystemInfoData,
   MonitorLayoutData,
+  ProcessSignalBody,
+  ProcessSignalResult,
+  ProcessesTopData,
+  SystemInfoData
 } from '@/types/monitoring'
 import { request } from './http'
 
@@ -50,4 +56,34 @@ export function getMonitorLayout(): Promise<MonitorLayoutData> {
 /** 保存概览布局偏好（POST 走 CsrfGuard，http 层自动注入 token；返回归一化后的布局） */
 export function saveMonitorLayout(data: MonitorLayoutData): Promise<MonitorLayoutData> {
   return request<MonitorLayoutData>('/monitoring/layout', { method: 'POST', body: data })
+}
+
+/** 告警规则列表（两角色可看） */
+export function listAlertRules(): Promise<AlertRuleList> {
+  return request<AlertRuleList>('/monitoring/alert/rules')
+}
+
+/** 当前告警与内存事件（两角色可看；事件最多 200 条，不落库） */
+export function listAlerts(): Promise<AlertsData> {
+  return request<AlertsData>('/monitoring/alerts')
+}
+
+/** 新增告警规则（管理员，POST 自动带 CSRF） */
+export function createAlertRule(body: AlertRuleWrite): Promise<AlertRule> {
+  return request<AlertRule>('/monitoring/alert/rule/create', { method: 'POST', body })
+}
+
+/** 修改告警规则（管理员） */
+export function updateAlertRule(body: AlertRuleWrite & { id: number }): Promise<AlertRule> {
+  return request<AlertRule>('/monitoring/alert/rule/update', { method: 'POST', body })
+}
+
+/** 删除告警规则（管理员） */
+export function deleteAlertRule(id: number): Promise<{ id: number }> {
+  return request<{ id: number }>('/monitoring/alert/rule/delete', { method: 'POST', body: { id } })
+}
+
+/** 向进程发 term 或 kill（管理员）。pid 与信号由调用方在确认后提交。 */
+export function signalProcess(body: ProcessSignalBody): Promise<ProcessSignalResult> {
+  return request<ProcessSignalResult>('/monitoring/process/signal', { method: 'POST', body })
 }

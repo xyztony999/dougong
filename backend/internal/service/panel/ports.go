@@ -32,6 +32,13 @@ type VersionSource interface {
 // adapter/acme.Gateway 实例——ACME 账户密钥与 CA 目录复用 site-mgmt 载体）。
 type AcmeIssuer interface {
 	Issue(ctx context.Context, domains []string, challenge, webroot string) (*acme.IssueResult, error)
+	// IssueDNS 走 DNS-01。实现就是 site-mgmt 同一个 acme.Gateway。
+	IssueDNS(ctx context.Context, domains []string, provider string, cred acme.DnsCredential) (*acme.IssueResult, error)
+}
+
+// DnsCredentialSource 只读网站管理里已有的 DNS 凭据。面板不另存一份密钥。
+type DnsCredentialSource interface {
+	DNSCredentialMaterial(ctx context.Context, id int64) (provider string, cred acme.DnsCredential, err error)
 }
 
 // NginxChannel 是 site-mgmt nginx 安全写回的 OHS 消费契约面（v2.0 跨模块

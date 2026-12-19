@@ -44,6 +44,7 @@ import CreateDatabaseModal from './components/CreateDatabaseModal.vue'
 import CreateUserModal from './components/CreateUserModal.vue'
 import GrantManageModal from './components/GrantManageModal.vue'
 import ImportBackupModal from './components/ImportBackupModal.vue'
+import SqlWorkbench from '../components/SqlWorkbench.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -597,6 +598,12 @@ onMounted(() => {
         </n-tab-pane>
       </n-tabs>
     </n-card>
+
+    <sql-workbench
+      v-if="authStore.isAdmin && governable"
+      :instance-id="instanceId"
+      :databases="databases.map((item) => item.name)"
+    />
 
     <!-- 弹窗组（admin 治理动作） -->
     <instance-credentials-modal

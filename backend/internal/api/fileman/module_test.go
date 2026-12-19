@@ -435,6 +435,72 @@ func TestPathScopeUpdateTakesEffect(t *testing.T) { // D-02：修改即予生效
 	wantCode(t, env, "0")
 }
 
+func TestV08ChunkStatusTrashCleanupAndArchiveDownload(t *testing.T) {
+	app := newTestApp(t)
+	admin := initWizardAndLogin(t, app)
+	ro := createReadonlyAndLogin(t, app, admin)
+
+	env := app.doJSON(t, ro, "GET", "/files/trash/cleanup", nil)
+	wantCode(t, env, "0")
+	if !strings.Contains(string(env.Data), `"enabled":false`) || !strings.Contains(string(env.Data), `"retainDays":7`) {
+		t.Fatalf("readonly cleanup = %s", env.Data)
+	}
+	env = app.doJSON(t, ro, "POST", "/files/trash/cleanup/update", map[string]any{
+		"enabled": true, "retainDays": 14,
+	})
+	wantCode(t, env, "AUTH_008")
+	env = app.doJSON(t, admin, "POST", "/files/trash/cleanup/update", map[string]any{
+		"enabled": true, "retainDays": 14,
+	})
+	wantCode(t, env, "0")
+	env = app.doJSON(t, ro, "GET", "/files/trash/cleanup", nil)
+	wantCode(t, env, "0")
+	if !strings.Contains(string(env.Data), `"enabled":true`) || !strings.Contains(string(env.Data), `"retainDays":14`) {
+		t.Fatalf("updated cleanup = %s", env.Data)
+	}
+	env = app.doJSON(t, admin, "POST", "/files/trash/cleanup/update", map[string]any{
+		"enabled": true, "retainDays": 0,
+	})
+	wantCode(t, env, "FILE_001")
+
+	env = app.doJSON(t, ro, "GET", "/files/upload/chunk-status?uploadId=abc", nil)
+	wantCode(t, env, "AUTH_008")
+	env = app.doJSON(t, admin, "POST", "/files/upload/chunk-init", map[string]any{
+		"dir": app.root, "fileName": "resume.bin",
+		"totalSize": filemansvc.UploadChunkSize, "totalChunks": 1,
+	})
+	wantCode(t, env, "0")
+	var init struct {
+		UploadID string `json:"uploadId"`
+	}
+	if err := json.Unmarshal(env.Data, &init); err != nil || init.UploadID == "" {
+		t.Fatalf("init = %s", env.Data)
+	}
+	env = app.doJSON(t, admin, "GET", "/files/upload/chunk-status?uploadId="+init.UploadID, nil)
+	wantCode(t, env, "0")
+	if !strings.Contains(string(env.Data), `"received":[]`) || !strings.Contains(string(env.Data), `"fileName":"resume.bin"`) {
+		t.Fatalf("status = %s", env.Data)
+	}
+
+	writeFileT(t, filepath.Join(app.root, "pack.txt"), "packed")
+	req, _ := http.NewRequest("GET", app.ts.URL+"/files/entry/archive-download?path="+app.root, nil)
+	req.Header.Set("Cookie", authsvc.SessionCookieName+"="+ro.cookie)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("archive download: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != 200 || len(body) < 2 || body[0] != 0x1f || body[1] != 0x8b {
+		t.Fatalf("archive download = %d %d bytes head=%q", resp.StatusCode, len(body), body)
+	}
+	if cd := resp.Header.Get("Content-Disposition"); !strings.Contains(cd, ".tar.gz") {
+		t.Fatalf("content-disposition = %q", cd)
+	}
+	env = app.doJSON(t, ro, "GET", "/files/entry/archive-download?path="+filepath.Join(app.root, "pack.txt"), nil)
+	wantCode(t, env, "FILE_012")
+}
+
 func writeFileT(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {

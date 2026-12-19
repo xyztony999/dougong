@@ -10,6 +10,30 @@ import (
 
 // JSON_OBJECT 逐行聚合语句形状（键=列名字面量 quoteString、值=列引用
 // quoteIdent、键序=结构列序、LIMIT 服务端整数形态）。
+func TestCreateAndInsertStmt(t *testing.T) {
+	stmt, err := createTableStmt("appdb", "notes", []ColumnDef{
+		{Name: "id", SQLType: "BIGINT", PrimaryKey: true},
+		{Name: "title", SQLType: "VARCHAR(64)", Nullable: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "CREATE TABLE `appdb`.`notes` (`id` BIGINT NOT NULL, `title` VARCHAR(64) NULL, PRIMARY KEY (`id`))"
+	if stmt != want {
+		t.Fatalf("create =\n%s\nwant\n%s", stmt, want)
+	}
+	if _, err := createTableStmt("appdb", "notes", []ColumnDef{{Name: "id", SQLType: "INT; DROP", PrimaryKey: true}}); err == nil {
+		t.Fatal("unsafe type must fail")
+	}
+	ins, err := insertRowStmt("appdb", "notes", []string{"id", "title"}, []any{"1", nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins != "INSERT INTO `appdb`.`notes` (`id`, `title`) VALUES ('1', NULL)" {
+		t.Fatalf("insert = %s", ins)
+	}
+}
+
 func TestJSONObjectStmt(t *testing.T) {
 	got := jsonObjectStmt("appdb", "users", []string{"id", "name"}, 20, 20)
 	want := "SELECT JSON_OBJECT('id', `id`, 'name', `name`) FROM `appdb`.`users` LIMIT 20, 20"

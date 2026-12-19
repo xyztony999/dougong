@@ -12,6 +12,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
 import type * as MonacoNs from 'monaco-editor'
+import { resolvedDark } from '@/appearance'
 import { entryContentSave } from '@/api/file'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -34,7 +35,6 @@ const saving = ref(false)
 let editor: MonacoNs.editor.IStandaloneCodeEditor | null = null
 let model: MonacoNs.editor.ITextModel | null = null
 let monacoNs: typeof MonacoNs | null = null
-let darkQuery: MediaQueryList | null = null
 
 /** 扩展名 → Monaco 语言（局部映射，诚实声明：未识别 → plaintext，PageSpec 第 5 节） */
 const LANGUAGE_MAP: ReadonlyArray<readonly [string, string]> = [
@@ -79,7 +79,7 @@ async function loadMonaco(): Promise<typeof MonacoNs> {
 }
 
 function editorTheme(): string {
-  return darkQuery?.matches === true ? 'vs-dark' : 'vs'
+  return resolvedDark.value ? 'vs-dark' : 'vs'
 }
 
 /** 拒绝进入的错误分流（PageSpec 第 5 节：FILE_006 warning / FILE_002、FILE_003 错误提示，均返回） */
@@ -192,7 +192,6 @@ onMounted(async () => {
   }
 
   if (containerRef.value === null || monacoNs === null) return
-  darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
   model = monacoNs.editor.createModel(store.content, languageOf(store.path))
   editor = monacoNs.editor.create(containerRef.value, {
     model,
@@ -208,19 +207,17 @@ onMounted(async () => {
     store.setDirty(editor.getValue() !== store.content)
   })
   editor.addCommand(monacoNs.KeyMod.CtrlCmd | monacoNs.KeyCode.KeyS, () => void onSave())
-  darkQuery.addEventListener('change', onThemeChange)
   window.addEventListener('keydown', onWindowKeydown)
   monacoLoading.value = false
 })
 
-function onThemeChange(): void {
+watch(resolvedDark, () => {
   monacoNs?.editor.setTheme(editorTheme())
-}
+})
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onWindowKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
-  darkQuery?.removeEventListener('change', onThemeChange)
   editor?.dispose()
   editor = null
   model?.dispose()

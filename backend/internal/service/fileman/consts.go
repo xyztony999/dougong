@@ -14,8 +14,13 @@ const (
 	DirectUploadLimit = 5 << 20
 	// UploadChunkSize 分块大小 5MiB（D-04）。
 	UploadChunkSize = 5 << 20
-	// ChunkTaskTTL 分块任务无活动作废时限 1h（D-10）。
-	ChunkTaskTTL = int64(3600)
+	// ChunkTaskTTL 未完成分块上传的保留时间：最后一次收到块之后 24 小时作废
+	// （v0.8 断点续传；既有 ChunkSweeper 按此时限清理临时目录）。
+	ChunkTaskTTL = int64(24 * 3600)
+	// ArchiveDownloadMaxFiles 目录打包下载的文件数上限（不含目录本身）。
+	ArchiveDownloadMaxFiles = 10000
+	// ArchiveDownloadMaxBytes 目录打包下载的未压缩总量上限 1GiB。
+	ArchiveDownloadMaxBytes int64 = 1 << 30
 	// EditSizeLimit 在线编辑大小上限 1MiB（D-05）。
 	EditSizeLimit = 1 << 20
 	// EditBinaryProbe 二进制检测窗口：前 8KB（D-05）。
@@ -77,20 +82,21 @@ const (
 
 // 审计细粒度动作码（api-file-manager.md §3.4 业务常量，14 个）。
 const (
-	ActionPathScopeUpdated = "path_scope_updated"
-	ActionFileUploaded     = "file_uploaded"
-	ActionFileDownloaded   = "file_downloaded"
-	ActionFileContentSaved = "file_content_saved"
-	ActionFileCreated      = "file_created"
-	ActionFileRenamed      = "file_renamed"
-	ActionFileMoved        = "file_moved"
-	ActionFileDeleted      = "file_deleted"
-	ActionFileChmod        = "file_chmod"
-	ActionFileChown        = "file_chown"
-	ActionFileArchived     = "file_archived"
-	ActionFileUnarchived   = "file_unarchived"
-	ActionTrashRestored    = "trash_restored"
-	ActionTrashPurged      = "trash_purged"
+	ActionPathScopeUpdated    = "path_scope_updated"
+	ActionFileUploaded        = "file_uploaded"
+	ActionFileDownloaded      = "file_downloaded"
+	ActionFileContentSaved    = "file_content_saved"
+	ActionFileCreated         = "file_created"
+	ActionFileRenamed         = "file_renamed"
+	ActionFileMoved           = "file_moved"
+	ActionFileDeleted         = "file_deleted"
+	ActionFileChmod           = "file_chmod"
+	ActionFileChown           = "file_chown"
+	ActionFileArchived        = "file_archived"
+	ActionFileUnarchived      = "file_unarchived"
+	ActionTrashRestored       = "trash_restored"
+	ActionTrashPurged         = "trash_purged"
+	ActionTrashCleanupUpdated = "trash_cleanup_updated"
 )
 
 // 审计对象类型（object_type 取值，§3.4）。

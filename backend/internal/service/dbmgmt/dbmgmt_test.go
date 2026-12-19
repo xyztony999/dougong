@@ -14,6 +14,7 @@ import (
 
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
 	"github.com/dougong/dougong/internal/errcode"
 	"github.com/dougong/dougong/internal/service/audit"
@@ -67,6 +68,17 @@ type fakeMySQL struct {
 	updatedRows  []string // 行写定位记录 db.table:pk
 	deletedRows  []string
 	lastValues   map[string]any
+	// v0.8
+	createTableErr error
+	insertErr      error
+	sqlErr         error
+	createdTables  []string
+	lastCols       []dbmysql.ColumnDef
+	inserted       []string
+	lastSQL        string
+	sqlCols        []string
+	sqlRows        [][]any
+	sqlAffected    int64
 }
 
 func (f *fakeMySQL) Available() error { return nil }
@@ -325,6 +337,14 @@ type fakeRedis struct {
 	infoErr error
 	slowErr error
 	scanErr error
+	// v0.8 键写入记录
+	setKeys    []string
+	lastValue  string
+	appendKeys []string
+	deleted    []string
+	expired    []string
+	writeErr   error
+	expireMiss bool
 }
 
 func (f *fakeRedis) Available() error { return nil }
@@ -391,13 +411,14 @@ func (f *fakeRedis) KeyTTL(ctx context.Context, t dbconn.Target, c dbconn.Creds,
 // ---- 测试基座 ----
 
 type testEnv struct {
-	svc    *Service
-	mysql  *fakeMySQL
-	redis  *fakeRedis
-	mongo  *fakeMongo
-	vault  *CredentialVault
-	auditQ *storeauth.AuditRepo
-	db     interface{ Close() error }
+	svc      *Service
+	mysql    *fakeMySQL
+	redis    *fakeRedis
+	mongo    *fakeMongo
+	postgres *fakePostgres
+	vault    *CredentialVault
+	auditQ   *storeauth.AuditRepo
+	db       interface{ Close() error }
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -420,9 +441,13 @@ func newTestEnv(t *testing.T) *testEnv {
 	auditSvc := audit.New(st.Audit(), time.Now)
 	mg := &fakeMongo{version: "7.0.14"}
 	svc := New(AdaptStore(st), my, rd, mg, vault, auditSvc)
+	fp := &fakePostgres{version: "16.4", encodings: []string{"UTF8"},
+		dbs: map[string]string{"postgres": "UTF8"}, tables: map[string][]dbpostgres.TableInfo{},
+		structures: map[string][]dbpostgres.ColumnInfo{}, rows: map[string][]map[string]any{}}
+	svc.SetPostgresGateway(fp)
 	// 跳过首次自动探测（单测直接造档案行）。
 	svc.discoverOnce.Do(func() {})
-	return &testEnv{svc: svc, mysql: my, redis: rd, mongo: mg, vault: vault, auditQ: st.Audit(), db: db}
+	return &testEnv{svc: svc, mysql: my, redis: rd, mongo: mg, postgres: fp, vault: vault, auditQ: st.Audit(), db: db}
 }
 
 // seedInstance 直接落一条可达且带凭据的档案行（治理链就绪态）。
@@ -441,6 +466,10 @@ func (e *testEnv) seedInstance(t *testing.T, engine string) *storedb.Instance {
 	if engine == storedb.EngineRedis {
 		inst.IdentityKey = BuildIdentityKey(engine, storedb.ConnModeTCP, "", "localhost", 6379)
 		inst.Port = intPtrOf(6379)
+	}
+	if engine == storedb.EnginePostgres {
+		inst.IdentityKey = BuildIdentityKey(engine, storedb.ConnModeTCP, "", "localhost", 5432)
+		inst.Port = intPtrOf(5432)
 	}
 	discovered, err := e.svc.store.BeginTx(context.Background())
 	if err != nil {
@@ -1175,7 +1204,7 @@ func TestListInstancesFilterAndFirstProbe(t *testing.T) {
 	e.seedInstance(t, storedb.EngineMySQL)
 
 	// engine 非法 → AUTH_012。
-	if _, err := e.svc.ListInstances(ctx, "postgres"); errCode(t, err) != "AUTH_012" {
+	if _, err := e.svc.ListInstances(ctx, "oracle"); errCode(t, err) != "AUTH_012" {
 		t.Fatalf("engine filter want AUTH_012, got %v", err)
 	}
 	// 合法筛选 + 投影字段（credentialsSet/credUsername 可见、密文零出口）。

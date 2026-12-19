@@ -53,3 +53,14 @@ func TestParseSlowlogEmpty(t *testing.T) {
 		t.Fatalf("empty slowlog = %#v", got)
 	}
 }
+
+func TestForbiddenRedisCommand(t *testing.T) {
+	if !forbiddenRedisCommand("FLUSHDB") || !forbiddenRedisCommand("flushall") {
+		t.Fatal("flush must be forbidden")
+	}
+	for _, cmd := range []string{"SET", "RPUSH", "SADD", "HSET", "DEL", "EXPIRE", "PING", "INFO"} {
+		if forbiddenRedisCommand(cmd) {
+			t.Fatalf("%s must stay allowed", cmd)
+		}
+	}
+}

@@ -24,6 +24,9 @@ func (s *Store) Trash() *TrashRepo { return &TrashRepo{x: s.db} }
 // Scope 返回 fs_path_scope 仓储。
 func (s *Store) Scope() *ScopeRepo { return &ScopeRepo{x: s.db} }
 
+// TrashCleanup 返回回收站自动清理单行配置仓储。
+func (s *Store) TrashCleanup() *TrashCleanupRepo { return &TrashCleanupRepo{x: s.db} }
+
 // Audit 返回 audit_log 仓储（跨模块复用，store/auth 实现）。
 func (s *Store) Audit() *storeauth.AuditRepo { return storeauth.NewAuditRepo(s.db) }
 
@@ -63,6 +66,9 @@ func (t *TxStore) Trash() *TrashRepo { return &TrashRepo{x: t.tx} }
 
 // Scope 返回事务内 fs_path_scope 仓储。
 func (t *TxStore) Scope() *ScopeRepo { return &ScopeRepo{x: t.tx} }
+
+// TrashCleanup 返回事务内回收站自动清理仓储。
+func (t *TxStore) TrashCleanup() *TrashCleanupRepo { return &TrashCleanupRepo{x: t.tx} }
 
 // Audit 返回事务内 audit_log 仓储。
 func (t *TxStore) Audit() *storeauth.AuditRepo { return storeauth.NewAuditRepo(t.tx) }

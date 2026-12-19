@@ -1,30 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { NGlobalStyle, darkTheme, dateZhCN, zhCN } from 'naive-ui'
 import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
+import { resolvedDark } from '@/appearance'
 import { DG_CSS_VARS, DG_FONT_VARS, darkThemeOverrides, lightThemeOverrides } from '@/theme'
 
-// 暗色为一等公民（frontend-03 §1）：跟随系统 prefers-color-scheme，运行期系统切换即时生效
-// （首启 UI 缺陷修复轮：原一次性读取 .matches 不响应系统切换）
-const darkQuery =
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-color-scheme: dark)')
-    : null
-const prefersDark = ref(darkQuery?.matches === true)
-darkQuery?.addEventListener('change', (event) => {
-  prefersDark.value = event.matches
-})
-
-const theme = computed<GlobalTheme | null>(() => (prefersDark.value ? darkTheme : null))
+// 暗色为一等公民。跟随系统时仍听 prefers-color-scheme（appearance.ts）；
+// 用户锁定浅色或深色后，整页和编辑器都走锁定结果。
+const theme = computed<GlobalTheme | null>(() => (resolvedDark.value ? darkTheme : null))
 
 // 控制室主题（theme.ts，v0.7.1 视觉轮）：令牌唯一事实源的两个出口——
 // Naive themeOverrides（下方 computed）+ --dg-* CSS 变量（写到 documentElement，
-// 视图层一律 var(--dg-*)）。同一跟随机制：prefers-color-scheme 变化即时整套换。
-const themeOverrides = computed(() => (prefersDark.value ? darkThemeOverrides : lightThemeOverrides))
+// 视图层一律 var(--dg-*)）。
+const themeOverrides = computed(() => (resolvedDark.value ? darkThemeOverrides : lightThemeOverrides))
 
 watch(
-  prefersDark,
+  resolvedDark,
   (dark) => {
     if (typeof document === 'undefined') return
     // 颜色令牌按明暗二选一；字体令牌不分明暗，一并写到根元素

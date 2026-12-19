@@ -387,3 +387,39 @@ func (h *Handler) TrashPurge(c *gin.Context) {
 	}
 	response.OK(c, data)
 }
+
+// TrashCleanupGet GET /files/trash/cleanup（admin+readonly）：自动清理设置。
+func (h *Handler) TrashCleanupGet(c *gin.Context) {
+	data, err := h.svc.GetTrashCleanup(c.Request.Context())
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// trashCleanupUpdateRequest 是自动清理设置（enabled 可关；retainDays 1–90）。
+type trashCleanupUpdateRequest struct {
+	Enabled    bool `json:"enabled"`
+	RetainDays int  `json:"retainDays"`
+}
+
+// TrashCleanupUpdate POST /files/trash/cleanup/update（admin+CSRF）。
+func (h *Handler) TrashCleanupUpdate(c *gin.Context) {
+	var req trashCleanupUpdateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	actor, ok := identity(c)
+	if !ok {
+		response.FailWith(c, errcode.ErrUnauthenticated)
+		return
+	}
+	data, err := h.svc.UpdateTrashCleanup(c.Request.Context(), actor, req.Enabled, req.RetainDays)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}

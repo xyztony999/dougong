@@ -21,6 +21,7 @@ import type { DataTableItem } from '@/types/database'
 import { dbmErrorText } from '@/types/database'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { ConnStateTag, EngineTag, identityText } from '../render'
+import CreateTableModal from './components/CreateTableModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -49,6 +50,7 @@ function toastDbm(e: unknown): void {
 
 /** ---- 表清单（information_schema 实况投影 I-04；generatedAt 快照标注） ---- */
 
+const createShow = ref(false)
 const tables = ref<DataTableItem[]>([])
 const loading = ref(false)
 const generatedAt = ref<string | null>(null)
@@ -246,6 +248,15 @@ onMounted(() => {
       </template>
       <!-- 工具栏：无新建入口（OUT-12 本轮不做建表）；刷新两角色保留 -->
       <div class="toolbar">
+        <n-button
+          v-if="authStore.isAdmin"
+          size="small"
+          type="primary"
+          :disabled="!governable"
+          @click="createShow = true"
+        >
+          新建表
+        </n-button>
         <n-button size="small" :loading="loading" :disabled="!governable" @click="loadTables()">
           刷新
         </n-button>
@@ -263,6 +274,13 @@ onMounted(() => {
         </template>
       </n-data-table>
     </n-card>
+    <create-table-modal
+      v-if="authStore.isAdmin"
+      v-model:show="createShow"
+      :instance-id="instanceId"
+      :database="database"
+      @created="loadTables"
+    />
   </div>
 </template>
 

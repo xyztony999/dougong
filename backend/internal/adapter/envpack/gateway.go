@@ -365,6 +365,12 @@ func (g *Gateway) Install(ctx context.Context, family, pkgName string) (string, 
 	return "", errors.New("envpack: channel unavailable")
 }
 
+// PostgresInitDB 初始化 rpm 系 PostgreSQL 数据目录（postgresql-setup --initdb）。
+// apt 的 postgresql 包装脚本会自己建集群，不走这里。
+func (g *Gateway) PostgresInitDB(ctx context.Context) (string, error) {
+	return g.run(ctx, "postgresql-setup", "--initdb")
+}
+
 // Remove 卸载包（保留配置与数据，⚠️A6：无 purge 选项）。
 func (g *Gateway) Remove(ctx context.Context, family, pkgName string) (string, error) {
 	switch family {

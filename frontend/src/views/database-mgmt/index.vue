@@ -25,6 +25,7 @@ import { TCP_FIRST_LEGEND, dbmErrorText, rescanToastText } from '@/types/databas
 import { formatDateTime } from '@/utils/format'
 import InstanceCredentialsModal from './components/InstanceCredentialsModal.vue'
 import AdvancedManageEntry from './components/AdvancedManageEntry.vue'
+import PostgresPanel from './components/PostgresPanel.vue'
 import {
   connModeTag,
   connStateTag,
@@ -108,7 +109,16 @@ async function onRemove(row: DbInstanceItem): Promise<void> {
 
 /** ---- 行点击进入治理页（按引擎路由；readonly 同入口，治理页内再按角色渲染子集） ---- */
 
+const postgresId = ref<number | null>(null)
+const postgresTarget = computed(() =>
+  postgresId.value === null ? null : store.findById(postgresId.value)
+)
+
 function navigateToManage(row: DbInstanceItem): void {
+  if (row.engine === 'postgres') {
+    postgresId.value = row.id
+    return
+  }
   const base =
     row.engine === 'redis'
       ? '/databases/redis/'
@@ -226,7 +236,7 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
         ]
         // v1.5 高级管理入口（PageSpec 4.1/6.8，admin only）：mysql/mariadb→phpMyAdmin、
         // mongodb→mongo-express；redis 行无入口（Redis 集成工具 OUT，D0 范围边界）
-        if (row.engine !== 'redis') {
+        if (row.engine !== 'redis' && row.engine !== 'postgres') {
           nodes.push(h(AdvancedManageEntry, { instanceId: row.id, engine: row.engine }))
         }
         return nodes
@@ -311,7 +321,7 @@ onMounted(() => {
       >
         <!-- 空态（R-15 发现哲学：未发现任何实例；admin 可手动重新探测） -->
         <template #empty>
-          <n-empty description="未发现 MySQL/MariaDB/Redis/MongoDB 实例" class="empty">
+          <n-empty description="未发现 MySQL、MariaDB、Redis、MongoDB 或 PostgreSQL 实例" class="empty">
             <template v-if="authStore.isAdmin" #extra>
               <n-button size="small" :loading="rescanLoading" @click="onRescan">
                 手动重新探测
@@ -321,6 +331,12 @@ onMounted(() => {
         </template>
       </n-data-table>
     </n-card>
+
+    <postgres-panel
+      v-if="postgresTarget !== null"
+      :instance="postgresTarget"
+      :is-admin="authStore.isAdmin"
+    />
 
     <!-- 配置账号密码弹窗（5.1） -->
     <instance-credentials-modal

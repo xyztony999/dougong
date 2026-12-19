@@ -19,10 +19,11 @@ type Executor = store.Executor
 // db_engine / db_conn_mode / instance_conn_state 取值域（DDL CHECK 兜底，§3.4；
 // engine +mongodb 为迁移 011 扩值——v0.1.4 反馈第 3 项）。
 const (
-	EngineMySQL   = "mysql"
-	EngineMariaDB = "mariadb"
-	EngineRedis   = "redis"
-	EngineMongoDB = "mongodb"
+	EngineMySQL    = "mysql"
+	EngineMariaDB  = "mariadb"
+	EngineRedis    = "redis"
+	EngineMongoDB  = "mongodb"
+	EnginePostgres = "postgres"
 
 	ConnModeSocket = "socket"
 	ConnModeTCP    = "tcp"
@@ -40,6 +41,11 @@ func IsMySQLEngine(engine string) bool {
 // IsMongoEngine 报告引擎是否为 MongoDB（I-05：mongo 族接口要求 engine=mongodb）。
 func IsMongoEngine(engine string) bool {
 	return engine == EngineMongoDB
+}
+
+// IsPostgresEngine 报告引擎是否为 PostgreSQL（库表浏览与 SQL 工作台）。
+func IsPostgresEngine(engine string) bool {
+	return engine == EnginePostgres
 }
 
 // Instance 对应 db_instance 表一行（§4.1.1 字段清单；凭据为内嵌值对象列组，

@@ -133,11 +133,11 @@ describe('① 接口对齐（api 层 7 个 Action ↔ 后端路由，跨层断�
     }
   })
 
-  it('api 层头注释与 Action 数同步（23 个，读 11 / 写 12）', () => {
-    expect(apiSource).toContain('23 Action')
-    // 23 个 Action 由 19 个函数承载：envServiceOp 一个函数覆盖 5 个服务动作
+  it('api 层头注释与 Action 数同步（25 个，读 11 / 写 14）', () => {
+    expect(apiSource).toContain('25 Action')
+    // 25 个 Action 由 21 个函数承载：envServiceOp 一个函数覆盖 5 个服务动作
     const exported = apiSource.match(/^export function env\w+\(/gm) ?? []
-    expect(exported.length).toBe(19)
+    expect(exported.length).toBe(21)
     for (const [name] of ACTIONS) {
       expect(exported, name).toContain(`export function ${name}(`)
     }

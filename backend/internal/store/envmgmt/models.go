@@ -18,15 +18,16 @@ type Executor = store.Executor
 
 // env_type / env_task_action / env_task_status 取值域（DDL CHECK 兜底）。
 const (
-	EnvNginx   = "nginx"
-	EnvApache  = "apache"
-	EnvDocker  = "docker"
-	EnvMySQL   = "mysql"
-	EnvRedis   = "redis"
-	EnvPHPFPM  = "php_fpm"
-	EnvMongoDB = "mongodb" // v1.1 W1 修复轮：七环境目录（⚠️A1/迁移 010）
-	EnvNode    = "node"    // v1.3 Node 增量（prd FR-08/⚠️A16：八环境目录，迁移 014；运行时型无服务单元 ⚠️A17）
-	EnvPython  = "python"  // v1.4 Python 增量（prd FR-09/⚠️A18：九环境目录，迁移 016；运行时型 ⚠️A17 同构；venv/pip 能力位入就绪度读契约）
+	EnvNginx      = "nginx"
+	EnvApache     = "apache"
+	EnvDocker     = "docker"
+	EnvMySQL      = "mysql"
+	EnvRedis      = "redis"
+	EnvPHPFPM     = "php_fpm"
+	EnvMongoDB    = "mongodb"    // v1.1 W1 修复轮：七环境目录（⚠️A1/迁移 010）
+	EnvNode       = "node"       // v1.3 Node 增量（prd FR-08/⚠️A16：八环境目录，迁移 014；运行时型无服务单元 ⚠️A17）
+	EnvPython     = "python"     // v1.4 Python 增量（prd FR-09/⚠️A18：九环境目录，迁移 016；运行时型 ⚠️A17 同构；venv/pip 能力位入就绪度读契约）
+	EnvPostgreSQL = "postgresql" // v0.8 环境目录（迁移 034：任务台账 CHECK 扩入 postgresql）
 
 	ActionInstall   = "install"
 	ActionUpgrade   = "upgrade"

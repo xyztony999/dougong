@@ -5,6 +5,7 @@ import { httpsRestartBannerText } from '@/types/panel'
 import BindDomainCard from './components/BindDomainCard.vue'
 import EntryPathCard from './components/EntryPathCard.vue'
 import HttpsCard from './components/HttpsCard.vue'
+import AppearanceCard from './components/AppearanceCard.vue'
 import LangCard from './components/LangCard.vue'
 import ListenCard from './components/ListenCard.vue'
 import RateLimitCard from './components/RateLimitCard.vue'
@@ -91,6 +92,7 @@ onMounted(() => {
          呈现顺序按分组；Card 9 访问频次为只读展示无保存，Card 7 会话时长经独立接口提交） -->
     <template v-else-if="panelStore.configDetail !== null">
       <div class="group-title">常规</div>
+      <appearance-card />
       <lang-card :detail="panelStore.configDetail" />
       <div class="group-title">网络与访问</div>
       <listen-card :detail="panelStore.configDetail" />

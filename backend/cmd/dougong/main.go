@@ -62,6 +62,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/webauthnx"
 	"github.com/dougong/dougong/internal/api"
 	appapi "github.com/dougong/dougong/internal/api/appmgmt"
+	quickapi "github.com/dougong/dougong/internal/api/appmgmt/quickdeploy"
 	authapi "github.com/dougong/dougong/internal/api/auth"
 	cronapi "github.com/dougong/dougong/internal/api/cronback"
 	dbapi "github.com/dougong/dougong/internal/api/dbmgmt"
@@ -70,6 +71,7 @@ import (
 	envapi "github.com/dougong/dougong/internal/api/envmgmt"
 	fileapi "github.com/dougong/dougong/internal/api/fileman"
 	fwapi "github.com/dougong/dougong/internal/api/firewall"
+	k8sapi "github.com/dougong/dougong/internal/api/k8smgmt"
 	"github.com/dougong/dougong/internal/api/middleware"
 	monitoringapi "github.com/dougong/dougong/internal/api/monitoring"
 	panelapi "github.com/dougong/dougong/internal/api/panel"
@@ -79,6 +81,7 @@ import (
 	"github.com/dougong/dougong/internal/config"
 	"github.com/dougong/dougong/internal/errcode"
 	appsvc "github.com/dougong/dougong/internal/service/appmgmt"
+	quicksvc "github.com/dougong/dougong/internal/service/appmgmt/quickdeploy"
 	auditsvc "github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	cronbacksvc "github.com/dougong/dougong/internal/service/cronback"
@@ -88,6 +91,7 @@ import (
 	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
 	filemansvc "github.com/dougong/dougong/internal/service/fileman"
 	firewallsvc "github.com/dougong/dougong/internal/service/firewall"
+	k8ssvc "github.com/dougong/dougong/internal/service/k8smgmt"
 	monitoringsvc "github.com/dougong/dougong/internal/service/monitoring"
 	panelsvc "github.com/dougong/dougong/internal/service/panel"
 	svcsvc "github.com/dougong/dougong/internal/service/servicemgmt"
@@ -222,6 +226,7 @@ func run(args []string) error {
 	nginxxGw := nginxx.NewGateway(cfg.Sites.NginxBin, cfg.Sites.ConfRoot, sitesvc.ScanDirNames)
 	panelStore := storepanel.New(db)
 	panelSvc := panelsvc.New(panelStore,
+		panelsvc.WithPrefStore(storemon.NewPrefRepo(db)),
 		panelsvc.WithSessionPolicy(panelsvc.SessionPolicy{
 			AbsoluteTimeout: absTimeout, IdleTimeout: idleTimeout,
 		}),
@@ -360,6 +365,8 @@ func run(args []string) error {
 	// 网站证书续期/替换后，若这张证书当时装在面板上，把新材料回写 panel_cert。
 	// 接口定义在 site-mgmt，panelSvc 实现；与指纹供给同一装配点。
 	siteSvc.SetPanelCertSync(panelSvc)
+	// 面板证书 DNS-01 复用网站管理里已有的 DNS 凭据，不另存一份密钥。
+	panelSvc.SetDnsCredentialSource(siteSvc)
 	// v0.7（D-25 PANEL_OWNED_DIRS）：面板自身目录注入 file-manager 回收站保护
 	// 集（取值权威在本模块；对自身及上下级恒拒 FILE_016 reason=protected）。
 	fileSvc.SetPanelOwnedDirs(sitesvc.PanelOwnedDirs(cfg.Sites.ConfRoot, panelDataDir))
@@ -554,6 +561,23 @@ func run(args []string) error {
 	})
 	appSvc.RecoverInFlight(ctx)
 
+	// v0.8 一键部署：模板编译进二进制，启动走本机 docker compose up。
+	quickDeploy := quicksvc.NewQuickDeploy(composeRunner, auditSvc)
+	panelSvc.Menus().Register(
+		panelsvc.MenuItem{Key: "quick-deploy", Title: "一键部署", Path: "/deploy",
+			Icon: "container", Order: 820, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+	)
+	// v0.8 Kubernetes 接管已有集群（粘贴的 kubeconfig 加密存迁移 033，接口不回显）。
+	k8sSvc, err := k8ssvc.New(db, panelDataDir, auditSvc)
+	if err != nil {
+		closeErr := db.Close()
+		return errors.Join(fmt.Errorf("k8s kubeconfig vault: %w", err), closeErr)
+	}
+	panelSvc.Menus().Register(
+		panelsvc.MenuItem{Key: "k8s", Title: "Kubernetes", Path: "/k8s",
+			Icon: "k8s", Order: 830, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+	)
+
 	// db-tools：数据库工具集成（D0 Q1~Q3 拍板 2026-11-19，api-db-tools v1.2）——
 	// db_tool/tool_deploy_task 双聚合（迁移 013）+ toolx 部署网关（下载 sha256
 	// 强制/npm 参数数组/stdlib 解压 zip-slip 防线）+ 凭据保险库 dbtool-cred.key
@@ -629,6 +653,8 @@ func run(args []string) error {
 		cronapi.NewModule(authSvc, cronSvc),
 		envapi.NewModule(authSvc, envSvc),
 		appapi.NewModule(authSvc, appSvc),
+		quickapi.NewModule(authSvc, quickDeploy),
+		k8sapi.NewModule(authSvc, k8sSvc),
 		dbtoolapi.NewModule(authSvc, dbtoolsSvc, cfg.CookieSecure),
 	)
 
@@ -690,8 +716,8 @@ func run(args []string) error {
 		}
 	}()
 
-	// file-manager 分块任务清理后台任务（D-10：1h 无活动作废 + 临时分块目录
-	// 清理；goroutine 由 main 编排，ctx 取消退出——G-06；单轮 panic 隔离）。
+	// file-manager 分块任务清理（未完成上传在最后一块之后保留 24 小时；
+	// goroutine 由 main 编排，ctx 取消退出——G-06；单轮 panic 隔离）。
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -702,6 +728,20 @@ func run(args []string) error {
 		}()
 		if err := fileSvc.ChunkSweeper(ctx, 10*time.Minute); err != nil {
 			slog.ErrorContext(ctx, "file chunk sweeper exited", "err", err)
+		}
+	}()
+
+	// 回收站自动清理（v0.8：启动先跑一轮，之后每 24 小时；关闭时每轮不删）。
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("trash cleanup sweeper panic", "panic", r)
+			}
+		}()
+		if err := fileSvc.TrashCleanupSweeper(ctx, 24*time.Hour); err != nil {
+			slog.ErrorContext(ctx, "trash cleanup sweeper exited", "err", err)
 		}
 	}()
 

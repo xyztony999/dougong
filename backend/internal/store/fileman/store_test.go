@@ -239,3 +239,49 @@ func TestDeleteTxSameTransactionAudit(t *testing.T) {
 		t.Fatal("rollback should remove pending audit")
 	}
 }
+
+func TestTrashCleanupRowAndExpiredList(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	s := New(db)
+	got, err := s.TrashCleanup().Get(ctx)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.Enabled || got.RetainDays != 7 {
+		t.Fatalf("default = %+v", got)
+	}
+	at := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	if err := s.TrashCleanup().Update(ctx, true, 30, at); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	got, err = s.TrashCleanup().Get(ctx)
+	if err != nil || !got.Enabled || got.RetainDays != 30 || !got.UpdatedAt.Equal(at) {
+		t.Fatalf("roundtrip = %+v %v", got, err)
+	}
+	old := at.Add(-40 * 24 * time.Hour)
+	fresh := at.Add(-10 * 24 * time.Hour)
+	for _, item := range []struct {
+		name string
+		when time.Time
+	}{
+		{"old", old},
+		{"fresh", fresh},
+	} {
+		e := &TrashEntry{
+			OriginalPath: "/" + item.name, TrashName: item.name, EntryType: EntryTypeFile,
+			OperatorName: "admin",
+		}
+		if err := s.Trash().Insert(ctx, e, item.when); err != nil {
+			t.Fatalf("insert %s: %v", item.name, err)
+		}
+	}
+	cutoff := at.Add(-30 * 24 * time.Hour)
+	rows, err := s.Trash().ListInTrashBefore(ctx, cutoff)
+	if err != nil {
+		t.Fatalf("list before: %v", err)
+	}
+	if len(rows) != 1 || rows[0].TrashName != "old" {
+		t.Fatalf("expired = %+v", rows)
+	}
+}

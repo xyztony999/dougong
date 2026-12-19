@@ -97,6 +97,13 @@ type ImagePullData struct {
 	Ref     string `json:"ref"`
 }
 
+// ImageBuildData 是本机构建镜像的结果。Log 是构建过程输出，不推送到仓库。
+type ImageBuildData struct {
+	ImageID string `json:"imageId"`
+	Tag     string `json:"tag"`
+	Log     string `json:"log"`
+}
+
 // ImageDeleteData 是镜像删除成功载荷。
 type ImageDeleteData struct {
 	Deleted bool   `json:"deleted"`

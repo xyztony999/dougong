@@ -281,12 +281,13 @@ export const INCLUDE_COVERAGE_STATUS: Record<IncludeCoverageStatus, DictItem> = 
 /** ---- database-mgmt 字典（api-database-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** db_engine：mysql / mariadb / redis / mongodb（v1.2 +mongodb；mysql/mariadb=blue→info；redis=purple——NTag 无紫色语义型，视图层 rgba 语义色承载，见 views/database-mgmt/render.ts；mongodb=green→success） */
-export type DbEngine = 'mysql' | 'mariadb' | 'redis' | 'mongodb'
+export type DbEngine = 'mysql' | 'mariadb' | 'redis' | 'mongodb' | 'postgres'
 export const DB_ENGINE: Record<DbEngine, DictItem> = {
   mysql: { label: 'MySQL', tag: 'info' },
   mariadb: { label: 'MariaDB', tag: 'info' },
   redis: { label: 'Redis', tag: 'default' },
-  mongodb: { label: 'MongoDB', tag: 'success' }
+  mongodb: { label: 'MongoDB', tag: 'success' },
+  postgres: { label: 'PostgreSQL', tag: 'info' }
 }
 
 /** db_conn_mode：socket / tcp（连接方式列+凭据弹窗下拉；无语义色） */
@@ -426,11 +427,12 @@ export const BACKUP_SOURCE_TYPE: Record<BackupSourceType, DictItem> = {
   database: { label: '数据库', tag: 'info' }
 }
 
-/** backup_target_type：local / rsync（local=green 就近稳定 / rsync=blue→info 传输态中性） */
-export type BackupTargetType = 'local' | 'rsync'
+/** backup_target_type：local / rsync / s3 */
+export type BackupTargetType = 'local' | 'rsync' | 's3'
 export const BACKUP_TARGET_TYPE: Record<BackupTargetType, DictItem> = {
   local: { label: '本地目录', tag: 'success' },
-  rsync: { label: 'rsync 远程', tag: 'info' }
+  rsync: { label: 'rsync 远程', tag: 'info' },
+  s3: { label: '对象存储', tag: 'warning' }
 }
 
 /** backup_trigger：cron / manual（cron=gray 系统常态 / manual=blue→info 即时动作态） */
@@ -747,6 +749,7 @@ export type EnvType =
   | 'mongodb'
   | 'node'
   | 'python'
+  | 'postgresql'
 export const ENV_TYPE: Record<EnvType, DictItem> = {
   nginx: { label: 'nginx', tag: 'default' },
   apache: { label: 'Apache', tag: 'default' },
@@ -756,7 +759,8 @@ export const ENV_TYPE: Record<EnvType, DictItem> = {
   php_fpm: { label: 'PHP-FPM', tag: 'default' },
   mongodb: { label: 'MongoDB', tag: 'default' },
   node: { label: 'Node.js', tag: 'default' },
-  python: { label: 'Python', tag: 'default' }
+  python: { label: 'Python', tag: 'default' },
+  postgresql: { label: 'PostgreSQL', tag: 'default' }
 }
 
 /** env_task_action（⚠️A3/A5）：install=首装、upgrade=已装再装（升级幂等）、uninstall */

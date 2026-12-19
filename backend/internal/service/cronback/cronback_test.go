@@ -120,11 +120,15 @@ type fakeExec struct {
 	manifest    *backupx.Manifest
 	manifestErr error    // ReadManifestPath 注入错误（W1：detail 三分支）
 	removed     []string // RemoveArtifactPath 调用记录
+	lastSpec    backupx.JobSpec
+	calls       int
 }
 
-func (f *fakeExec) Execute(context.Context, backupx.JobSpec, time.Time) (backupx.ExecResult, error) {
+func (f *fakeExec) Execute(_ context.Context, spec backupx.JobSpec, _ time.Time) (backupx.ExecResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lastSpec = spec
+	f.calls++
 	return f.execRes, f.execErr
 }
 func (f *fakeExec) PullFile(_ context.Context, _, name string, _ int) (string, func(), error) {
@@ -249,7 +253,7 @@ func TestCreateBackupJobValidation(t *testing.T) {
 		{"路径非绝对", func(r *BackupJobReq) { r.SourceItems[0].Path = "relative/x" }, "CB_001"},
 		{"实例悬空", func(r *BackupJobReq) { r.SourceItems[1].InstanceID = 404 }, "CB_001"},
 		{"库名非法", func(r *BackupJobReq) { r.SourceItems[1].Database = "bad db!" }, "CB_001"},
-		{"目标类型非法", func(r *BackupJobReq) { r.TargetType = "s3" }, "CB_001"},
+		{"目标类型非法", func(r *BackupJobReq) { r.TargetType = "ftp" }, "CB_001"},
 		{"本地路径非绝对", func(r *BackupJobReq) { r.TargetConfig.Path = "backups" }, "CB_001"},
 		{"目标=数据目录", func(r *BackupJobReq) { r.TargetConfig.Path = "/var/lib/dougong" }, "CB_001"},
 		{"目标含数据目录", func(r *BackupJobReq) { r.TargetConfig.Path = "/var" }, "CB_001"},

@@ -13,13 +13,14 @@ import { useMessage } from 'naive-ui'
 import { NButton, NIcon } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { ApiError } from '@/api/http'
-import { trashPurge, trashRestore } from '@/api/file'
+import { trashCleanupGet, trashCleanupUpdate, trashPurge, trashRestore } from '@/api/file'
 import { useAuthStore } from '@/stores/auth'
 import { useTrashStore } from '@/stores/trash'
 import { TRASH_ENTRY_TYPE, isConflictList, trashSourceText } from '@/types/file'
 import type { TrashEntryType, TrashItem } from '@/types/file'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { fileActionError } from '../errors'
+import { trashCleanupDaysError, trashCleanupSummary } from '../trash-cleanup-text'
 import { entryIcon } from '../icons'
 import type { ConflictPayload } from '../components/ConflictModal.vue'
 import ConflictModal from '../components/ConflictModal.vue'
@@ -195,9 +196,60 @@ const purgeAlertText = computed(
     `清空回收站为终局销毁：全部 ${store.total} 条条目将被永久删除，不可还原、不可恢复。确认清空？`
 )
 
+/** ---- 自动清理（默认关；两角色可看，仅管理员可改） ---- */
+
+const cleanupEnabled = ref(false)
+const cleanupDays = ref<number | null>(7)
+const cleanupSaving = ref(false)
+const cleanupLoaded = ref(false)
+
+const cleanupSummary = computed(() =>
+  trashCleanupSummary(cleanupEnabled.value, cleanupDays.value ?? 0)
+)
+
+async function loadCleanup(): Promise<void> {
+  try {
+    const data = await trashCleanupGet()
+    cleanupEnabled.value = data.enabled
+    cleanupDays.value = data.retainDays
+    cleanupLoaded.value = true
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const info = fileActionError(e)
+      if (info !== null) message.error(info.text)
+    }
+  }
+}
+
+async function onSaveCleanup(): Promise<void> {
+  const daysError = trashCleanupDaysError(cleanupDays.value)
+  if (daysError !== null) {
+    message.warning(daysError)
+    return
+  }
+  cleanupSaving.value = true
+  try {
+    const data = await trashCleanupUpdate(cleanupEnabled.value, cleanupDays.value ?? 0)
+    cleanupEnabled.value = data.enabled
+    cleanupDays.value = data.retainDays
+    message.success('已保存自动清理设置')
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const info = fileActionError(e)
+      if (info !== null) {
+        if (info.level === 'warning') message.warning(info.text)
+        else message.error(info.text)
+      }
+    }
+  } finally {
+    cleanupSaving.value = false
+  }
+}
+
 /** 进入页面拉取（trash 页同构刷新纪律）；离开清理在途态 */
 onMounted(() => {
   void store.loadList()
+  void loadCleanup()
 })
 
 onUnmounted(() => {
@@ -211,6 +263,23 @@ onUnmounted(() => {
       <template #header-extra>
         <span class="meta">{{ totalText }}</span>
       </template>
+      <div v-if="cleanupLoaded" class="cleanup">
+        <span class="cleanup-text">{{ cleanupSummary }}</span>
+        <template v-if="authStore.isAdmin">
+          <span class="cleanup-label">开启自动清理</span>
+          <n-switch v-model:value="cleanupEnabled" size="small" />
+          <span class="cleanup-label">保留天数</span>
+          <n-input-number
+            v-model:value="cleanupDays"
+            :min="1"
+            :max="90"
+            :precision="0"
+            size="small"
+            class="days"
+          />
+          <n-button size="small" :loading="cleanupSaving" @click="onSaveCleanup">保存</n-button>
+        </template>
+      </div>
       <div class="toolbar">
         <n-button size="small" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
         <n-button
@@ -267,6 +336,23 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.cleanup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cleanup-text {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.cleanup-label {
+  font-size: 13px;
+}
+.days {
+  width: 120px;
 }
 .toolbar {
   display: flex;

@@ -15,9 +15,10 @@ import (
 // engine 筛选（D-04 读路径零写副作用）。
 func (s *Service) ListInstances(ctx context.Context, engine string) (*InstanceListData, error) {
 	if engine != "" && engine != storedb.EngineMySQL && engine != storedb.EngineMariaDB &&
-		engine != storedb.EngineRedis && engine != storedb.EngineMongoDB {
+		engine != storedb.EngineRedis && engine != storedb.EngineMongoDB &&
+		engine != storedb.EnginePostgres {
 		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
-			Field: "engine", Message: "engine 须为 mysql|mariadb|redis|mongodb"})
+			Field: "engine", Message: "engine 须为 mysql|mariadb|redis|mongodb|postgres"})
 	}
 	s.discoverOnce.Do(func() {
 		if _, err := s.prober.ProbeAll(ctx); err != nil {
@@ -137,6 +138,10 @@ func (s *Service) SetCredentials(ctx context.Context, actor *authsvc.Identity, r
 		if err := s.mongo.Ping(ctx, target, creds); err != nil {
 			return nil, translatePingErr(err)
 		}
+	case storedb.IsPostgresEngine(inst.Engine):
+		if err := s.postgres.Ping(ctx, target, creds); err != nil {
+			return nil, translatePingErr(err)
+		}
 	default:
 		if err := s.redis.Ping(ctx, target, creds); err != nil {
 			return nil, translatePingErr(err)
@@ -154,6 +159,10 @@ func (s *Service) SetCredentials(ctx context.Context, actor *authsvc.Identity, r
 		if v, verr := s.mongo.ServerVersion(ctx, target, creds); verr == nil {
 			version = v
 		}
+	case storedb.IsPostgresEngine(inst.Engine):
+		if v, verr := s.postgres.ServerVersion(ctx, target, creds); verr == nil {
+			version = v
+		}
 	default:
 		if v, verr := s.redis.ServerVersion(ctx, target, creds); verr == nil {
 			version = v
@@ -166,8 +175,8 @@ func (s *Service) SetCredentials(ctx context.Context, actor *authsvc.Identity, r
 		return nil, err
 	}
 	username := req.Username
-	if !storedb.IsMySQLEngine(inst.Engine) && !storedb.IsMongoEngine(inst.Engine) {
-		username = RedisDefaultUsername // redis 凭据用户名固定（A-DB6）；mongodb 按请求实名
+	if inst.Engine == storedb.EngineRedis {
+		username = RedisDefaultUsername // redis 凭据用户名固定（A-DB6）
 	}
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {

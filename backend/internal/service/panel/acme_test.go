@@ -26,11 +26,15 @@ import (
 
 // fakeAcmeIssuer AcmeIssuer 桩：可注入产物/错误，记录调用实参。
 type fakeAcmeIssuer struct {
-	result  *acme.IssueResult
-	err     error
-	calls   int
-	domains []string
-	webroot string
+	result      *acme.IssueResult
+	err         error
+	calls       int
+	dnsCalls    int
+	dnsProvider string
+	dnsToken    string
+	dnsErr      error
+	domains     []string
+	webroot     string
 	// onIssue 在 Issue 调用时回调（捕获注入期配置实况）。
 	onIssue func(f *fakeAcmeIssuer)
 }
@@ -41,6 +45,20 @@ func (f *fakeAcmeIssuer) Issue(ctx context.Context, domains []string, challenge,
 	f.webroot = webroot
 	if f.onIssue != nil {
 		f.onIssue(f)
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeAcmeIssuer) IssueDNS(_ context.Context, domains []string, provider string, cred acme.DnsCredential) (*acme.IssueResult, error) {
+	f.dnsCalls++
+	f.dnsProvider = provider
+	f.domains = append([]string(nil), domains...)
+	f.dnsToken = cred.APIToken
+	if f.dnsErr != nil {
+		return nil, f.dnsErr
 	}
 	if f.err != nil {
 		return nil, f.err

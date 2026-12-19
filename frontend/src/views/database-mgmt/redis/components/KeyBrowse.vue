@@ -8,9 +8,9 @@
  */
 import { computed, h, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { NButton, NTag } from 'naive-ui'
+import { NButton, NPopconfirm, NTag } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
-import { redisKeyList, redisKeyTtl } from '@/api/database'
+import { redisKeyAppend, redisKeyDelete, redisKeyExpire, redisKeyList, redisKeySet, redisKeyTtl } from '@/api/database'
 import { ApiError } from '@/api/http'
 import type { KeyListItem } from '@/types/database'
 import { dbmErrorText } from '@/types/database'
@@ -24,6 +24,12 @@ const message = useMessage()
 
 /** ---- 查询条件（PageSpec 6.2：pattern 默认 *；DBM_017 内联） ---- */
 
+const editKey = ref('')
+const editValue = ref('')
+const editField = ref('')
+const editTtl = ref<number | null>(3600)
+const editOp = ref<'string' | 'list' | 'set' | 'hash' | 'expire'>('string')
+const editSaving = ref(false)
 const pattern = ref('*')
 const patternError = ref<string | null>(null)
 const loading = ref(false)
@@ -115,6 +121,66 @@ async function onTtl(row: KeyListItem): Promise<void> {
   }
 }
 
+const editOptions = [
+  { label: '写入字符串', value: 'string' },
+  { label: '追加到列表', value: 'list' },
+  { label: '追加到集合', value: 'set' },
+  { label: '写入哈希字段', value: 'hash' },
+  { label: '设置过期', value: 'expire' }
+]
+
+async function onEdit(): Promise<void> {
+  const key = editKey.value.trim()
+  if (key === '') {
+    message.warning('请填写键')
+    return
+  }
+  editSaving.value = true
+  try {
+    if (editOp.value === 'string') {
+      await redisKeySet({ instanceId: props.instanceId, key, value: editValue.value })
+      message.success('已写入字符串')
+    } else if (editOp.value === 'expire') {
+      await redisKeyExpire({
+        instanceId: props.instanceId,
+        key,
+        ttlSec: editTtl.value ?? 0
+      })
+      message.success('已设置过期时间')
+    } else {
+      await redisKeyAppend({
+        instanceId: props.instanceId,
+        key,
+        type: editOp.value,
+        value: editValue.value,
+        field: editOp.value === 'hash' ? editField.value : undefined
+      })
+      message.success('已追加')
+    }
+    if (items.value.length > 0) void fetchPage(pageCursors.value[pageIdx.value] ?? '0')
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const text = dbmErrorText(e.code, e.data)
+      if (text !== null) message.error(text)
+    }
+  } finally {
+    editSaving.value = false
+  }
+}
+
+async function onDeleteKey(key: string): Promise<void> {
+  try {
+    const data = await redisKeyDelete({ instanceId: props.instanceId, key })
+    message.success(data.affected > 0 ? '已删除' : '键不存在或已经删除')
+    void fetchPage(pageCursors.value[pageIdx.value] ?? '0')
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const text = dbmErrorText(e.code, e.data)
+      if (text !== null) message.error(text)
+    }
+  }
+}
+
 function ttlText(key: string): string | null {
   const ttl = ttlMap.value[key]
   if (ttl === undefined) return null
@@ -122,7 +188,7 @@ function ttlText(key: string): string | null {
 }
 
 const columns: DataTableColumns<KeyListItem> = [
-  { title: 'key', key: 'key', width: 320, ellipsis: { tooltip: true } },
+  { title: 'key', key: 'key', width: 280, ellipsis: { tooltip: true } },
   {
     title: '类型',
     key: 'type',
@@ -149,6 +215,20 @@ const columns: DataTableColumns<KeyListItem> = [
         { default: () => '查 TTL' }
       )
     }
+  },
+  {
+    title: '操作',
+    key: 'actions',
+    width: 90,
+    render: (row) =>
+      h(
+        NPopconfirm,
+        { onPositiveClick: () => void onDeleteKey(row.key) },
+        {
+          trigger: () => h(NButton, { size: 'tiny', type: 'error' }, { default: () => '删除' }),
+          default: () => `确认删除键 ${row.key}？删除后无法恢复。`
+        }
+      )
   }
 ]
 
@@ -171,6 +251,20 @@ function rowKey(row: KeyListItem): string {
       <n-button type="primary" size="small" :loading="loading" @click="onQuery">查询</n-button>
     </div>
     <div v-if="patternError !== null" class="pattern-error">{{ patternError }}</div>
+
+    <div class="edit">
+      <n-input v-model:value="editKey" placeholder="键" class="edit-key" />
+      <n-select v-model:value="editOp" :options="editOptions" class="edit-op" />
+      <n-input
+        v-if="editOp !== 'expire'"
+        v-model:value="editValue"
+        placeholder="值"
+        class="edit-value"
+      />
+      <n-input v-if="editOp === 'hash'" v-model:value="editField" placeholder="字段" class="edit-field" />
+      <n-input-number v-if="editOp === 'expire'" v-model:value="editTtl" :min="0" placeholder="秒" />
+      <n-button type="primary" size="small" :loading="editSaving" @click="onEdit">保存</n-button>
+    </div>
 
     <n-data-table
       :columns="columns"
@@ -199,11 +293,21 @@ function rowKey(row: KeyListItem): string {
 </template>
 
 <style scoped>
-.toolbar {
+.toolbar,
+.edit {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 12px;
+}
+.edit-key,
+.edit-value {
+  width: 220px;
+}
+.edit-op,
+.edit-field {
+  width: 140px;
 }
 .pattern-input {
   width: 320px;

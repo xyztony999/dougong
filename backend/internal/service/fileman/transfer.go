@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -128,8 +129,8 @@ type chunkTask struct {
 	lastActive  time.Time
 }
 
-// ChunkStore 是分块任务仓库（mutex 保护 map 并发安全；1h 无活动作废，D-10；
-// 面板重启全部作废——进程内态天然语义）。
+// ChunkStore 是分块任务仓库（mutex 保护 map 并发安全；最后活动后
+// ChunkTaskTTL 作废；面板重启全部作废——进程内态天然语义）。
 type ChunkStore struct {
 	mu    sync.Mutex
 	tasks map[string]*chunkTask
@@ -258,8 +259,40 @@ func (cs *ChunkStore) Remove(ctx context.Context, gw FSGateway, uploadID string)
 	}
 }
 
+// setClock 替换时钟（测试注入；调用方保证 clock 非 nil）。
+func (cs *ChunkStore) setClock(clock func() time.Time) {
+	cs.mu.Lock()
+	cs.clock = clock
+	cs.mu.Unlock()
+}
+
+// Status 返回任务已收到的块序号（升序）。任务不存在或已超过保留时间 → FILE_010。
+// 查询本身不刷新最后活动时间。
+func (cs *ChunkStore) Status(ctx context.Context, gw FSGateway, uploadID string) (ChunkStatusData, error) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.cleanupLocked(ctx, gw)
+	t, ok := cs.tasks[uploadID]
+	if !ok || uploadID == "" {
+		return ChunkStatusData{}, errcode.ErrFileChunkInvalid
+	}
+	idx := make([]int, 0, len(t.received))
+	for i := range t.received {
+		idx = append(idx, i)
+	}
+	sort.Ints(idx)
+	return ChunkStatusData{
+		UploadID:    uploadID,
+		FileName:    t.fileName,
+		Dir:         t.dirReal,
+		TotalSize:   t.totalSize,
+		TotalChunks: t.totalChunks,
+		Received:    idx,
+	}, nil
+}
+
 // RunSweeper 周期清理过期任务（main 以 goroutine 编排，唯一退出路径=ctx
-// 取消，G-06；D-10 1h 无活动作废）。
+// 取消，G-06；最后活动超过 ChunkTaskTTL 作废并删临时目录）。
 func (cs *ChunkStore) RunSweeper(ctx context.Context, gw FSGateway, interval time.Duration) error {
 	cs.sweepOnce(ctx, gw)
 	ticker := time.NewTicker(interval)
@@ -312,6 +345,19 @@ func (s *Service) ChunkInit(ctx context.Context, dir, fileName string,
 		return nil, s.mapFSErr(err)
 	}
 	return &ChunkInitData{UploadID: uploadID}, nil
+}
+
+// ChunkStatus GET /files/upload/chunk-status（admin）：查询已收到的块序号。
+// 任务不存在、已合并或已超过 24 小时无活动 → FILE_010。不审计。
+func (s *Service) ChunkStatus(ctx context.Context, uploadID string) (*ChunkStatusData, error) {
+	if uploadID == "" {
+		return nil, errcode.ErrFileChunkInvalid
+	}
+	st, err := s.chunks.Status(ctx, s.gw, uploadID)
+	if err != nil {
+		return nil, err
+	}
+	return &st, nil
 }
 
 // ChunkUpload POST /files/upload/chunk（admin+CSRF，multipart）：任务有效、

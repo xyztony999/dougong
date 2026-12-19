@@ -44,6 +44,28 @@ func sampleJob(name string) *Job {
 	}
 }
 
+func TestJobRepoS3Target(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	job := sampleJob("offsite")
+	job.TargetType = TargetS3
+	job.TargetConfig = TargetConfig{
+		Endpoint: "https://s3.oss-cn-hangzhou.aliyuncs.com", Bucket: "demo-bucket",
+		Region: "oss-cn-hangzhou", AccessKey: "AKID", SecretEnc: "cipher-text",
+	}
+	id, err := s.Job().Create(ctx, job, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("create s3: %v", err)
+	}
+	got, err := s.Job().GetByID(ctx, id)
+	if err != nil || got == nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.TargetType != TargetS3 || got.TargetConfig.SecretEnc != "cipher-text" || got.TargetConfig.Bucket != "demo-bucket" {
+		t.Fatalf("roundtrip = %+v", got.TargetConfig)
+	}
+}
+
 func TestJobRepoCRUD(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()

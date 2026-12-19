@@ -95,7 +95,7 @@ describe('dbmErrorText（DBM_029 A-DB13 闭环，Gate 2 E1 修复）', () => {
       expect(DBM_ERROR_TEXT[code], code).toBeDefined()
       expect(dbmErrorText(code, null), code).not.toBeNull()
     }
-    expect(Object.keys(DBM_ERROR_TEXT)).toHaveLength(29)
+    expect(Object.keys(DBM_ERROR_TEXT)).toHaveLength(33)
   })
 })
 
@@ -162,7 +162,7 @@ describe('dbmAuthRejectedTips（DBM_005 引擎族排查指引，v0.1.7）', () =
 
 describe('字典 S8 锚点（枚举池同值）', () => {
   it('DB_ENGINE 四值含 mongodb（enum_value_added 同步）', () => {
-    expect(Object.keys(DB_ENGINE)).toEqual(['mysql', 'mariadb', 'redis', 'mongodb'])
+    expect(Object.keys(DB_ENGINE)).toEqual(['mysql', 'mariadb', 'redis', 'mongodb', 'postgres'])
     expect(DB_ENGINE.mongodb.label).toBe('MongoDB')
     expect(DB_ENGINE.mongodb.tag).toBe('success') // PageSpec 第 3 节 mongodb=green
   })
@@ -350,6 +350,8 @@ describe('v0.7 toolLinkageHintFor（PageSpec v1.6 5.1/5.5，api v2.5 D-29：登�
   it('redis 无对应集成工具 → null 不追加（5.7）；文案不含内部术语（「凭据」等）', () => {
     expect(toolLinkageHintFor('redis', 'creds')).toBeNull()
     expect(toolLinkageHintFor('redis', 'password')).toBeNull()
+    expect(toolLinkageHintFor('postgres', 'creds')).toBeNull()
+    expect(toolLinkageHintFor('postgres', 'password')).toBeNull()
     expect(DBTOOL_LINKAGE_HINT_CREDS).not.toContain('凭据')
     expect(DBTOOL_LINKAGE_HINT_PASSWORD).not.toContain('凭据')
   })

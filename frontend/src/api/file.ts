@@ -9,6 +9,7 @@ import type {
   ChunkCompleteData,
   ChunkInitData,
   ChunkProgressData,
+  ChunkStatusData,
   ConflictStrategy,
   ContentSaveData,
   CreateEntryType,
@@ -26,6 +27,7 @@ import type {
   EntryUnarchiveData,
   PathScopeData,
   SystemAccountsData,
+  TrashCleanupData,
   TrashListData,
   TrashPurgeData,
   TrashRestoreData,
@@ -103,6 +105,13 @@ export function chunkUpload(uploadId: string, index: number, chunk: Blob): Promi
   return postForm<ChunkProgressData>('/files/upload/chunk', form)
 }
 
+/** 查询已收到的块（刷新后用同一个 uploadId 跳过这些序号） */
+export function chunkStatus(uploadId: string): Promise<ChunkStatusData> {
+  return request<ChunkStatusData>('/files/upload/chunk-status', {
+    query: { uploadId }
+  })
+}
+
 /** 分块第 3 步：合并落盘（校验累计大小后按 index 序合并 + rename 原子落盘） */
 export function chunkComplete(uploadId: string): Promise<ChunkCompleteData> {
   return request<ChunkCompleteData>('/files/upload/chunk-complete', {
@@ -112,6 +121,20 @@ export function chunkComplete(uploadId: string): Promise<ChunkCompleteData> {
 }
 
 /** ---- 下载（admin；GET 只读无 CSRF；审计 security D-08；流式 D-16） ---- */
+
+/** 把目录打成 tar.gz 并触发浏览器保存（两角色；超限时服务端返回 JSON 错误） */
+export async function entryArchiveDownload(path: string): Promise<void> {
+  const { blob, filename } = await downloadFile('/files/entry/archive-download', { path })
+  const fallback = `${path.split('/').filter(Boolean).pop() ?? 'files'}.tar.gz`
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename ?? fallback
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
 
 /** 下载并触发浏览器保存（PageSpec 4.3：window 触发流下载） */
 export async function entryDownload(path: string): Promise<void> {
@@ -256,5 +279,18 @@ export function trashRestore(
 export function trashPurge(): Promise<TrashPurgeData> {
   return request<TrashPurgeData>('/files/trash/purge', {
     method: 'POST'
+  })
+}
+
+/** 自动清理设置（两角色可看） */
+export function trashCleanupGet(): Promise<TrashCleanupData> {
+  return request<TrashCleanupData>('/files/trash/cleanup')
+}
+
+/** 修改自动清理设置（仅管理员；retainDays 1–90） */
+export function trashCleanupUpdate(enabled: boolean, retainDays: number): Promise<TrashCleanupData> {
+  return request<TrashCleanupData>('/files/trash/cleanup/update', {
+    method: 'POST',
+    body: { enabled, retainDays }
   })
 }

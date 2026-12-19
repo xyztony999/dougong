@@ -4,6 +4,7 @@ import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { ApiError } from '@/api/http'
 import { certDetach, certRequest, certRetryRenewal, certUpload, configUpdate } from '@/api/panel'
+import { dnsCredList } from '@/api/site'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelStore } from '@/stores/panel'
 import AppPanelCertInstallModal from '@/components/AppPanelCertInstallModal.vue'
@@ -16,6 +17,7 @@ import {
 } from '@/types/enums'
 import type { HttpsMode } from '@/types/enums'
 import type { PanelConfigDetail } from '@/types/panel'
+import type { DnsCredentialItem } from '@/types/site'
 import {
   PANEL_CERT_DETACH_TOAST,
   PANEL_ERROR_TEXT,
@@ -248,20 +250,66 @@ function onActionError(err: unknown): void {
 }
 
 const requesting = ref(false)
-const WAIT_HINT = '正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面'
+const challenge = ref<'http_01' | 'dns_01'>('http_01')
+const dnsCredentialId = ref<number | null>(null)
+const dnsItems = ref<DnsCredentialItem[]>([])
+const wildcardDomain = computed(() => (acmeDomain.value ?? '').startsWith('*.'))
+const dnsOptions = computed(() =>
+  dnsItems.value.map((item) => ({
+    label: `${item.name}（${item.provider}）`,
+    value: item.id
+  }))
+)
+
+watch(
+  () => certStatus.value?.acme,
+  (acme) => {
+    if (acme?.challenge === 'dns_01' || acme?.challenge === 'http_01') {
+      challenge.value = wildcardDomain.value ? 'dns_01' : acme.challenge
+    }
+    dnsCredentialId.value = typeof acme?.dnsCredentialId === 'number' ? acme.dnsCredentialId : null
+  },
+  { immediate: true }
+)
+watch(wildcardDomain, (yes) => {
+  if (yes) challenge.value = 'dns_01'
+})
+watch(
+  () => authStore.isAdmin,
+  (admin) => {
+    if (!admin) return
+    void dnsCredList()
+      .then((data) => {
+        dnsItems.value = data.items
+      })
+      .catch(() => {
+        dnsItems.value = []
+      })
+  },
+  { immediate: true }
+)
+
 /** 域名不符替换式签发的同步等待文案（v1.8 Card 4/5：明示为新域名签发） */
 const waitHint = computed(() => {
+  const how = challenge.value === 'dns_01' ? '通过 DNS 验证域名' : '经 nginx 验证域名'
   if (requesting.value && mismatchAlertVisible.value && acmeDomain.value !== null) {
-    return `正在为新域名 ${acmeDomain.value} 签发证书（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面`
+    return `正在为新域名 ${acmeDomain.value} 签发证书（${how}，最长约 2 分钟），请勿关闭页面`
   }
-  return WAIT_HINT
+  return `正在签发（${how}，最长约 2 分钟），请勿关闭页面`
 })
 
 async function onRequest(): Promise<void> {
   if (requesting.value) return
+  if (challenge.value === 'dns_01' && dnsCredentialId.value === null) {
+    message.warning('请选择 DNS 凭据')
+    return
+  }
   requesting.value = true
   try {
-    await certRequest()
+    await certRequest({
+      challenge: challenge.value,
+      dnsCredentialId: challenge.value === 'dns_01' ? (dnsCredentialId.value ?? undefined) : undefined
+    })
     // 域名不符时为替换式重签（api v3.4 D-P26/F2：PANEL_011 防重只拦域名相符场景）
     if (mismatchActive.value) message.success('证书已签发并替换，HTTPS 使用新域名的证书')
     else message.success('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）')
@@ -529,7 +577,24 @@ function onSelectTile(mode: HttpsMode): void {
       </n-alert>
       <div v-else class="acme-meta">
         <div><span class="k">域名</span><span class="mono">{{ acmeDomain }}</span></div>
-        <div><span class="k">验证</span>HTTP-01（走本机 nginx 80 端口）</div>
+        <div v-if="authStore.isAdmin && showAcmeRequest" class="challenge-pick">
+          <span class="k">验证</span>
+          <n-radio-group v-model:value="challenge">
+            <n-radio value="http_01" :disabled="wildcardDomain">HTTP-01（走本机 nginx 80 端口）</n-radio>
+            <n-radio value="dns_01">DNS-01（使用已有 DNS 凭据）</n-radio>
+          </n-radio-group>
+          <p v-if="wildcardDomain" class="hint">通配符域名只能使用 DNS-01</p>
+          <n-select
+            v-if="challenge === 'dns_01'"
+            v-model:value="dnsCredentialId"
+            :options="dnsOptions"
+            placeholder="选择 DNS 凭据"
+            class="dns-select"
+          />
+        </div>
+        <div v-else>
+          <span class="k">验证</span>{{ challenge === 'dns_01' ? 'DNS-01（使用已有 DNS 凭据）' : 'HTTP-01（走本机 nginx 80 端口）' }}
+        </div>
         <div>
           <span class="k">续期</span>到期前 30 天自动续，失败后可手动重试<template
             v-if="mismatchActive"
@@ -569,7 +634,7 @@ function onSelectTile(mode: HttpsMode): void {
           v-if="showAcmeRequest"
           type="primary"
           :loading="requesting"
-          :disabled="!domainBound || retrying"
+          :disabled="!domainBound || retrying || (challenge === 'dns_01' && dnsCredentialId === null)"
           @click="onRequest"
         >
           申请证书
@@ -588,6 +653,16 @@ function onSelectTile(mode: HttpsMode): void {
 </template>
 
 <style scoped>
+.challenge-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.dns-select {
+  width: 320px;
+  max-width: 100%;
+}
 .status-band {
   padding: 14px 16px;
   margin-bottom: 16px;

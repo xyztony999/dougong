@@ -29,7 +29,7 @@ export function installedLabel(version: string | null | undefined): string {
  * 数据库类环境（api-env-mgmt v1.8 W-10：切换到更旧版本时额外提示数据格式风险）。
  */
 export function isDatabaseEnv(envType: EnvType): boolean {
-  return envType === 'mysql' || envType === 'redis' || envType === 'mongodb'
+  return envType === 'mysql' || envType === 'redis' || envType === 'mongodb' || envType === 'postgresql'
 }
 
 /**

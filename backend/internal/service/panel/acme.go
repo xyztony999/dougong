@@ -42,8 +42,13 @@ func (s *Service) CertStatus(ctx context.Context) (*CertStatusResult, error) {
 		return nil, fmt.Errorf("panel: cert status get config: %w", err)
 	}
 	bindDomain := derefString(cfg.BindDomain)
+	ch, credID := s.loadPanelChallenge()
+	acmeInfo := CertAcmeInfo{Domain: cfg.BindDomain, Challenge: ch, AutoRenew: true}
+	if credID > 0 {
+		acmeInfo.DNSCredentialID = &credID
+	}
 	res := &CertStatusResult{
-		Acme:       CertAcmeInfo{Domain: cfg.BindDomain, Challenge: ChallengePanelCert, AutoRenew: true},
+		Acme:       acmeInfo,
 		BindDomain: bindDomainPtr(bindDomain),
 	}
 	cert, err := s.st.Cert().Get(ctx)
@@ -81,10 +86,18 @@ func (s *Service) CertStatus(ctx context.Context) (*CertStatusResult, error) {
 // 放行）；执行同步 ≤ACME_TIMEOUT；成功 UPSERT panel_cert（source=acme）+
 // https_mode='acme' 联动（D-P14）+ 审计 panel_cert_requested；失败不落证书行
 // （D-P13 首次申请失败无行），审计 failure 并返回 PANEL_008/009（data.reason）。
-func (s *Service) RequestCert(ctx context.Context, actor *authsvc.Identity) (*CertAcmeResult, error) {
+func (s *Service) RequestCert(ctx context.Context, actor *authsvc.Identity, in ...CertRequestInput) (*CertAcmeResult, error) {
+	var req CertRequestInput
+	if len(in) > 0 {
+		req = in[0]
+	}
 	domain, err := s.requireBoundDomain(ctx)
 	if err != nil {
 		return nil, err // PANEL_007
+	}
+	challenge, credID, chErr := normalizePanelChallenge(domain, req)
+	if chErr != nil {
+		return nil, chErr
 	}
 	// 防重（PANEL_011，v3.4 修订按域名判定 D-P26②/F2）：source=acme 且推算
 	// ∈ {valid, expiring_soon} **且 SAN 覆盖当前绑定域名** 才拦截（已有可用
@@ -108,7 +121,7 @@ func (s *Service) RequestCert(ctx context.Context, actor *authsvc.Identity) (*Ce
 		}
 	}
 
-	res, failErr := s.runAcmeIssuance(ctx, domain)
+	res, failErr := s.runAcmeIssuance(ctx, domain, challenge, credID)
 	if failErr != nil {
 		s.auditAcmeAction(ctx, actor, ActionPanelCertRequested, false, domain, failErr)
 		return nil, failErr
@@ -135,6 +148,7 @@ func (s *Service) RequestCert(ctx context.Context, actor *authsvc.Identity) (*Ce
 	if err != nil {
 		return nil, err
 	}
+	s.savePanelChallenge(challenge, credID, domain)
 	return &CertAcmeResult{
 		Cert: CertAcmeResultCert{
 			Source: storepanel.CertSourceAcme, Status: storepanel.CertStatusValid,
@@ -171,7 +185,8 @@ func (s *Service) RetryRenewal(ctx context.Context, actor *authsvc.Identity) (*C
 	if err != nil {
 		return nil, err // PANEL_007
 	}
-	res, failErr := s.runAcmeIssuance(ctx, domain)
+	challenge, credID := s.loadPanelChallenge()
+	res, failErr := s.runAcmeIssuance(ctx, domain, challenge, credID)
 	if failErr != nil {
 		s.recordRenewalFailure(ctx, actor, ActionPanelCertRenewalRetried, domain, failErrReason(failErr))
 		return nil, errcode.ErrPanelAcmeFailed.WithData(ReasonData{Reason: failErrReason(failErr)})
@@ -195,6 +210,7 @@ func (s *Service) RetryRenewal(ctx context.Context, actor *authsvc.Identity) (*C
 	if err != nil {
 		return nil, err
 	}
+	s.savePanelChallenge(challenge, credID, domain)
 	return &CertAcmeResult{
 		Cert: CertAcmeResultCert{
 			Source: storepanel.CertSourceAcme, Status: storepanel.CertStatusValid,
@@ -266,7 +282,8 @@ func (s *Service) runPanelRenewalPass(ctx context.Context) {
 			"boundDomain", domain)
 		return
 	}
-	res, failErr := s.runAcmeIssuance(ctx, domain)
+	challenge, credID := s.loadPanelChallenge()
+	res, failErr := s.runAcmeIssuance(ctx, domain, challenge, credID)
 	if failErr != nil {
 		s.recordRenewalFailure(ctx, nil, ActionPanelCertRenewed, domain, failErrReason(failErr))
 		return
@@ -288,6 +305,7 @@ func (s *Service) runPanelRenewalPass(ctx context.Context) {
 		slog.ErrorContext(ctx, "panel: certificate renewal finalize", "domain", domain, "err", err)
 		return
 	}
+	s.savePanelChallenge(challenge, credID, domain)
 	slog.InfoContext(ctx, "panel: certificate auto renewed", "domain", domain)
 }
 
@@ -355,7 +373,17 @@ func (s *Service) requireBoundDomain(ctx context.Context) (string, error) {
 // reload）→ AcmeGateway.Issue（≤ACME_TIMEOUT 同步）→ 撤除（恢复原字节 +
 // `nginx -t` + reload，成败皆然）；失败返回 PANEL_008（通道/落点不可用）或
 // PANEL_009（签发失败），均携带 data.reason。
-func (s *Service) runAcmeIssuance(ctx context.Context, domain string) (*acme.IssueResult, *errcode.Error) {
+func (s *Service) runAcmeIssuance(ctx context.Context, domain, challenge string, credID int64) (*acme.IssueResult, *errcode.Error) {
+	if challenge == "" {
+		challenge = ChallengePanelCert
+	}
+	if domainIsWildcard(domain) && challenge != ChallengeDNS01 {
+		return nil, errcode.ErrValidation.WithFields(errcode.FieldError{
+			Field: "challenge", Message: "通配符域名只能使用 DNS-01"})
+	}
+	if challenge == ChallengeDNS01 {
+		return s.runDNS01(ctx, domain, credID)
+	}
 	if err := s.requirePanelAcmeChannel(); err != nil {
 		return nil, err // PANEL_008
 	}
@@ -366,7 +394,7 @@ func (s *Service) runAcmeIssuance(ctx context.Context, domain string) (*acme.Iss
 		return nil, errcode.ErrPanelNginxUnavailable.WithData(ReasonData{Reason: perr.Error()})
 	}
 	actx, cancel := context.WithTimeout(ctx, AcmeTimeout)
-	res, ierr := s.acme.Issue(actx, []string{domain}, ChallengePanelCert, webroot)
+	res, ierr := s.acme.Issue(actx, []string{domain}, challenge, webroot)
 	cancel()
 	cleanup() // 撤除挑战 location（恢复原状；失败在内部记日志并尽力回滚，I-P10）
 	if ierr != nil {

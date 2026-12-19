@@ -47,6 +47,14 @@ const (
 	ActionMongoDocumentUpdated   = "mongo_document_updated"
 	ActionMongoDocumentDeleted   = "mongo_document_deleted"
 	ActionInstanceMerged         = "instance_merged"
+	// v0.8 建表、插入、Redis 改数据、SQL 工作台。
+	ActionTableCreated    = "table_created"
+	ActionRowInserted     = "row_inserted"
+	ActionRedisKeySet     = "redis_key_set"
+	ActionRedisKeyAppend  = "redis_key_appended"
+	ActionRedisKeyDeleted = "redis_key_deleted"
+	ActionRedisKeyExpired = "redis_key_expired"
+	ActionSQLExecuted     = "sql_executed"
 )
 
 // 审计对象类型（audit_log.object_type 业务扩展取值）。
@@ -59,6 +67,8 @@ const (
 	ObjectTypeMongoDatabase   = "mongo_database"
 	ObjectTypeMongoCollection = "mongo_collection"
 	ObjectTypeMongoDocument   = "mongo_document"
+	ObjectTypeRedisKey        = "redis_key"
+	ObjectTypeSQLStatement    = "sql_statement"
 )
 
 // ---- 表级/文档分页（v2.3，D-22/D-23）----
@@ -107,6 +117,11 @@ var DiscoveryProbeSet = []ProbeTarget{
 	// 自定义路径不追——探测不到即未按默认装，如实口径）。
 	{Engine: "mongodb", ConnMode: "socket", SocketPath: "/tmp/mongodb-27017.sock"},
 	{Engine: "mongodb", ConnMode: "tcp", Host: "localhost", Port: 27017},
+	// v0.8 PostgreSQL：本机 5432 与常见套接字文件。
+	{Engine: "postgres", ConnMode: "tcp", Host: "localhost", Port: 5432},
+	{Engine: "postgres", ConnMode: "socket", SocketPath: "/var/run/postgresql/.s.PGSQL.5432"},
+	{Engine: "postgres", ConnMode: "socket", SocketPath: "/run/postgresql/.s.PGSQL.5432"},
+	{Engine: "postgres", ConnMode: "socket", SocketPath: "/tmp/.s.PGSQL.5432"},
 }
 
 // probeTimeout 传输层探测拨号超时（socket 存在性/TCP 拨通）。
@@ -209,4 +224,10 @@ const (
 	maxCollectionNameLen = 120
 	// maxPKValueLen 行定位主键值长度上限（自由文本 quoteString 转义入 SQL）。
 	maxPKValueLen = 1024
+	// maxCellRunes 插入或 Redis 写入的单个值上限（字符数）。
+	maxCellRunes = 1 << 20
+	// auditSnippetRunes 审计里语句或值只保留前 200 个字符。
+	auditSnippetRunes = 200
+	// sqlMaxRows 工作台查询最多返回的行数。
+	sqlMaxRows = 1000
 )

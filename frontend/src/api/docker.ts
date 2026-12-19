@@ -127,6 +127,14 @@ export function imageList(): Promise<DockerImageListData> {
   return request<DockerImageListData>('/docker/image/list')
 }
 
+/** imageBuild：用本机 Docker 构建目录里的 Dockerfile。可选标签。不推送到仓库。 */
+export function imageBuild(req: { dir: string; tag?: string }): Promise<{ imageId: string; tag: string; log: string }> {
+  return request<{ imageId: string; tag: string; log: string }>('/docker/image/build', {
+    method: 'POST',
+    body: req
+  })
+}
+
 /** imagePull：同步拉取（≤600s 终态反馈 D-05；失败 DK_013 data.reason 透传） */
 export function imagePull(req: DockerImagePullReq): Promise<DockerImagePullResult> {
   return request<DockerImagePullResult>('/docker/image/pull', { method: 'POST', body: req })

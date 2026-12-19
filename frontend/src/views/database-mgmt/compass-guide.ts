@@ -1,19 +1,20 @@
 /**
  * MongoDB Compass 连接说明（纯展示，无新接口）。
- * 数据库端口不对外开放：用户在自己的电脑上做 SSH 本地转发，Compass 只连 127.0.0.1。
- * 密码不出现在命令或连接串里。
+ * SSH 填在 Compass 的 Proxy/SSH 里，由 Compass 自己建隧道。
+ * 连接地址里的 localhost 是服务器上的地址，不是用户电脑。
+ * 密码不出现在任何可复制文本里。
  */
 import type { DbConnMode } from '@/types/enums'
 
-/** 本机转发端口。固定不用实例端口，避免和用户电脑上已有的 MongoDB 抢 27017。 */
-export const COMPASS_LOCAL_PORT = 27018
+export const COMPASS_SSH_PORT = 22
 
 export interface CompassTcpGuide {
   kind: 'tcp'
-  sshCommand: string
-  compassUri: string
-  remoteTarget: string
-  localPort: number
+  /** Compass 主界面的 URI。localhost 经 Compass 的 SSH 隧道落到服务器本机。 */
+  mongoUri: string
+  sshHost: string
+  sshPort: number
+  /** 面板里保存过登录账号时给出用户名；密码仍不展示。 */
   username: string | null
 }
 
@@ -30,10 +31,10 @@ export interface CompassInstance {
   credUsername?: string
 }
 
-/** 0.0.0.0 / :: 不能当作隧道对端，改连这台机器的回环。 */
-function tunnelHost(host: string): string {
+/** 在服务器上能连到 MongoDB 的主机名。全零地址改成 localhost。 */
+function mongoHostOnServer(host: string): string {
   const h = host.trim()
-  if (h === '0.0.0.0' || h === '::' || h === '[::]') return '127.0.0.1'
+  if (h === '0.0.0.0' || h === '::' || h === '[::]' || h === '127.0.0.1') return 'localhost'
   return h
 }
 
@@ -44,18 +45,13 @@ export function compassGuide(instance: CompassInstance, sshHost: string): Compas
   if (host === '' || port === undefined || !Number.isInteger(port) || port < 1 || port > 65535) {
     return { kind: 'incomplete' }
   }
-  const remoteTarget = `${tunnelHost(host)}:${port}`
   const server = sshHost.trim() !== '' ? sshHost.trim() : '服务器地址'
-  const sshCommand = `ssh -N -L ${COMPASS_LOCAL_PORT}:${remoteTarget} 你的SSH用户@${server}`
   const username = instance.credUsername?.trim() ?? ''
-  const userPart = username !== '' ? `${encodeURIComponent(username)}@` : ''
-  const compassUri = `mongodb://${userPart}127.0.0.1:${COMPASS_LOCAL_PORT}/?authSource=admin`
   return {
     kind: 'tcp',
-    sshCommand,
-    compassUri,
-    remoteTarget,
-    localPort: COMPASS_LOCAL_PORT,
+    mongoUri: `mongodb://${mongoHostOnServer(host)}:${port}/`,
+    sshHost: server,
+    sshPort: COMPASS_SSH_PORT,
     username: username !== '' ? username : null
   }
 }

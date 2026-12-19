@@ -84,16 +84,16 @@ func TestProbeTCPFirstSkipsSocketRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 三引擎各一行 TCP（mysql 3306/redis 6379/mongodb 27017），零 socket 行。
-	if len(rows) != 3 {
-		t.Fatalf("TCP-first must register 3 tcp rows only, got %d: %+v", len(rows), rows)
+	// 四引擎各一行 TCP（mysql 3306/redis 6379/mongodb 27017/postgres 5432），零 socket 行。
+	if len(rows) != 4 {
+		t.Fatalf("TCP-first must register 4 tcp rows only, got %d: %+v", len(rows), rows)
 	}
 	for _, r := range rows {
 		if r.ConnMode != storedb.ConnModeTCP {
 			t.Fatalf("socket row must be skipped when engine TCP reachable: %+v", r)
 		}
 	}
-	if res.Discovered != 3 || !res.TCPReachable["mysql"] || !res.TCPReachable["redis"] || !res.TCPReachable["mongodb"] {
+	if res.Discovered != 4 || !res.TCPReachable["mysql"] || !res.TCPReachable["redis"] || !res.TCPReachable["mongodb"] || !res.TCPReachable["postgres"] {
 		t.Fatalf("probe result: %+v", res)
 	}
 }
@@ -116,9 +116,9 @@ func TestProbeSocketFallbackWhenNoTCP(t *testing.T) {
 			t.Fatalf("only socket rows expected: %+v", r)
 		}
 	}
-	// mysql 4 个 socket 候选 + mongodb 1 个（redis 探测集无 socket 目标）。
-	if res.Discovered != 5 {
-		t.Fatalf("socket fallback discovered = %d, want 5", res.Discovered)
+	// mysql 4 个 socket + mongodb 1 个 + postgres 3 个（redis 探测集无 socket 目标）。
+	if res.Discovered != 8 {
+		t.Fatalf("socket fallback discovered = %d, want 8", res.Discovered)
 	}
 	for engine, reachable := range res.TCPReachable {
 		if reachable {

@@ -39,6 +39,11 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	sess.GET("/cert/status", m.h.CertStatus)
 	sess.GET("/menu/list", m.h.MenuList)
 	sess.GET("/system/version", m.h.Version)
+	sess.GET("/appearance", m.h.AppearanceGet)
+
+	// 外观按账号保存，两角色都能改自己的（不进 admin 写组）。
+	own := sess.Group("", middleware.CsrfGuard())
+	own.POST("/appearance/update", m.h.AppearanceUpdate)
 
 	// 变更组（CsrfGuard → RoleRequired(admin)，§3.1 链序）。
 	write := sess.Group("", middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))

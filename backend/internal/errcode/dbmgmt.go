@@ -86,4 +86,12 @@ var (
 	//（任务保存阶段已按 InstanceArchive 提前以 CB_001 拒绝）。socket 方式备份
 	// 已裁决不支持（D0 §8.1，2026-11-30 用户接受，不放宽）。
 	ErrDBMBackupTargetUnsupported = New("DBM_030", "备份目标不支持")
+	// ErrDBMTableExists DBM_031 同名表已存在（建表实况前置）。
+	ErrDBMTableExists = New("DBM_031", "同名表已存在")
+	// ErrDBMSQLRejected DBM_032 工作台语句被拒（空语句，或除末尾分号外还有分号）。
+	ErrDBMSQLRejected = New("DBM_032", "语句为空，或一次写了多条语句")
+	// ErrDBMSQLFailed DBM_033 语句执行失败（data.reason 为引擎原文或超时说明）。
+	ErrDBMSQLFailed = New("DBM_033", "语句执行失败")
+	// ErrDBMKeyWriteFailed DBM_034 Redis 键写入失败（data.reason；不含完整大值）。
+	ErrDBMKeyWriteFailed = New("DBM_034", "键操作失败")
 )

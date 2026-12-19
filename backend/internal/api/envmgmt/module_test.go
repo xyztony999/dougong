@@ -188,6 +188,21 @@ func TestEnvListBothRoles(t *testing.T) {
 
 // TestInstallChannelUnavailable 通道不可用 → ENV_001（Windows 退化如实；
 // Linux 实联归目标环境冒烟）。
+func TestMajorUpgradeAndPurgeRoutes(t *testing.T) {
+	app := newTestApp(t)
+	admin := loginSession(t, app, "admin")
+	cases := []struct{ path, body string }{
+		{"/env/env/major-upgrade", `{"envType":"mysql","version":"8.4.2"}`},
+		{"/env/env/uninstall-purge", `{"envType":"mysql","confirmName":"MySQL"}`},
+	}
+	for _, tc := range cases {
+		out := post(t, app, admin, tc.path, tc.body)
+		if !bytes.Contains([]byte(out), []byte("ENV_001")) {
+			t.Fatalf("%s: %s", tc.path, out)
+		}
+	}
+}
+
 func TestInstallChannelUnavailable(t *testing.T) {
 	app := newTestApp(t)
 	admin := loginSession(t, app, "admin")

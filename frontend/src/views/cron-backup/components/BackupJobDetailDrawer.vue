@@ -38,13 +38,18 @@ const lastRunDict = computed<DictItem | null>(() =>
     : dictItem(BACKUP_RUN_STATUS, detail.value.lastRun.status)
 )
 
-/** 目标配置呈现（rsync：user@host:port/path——无任何登录信息，api D-06；形态按字段判别） */
+/** 目标配置呈现。对象存储只显示地址和桶，不显示密钥。 */
 const targetText = computed<string | null>(() => {
   const d = detail.value
   if (d === null) return null
   const c = d.targetConfig
-  if (!('host' in c)) return c.path
-  return `${c.user}@${c.host}:${c.port}/${c.path}`
+  if (d.targetType === 's3' && 'bucket' in c) {
+    const secret = c.secretSet ? '密钥已保存' : '未保存密钥'
+    return `${c.bucket} @ ${c.endpoint}（${c.region}，${secret}）`
+  }
+  if (d.targetType === 'rsync' && 'host' in c) return `${c.user}@${c.host}:${c.port}/${c.path}`
+  if ('path' in c) return c.path
+  return null
 })
 
 /** 打开即拉取（抽屉 loading 态防闪烁；重复打开同一/其他任务均重拉——实况投影口径） */

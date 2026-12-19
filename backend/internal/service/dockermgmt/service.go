@@ -37,6 +37,8 @@ type Service struct {
 	// termHost 是终端会话治理 OHS（v1.3 D-18；terminal.Service 实现，main
 	// 装配注入；进程内单向依赖 docker-mgmt → terminal）。
 	termHost TerminalSessionHost
+	// builder 构建镜像。测试注入假实现；空则用 Docker Engine API 客户端。
+	builder ImageBuilder
 }
 
 // TerminalSessionHost 是终端会话治理被依赖契约别名（terminal.TerminalSessionHost
@@ -46,6 +48,15 @@ type TerminalSessionHost = terminal.TerminalSessionHost
 
 // Option 是服务可选项（构造注入，沿 panel 服务 WithAcmeWebrootDir 先例）。
 type Option func(*Service)
+
+// WithImageBuilder 注入镜像构建通道。未注入时用 Docker Engine API 客户端在本机构建。
+func WithImageBuilder(b ImageBuilder) Option {
+	return func(s *Service) {
+		if b != nil {
+			s.builder = b
+		}
+	}
+}
 
 // WithComposeRootDir 覆盖 Compose 项目落盘根——测试隔离/本机验证用（生产由 main
 // 装配传入配置值，默认 /opt/dougong-compose）。

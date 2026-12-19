@@ -42,6 +42,8 @@ var (
 	ErrGrantMissing = errors.New("dbmysql: grant not found")
 	// ErrQueryFailed 语句执行失败（其它未分类引擎错误；文本携带原因）。
 	ErrQueryFailed = errors.New("dbmysql: statement failed")
+	// ErrTableExists 同名表已存在（实况）→ DBM_031。
+	ErrTableExists = errors.New("dbmysql: table already exists")
 )
 
 // queryTimeout 单次 mysql 客户端查询/命令的执行上限（通道级防御；mysqldump

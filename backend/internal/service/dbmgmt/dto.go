@@ -582,3 +582,101 @@ type MongoDocumentDeleteData struct {
 	ID         any    `json:"id"`
 	Deleted    int64  `json:"deleted"`
 }
+
+// ---- v0.8 建表、插入、Redis 改数据、SQL 工作台 ----
+
+// ColumnSpec 是建表列。type 只允许 int、bigint、varchar、text、datetime、decimal、bool。
+type ColumnSpec struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Length     int    `json:"length"`
+	Precision  int    `json:"precision"`
+	Scale      int    `json:"scale"`
+	Nullable   bool   `json:"nullable"`
+	PrimaryKey bool   `json:"primaryKey"`
+}
+
+// TableCreateRequest 是 POST /db/table/create。
+type TableCreateRequest struct {
+	InstanceID int64        `json:"instanceId"`
+	Database   string       `json:"database"`
+	Table      string       `json:"table"`
+	Columns    []ColumnSpec `json:"columns"`
+}
+
+// TableCreateData 是建表结果。
+type TableCreateData struct {
+	InstanceID int64  `json:"instanceId"`
+	Database   string `json:"database"`
+	Table      string `json:"table"`
+}
+
+// RowInsertRequest 是 POST /db/row/insert。值为文本或 null。
+type RowInsertRequest struct {
+	InstanceID int64          `json:"instanceId"`
+	Database   string         `json:"database"`
+	Table      string         `json:"table"`
+	Values     map[string]any `json:"values"`
+}
+
+// RowInsertData 是插入结果。
+type RowInsertData struct {
+	InstanceID int64  `json:"instanceId"`
+	Database   string `json:"database"`
+	Table      string `json:"table"`
+	Affected   int64  `json:"affected"`
+}
+
+// KeySetRequest 是字符串 SET。
+type KeySetRequest struct {
+	InstanceID int64  `json:"instanceId"`
+	Key        string `json:"key"`
+	Value      string `json:"value"`
+}
+
+// KeyAppendRequest 是按类型追加。type 为 list、set 或 hash。hash 需要 field。
+type KeyAppendRequest struct {
+	InstanceID int64  `json:"instanceId"`
+	Key        string `json:"key"`
+	Type       string `json:"type"`
+	Value      string `json:"value"`
+	Field      string `json:"field"`
+}
+
+// KeyDeleteRequest 是 DEL。
+type KeyDeleteRequest struct {
+	InstanceID int64  `json:"instanceId"`
+	Key        string `json:"key"`
+}
+
+// KeyExpireRequest 是 EXPIRE。ttlSec 为秒，0 表示马上过期。
+type KeyExpireRequest struct {
+	InstanceID int64  `json:"instanceId"`
+	Key        string `json:"key"`
+	TTLSec     int64  `json:"ttlSec"`
+}
+
+// KeyMutationData 是键写入结果。
+type KeyMutationData struct {
+	InstanceID int64  `json:"instanceId"`
+	Key        string `json:"key"`
+	Affected   int64  `json:"affected"`
+}
+
+// SQLExecRequest 是 POST /db/sql/exec。一次一条语句。
+type SQLExecRequest struct {
+	InstanceID int64  `json:"instanceId"`
+	Database   string `json:"database"`
+	SQL        string `json:"sql"`
+}
+
+// SQLExecData 是工作台结果。kind=query 时看 columns/rows；kind=exec 时看 affected。
+type SQLExecData struct {
+	InstanceID int64    `json:"instanceId"`
+	Database   string   `json:"database"`
+	Kind       string   `json:"kind"`
+	Columns    []string `json:"columns"`
+	Rows       [][]any  `json:"rows"`
+	Truncated  bool     `json:"truncated"`
+	Affected   int64    `json:"affected"`
+}

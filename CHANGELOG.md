@@ -2,6 +2,69 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.8.0 - 2026-12-19
+
+功能版本：数据库、文件、备份、监控、环境和部署都加了新能力。界面可以跟随系统，也可以手动锁定浅色或深色。
+
+### 变更内容
+
+**外观**
+- 顶栏和设置页可以选择跟随系统、浅色或深色。默认跟随系统。选择记在当前账号上
+- 文件编辑和站点配置编辑器跟随同一次选择
+
+**数据库**
+- 可以安装并管理本机 PostgreSQL：发现实例、库、表浏览，以及 SQL 工作台
+- MySQL / MariaDB 可以建表、插入一行
+- 管理员可以改 Redis 的键：写入、按类型追加、删除、设置过期时间
+- MySQL、MariaDB、PostgreSQL 可以执行一条 SQL。一次只执行一条，最多返回 1000 行
+- MongoDB Compass 的说明改成：SSH 填在 Compass 自己的 Proxy/SSH 里，连接地址用服务器上的 `mongodb://localhost:<端口>/`
+
+**环境**
+- MySQL / MariaDB 可以跨大版本升级。确认时会说明数据库会重启、不能降级、面板不会自动备份
+- 卸载 MySQL / MariaDB 时可以另外选择删除数据和配置。普通卸载仍然保留数据和配置
+- 环境目录增加 PostgreSQL
+
+**文件**
+- 大文件上传中断后，可以接着传还没传完的块
+- 回收站可以按保留天数自动清理，默认关闭
+- 可以把一个目录打包成 tar.gz 下载。文件太多或太大时会拒绝并说明原因
+
+**备份**
+- 备份目标可以选 S3 兼容存储，包括阿里云 OSS 的 S3 接口。密钥加密保存，页面不回显
+- 目录备份可以只上传有变化的文件。数据库备份仍是全量
+
+**监控**
+- 可以给 CPU、内存、磁盘使用率和负载设告警。告警只在面板里提示
+- 管理员可以在进程列表里结束或强制结束进程
+
+**证书**
+- 面板证书可以用 DNS-01 申请，并复用网站管理里已有的 DNS 凭据。通配符只能走 DNS-01
+
+**容器与部署**
+- 镜像页可以在本机按目录里的 Dockerfile 构建，并看到构建日志。不推送到仓库
+- 一键部署使用面板自带的三个编排模板，不是应用商店
+- 可以接管本机已有的 Kubernetes 集群：查看命名空间、工作负载和 Pod，管理员可以改副本、滚动重启、删除 Pod
+
+### 安装与升级
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.8.0
+```
+
+### 升级注意
+
+- 新增迁移 029 到 034：PostgreSQL 实例、告警规则、回收站清理设置、备份目标、Kubernetes 凭据、PostgreSQL 环境任务。首次启动自动执行
+- 无其它配置变更；升级会自动重启一次面板服务
+- 本版本包含 v0.7.6 的全部内容
+- 从源码自行构建需要 Go 1.26.12 及以上（以 `backend/go.mod` 为准）
+- 发布包附带 Sigstore 签名（`*.sigstore.json`）。签名需手动校验（安装脚本只做 sha256 校验）：
+  ```bash
+  cosign verify-blob sha256sums.txt --bundle sha256sums.txt.sigstore.json \
+    --certificate-identity "https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/v0.8.0" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+  ```
+
 ## v0.7.6 - 2026-12-15
 
 补上用 MongoDB Compass 连接的说明。mongo-express 仍然保留。

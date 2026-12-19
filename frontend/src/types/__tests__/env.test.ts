@@ -34,11 +34,13 @@ describe('env 字典 S8 锚点（枚举池同值）', () => {
       'php_fpm',
       'mongodb',
       'node',
-      'python'
+      'python',
+      'postgresql'
     ])
     expect(ENV_TYPE.mongodb.label).toBe('MongoDB')
     expect(ENV_TYPE.node.label).toBe('Node.js')
     expect(ENV_TYPE.python.label).toBe('Python')
+    expect(ENV_TYPE.postgresql.label).toBe('PostgreSQL')
   })
 
   it('ENV_TASK_ACTION 三动作', () => {
@@ -112,6 +114,7 @@ describe('v0.7 envMeta 纯函数（切换确认 relation 文案 W-10 + 生效结
     expect(isDatabaseEnv('nginx')).toBe(false)
     expect(isDatabaseEnv('node')).toBe(false)
     expect(isDatabaseEnv('python')).toBe(false)
+    expect(isDatabaseEnv('postgresql')).toBe(true)
   })
 
   it('switchRelationNote：newer/same/older 按服务端 relation 出文案，null 不虚构', () => {
@@ -122,7 +125,7 @@ describe('v0.7 envMeta 纯函数（切换确认 relation 文案 W-10 + 生效结
   })
 
   it('switchRelationNote：older 对数据库类环境额外提示数据格式风险（PRD FR-11 ⑤）', () => {
-    for (const env of ['mysql', 'redis', 'mongodb'] as const) {
+    for (const env of ['mysql', 'redis', 'mongodb', 'postgresql'] as const) {
       const note = switchRelationNote('older', env)
       expect(note).toContain('比当前版本旧')
       expect(note).toContain('数据格式不兼容')

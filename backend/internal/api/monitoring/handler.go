@@ -1,9 +1,9 @@
-// Package monitoring 是系统监控模块 HTTP 传输层（v1.3 起四只读 GET + 布局偏好
-// GET/PUT 一对，薄壳：绑定 → service → 包络响应；业务逻辑一律在 service，
-// api-monitoring.md §3.1/§4）。
+// Package monitoring 是系统监控模块 HTTP 传输层（只读查询 + 布局偏好，
+// v0.8 起增加告警规则与进程信号）。薄壳：绑定 → service → 包络响应。
 package monitoring
 
 import (
+	"encoding/json"
 	"io"
 
 	"github.com/dougong/dougong/internal/api/middleware"
@@ -101,4 +101,119 @@ func (h *Handler) PutLayout(c *gin.Context) {
 		return
 	}
 	response.OK(c, data)
+}
+
+// ListAlertRules GET /monitoring/alert/rules（admin+readonly）。
+func (h *Handler) ListAlertRules(c *gin.Context) {
+	data, err := h.svc.ListAlertRules(c.Request.Context())
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// ListAlerts GET /monitoring/alerts（admin+readonly）：当前告警 + 内存事件。
+func (h *Handler) ListAlerts(c *gin.Context) {
+	response.OK(c, h.svc.Alerts())
+}
+
+// CreateAlertRule POST /monitoring/alert/rule/create（admin + CSRF）。
+func (h *Handler) CreateAlertRule(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	var body monsvc.AlertRuleBody
+	if err := readJSON(c, &body); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	data, err := h.svc.CreateAlertRule(c.Request.Context(), id, body)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// UpdateAlertRule POST /monitoring/alert/rule/update（admin + CSRF）。
+func (h *Handler) UpdateAlertRule(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	var body monsvc.AlertRuleBody
+	if err := readJSON(c, &body); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	data, err := h.svc.UpdateAlertRule(c.Request.Context(), id, body)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// DeleteAlertRule POST /monitoring/alert/rule/delete（admin + CSRF）。
+func (h *Handler) DeleteAlertRule(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	var body struct {
+		ID int64 `json:"id"`
+	}
+	if err := readJSON(c, &body); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	if err := h.svc.DeleteAlertRule(c.Request.Context(), id, body.ID); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": body.ID})
+}
+
+// SignalProcess POST /monitoring/process/signal（admin + CSRF）。
+func (h *Handler) SignalProcess(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.Fail(c, errcode.ErrInternal)
+		return
+	}
+	var body monsvc.SignalBody
+	if err := readJSON(c, &body); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	data, err := h.svc.SignalProcess(c.Request.Context(), id, body)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+const monitoringBodyLimit = 4096
+
+func readJSON(c *gin.Context, dst any) error {
+	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, monitoringBodyLimit+1))
+	if err != nil {
+		return errcode.ErrInternal
+	}
+	if len(raw) > monitoringBodyLimit {
+		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "body", Message: "请求体过大"})
+	}
+	if len(raw) == 0 {
+		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "body", Message: "请求体为空"})
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return errcode.ErrValidation.WithFields(errcode.FieldError{Field: "body", Message: "请求体不是合法的 JSON"})
+	}
+	return nil
 }

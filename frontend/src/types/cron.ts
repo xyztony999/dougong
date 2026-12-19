@@ -138,10 +138,18 @@ export type BackupSourceItem =
   | { type: 'site_dir'; path: string }
   | { type: 'database'; instanceId: number; database?: string }
 
-/** 备份目标配置（I-10 与 targetType 匹配；rsync 无凭据字段，D-06） */
+/** 备份目标配置。s3 的 secret 只在保存时提交，详情不回显。 */
 export type BackupTargetConfig =
   | { path: string }
   | { host: string; user: string; port?: number; path: string }
+  | {
+      endpoint: string
+      bucket: string
+      region: string
+      accessKey: string
+      secret?: string
+      secretSet?: boolean
+    }
 
 /**
  * 概要引用（list sourceSummary 与 run detail sources 共用；ref=目录路径 / 实例·库名）。

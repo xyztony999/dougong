@@ -78,7 +78,7 @@ describe('域名不符警示与「为当前域名申请」（Card 4 v1.8，F1/F2
     const req = bodyOf(cardSource, 'onRequest')
     expect(req).toContain("mismatchActive.value) message.success('证书已签发并替换，HTTPS 使用新域名的证书')")
     expect(req).toContain("else message.success('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）')")
-    expect(req).toContain('certRequest()')
+    expect(req).toContain('certRequest(')
   })
 
   it('申请动作成功后同时刷新 certStatus 与 configDetail（警示随新证书消失）', () => {

@@ -524,7 +524,7 @@ func TestWriteEndpointsAdminOnly(t *testing.T) {
 
 	// readonly 越界：AUTH_008 + 零写触达。
 	for _, p := range []string{"/docker/container/start", "/docker/container/delete",
-		"/docker/image/pull", "/docker/image/delete", "/docker/volume/delete",
+		"/docker/image/pull", "/docker/image/build", "/docker/image/delete", "/docker/volume/delete",
 		"/docker/network/delete", "/docker/compose/up"} {
 		env := doPost(t, app, p, &readonly, map[string]string{"containerId": "c1"})
 		wantCode(t, env, "AUTH_008")

@@ -133,7 +133,14 @@ func (h *Handler) CertRequest(c *gin.Context) {
 		response.FailWith(c, errcodeUnauthenticated())
 		return
 	}
-	res, err := h.svc.RequestCert(c.Request.Context(), id)
+	var req panelsvc.CertRequestInput
+	if c.Request.Body != nil && c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.Fail(c, bindError(err))
+			return
+		}
+	}
+	res, err := h.svc.RequestCert(c.Request.Context(), id, req)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -227,4 +234,43 @@ func (h *Handler) UpdateCheck(c *gin.Context) {
 		return
 	}
 	response.OK(c, res)
+}
+
+// AppearanceGet GET /panel/appearance（两角色）：该账号的明暗选择。
+func (h *Handler) AppearanceGet(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	view, err := h.svc.Appearance(c.Request.Context(), id.UserID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, view)
+}
+
+type appearanceUpdateReq struct {
+	Theme string `json:"theme"`
+}
+
+// AppearanceUpdate POST /panel/appearance/update（两角色 + CSRF）：保存该账号的明暗选择。
+func (h *Handler) AppearanceUpdate(c *gin.Context) {
+	id, ok := middleware.Identity(c)
+	if !ok {
+		response.FailWith(c, errcodeUnauthenticated())
+		return
+	}
+	var req appearanceUpdateReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	view, err := h.svc.UpdateAppearance(c.Request.Context(), id.UserID, req.Theme)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, view)
 }

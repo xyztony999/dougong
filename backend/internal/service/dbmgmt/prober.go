@@ -9,6 +9,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/adapter/dbmongo"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
@@ -26,6 +27,7 @@ type InstanceProber struct {
 	mysql     MySQLGateway
 	redis     RedisGateway
 	mongo     MongoGateway
+	postgres  PostgresGateway
 	vault     *CredentialVault
 	reachable func(dbconn.Target) bool
 }
@@ -266,6 +268,21 @@ func (p *InstanceProber) engineProbe(ctx context.Context, inst *storedb.Instance
 			return storedb.ConnStateReachable, nil
 		}
 		if v, verr := p.mongo.ServerVersion(ctx, t, creds); verr == nil {
+			return storedb.ConnStateReachable, &v
+		}
+		return storedb.ConnStateReachable, nil
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		if p.postgres == nil {
+			return storedb.ConnStateReachable, nil
+		}
+		if err := p.postgres.Ping(ctx, t, creds); err != nil {
+			if errors.Is(err, dbpostgres.ErrConnFailed) {
+				return storedb.ConnStateUnreachable, nil
+			}
+			return storedb.ConnStateReachable, nil
+		}
+		if v, verr := p.postgres.ServerVersion(ctx, t, creds); verr == nil {
 			return storedb.ConnStateReachable, &v
 		}
 		return storedb.ConnStateReachable, nil

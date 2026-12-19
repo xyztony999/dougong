@@ -95,7 +95,13 @@ func (s *Service) fireCronRun(ctx context.Context, j storecron.Job, now time.Tim
 		slog.ErrorContext(ctx, "cronback: scheduler create run", "jobId", j.ID, "err", err)
 		return
 	}
-	if !s.enqueue(workItem{runID: runID, startedAt: now, spec: s.jobSpecOf(&j)}) {
+	it, werr := s.makeWork(&j, runID, now)
+	if werr != nil {
+		slog.ErrorContext(ctx, "cronback: s3 secret unseal", "jobId", j.ID, "err", werr)
+		s.failRunDirect(ctx, runID, now, "对象存储密钥无法解密")
+		return
+	}
+	if !s.enqueue(it) {
 		s.failRunDirect(ctx, runID, now, "执行队列已满，请稍后重试")
 	}
 	slog.InfoContext(ctx, "cronback: scheduled run started",

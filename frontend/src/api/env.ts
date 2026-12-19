@@ -1,9 +1,10 @@
 /**
- * env-mgmt api 层 —— 23 Action 与 api-env-mgmt.md v1.9 4.1.4 一一对应（S7，无虚构接口）。
+ * env-mgmt api 层 —— 25 Action（S7，无虚构接口）。
  * 读 11 GET 两角色（envList/envProfile/envConfigFile/envVersions/envUpgradeCheck/taskList/
  * taskDetail + 包与扩展 packageList/packageVersions/packageTaskList/packageTaskDetail，
- * ADR-018 全可看）；写 12 POST admin+CSRF（envInstall/envUninstall/envSaveConfigFile/
- * envSaveSettings/service×5 + packageInstall/packageUpgrade/packageUninstall）。
+ * ADR-018 全可看）；写 14 POST admin+CSRF（envInstall/envUninstall/envMajorUpgrade/
+ * envUninstallPurge/envSaveConfigFile/envSaveSettings/service×5 + packageInstall/
+ * packageUpgrade/packageUninstall）。
  */
 import { request } from './http'
 import type {
@@ -85,9 +86,25 @@ export function envVersions(envType: EnvType): Promise<EnvVersionListData> {
   return request<EnvVersionListData>('/env/env/versions', { query: { envType } })
 }
 
-/** envUninstall：卸载（保守 remove D-07；已装前置 ENV_004；强确认归前端） */
+/** envUninstall：卸载（保守 remove；已装前置；配置和数据保留） */
 export function envUninstall(envType: EnvType): Promise<EnvTaskCreated> {
   return request<EnvTaskCreated>('/env/env/uninstall', { method: 'POST', body: { envType } })
+}
+
+/** 跨大版本升级（只对 MySQL / MariaDB）。走指定版本安装，审计与普通切换分开。 */
+export function envMajorUpgrade(envType: EnvType, version: string): Promise<EnvTaskCreated> {
+  return request<EnvTaskCreated>('/env/env/major-upgrade', {
+    method: 'POST',
+    body: { envType, version }
+  })
+}
+
+/** 卸载并删除这份实例的数据目录和配置。confirmName 必须是页面上的环境名。 */
+export function envUninstallPurge(envType: EnvType, confirmName: string): Promise<EnvTaskCreated> {
+  return request<EnvTaskCreated>('/env/env/uninstall-purge', {
+    method: 'POST',
+    body: { envType, confirmName }
+  })
 }
 
 /** envTaskList：任务台账（envType/status 筛选 + 分页） */

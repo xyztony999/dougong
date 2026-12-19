@@ -60,6 +60,17 @@ type ChunkCompleteData struct {
 	Size int64  `json:"size"`
 }
 
+// ChunkStatusData 是 GET /files/upload/chunk-status 响应（已收到的块序号，
+// 供刷新后用同一个 uploadId 跳过；received 无块时为 [] 不是 null）。
+type ChunkStatusData struct {
+	UploadID    string `json:"uploadId"`
+	FileName    string `json:"fileName"`
+	Dir         string `json:"dir"`
+	TotalSize   int64  `json:"totalSize"`
+	TotalChunks int    `json:"totalChunks"`
+	Received    []int  `json:"received"`
+}
+
 // ContentData 是 GET /files/entry/content 响应（UTF-8 文本全量，D-05）。
 type ContentData struct {
 	Path    string `json:"path"`
@@ -195,6 +206,13 @@ type RestoreData struct {
 // PurgeData 是 POST /files/trash/purge 响应（空站清空幂等成功，PRD N3）。
 type PurgeData struct {
 	PurgedCount int `json:"purgedCount"`
+}
+
+// TrashCleanupData 是回收站自动清理设置（GET /files/trash/cleanup 与
+// POST /files/trash/cleanup/update 共用；默认关闭，保留天数 1–90）。
+type TrashCleanupData struct {
+	Enabled    bool `json:"enabled"`
+	RetainDays int  `json:"retainDays"`
 }
 
 // ConflictItem 是 FILE_005 的 data.conflicts[] 单项（upload 用 name，

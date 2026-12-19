@@ -14,15 +14,41 @@ package dbmysql
 // 引擎侧 SQL 组装归本适配器（A-DB10 裁定：DbGateway 契约通道非面板 SQL）。
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/dougong/dougong/internal/adapter/dbconn"
+)
+
+// ColumnDef 是建表列（SQLType 只能是适配器白名单形态）。
+type ColumnDef struct {
+	Name       string
+	SQLType    string
+	Nullable   bool
+	PrimaryKey bool
+}
+
+// SQLResult 是工作台结果。查询填列和行，其余填影响行数。
+type SQLResult struct {
+	Columns   []string
+	Rows      [][]any
+	Affected  int64
+	Truncated bool
+}
+
+var (
+	mysqlIdentRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+	mysqlDBRe    = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+	mysqlTypeRe  = regexp.MustCompile(`^(INT|BIGINT|BOOLEAN|TEXT|DATETIME|VARCHAR\([1-9][0-9]{0,4}\)|DECIMAL\([1-9][0-9]{0,1},[0-9]{1,2}\))$`)
 )
 
 // ErrTableNotFound 目标表不存在（实况）→ DBM_022。
@@ -177,6 +203,155 @@ func (g *Gateway) DeleteRow(ctx context.Context, t dbconn.Target, c dbconn.Creds
 	return g.execAffected(ctx, t, c, deleteRowStmt(db, table, pkColumn, pkValue))
 }
 
+// CreateTable 按白名单列建表。标识符反引号引用，不做外键、触发器和其他索引。
+func (g *Gateway) CreateTable(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table string, cols []ColumnDef) error {
+	stmt, err := createTableStmt(db, table, cols)
+	if err != nil {
+		return err
+	}
+	_, err = g.query(ctx, t, c, stmt)
+	if err != nil && errors.Is(err, ErrQueryFailed) && strings.Contains(err.Error(), "already exists") {
+		return fmt.Errorf("%w: %s.%s", ErrTableExists, db, table)
+	}
+	return err
+}
+
+// InsertRow 按列插入一行。值为文本或 nil。
+func (g *Gateway) InsertRow(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table string, cols []string, values []any) (int64, error) {
+	stmt, err := insertRowStmt(db, table, cols, values)
+	if err != nil {
+		return 0, err
+	}
+	return g.execAffected(ctx, t, c, stmt)
+}
+
+// ExecSQL 执行一条语句。query 为真时返回列和行（最多 maxRows 行），否则返回影响行数。
+func (g *Gateway) ExecSQL(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, stmt string, query bool, maxRows int) (SQLResult, error) {
+	if !mysqlDBRe.MatchString(db) {
+		return SQLResult{}, fmt.Errorf("%w: bad database name", ErrQueryFailed)
+	}
+	if maxRows <= 0 {
+		maxRows = 1000
+	}
+	if query {
+		// 多读一行用来判断是否被截断：表头 + maxRows 行之后再出现一行即截断。
+		lines, truncated, err := g.queryLines(ctx, t, c, db, stmt, true, maxRows+1)
+		if err != nil {
+			return SQLResult{}, err
+		}
+		if len(lines) == 0 {
+			return SQLResult{Columns: []string{}, Rows: [][]any{}}, nil
+		}
+		cols := splitMysqlFields(lines[0])
+		limit := len(lines) - 1
+		if limit > maxRows {
+			limit = maxRows
+			truncated = true
+		}
+		rows := make([][]any, 0, limit)
+		for _, line := range lines[1 : 1+limit] {
+			fields := splitMysqlFields(line)
+			row := make([]any, len(cols))
+			for i := range cols {
+				if i >= len(fields) {
+					row[i] = nil
+					continue
+				}
+				row[i] = mysqlCell(fields[i])
+			}
+			rows = append(rows, row)
+		}
+		return SQLResult{Columns: cols, Rows: rows, Truncated: truncated}, nil
+	}
+	affected, err := g.execAffectedInDB(ctx, t, c, db, stmt)
+	if err != nil {
+		return SQLResult{}, err
+	}
+	return SQLResult{Affected: affected}, nil
+}
+
+func (g *Gateway) execAffectedInDB(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, stmt string) (int64, error) {
+	out, err := g.queryDB(ctx, t, c, db, stmt+"; SELECT ROW_COUNT()", false)
+	if err != nil {
+		return 0, err
+	}
+	return parseCount(out)
+}
+
+func (g *Gateway) queryDB(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, stmt string, withNames bool) (string, error) {
+	lines, _, err := g.queryLines(ctx, t, c, db, stmt, withNames, 0)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// queryLines 执行语句并按行读取。maxLines>0 时读到该行数再多一行就停止并标记截断。
+func (g *Gateway) queryLines(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, stmt string, withNames bool, maxLines int) ([]string, bool, error) {
+	if g.lookupErr != nil {
+		return nil, false, g.lookupErr
+	}
+	cctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	args := append(connArgs(t), "-u", c.Username, "--batch", "--database="+db)
+	if !withNames {
+		args = append(args, "-N")
+	}
+	args = append(args, "-e", stmt)
+	cmd := exec.CommandContext(cctx, g.mysqlBin, args...)
+	cmd.Env = append(cmdEnv(), "MYSQL_PWD="+c.Password)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, false, err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return nil, false, classifyRun(err, stderr.String(), "")
+	}
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 64*1024), 4<<20)
+	var lines []string
+	truncated := false
+	for sc.Scan() {
+		if maxLines > 0 && len(lines) >= maxLines {
+			truncated = true
+			cancel()
+			break
+		}
+		lines = append(lines, sc.Text())
+	}
+	waitErr := cmd.Wait()
+	if truncated {
+		return lines, true, nil
+	}
+	if waitErr != nil {
+		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
+			return nil, false, fmt.Errorf("%w: %w", ErrQueryFailed, context.DeadlineExceeded)
+		}
+		return nil, false, classifyRun(waitErr, stderr.String(), strings.Join(lines, "\n"))
+	}
+	if err := sc.Err(); err != nil {
+		return nil, false, err
+	}
+	return lines, false, nil
+}
+
+func splitMysqlFields(line string) []string {
+	parts := strings.Split(line, "\t")
+	for i, p := range parts {
+		parts[i] = unescapeTSV(p)
+	}
+	return parts
+}
+
+func mysqlCell(s string) any {
+	if s == "NULL" || s == `\N` {
+		return nil
+	}
+	return s
+}
+
 // execAffected 执行写语句并取受影响行数（mysql --batch -N -e 写语句 stdout
 // 为空——受影响行数经 SELECT ROW_COUNT() 同通道二次查询如实取得；两次查询
 // 各自独立建连，ROW_COUNT() 会话级语义要求同连接——故合并为单条多语句
@@ -325,4 +500,76 @@ func nullableTSVString(s, fallback string) string {
 		return fallback
 	}
 	return unescapeTSV(s)
+}
+
+func createTableStmt(db, table string, cols []ColumnDef) (string, error) {
+	if !mysqlDBRe.MatchString(db) || !mysqlIdentRe.MatchString(table) || len(cols) == 0 {
+		return "", fmt.Errorf("%w: bad create table", ErrQueryFailed)
+	}
+	var pk string
+	var b strings.Builder
+	b.WriteString("CREATE TABLE ")
+	b.WriteString(quoteIdent(db))
+	b.WriteByte('.')
+	b.WriteString(quoteIdent(table))
+	b.WriteString(" (")
+	for i, col := range cols {
+		if !mysqlIdentRe.MatchString(col.Name) || !mysqlTypeRe.MatchString(col.SQLType) {
+			return "", fmt.Errorf("%w: bad column", ErrQueryFailed)
+		}
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(quoteIdent(col.Name))
+		b.WriteByte(' ')
+		b.WriteString(col.SQLType)
+		if col.Nullable {
+			b.WriteString(" NULL")
+		} else {
+			b.WriteString(" NOT NULL")
+		}
+		if col.PrimaryKey {
+			if pk != "" {
+				return "", fmt.Errorf("%w: multiple primary keys", ErrQueryFailed)
+			}
+			pk = col.Name
+		}
+	}
+	if pk != "" {
+		b.WriteString(", PRIMARY KEY (")
+		b.WriteString(quoteIdent(pk))
+		b.WriteByte(')')
+	}
+	b.WriteByte(')')
+	return b.String(), nil
+}
+
+func insertRowStmt(db, table string, cols []string, values []any) (string, error) {
+	if !mysqlDBRe.MatchString(db) || !mysqlIdentRe.MatchString(table) || len(cols) == 0 || len(cols) != len(values) {
+		return "", fmt.Errorf("%w: bad insert", ErrQueryFailed)
+	}
+	var b strings.Builder
+	b.WriteString("INSERT INTO ")
+	b.WriteString(quoteIdent(db))
+	b.WriteByte('.')
+	b.WriteString(quoteIdent(table))
+	b.WriteString(" (")
+	for i, col := range cols {
+		if !mysqlIdentRe.MatchString(col) {
+			return "", fmt.Errorf("%w: bad column", ErrQueryFailed)
+		}
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(quoteIdent(col))
+	}
+	b.WriteString(") VALUES (")
+	for i, v := range values {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(sqlValue(v))
+	}
+	b.WriteByte(')')
+	return b.String(), nil
 }

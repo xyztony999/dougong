@@ -567,6 +567,111 @@ func (h *Handler) DeleteRow(c *gin.Context) {
 	response.OK(c, data)
 }
 
+// CreateTable POST /db/table/create。
+func (h *Handler) CreateTable(c *gin.Context) {
+	var req dbmgmtsvc.TableCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.CreateTable(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// InsertRow POST /db/row/insert。
+func (h *Handler) InsertRow(c *gin.Context) {
+	var req dbmgmtsvc.RowInsertRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.InsertRow(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// ExecSQL POST /db/sql/exec。
+func (h *Handler) ExecSQL(c *gin.Context) {
+	var req dbmgmtsvc.SQLExecRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.ExecSQL(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// SetRedisKey POST /db/key/set。
+func (h *Handler) SetRedisKey(c *gin.Context) {
+	var req dbmgmtsvc.KeySetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.SetRedisString(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// AppendRedisKey POST /db/key/append。
+func (h *Handler) AppendRedisKey(c *gin.Context) {
+	var req dbmgmtsvc.KeyAppendRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.AppendRedisKey(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// DeleteRedisKey POST /db/key/delete。
+func (h *Handler) DeleteRedisKey(c *gin.Context) {
+	var req dbmgmtsvc.KeyDeleteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.DeleteRedisKey(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// ExpireRedisKey POST /db/key/expire。
+func (h *Handler) ExpireRedisKey(c *gin.Context) {
+	var req dbmgmtsvc.KeyExpireRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.ExpireRedisKey(c.Request.Context(), identity(c), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
 // ---- mcoll/mdoc/mdb-dropdb（v2.3 §4.8.4）----
 
 // MongoListCollections GET /db/mcoll/list：query {instanceId, database}。

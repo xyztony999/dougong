@@ -21,8 +21,8 @@ import (
 )
 
 func TestCatalogUnitNamesFullyQualified(t *testing.T) {
-	if len(Catalog) != 9 {
-		t.Fatalf("catalog entries = %d, want 9（v1.4 +Python）", len(Catalog))
+	if len(Catalog) != 10 {
+		t.Fatalf("catalog entries = %d, want 10（v0.8 +PostgreSQL）", len(Catalog))
 	}
 	families := []string{"apt", "dnf", "yum"}
 	for _, e := range Catalog {
@@ -57,6 +57,13 @@ func TestCatalogUnitNamesFullyQualified(t *testing.T) {
 	}
 	if CatalogByType("nope") != nil {
 		t.Fatal("未知 envType 应返回 nil")
+	}
+	pg := CatalogByType("postgresql")
+	if pg == nil || pg.PkgByFamily["apt"][0] != "postgresql" || pg.PkgByFamily["dnf"][0] != "postgresql-server" {
+		t.Fatalf("postgresql 包映射 = %+v", pg)
+	}
+	if pg.VendorRepo["apt"] || pg.VendorRepo["dnf"] {
+		t.Fatal("postgresql 不代配第三方源")
 	}
 }
 
@@ -105,8 +112,8 @@ func TestEnvListThreeStates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(data.Items) != 9 {
-		t.Fatalf("items = %d, want 9（v1.4 +Python）", len(data.Items))
+	if len(data.Items) != 10 {
+		t.Fatalf("items = %d, want 10（v0.8 +PostgreSQL）", len(data.Items))
 	}
 	if !data.Channel.Available || data.Channel.Family != "apt" {
 		t.Fatalf("channel = %+v", data.Channel)
@@ -150,6 +157,9 @@ func TestEnvListThreeStates(t *testing.T) {
 	// node 已入目录且未装；运行时型单元名为空（⚠️A17）。
 	if got["node"].inst == nil || *got["node"].inst || got["node"].unit != "" {
 		t.Fatalf("node = %+v（want 未装+单元名空）", got["node"])
+	}
+	if got["postgresql"].inst == nil || *got["postgresql"].inst || got["postgresql"].unit != "postgresql.service" {
+		t.Fatalf("postgresql = %+v（want 未装 + postgresql.service）", got["postgresql"])
 	}
 }
 

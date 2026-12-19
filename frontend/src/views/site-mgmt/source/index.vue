@@ -16,6 +16,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
 import type * as MonacoNs from 'monaco-editor'
+import { resolvedDark } from '@/appearance'
 import { siteSource, siteSourceSave } from '@/api/site'
 import { ApiError } from '@/api/http'
 import { useSitesStore } from '@/stores/site'
@@ -61,7 +62,6 @@ const siteLabel = computed(() => {
 let editor: MonacoNs.editor.IStandaloneCodeEditor | null = null
 let model: MonacoNs.editor.ITextModel | null = null
 let monacoNs: typeof MonacoNs | null = null
-let darkQuery: MediaQueryList | null = null
 
 async function loadMonaco(): Promise<typeof MonacoNs> {
   return await import('monaco-editor')
@@ -73,7 +73,7 @@ function languageOf(): string {
 }
 
 function editorTheme(): string {
-  return darkQuery?.matches === true ? 'vs-dark' : 'vs'
+  return resolvedDark.value ? 'vs-dark' : 'vs'
 }
 
 /** ---- 装载（SITE_014 拒载 → 提示下载后本地处理并返回） ---- */
@@ -233,9 +233,9 @@ function backToList(): void {
   void router.push('/sites')
 }
 
-function onThemeChange(): void {
+watch(resolvedDark, () => {
   monacoNs?.editor.setTheme(editorTheme())
-}
+})
 
 onMounted(async () => {
   if (siteId.value === '') {
@@ -256,7 +256,6 @@ onMounted(async () => {
   }
 
   if (containerRef.value === null || monacoNs === null) return
-  darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
   model = monacoNs.editor.createModel(baselineContent.value, languageOf())
   editor = monacoNs.editor.create(containerRef.value, {
     model,
@@ -272,7 +271,6 @@ onMounted(async () => {
     dirty.value = editor.getValue() !== baselineContent.value
   })
   editor.addCommand(monacoNs.KeyMod.CtrlCmd | monacoNs.KeyCode.KeyS, () => void onSave())
-  darkQuery.addEventListener('change', onThemeChange)
   window.addEventListener('keydown', onWindowKeydown)
   loading.value = false
 })
@@ -280,7 +278,6 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onWindowKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
-  darkQuery?.removeEventListener('change', onThemeChange)
   editor?.dispose()
   editor = null
   model?.dispose()

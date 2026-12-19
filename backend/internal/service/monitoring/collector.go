@@ -13,14 +13,17 @@ type Collector struct {
 	sampler *MetricsSampler
 	agg     *MinuteAggregator
 	buf     *MetricsBuffer
+	svc     *Service
 }
 
-// NewCollector 构造采集链路（写入目标服务的缓冲）。
+// NewCollector 构造采集链路（写入目标服务的缓冲）。告警判定走同一轮 tick，
+// 不另起 goroutine。
 func NewCollector(svc *Service) *Collector {
 	return &Collector{
 		sampler: NewMetricsSampler(),
 		agg:     NewMinuteAggregator(svc.buf),
 		buf:     svc.buf,
+		svc:     svc,
 	}
 }
 
@@ -50,4 +53,7 @@ func (c *Collector) tick(ctx context.Context) {
 	s := c.sampler.Sample(ctx)
 	c.buf.SetLatest(s)
 	c.agg.Offer(s)
+	if c.svc != nil {
+		c.svc.EvaluateAlerts(ctx, s)
+	}
 }

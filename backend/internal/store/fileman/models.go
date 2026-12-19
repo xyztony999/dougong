@@ -59,6 +59,14 @@ type PathScope struct {
 	UpdatedAt    time.Time
 }
 
+// TrashCleanup 对应 trash_cleanup 单行（id=1，迁移 031）。
+// Enabled 默认关；RetainDays 合法范围 1–90，默认 7。
+type TrashCleanup struct {
+	Enabled    bool
+	RetainDays int
+	UpdatedAt  time.Time
+}
+
 // ---- 时间映射：DDL 中 DATETIME 列以 TEXT(RFC3339, UTC) 存储，
 // 字典序即时间序（与 store/auth 同口径）。 ----
 

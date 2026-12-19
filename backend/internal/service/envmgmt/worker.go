@@ -47,6 +47,8 @@ func (s *Service) dispatchWorker(taskID int64) {
 // runTask 单任务执行链。
 func (s *Service) runTask(taskID int64) {
 	ctx := context.Background()
+	pin := s.loadTaskPin(taskID)
+	defer s.clearTaskPin(taskID)
 	task, err := s.store.Task().GetByID(ctx, taskID)
 	if err != nil || task.Status != storeenv.TaskPending {
 		return // 任务不存在/已被恢复流程终态化——不执行
@@ -60,7 +62,7 @@ func (s *Service) runTask(taskID int64) {
 	// 数据库类 install/upgrade 成功后经 runBootstrap 定格引导结果，D-18/I-09）。
 	finish := func(status string, taskErr *string, out string, bootstrapStatus, bootstrapNote *string) {
 		_ = s.store.Task().AppendOutput(ctx, taskID, tailLines(out, TaskOutputTailLines))
-		if err := s.finishTask(ctx, taskID, status, taskErr, bootstrapStatus, bootstrapNote, task); err != nil {
+		if err := s.finishTask(ctx, taskID, status, taskErr, bootstrapStatus, bootstrapNote, task, pinAuditExtra(pin)); err != nil {
 			slog.Error("envmgmt: finish task", "task", taskID, "err", err)
 		}
 	}
@@ -110,6 +112,9 @@ func (s *Service) runTask(taskID int64) {
 			return
 		}
 		pkg = cands[0]
+		if pin.Package != "" {
+			pkg = pin.Package
+		}
 	}
 	out, err := s.pack.RefreshIndex(ctx, ch.Family)
 	ring.append(out)
@@ -121,14 +126,17 @@ func (s *Service) runTask(taskID int64) {
 	if task.Action == storeenv.ActionUninstall {
 		out, err = s.pack.Remove(ctx, ch.Family, pkg)
 	} else {
-		ver := ""
-		if v, ok := s.pinVersion.LoadAndDelete(taskID); ok {
-			if s, ok := v.(string); ok {
-				ver = s
-			}
-		}
+		ver := pin.Version
 		if ver != "" {
 			ring.append("[version] " + ver)
+			if pin.CrossMajor {
+				ring.append("[major] 跨大版本")
+				if miss := s.majorVersionMissing(ctx, ch.Family, pkg, ver); miss != "" {
+					e := miss
+					finish(storeenv.TaskFailed, &e, ring.String(), nil, nil)
+					return
+				}
+			}
 			out, err = s.pack.InstallAtVersion(ctx, ch.Family, pkg, ver)
 		} else {
 			out, err = s.pack.Install(ctx, ch.Family, pkg)
@@ -139,6 +147,14 @@ func (s *Service) runTask(taskID int64) {
 		e := err.Error()
 		finish(storeenv.TaskFailed, &e, ring.String(), nil, nil)
 		return
+	}
+	if task.Action == storeenv.ActionUninstall && pin.Purge {
+		if derr := s.deletePurgedInstance(pin); derr != nil {
+			e := derr.Error()
+			finish(storeenv.TaskFailed, &e, ring.String(), nil, nil)
+			return
+		}
+		ring.append("[purge] 已删除数据目录 " + pin.DataDir)
 	}
 	// 附加包随主包安装（v0.1.15 实机修复：PHP-FPM 必需扩展 mysqli/mbstring/zip/gd/curl，
 	// phpMyAdmin 依赖）——best-effort：失败记日志+输出环注记，不阻断主包终态（发行版
@@ -173,6 +189,18 @@ func (s *Service) runTask(taskID int64) {
 			}
 		}
 	}
+	// rpm 系的 postgresql-server 装完不会自己建数据目录，服务起不来。
+	// 只跑发行版自己的 postgresql-setup --initdb；已经初始化过则当作成功。
+	if task.Action != storeenv.ActionUninstall && entry.Type == envPostgreSQL &&
+		(ch.Family == "dnf" || ch.Family == "yum") {
+		pout, perr := s.pack.PostgresInitDB(ctx)
+		ring.append(pout)
+		if perr != nil && !postgresDataExists(pout, perr) {
+			e := "包装已经装上，但数据目录没有初始化成功，服务还不能启动: " + perr.Error()
+			finish(storeenv.TaskFailed, &e, ring.String(), nil, nil)
+			return
+		}
+	}
 	// 安装后配置就绪引导（v1.2，D-15~D-19）：仅数据库类 install/upgrade 成功后
 	// 执行（runBootstrap 内部按 bootstrapEnvTypes 判定，非数据库返回 nil）；引导
 	// 失败不改包安装 succeeded（独立维度，⚠️A14），结果随终态同事务定格（I-09）。
@@ -199,7 +227,7 @@ func (s *Service) recordRepoAudit(ctx context.Context, task storeenv.Task, famil
 // finishTask 终态落库与终态审计同事务（I-03；succeeded/failed 均记；引导结果
 // bootstrap_status/note 同事务定格，v1.2 I-09）。任务终态同时使该环境的
 // 新版本检测缓存失效（v1.6 C5 D-24/I-11——装态或版本可能已变化）。
-func (s *Service) finishTask(ctx context.Context, taskID int64, status string, taskErr, bootstrapStatus, bootstrapNote *string, task storeenv.Task) error {
+func (s *Service) finishTask(ctx context.Context, taskID int64, status string, taskErr, bootstrapStatus, bootstrapNote *string, task storeenv.Task, extra map[string]any) error {
 	s.invalidateUpgradeCache(task.EnvType)
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {
@@ -214,6 +242,9 @@ func (s *Service) finishTask(ctx context.Context, taskID int64, status string, t
 		result = audit.ResultFailure
 	}
 	detail := map[string]any{"action": task.Action, "status": status}
+	for k, v := range extra {
+		detail[k] = v
+	}
 	if taskErr != nil {
 		detail["error"] = *taskErr
 	}

@@ -12,4 +12,12 @@ var (
 	ErrMonitoringInvalidScope = New("MON_003", "scope 取值非法，或仅 dimension=cpu 时允许携带")
 	// ErrMonitoringNoData MON_004 启动后尚无成功采样（快照/TOP/趋势均可能；code=0 空序列优先，见 D-07）。
 	ErrMonitoringNoData = New("MON_004", "监控数据尚未就绪（启动后首轮采样未完成）")
+	// ErrMonitoringRuleNotFound MON_005 告警规则 id 不存在（更新/删除）。
+	ErrMonitoringRuleNotFound = New("MON_005", "告警规则不存在")
+	// ErrMonitoringSignalRejected MON_006 拒绝向该进程发信号（pid<=1 或面板自身）。
+	ErrMonitoringSignalRejected = New("MON_006", "不能向这个进程发信号（PID 过小，或是面板自己）")
+	// ErrMonitoringSignalFailed MON_007 gopsutil 发信号失败（进程已退出或系统拒绝）。
+	ErrMonitoringSignalFailed = New("MON_007", "结束进程失败，进程可能已经退出或系统拒绝")
+	// ErrMonitoringRuleLimit MON_008 告警规则条数达到上限。
+	ErrMonitoringRuleLimit = New("MON_008", "告警规则已达上限（20 条）")
 )

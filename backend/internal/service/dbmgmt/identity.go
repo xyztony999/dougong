@@ -244,6 +244,17 @@ func validateRedisKey(key string) error {
 
 // ---- v2.3 表级/集合治理白名单（R-14 / A-DB3）----
 
+// strictIdentRe 建表、插入列名使用：字母或下划线开头，最长 64。
+var strictIdentRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
+func validateStrictIdent(field, name string) error {
+	if !strictIdentRe.MatchString(name) {
+		return errcode.ErrValidation.WithFields(errcode.FieldError{
+			Field: field, Message: "名称只能包含字母、数字和下划线，并且要以字母或下划线开头（最长 64 个字符）"})
+	}
+	return nil
+}
+
 // validateTableName 表名白名单校验（沿库名形态 ^[A-Za-z0-9_]+$ ≤64——
 // quoteIdent 引擎侧组装前置防线）。
 func validateTableName(name string) error {

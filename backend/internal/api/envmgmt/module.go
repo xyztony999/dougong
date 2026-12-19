@@ -48,6 +48,8 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
 	write.POST("/env/install", m.install)
 	write.POST("/env/uninstall", m.uninstall)
+	write.POST("/env/major-upgrade", m.majorUpgrade)
+	write.POST("/env/uninstall-purge", m.uninstallPurge)
 	write.POST("/env/save-config-file", m.configFileSave)
 	write.POST("/env/save-settings", m.settingsSave)
 	write.POST("/service/start", m.serviceOp("start"))
@@ -97,6 +99,31 @@ func (m *Module) uninstall(c *gin.Context) {
 		return
 	}
 	data, err := m.svc.Uninstall(c.Request.Context(), identity(c), req.EnvType)
+	respond(c, data, err)
+}
+
+func (m *Module) majorUpgrade(c *gin.Context) {
+	var req envRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := m.svc.MajorUpgrade(c.Request.Context(), identity(c), req.EnvType, req.Version)
+	respond(c, data, err)
+}
+
+type purgeRequest struct {
+	EnvType     string `json:"envType"`
+	ConfirmName string `json:"confirmName"`
+}
+
+func (m *Module) uninstallPurge(c *gin.Context) {
+	var req purgeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := m.svc.UninstallPurge(c.Request.Context(), identity(c), req.EnvType, req.ConfirmName)
 	respond(c, data, err)
 }
 

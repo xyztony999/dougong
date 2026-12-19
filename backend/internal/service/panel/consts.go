@@ -74,9 +74,10 @@ const (
 	AcmeTimeout = 120 * time.Second
 	// CertExpiringDays expiring_soon 推算阈值（D-P13；ADR-024 阈值同值，不可配）。
 	CertExpiringDays = 30
-	// ChallengePanelCert 面板证书挑战方式固定 HTTP-01（ACME_CHALLENGE 面板侧，
-	// ADR-029；非请求参数）。
+	// ChallengePanelCert 是面板证书的默认挑战方式（HTTP-01）。
 	ChallengePanelCert = "http_01"
+	// ChallengeDNS01 使用网站管理里已有的 DNS 凭据。通配符只能走这一条。
+	ChallengeDNS01 = "dns_01"
 )
 
 // 审计细粒度动作码与对象类型（api-panel-core.md v2.0 §3.4 业务常量，

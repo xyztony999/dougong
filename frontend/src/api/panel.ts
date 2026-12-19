@@ -66,9 +66,12 @@ export function certStatus(): Promise<PanelCertStatusData> {
   return request<PanelCertStatusData>('/panel/cert/status')
 }
 
-/** ACME 申请（admin；同步终态 ≤ACME_TIMEOUT=120s——调用方需 loading 态 + 防重复触发，D-P13） */
-export function certRequest(): Promise<PanelCertActionResultData> {
-  return request<PanelCertActionResultData>('/panel/cert/request', { method: 'POST' })
+/** ACME 申请。不传 body 时后端按 HTTP-01。dns_01 要带网站管理里的凭据 id。 */
+export function certRequest(req?: {
+  challenge?: 'http_01' | 'dns_01'
+  dnsCredentialId?: number
+}): Promise<PanelCertActionResultData> {
+  return request<PanelCertActionResultData>('/panel/cert/request', { method: 'POST', body: req ?? {} })
 }
 
 /** renew_failed 手动重试（admin；进入 4.1.3 同一通道，同步终态同上） */
@@ -111,4 +114,19 @@ export function versionGet(): Promise<PanelVersionData> {
 /** 手动触发单次版本检查（I-P05 双重门控：开关开启 + admin 显式触发；无自动重试 D-P09） */
 export function updateCheckRun(): Promise<UpdateCheckResultData> {
   return request<UpdateCheckResultData>('/panel/system/update-check', { method: 'POST' })
+}
+
+/** ---- appearance（v0.8：按账号的明暗选择） ---- */
+
+export interface AppearanceData {
+  theme: 'system' | 'light' | 'dark'
+  explicit: boolean
+}
+
+export function appearanceGet(): Promise<AppearanceData> {
+  return request<AppearanceData>('/panel/appearance')
+}
+
+export function appearanceUpdate(theme: AppearanceData['theme']): Promise<AppearanceData> {
+  return request<AppearanceData>('/panel/appearance/update', { method: 'POST', body: { theme } })
 }

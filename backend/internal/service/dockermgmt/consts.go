@@ -15,6 +15,7 @@ const (
 	AuditContainerDeleted   = "container_deleted"
 	AuditImagePulled        = "image_pulled"
 	AuditImageDeleted       = "image_deleted"
+	AuditImageBuilt         = "image_built"
 	AuditVolumeDeleted      = "volume_deleted"
 	AuditNetworkDeleted     = "network_deleted"
 	AuditComposeUp          = "compose_up"

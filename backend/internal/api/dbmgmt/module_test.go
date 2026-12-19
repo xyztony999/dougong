@@ -16,6 +16,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/adapter/dbmongo"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
 	"github.com/dougong/dougong/internal/api"
 	authapi "github.com/dougong/dougong/internal/api/auth"
@@ -208,6 +209,21 @@ func (s *stubMySQL) DeleteRow(_ context.Context, _ dbconn.Target, _ dbconn.Creds
 	return s.affected, nil
 }
 
+func (s *stubMySQL) CreateTable(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string, _ []dbmysql.ColumnDef) error {
+	return nil
+}
+
+func (s *stubMySQL) InsertRow(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string, _ []string, _ []any) (int64, error) {
+	return 1, nil
+}
+
+func (s *stubMySQL) ExecSQL(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string, query bool, _ int) (dbmysql.SQLResult, error) {
+	if query {
+		return dbmysql.SQLResult{Columns: []string{"n"}, Rows: [][]any{{"1"}}}, nil
+	}
+	return dbmysql.SQLResult{Affected: 1}, nil
+}
+
 // stubMongo 是 MongoGateway 测试替身（零值=成功路径；v0.1.4 反馈第 3 项；
 // v2.3 集合/文档治理记忆实况）。
 type stubMongo struct {
@@ -397,6 +413,64 @@ func (s *stubRedis) SetRequirepass(_ context.Context, _ dbconn.Target, _ dbconn.
 func (s *stubRedis) ScanKeys(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string, _ int) (string, []dbredis.KeyItem, error) {
 	return "0", s.scanKeys, nil
 }
+func (s *stubRedis) SetString(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string) error {
+	return nil
+}
+
+func (s *stubRedis) AppendList(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string) (int64, error) {
+	return 1, nil
+}
+
+func (s *stubRedis) AppendSet(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _ string) (int64, error) {
+	return 1, nil
+}
+
+func (s *stubRedis) SetHashField(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _, _, _ string) (int64, error) {
+	return 1, nil
+}
+
+func (s *stubRedis) DeleteKey(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _ string) (int64, error) {
+	return 1, nil
+}
+
+func (s *stubRedis) ExpireKey(_ context.Context, _ dbconn.Target, _ dbconn.Creds, _ string, _ int64) (bool, error) {
+	return true, nil
+}
+
+type stubPostgres struct{}
+
+func (s *stubPostgres) Ping(context.Context, dbconn.Target, dbconn.Creds) error { return nil }
+func (s *stubPostgres) ServerVersion(context.Context, dbconn.Target, dbconn.Creds) (string, error) {
+	return "16.4", nil
+}
+func (s *stubPostgres) ListDatabases(context.Context, dbconn.Target, dbconn.Creds) ([]dbpostgres.DatabaseInfo, error) {
+	return []dbpostgres.DatabaseInfo{{Name: "app", Charset: "UTF8"}}, nil
+}
+func (s *stubPostgres) DatabaseExists(context.Context, dbconn.Target, dbconn.Creds, string) (bool, error) {
+	return true, nil
+}
+func (s *stubPostgres) CreateDatabase(context.Context, dbconn.Target, dbconn.Creds, string, string) error {
+	return nil
+}
+func (s *stubPostgres) DropDatabase(context.Context, dbconn.Target, dbconn.Creds, string) error {
+	return nil
+}
+func (s *stubPostgres) ShowEncodings(context.Context, dbconn.Target, dbconn.Creds) ([]string, error) {
+	return []string{"UTF8"}, nil
+}
+func (s *stubPostgres) ListTables(context.Context, dbconn.Target, dbconn.Creds, string) ([]dbpostgres.TableInfo, error) {
+	return []dbpostgres.TableInfo{{Name: "users"}}, nil
+}
+func (s *stubPostgres) TableStructure(context.Context, dbconn.Target, dbconn.Creds, string, string) ([]dbpostgres.ColumnInfo, error) {
+	return []dbpostgres.ColumnInfo{{Column: "id", Type: "integer", Key: "PRI"}}, nil
+}
+func (s *stubPostgres) TableRows(context.Context, dbconn.Target, dbconn.Creds, string, string, int, int) ([]map[string]any, int64, error) {
+	return []map[string]any{{"id": int64(1)}}, 1, nil
+}
+func (s *stubPostgres) ExecSQL(context.Context, dbconn.Target, dbconn.Creds, string, string, bool, int) (dbpostgres.SQLResult, error) {
+	return dbpostgres.SQLResult{Columns: []string{"n"}, Rows: [][]any{{int64(1)}}}, nil
+}
+
 func (s *stubRedis) KeyTTL(_ context.Context, _ dbconn.Target, _ dbconn.Creds, key string) (int64, error) {
 	if v, ok := s.ttlMap[key]; ok && v != -2 {
 		return v, nil
@@ -470,6 +544,7 @@ func newTestApp(t *testing.T) *testApp {
 		},
 	}
 	svc := dbmgmtsvc.New(dbmgmtsvc.AdaptStore(st), my, rd, mg, vault, auditSvc)
+	svc.SetPostgresGateway(&stubPostgres{})
 
 	server := api.NewServer()
 	server.RegisterModules(
@@ -593,6 +668,9 @@ func (app *testApp) seedInstance(t *testing.T, engine string) int64 {
 	}
 	if engine == storedb.EngineMongoDB {
 		port = 27017
+	}
+	if engine == storedb.EnginePostgres {
+		port = 5432
 	}
 	key := engine + "|tcp:localhost:" + fmt.Sprint(port) // D-01 组装规则字面量
 	cipher, err := app.vault.Encrypt("secret-old")

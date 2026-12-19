@@ -185,11 +185,77 @@ func (g *Gateway) KeyTTL(ctx context.Context, t dbconn.Target, c dbconn.Creds, k
 	return v, nil
 }
 
+// forbiddenRedisCommand 拒绝清空库命令。面板不提供 FLUSHDB / FLUSHALL。
+func forbiddenRedisCommand(cmd string) bool {
+	switch strings.ToUpper(strings.TrimSpace(cmd)) {
+	case "FLUSHDB", "FLUSHALL":
+		return true
+	default:
+		return false
+	}
+}
+
+// SetString 写入字符串（SET）。
+func (g *Gateway) SetString(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, value string) error {
+	out, err := g.run(ctx, t, c, "SET", key, value)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(out) != "OK" {
+		return fmt.Errorf("%w: %s", ErrCommandFailed, firstLine(out))
+	}
+	return nil
+}
+
+// AppendList 向列表末尾追加（RPUSH）。返回追加后的长度。
+func (g *Gateway) AppendList(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, value string) (int64, error) {
+	return g.runInt(ctx, t, c, "RPUSH", key, value)
+}
+
+// AppendSet 向集合追加（SADD）。返回新加入的成员数。
+func (g *Gateway) AppendSet(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, value string) (int64, error) {
+	return g.runInt(ctx, t, c, "SADD", key, value)
+}
+
+// SetHashField 写入哈希字段（HSET）。
+func (g *Gateway) SetHashField(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, field, value string) (int64, error) {
+	return g.runInt(ctx, t, c, "HSET", key, field, value)
+}
+
+// DeleteKey 删除键（DEL）。返回实际删除的个数。
+func (g *Gateway) DeleteKey(ctx context.Context, t dbconn.Target, c dbconn.Creds, key string) (int64, error) {
+	return g.runInt(ctx, t, c, "DEL", key)
+}
+
+// ExpireKey 设置过期秒数（EXPIRE）。键不存在时 ok 为 false。
+func (g *Gateway) ExpireKey(ctx context.Context, t dbconn.Target, c dbconn.Creds, key string, seconds int64) (bool, error) {
+	n, err := g.runInt(ctx, t, c, "EXPIRE", key, strconv.FormatInt(seconds, 10))
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
+func (g *Gateway) runInt(ctx context.Context, t dbconn.Target, c dbconn.Creds, args ...string) (int64, error) {
+	out, err := g.run(ctx, t, c, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, perr := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if perr != nil {
+		return 0, fmt.Errorf("%w: %s", ErrCommandFailed, firstLine(out))
+	}
+	return n, nil
+}
+
 // run 执行单条 redis-cli 命令（--raw 单行值输出；字面量参数数组；密码经
 // REDISCLI_AUTH env 注入）。
 func (g *Gateway) run(ctx context.Context, t dbconn.Target, c dbconn.Creds, args ...string) (string, error) {
 	if g.lookupErr != nil {
 		return "", g.lookupErr
+	}
+	if len(args) > 0 && forbiddenRedisCommand(args[0]) {
+		return "", fmt.Errorf("%w: %s is forbidden", ErrCommandFailed, args[0])
 	}
 	cctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()

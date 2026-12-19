@@ -18,11 +18,13 @@ import { useDialog, useMessage } from 'naive-ui'
 import {
   envConfigFile,
   envInstall,
+  envMajorUpgrade,
   envProfile,
   envSaveConfigFile,
   envSaveSettings,
   envServiceOp,
   envUninstall,
+  envUninstallPurge,
   envVersions
 } from '@/api/env'
 import { ApiError } from '@/api/http'
@@ -433,6 +435,68 @@ async function onUninstall(): Promise<void> {
   }
 }
 
+const majorShow = ref(false)
+const majorVersion = ref('')
+const majoring = ref(false)
+
+function openMajor(): void {
+  majorVersion.value = ''
+  majorShow.value = true
+}
+
+async function onMajorUpgrade(): Promise<void> {
+  if (envType.value === null) return
+  const version = majorVersion.value.trim()
+  if (version === '') return
+  majoring.value = true
+  try {
+    const res = await envMajorUpgrade(envType.value, version)
+    message.success('跨大版本升级任务已创建')
+    majorShow.value = false
+    drawerKind.value = 'env'
+    drawerShow.value = true
+    await store.refreshAfterWrite()
+    void store.loadTaskDetail(res.taskId)
+    await loadProfile()
+    await loadVersions()
+  } catch (e) {
+    handleEnvError(e)
+  } finally {
+    majoring.value = false
+  }
+}
+
+const purgeShow = ref(false)
+const purgeConfirmName = ref('')
+const purging = ref(false)
+const purgeOk = computed(
+  () => item.value !== null && purgeConfirmName.value === item.value.displayName
+)
+
+function openPurge(): void {
+  purgeConfirmName.value = ''
+  purgeShow.value = true
+}
+
+async function onPurge(): Promise<void> {
+  if (envType.value === null || item.value === null) return
+  purging.value = true
+  try {
+    const res = await envUninstallPurge(envType.value, purgeConfirmName.value)
+    message.success('卸载并删除数据的任务已创建')
+    purgeShow.value = false
+    drawerKind.value = 'env'
+    drawerShow.value = true
+    await store.refreshAfterWrite()
+    void store.loadTaskDetail(res.taskId)
+    await loadProfile()
+  } catch (e) {
+    handleEnvError(e)
+  } finally {
+    purging.value = false
+  }
+}
+
 function settingControl(s: EnvSettingView): 'switch' | 'number' | 'text' {
   if (s.type === 'switch') return 'switch'
   // v1.10：带单位的大小字段按「数字输入 + 固定 MB 后缀」渲染；当前值不是
@@ -475,7 +539,7 @@ onUnmounted(() => {
     <div class="crumb">
       <n-button text @click="router.push('/env')">环境管理</n-button>
       <span class="crumb-sep">/</span>
-      <span>{{ ENV_TYPE[envType].label }}</span>
+      <span>{{ item?.displayName || ENV_TYPE[envType].label }}</span>
     </div>
 
     <n-spin :show="loading && profile === null">
@@ -542,6 +606,15 @@ onUnmounted(() => {
             </template>
             <n-button v-if="item.installed === true" size="small" type="error" ghost @click="uninstallShow = true">
               卸载
+            </n-button>
+            <n-button
+              v-if="item.installed === true && envType === 'mysql'"
+              size="small"
+              type="error"
+              ghost
+              @click="openPurge"
+            >
+              卸载并删除数据
             </n-button>
             <n-popconfirm v-else-if="item.installed === false" @positive-click="onInstall()">
               <template #trigger>
@@ -744,6 +817,11 @@ onUnmounted(() => {
                 </li>
               </ul>
             </n-spin>
+            <div v-if="authStore.isAdmin && envType === 'mysql' && item.installed === true" class="major-box">
+              <div class="stat-k">跨大版本升级</div>
+              <p class="sheet-hint">同大版本请用上面的「切换」。跨到另一个大版本用这个动作。</p>
+              <n-button size="small" @click="openMajor">跨大版本升级</n-button>
+            </div>
           </n-tab-pane>
 
           <!-- 包与扩展（v1.8 4.2.10）：仅 profile.packageSupported 渲染；首次进入才挂载，
@@ -776,6 +854,55 @@ onUnmounted(() => {
       :env-type-options="envTypeOptions"
       :status-options="statusOptions"
     />
+
+    <n-modal
+      v-model:show="majorShow"
+      preset="card"
+      title="跨大版本升级"
+      style="width: 480px"
+      :mask-closable="false"
+    >
+      <n-alert type="warning" style="margin-bottom: 12px">
+        <div>升级过程中数据库会重启，正在使用的连接会断开。</div>
+        <div>不能降级。升上去之后，面板不能把它降回现在的大版本。</div>
+        <div>面板不会自动备份。请先自行备份数据。</div>
+      </n-alert>
+      <n-input v-model:value="majorVersion" placeholder="目标版本，例如 8.4.3" />
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="majorShow = false">取消</n-button>
+          <n-button
+            type="primary"
+            :disabled="majorVersion.trim() === ''"
+            :loading="majoring"
+            @click="onMajorUpgrade"
+          >
+            确认升级
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <n-modal
+      v-model:show="purgeShow"
+      preset="card"
+      title="卸载并删除数据"
+      style="width: 480px"
+      :mask-closable="false"
+    >
+      <n-alert type="warning" style="margin-bottom: 12px">
+        这不是普通卸载。普通卸载会留下数据和配置。这里会卸掉包装，并删除这个实例的数据目录和配置文件。删除后数据找不回来。
+      </n-alert>
+      <n-input v-model:value="purgeConfirmName" :placeholder="`输入 ${item?.displayName ?? ''} 确认`" />
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="purgeShow = false">取消</n-button>
+          <n-button type="error" :disabled="!purgeOk" :loading="purging" @click="onPurge">
+            确认删除
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
 
     <n-modal
       v-model:show="uninstallShow"
@@ -1061,6 +1188,11 @@ onUnmounted(() => {
 .mono :deep(textarea) {
   font-family: var(--dg-font-mono);
   font-size: 12.5px;
+}
+.major-box {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dg-line);
 }
 .ver-banner {
   display: flex;

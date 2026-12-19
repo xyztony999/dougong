@@ -51,10 +51,12 @@ type Service struct {
 	source   VersionSource
 	// v2.0 面板证书 ACME 通道（ADR-029）：未装配时 cert/request·retry-renewal
 	// 触发即 PANEL_008（通道不可用 fail-closed，与版本源 A-P8 同法）。
-	acme       AcmeIssuer
-	nginx      NginxChannel
-	webrootDir string // 面板 http-01 挑战目录基点（{dataDir}/acme-webroot，与 site-mgmt 同源）
-	backupRoot string // 挑战注入写前备份目录（{dataDir}/conf.backup/panel-acme/，R-06）
+	acme          AcmeIssuer
+	nginx         NginxChannel
+	webrootDir    string // 面板 http-01 挑战目录基点（{dataDir}/acme-webroot，与 site-mgmt 同源）
+	backupRoot    string // 挑战注入写前备份目录（{dataDir}/conf.backup/panel-acme/，R-06）
+	challengeFile string // 签发时的挑战方式，续期沿用
+	dnsCreds      DnsCredentialSource
 	// v1.3 配置变更观察者（api-db-tools D-20，S-11-01）：main 装配期注册，
 	// 运行期只读；bindDomain 变更成功后进程内同步通知（失败不阻断变更）。
 	configHooks []ConfigChangeHook
@@ -72,6 +74,8 @@ type Service struct {
 	// TLS/明文形态据此决定，detail.https.bootMode/restartPending 派生源）。
 	certReader    PanelCertRecordReader
 	bootHTTPSMode string
+	// v0.8 外观（按账号，user_pref 键 panel.theme）。未注入时读取视为未设置。
+	prefs PrefStore
 }
 
 // SetBootHTTPSMode 记录进程启动时的 https_mode（A-P3/D-P26⑤：监听形态只在
@@ -164,7 +168,15 @@ func WithAcmeChannel(acmeGw AcmeIssuer, nginxGw NginxChannel, dataDir string) Op
 			s.nginx = nginxGw
 			s.webrootDir = acme.DefaultWebrootDir // v2.4：公共可读挑战目录（nginx worker 可读）
 			s.backupRoot = filepath.Join(dataDir, "conf.backup", "panel-acme")
+			s.challengeFile = filepath.Join(dataDir, "panel-cert-challenge.json")
 		}
+	}
+}
+
+// SetDnsCredentialSource 注入网站管理的 DNS 凭据只读通道。未注入时 DNS-01 会拒绝。
+func (s *Service) SetDnsCredentialSource(src DnsCredentialSource) {
+	if src != nil {
+		s.dnsCreds = src
 	}
 }
 

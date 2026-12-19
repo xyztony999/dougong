@@ -55,6 +55,17 @@ func newPkgGateway(run *pkgRun, vio *VendorIO) *Gateway {
 	return NewGatewayWithVendorIO(func(string) (string, error) { return "/usr/bin/found", nil }, run.run, vio)
 }
 
+func TestPostgresInitDBArgv(t *testing.T) {
+	run := &pkgRun{resp: map[string]pkgResp{"postgresql-setup --initdb": {}}}
+	if _, err := newPkgGateway(run, nil).PostgresInitDB(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := run.last()
+	if got.name != "postgresql-setup" || strings.Join(got.args, " ") != "--initdb" {
+		t.Fatalf("argv = %s %v", got.name, got.args)
+	}
+}
+
 func (f *pkgRun) last() pkgCall {
 	if len(f.calls) == 0 {
 		return pkgCall{}

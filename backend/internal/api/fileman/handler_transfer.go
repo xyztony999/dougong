@@ -157,6 +157,40 @@ func (h *Handler) ChunkComplete(c *gin.Context) {
 	response.OK(c, data)
 }
 
+// ChunkStatus GET /files/upload/chunk-status（admin）：已收到的块序号。
+func (h *Handler) ChunkStatus(c *gin.Context) {
+	data, err := h.svc.ChunkStatus(c.Request.Context(), c.Query("uploadId"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// ArchiveDownload GET /files/entry/archive-download（admin+readonly）：
+// 把目录打成 tar.gz 流式下载。超限与路径错误在写流之前以 JSON 返回。
+func (h *Handler) ArchiveDownload(c *gin.Context) {
+	actor, ok := identity(c)
+	if !ok {
+		response.FailWith(c, errcode.ErrUnauthenticated)
+		return
+	}
+	dl, err := h.svc.OpenArchiveDownload(c.Request.Context(), actor, c.Query("path"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
+		"filename": dl.FileName,
+	}))
+	c.Header("Content-Type", "application/gzip")
+	c.Status(http.StatusOK)
+	if err := dl.Write(c.Request.Context(), c.Writer); err != nil {
+		slog.WarnContext(c.Request.Context(), "file-manager: archive download stream truncated",
+			"path", dl.RealPath, "err", err)
+	}
+}
+
 // Download GET /files/entry/download（admin）：单文件流式下载（数据取出，
 // D-08/D-16：校验链全过才写头开流；开流后 IO 错误以截断流呈现、服务端
 // 日志兜底——200 头已发不可改写 JSON）。

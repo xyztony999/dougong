@@ -107,21 +107,33 @@ type SourceDetailDTO struct {
 	Engine     *string `json:"engine"`
 }
 
-// TargetConfigDTO 是目标值对象请求形态（D-06：无凭据字段）。
+// TargetConfigDTO 是目标值对象请求形态。
+// s3 的 Secret 只在写入时出现，响应不回显。
 type TargetConfigDTO struct {
-	Path string `json:"path,omitempty"`
-	Host string `json:"host,omitempty"`
-	User string `json:"user,omitempty"`
-	Port int    `json:"port,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Host      string `json:"host,omitempty"`
+	User      string `json:"user,omitempty"`
+	Port      int    `json:"port,omitempty"`
+	Endpoint  string `json:"endpoint,omitempty"`
+	Bucket    string `json:"bucket,omitempty"`
+	Region    string `json:"region,omitempty"`
+	AccessKey string `json:"accessKey,omitempty"`
+	Secret    string `json:"secret,omitempty"`
 }
 
 // TargetConfigDetail 是 detail 目标形态（local→{path}；rsync→{host, user,
 // port, path}——rsync 形态恒含 port，存储值 0〔缺省〕回填为 22，D-15）。
+// s3 回 endpoint/bucket/region/accessKey 和 secretSet，不回密钥明文或密文。
 type TargetConfigDetail struct {
-	Path *string `json:"path"`
-	Host *string `json:"host"`
-	User *string `json:"user"`
-	Port *int    `json:"port"`
+	Path      *string `json:"path,omitempty"`
+	Host      *string `json:"host,omitempty"`
+	User      *string `json:"user,omitempty"`
+	Port      *int    `json:"port,omitempty"`
+	Endpoint  *string `json:"endpoint,omitempty"`
+	Bucket    *string `json:"bucket,omitempty"`
+	Region    *string `json:"region,omitempty"`
+	AccessKey *string `json:"accessKey,omitempty"`
+	SecretSet bool    `json:"secretSet,omitempty"`
 }
 
 // BackupJobReq 是 create/update 请求体（update 多 jobId；不含 enabled——

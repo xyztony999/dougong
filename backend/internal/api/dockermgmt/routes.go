@@ -97,6 +97,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	write.POST("/container/unpause", m.h.ContainerUnpause)
 	write.POST("/container/delete", m.h.ContainerDelete)
 	write.POST("/image/pull", m.h.ImagePull)
+	write.POST("/image/build", m.h.ImageBuild)
 	write.POST("/image/delete", m.h.ImageDelete)
 	write.POST("/volume/delete", m.h.VolumeDelete)
 	write.POST("/network/delete", m.h.NetworkDelete)

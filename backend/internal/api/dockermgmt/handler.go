@@ -36,6 +36,10 @@ type (
 	imagePullRequest struct {
 		Ref string `json:"ref"`
 	}
+	imageBuildRequest struct {
+		Dir string `json:"dir"`
+		Tag string `json:"tag"`
+	}
 	imageDeleteRequest struct {
 		ImageID string `json:"imageId"`
 	}
@@ -167,6 +171,25 @@ func (h *Handler) ImagePull(c *gin.Context) {
 		return
 	}
 	data, err := h.svc.ImagePull(c.Request.Context(), actor, req.Ref)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// ImageBuild POST /docker/image/build（admin+CSRF）。本机构建，不推送到仓库。
+func (h *Handler) ImageBuild(c *gin.Context) {
+	var req imageBuildRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	actor, ok := actorOf(c)
+	if !ok {
+		return
+	}
+	data, err := h.svc.BuildImage(c.Request.Context(), actor, req.Dir, req.Tag)
 	if err != nil {
 		response.Fail(c, err)
 		return

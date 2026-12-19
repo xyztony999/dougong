@@ -70,6 +70,17 @@ export interface ChunkCompleteData {
   size: number
 }
 
+/** GET /files/upload/chunk-status 响应 data（已收到的块序号，刷新后续传） */
+export interface ChunkStatusData {
+  uploadId: string
+  fileName: string
+  dir: string
+  totalSize: number
+  totalChunks: number
+  /** 无块时为 [] */
+  received: number[]
+}
+
 /** ---- 在线编辑（D-05） ---- */
 export interface EntryContentData {
   path: string
@@ -264,6 +275,12 @@ export interface TrashPurgeData {
   purgedCount: number
 }
 
+/** GET/POST 回收站自动清理设置（默认关，保留天数 1–90） */
+export interface TrashCleanupData {
+  enabled: boolean
+  retainDays: number
+}
+
 /** ---- FILE_005 冲突载荷（D-07：ask 预检零落盘，携带决策重发） ----
  * api 逐场景形状：upload=[{name}]（4.2.4）、restore=[{path}]（4.1.4）、move/unarchive 为
  * data.conflicts[] 未逐字段声明——统一为可选双字段 + 展示器取 path ?? name（诚实承接，不虚构必填键）。 */
@@ -364,5 +381,6 @@ export const FILE_ERROR_TEXT: Readonly<Record<string, string>> = {
   FILE_012: '目标目录不存在',
   FILE_013: '文件系统错误',
   FILE_014: '回收站条目不存在或已处理',
-  FILE_015: '参数非法'
+  FILE_015: '参数非法',
+  FILE_017: '目录超出打包下载上限'
 }

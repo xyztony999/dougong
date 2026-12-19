@@ -555,3 +555,192 @@ func (s *Service) cleanEntryName(name, dirReal string) (string, error) {
 	}
 	return clean, nil
 }
+
+// ArchiveDownload 是目录打包下载的已校验计划（GET /files/entry/archive-download）。
+// 超限与路径校验都在 Write 之前完成，失败时响应体还没有任何压缩字节。
+type ArchiveDownload struct {
+	FileName string
+	RealPath string
+	entries  []archiveEntry
+	svc      *Service
+}
+
+// OpenArchiveDownload 校验目录并清点文件数与未压缩总量。超过上限返回
+// FILE_017（data.reason 说明哪一项超了）。两角色可下自己能看的目录；
+// 越界 FILE_002 不审计。符号链接不跟随，排除目录整支跳过。
+func (s *Service) OpenArchiveDownload(ctx context.Context, actor *authsvc.Identity, path string) (*ArchiveDownload, error) {
+	action := ActionFileDownloaded
+	fail := func(err error) error {
+		if isScopeReject(err) {
+			return err
+		}
+		s.auditAction(ctx, actor, audit.CategorySecurity, action, ObjectTypeFileEntry,
+			path, audit.ResultFailure, detailError(err))
+		return err
+	}
+	if strings.TrimSpace(path) == "" {
+		path = s.guard.Snapshot().RootPath
+	}
+	real, err := s.guard.Resolve(path)
+	if err != nil {
+		return nil, fail(s.mapResolveErr(err, errcode.ErrFileNotADirectory))
+	}
+	snap, err := s.gw.Stat(ctx, real)
+	if err != nil {
+		return nil, fail(s.mapFSErr(err))
+	}
+	if snap.EntryType != TypeDirectory {
+		return nil, fail(errcode.ErrFileNotADirectory)
+	}
+	entries, err := s.collectDownloadEntries(ctx, real)
+	if err != nil {
+		var ec *errcode.Error
+		if errors.As(err, &ec) {
+			return nil, fail(ec)
+		}
+		return nil, fail(s.mapFSErr(err))
+	}
+	base := filepath.Base(real)
+	if base == "" || base == "." || base == string(filepath.Separator) {
+		base = "files"
+	}
+	s.auditAction(ctx, actor, audit.CategorySecurity, action, ObjectTypeFileEntry,
+		real, audit.ResultSuccess, map[string]any{
+			"archiveDownload": true, "format": FormatTarGz, "entries": len(entries),
+		})
+	return &ArchiveDownload{
+		FileName: base + ".tar.gz",
+		RealPath: real,
+		entries:  entries,
+		svc:      s,
+	}, nil
+}
+
+// Write 把已清点的条目流式写成 tar.gz。调用方须在校验通过后才把 w 接到响应。
+func (a *ArchiveDownload) Write(ctx context.Context, w io.Writer) error {
+	gzw := gzip.NewWriter(w)
+	tw := tar.NewWriter(gzw)
+	for _, e := range a.entries {
+		name := filepath.ToSlash(e.relName)
+		hdr := &tar.Header{Name: name, Mode: parseMode(e.snap.Mode), ModTime: e.snap.Mtime}
+		if e.isDir {
+			hdr.Typeflag = tar.TypeDir
+			if !strings.HasSuffix(hdr.Name, "/") {
+				hdr.Name += "/"
+			}
+			if err := tw.WriteHeader(hdr); err != nil {
+				_ = tw.Close()
+				_ = gzw.Close()
+				return err
+			}
+			continue
+		}
+		hdr.Typeflag = tar.TypeReg
+		hdr.Size = e.snap.Size
+		if hdr.Size < 0 {
+			hdr.Size = 0
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return err
+		}
+		if err := a.svc.copyStream(ctx, e.real, tw); err != nil {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		_ = gzw.Close()
+		return err
+	}
+	return gzw.Close()
+}
+
+// collectDownloadEntries 递归清点。文件数或未压缩总量一超上限就返回 FILE_017，
+// 此时还没有写压缩流。符号链接不跟随；排除目录与分块临时目录整支跳过。
+func (s *Service) collectDownloadEntries(ctx context.Context, rootReal string) ([]archiveEntry, error) {
+	maxFiles := s.archiveFileCap()
+	maxBytes := s.archiveByteCap()
+	var files int
+	var total int64
+	var out []archiveEntry
+	var walk func(rel, real string) error
+	walk = func(rel, real string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := s.guard.CheckStatic(real); err != nil {
+			return nil // 排除目录或越界子路径：跳过这一支
+		}
+		snap, err := s.gw.Stat(ctx, real)
+		if err != nil {
+			return err
+		}
+		if snap.EntryType == TypeSymlink {
+			return nil
+		}
+		if snap.EntryType == TypeDirectory {
+			out = append(out, archiveEntry{relName: rel, real: real, isDir: true, snap: snap})
+			children, err := s.gw.ListDir(ctx, real)
+			if err != nil {
+				return err
+			}
+			for _, c := range children {
+				if strings.HasPrefix(c.Name, ".dougong-upload-") {
+					continue
+				}
+				if err := walk(filepath.Join(rel, c.Name), filepath.Join(real, c.Name)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		size := snap.Size
+		if size < 0 {
+			size = 0
+		}
+		files++
+		total += size
+		if lim := downloadLimitError(files, maxFiles, total, maxBytes); lim != nil {
+			return lim
+		}
+		out = append(out, archiveEntry{relName: rel, real: real, isDir: false, snap: snap})
+		return nil
+	}
+	base := filepath.Base(rootReal)
+	if base == "" || base == "." || base == string(filepath.Separator) {
+		base = "files"
+	}
+	if err := walk(base, rootReal); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// downloadLimitError 文件数或未压缩总量超限时返回 FILE_017；未超限返回 nil。
+func downloadLimitError(files, maxFiles int, total, maxBytes int64) error {
+	if maxFiles < 1 {
+		maxFiles = ArchiveDownloadMaxFiles
+	}
+	if maxBytes < 1 {
+		maxBytes = ArchiveDownloadMaxBytes
+	}
+	if files > maxFiles {
+		return errcode.ErrFileArchiveDownloadLimit.WithData(ReasonData{
+			Reason: fmt.Sprintf("目录内文件超过 %d 个，无法打包下载", maxFiles),
+		})
+	}
+	if total > maxBytes {
+		if maxBytes == ArchiveDownloadMaxBytes {
+			return errcode.ErrFileArchiveDownloadLimit.WithData(ReasonData{
+				Reason: "目录未压缩总量超过 1GiB，无法打包下载",
+			})
+		}
+		return errcode.ErrFileArchiveDownloadLimit.WithData(ReasonData{
+			Reason: fmt.Sprintf("目录未压缩总量超过 %d 字节，无法打包下载", maxBytes),
+		})
+	}
+	return nil
+}

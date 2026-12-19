@@ -1,6 +1,6 @@
-// Package monitoring 是系统监控只读观测服务（api-monitoring.md）：后台采集
-// 链路（3s 采样 → 1min 聚合 → 进程内环形缓冲 1440 条 ≈ 24h）+ 四类只读查询。
-// 零持久化（ADR-014：无表/无 DDL/无 SQL），不感知 HTTP（DTO 仅带 JSON tag）。
+// Package monitoring 是系统监控服务：后台采集链路（3s 采样 → 1min 聚合 →
+// 进程内环形缓冲 1440 条 ≈ 24h）+ 查询。指标历史仍不落库（ADR-014）。
+// v0.8 起告警规则存库（迁移 030）；告警事件只留在内存环形（最多 200 条）。
 package monitoring
 
 import "time"

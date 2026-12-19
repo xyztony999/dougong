@@ -219,11 +219,12 @@ export interface PanelCertStatusItem {
   certDomains: string[]
 }
 
-/** ACME 概要：domain=bind_domain 当前值（未绑定为 null）；挑战固定 http_01；autoRenew 固定 true（每日后台调度内置，4.1.3） */
+/** ACME 概要。challenge 默认 http_01；dns_01 时带已选凭据 id，不带密钥。 */
 export interface PanelCertAcmeSummary {
   domain: string | null
-  challenge: 'http_01'
+  challenge: 'http_01' | 'dns_01'
   autoRenew: boolean
+  dnsCredentialId?: number
 }
 
 export interface PanelCertStatusData {

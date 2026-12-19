@@ -30,6 +30,7 @@ const (
 const (
 	TargetLocal = "local"
 	TargetRsync = "rsync"
+	TargetS3    = "s3"
 )
 
 // run 触发方式（backup_trigger 枚举）。
@@ -63,13 +64,19 @@ type SourceItem struct {
 	Database   string `json:"database,omitempty"`
 }
 
-// TargetConfig 是备份目标值对象（target_config JSON，D-06：无凭据字段）：
-// local 填 Path；rsync 填 Host/User/Port?/Path（ssh 免密，凭据由运行环境提供）。
+// TargetConfig 是备份目标值对象（target_config JSON）：
+// local 填 Path；rsync 填 Host/User/Port?/Path（ssh 免密，凭据由运行环境提供）；
+// s3 填 Endpoint/Bucket/Region/AccessKey，SecretEnc 为访问密钥密文（接口不回显明文）。
 type TargetConfig struct {
-	Path string `json:"path,omitempty"`
-	Host string `json:"host,omitempty"`
-	User string `json:"user,omitempty"`
-	Port int    `json:"port,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Host      string `json:"host,omitempty"`
+	User      string `json:"user,omitempty"`
+	Port      int    `json:"port,omitempty"`
+	Endpoint  string `json:"endpoint,omitempty"`
+	Bucket    string `json:"bucket,omitempty"`
+	Region    string `json:"region,omitempty"`
+	AccessKey string `json:"accessKey,omitempty"`
+	SecretEnc string `json:"secretEnc,omitempty"`
 }
 
 // FileEntry 是产物清单项（files JSON：[{name,size}]，D-10 manifest files 快照）。

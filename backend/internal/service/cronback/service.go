@@ -27,6 +27,8 @@ type Service struct {
 	instArchive InstanceArchiveAPI
 	dataDir     string
 	clock       func() time.Time
+	// s3Dial 构造对象存储客户端。测试注入假实现；空则用 SigV4 + net/http。
+	s3Dial func(s3Conn) (s3API, error)
 
 	queue chan workItem // 执行队列（A-C9；worker 由 main 启动消费）
 }
@@ -36,6 +38,7 @@ type workItem struct {
 	runID     int64
 	startedAt time.Time
 	spec      backupx.JobSpec
+	s3        *s3Snap
 }
 
 // New 构造服务（装配：cronx 三网关 + backupx 执行器 + store + audit + 实例
@@ -205,6 +208,9 @@ func (s *Service) CreateBackupJob(ctx context.Context, actor *authsvc.Identity, 
 	if ec != nil {
 		return nil, ec
 	}
+	if ec := s.applyS3Secret(job, req, nil); ec != nil {
+		return nil, ec
+	}
 	now := s.clock()
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {
@@ -232,13 +238,24 @@ func (s *Service) UpdateBackupJob(ctx context.Context, actor *authsvc.Identity, 
 	if ec != nil {
 		return ec
 	}
-	job.ID = req.JobID
 	now := s.clock()
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {
 		return fmt.Errorf("cronback: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// 在同一事务里读旧行，避免连接池只有 1 条连接时先读后开事务死锁。
+	existing, err := tx.Job().GetByID(ctx, req.JobID)
+	if err != nil {
+		return fmt.Errorf("cronback: load job: %w", err)
+	}
+	if existing == nil {
+		return errcode.ErrBackupJobNotFound
+	}
+	if ec := s.applyS3Secret(job, req, existing); ec != nil {
+		return ec
+	}
+	job.ID = req.JobID
 	if err := tx.Job().Update(ctx, job, now); err != nil {
 		return translateJobErr(err)
 	}

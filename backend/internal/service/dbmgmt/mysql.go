@@ -120,9 +120,12 @@ func (s *Service) isMySQL(inst *storedb.Instance) bool { return storedb.IsMySQLE
 
 // ListDatabases GET /db/database/list：库清单实时投影（D-04）。
 func (s *Service) ListDatabases(ctx context.Context, instanceID string) (*DatabaseListData, error) {
-	_, t, c, err := s.governTarget(ctx, instanceID, familyMySQL)
+	inst, t, c, err := s.governRelational(ctx, instanceID)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		return s.postgresListDatabases(ctx, t, c)
 	}
 	dbs, err := s.mysql.ListDatabases(ctx, t, c)
 	if err != nil {
@@ -137,9 +140,19 @@ func (s *Service) ListDatabases(ctx context.Context, instanceID string) (*Databa
 
 // ListCharsets GET /db/database/charsets：字符集实况候选（D-11 开放集合）。
 func (s *Service) ListCharsets(ctx context.Context, instanceID string) (*CharsetsData, error) {
-	_, t, c, err := s.governTarget(ctx, instanceID, familyMySQL)
+	inst, t, c, err := s.governRelational(ctx, instanceID)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		charsets, err := s.postgres.ShowEncodings(ctx, t, c)
+		if err != nil {
+			return nil, translateGatewayErr(err)
+		}
+		if charsets == nil {
+			charsets = []string{}
+		}
+		return &CharsetsData{Items: charsets}, nil
 	}
 	charsets, err := s.mysql.ShowCharsets(ctx, t, c)
 	if err != nil {
@@ -154,9 +167,12 @@ func (s *Service) ListCharsets(ctx context.Context, instanceID string) (*Charset
 // CreateDatabase POST /db/database/create：建库（D-11 默认 utf8mb4；charset
 // ∈ 实况候选 AUTH_012；同名实况校验 DBM_008）。
 func (s *Service) CreateDatabase(ctx context.Context, actor *authsvc.Identity, req DatabaseCreateRequest) (*DatabaseCreateData, error) {
-	inst, t, c, err := s.governTargetByID(ctx, req.InstanceID, familyMySQL)
+	inst, t, c, err := s.governRelationalByID(ctx, req.InstanceID)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		return s.postgresCreateDatabase(ctx, actor, inst, t, c, req)
 	}
 	if err := validateDatabaseName(req.Name); err != nil {
 		return nil, err
@@ -195,9 +211,12 @@ func (s *Service) CreateDatabase(ctx context.Context, actor *authsvc.Identity, r
 // DeleteDatabase POST /db/database/delete：删库（不可逆；库存在 DBM_007
 // 不静默成功；交互层二次确认前置）。
 func (s *Service) DeleteDatabase(ctx context.Context, actor *authsvc.Identity, req DatabaseDeleteRequest) (*DatabaseDeleteData, error) {
-	inst, t, c, err := s.governTargetByID(ctx, req.InstanceID, familyMySQL)
+	inst, t, c, err := s.governRelationalByID(ctx, req.InstanceID)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		return s.postgresDeleteDatabase(ctx, actor, inst, t, c, req)
 	}
 	if err := validateDatabaseName(req.Name); err != nil {
 		return nil, err

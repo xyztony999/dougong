@@ -32,13 +32,34 @@ export function fileActionError(e: ApiError): FileActionErrorInfo | null {
       refreshAfter: false
     }
   }
+  if (e.code === 'FILE_017') {
+    const reason = fsReason(e.data)
+    return {
+      level: 'warning',
+      text: reason !== null && reason !== '' ? reason : FILE_ERROR_TEXT['FILE_017'],
+      refreshAfter: false
+    }
+  }
   const warningCodes: ReadonlySet<string> = new Set(['FILE_003', 'FILE_004', 'FILE_006', 'FILE_011', 'FILE_012', 'FILE_014'])
   const refreshCodes: ReadonlySet<string> = new Set(['FILE_003', 'FILE_012', 'FILE_014'])
   const text = FILE_ERROR_TEXT[e.code]
   if (text === undefined) return null
+  const fieldText = e.code === 'FILE_001' ? firstFieldMessage(e.data) : null
   return {
     level: warningCodes.has(e.code) ? 'warning' : 'error',
-    text,
+    text: fieldText ?? text,
     refreshAfter: refreshCodes.has(e.code)
   }
+}
+
+function firstFieldMessage(d: unknown): string | null {
+  if (typeof d !== 'object' || d === null) return null
+  const fields = (d as { fields?: unknown }).fields
+  if (!Array.isArray(fields)) return null
+  for (const f of fields) {
+    if (typeof f !== 'object' || f === null) continue
+    const msg = (f as { message?: unknown }).message
+    if (typeof msg === 'string' && msg !== '') return msg
+  }
+  return null
 }

@@ -17,7 +17,7 @@ import { NButton, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import type { VNode } from 'vue'
 import { ApiError } from '@/api/http'
-import { composeCreate, composeDelete, containerCreate, networkCreate, volumeCreate } from '@/api/docker'
+import { composeCreate, composeDelete, containerCreate, imageBuild, networkCreate, volumeCreate } from '@/api/docker'
 import {
   composeDown,
   composeRestart,
@@ -399,6 +399,47 @@ function handleResourceDeleteError(
 /** ---- 拉取镜像 Dialog 编排（5.4：DK_012 字段错误 / DK_013 Dialog 保持打开） ---- */
 
 const pullServerError = ref<string | null>(null)
+
+const buildShow = ref(false)
+const buildDir = ref('')
+const buildTag = ref('')
+const buildLog = ref('')
+const buildError = ref('')
+const buildRunning = ref(false)
+
+function openBuild(): void {
+  buildDir.value = ''
+  buildTag.value = ''
+  buildLog.value = ''
+  buildError.value = ''
+  buildShow.value = true
+}
+
+async function onBuild(): Promise<void> {
+  buildError.value = ''
+  buildLog.value = ''
+  if (buildDir.value.trim() === '') {
+    buildError.value = '请填写含 Dockerfile 的目录'
+    return
+  }
+  buildRunning.value = true
+  try {
+    const data = await imageBuild({ dir: buildDir.value.trim(), tag: buildTag.value.trim() || undefined })
+    buildLog.value = data.log
+    message.success(data.tag !== '' ? `镜像已构建：${data.tag}` : '镜像已构建')
+    await store.loadImages()
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const data = e.data as { reason?: string; log?: string } | null
+      buildLog.value = typeof data?.log === 'string' ? data.log : ''
+      buildError.value = typeof data?.reason === 'string' && data.reason !== '' ? data.reason : e.message
+      return
+    }
+    buildError.value = '构建失败'
+  } finally {
+    buildRunning.value = false
+  }
+}
 
 async function onPullSubmit(ref: string): Promise<void> {
   pullServerError.value = null
@@ -1188,6 +1229,9 @@ async function doComposeCreate(): Promise<void> {
             >
               拉取镜像
             </n-button>
+            <n-button v-if="authStore.isAdmin" :disabled="buildRunning" @click="openBuild()">
+              构建镜像
+            </n-button>
             <n-button :loading="store.imageLoading" @click="store.loadImages()">刷新</n-button>
           </div>
           <div class="meta">
@@ -1257,6 +1301,19 @@ async function doComposeCreate(): Promise<void> {
     <!-- Compose 日志 Drawer（5.2：单日志 Card + label 透传 + locatable 降级） -->
     <compose-logs-drawer />
     <!-- 拉取镜像 Dialog（5.4，admin 专属；readonly 不渲染整组件——无入口即无表单形态） -->
+    <n-modal v-if="authStore.isAdmin" v-model:show="buildShow" preset="card" title="构建镜像" style="width: 640px">
+      <p class="meta">选择含 Dockerfile 的目录。可选标签。只在本机构建，不推送到仓库。</p>
+      <n-alert v-if="buildError !== ''" type="error" :bordered="false" class="create-error">{{ buildError }}</n-alert>
+      <n-form label-placement="left" label-width="72">
+        <n-form-item label="目录"><n-input v-model:value="buildDir" placeholder="绝对路径，目录里要有 Dockerfile" /></n-form-item>
+        <n-form-item label="标签"><n-input v-model:value="buildTag" placeholder="可选，例如 app:1.0" /></n-form-item>
+      </n-form>
+      <pre v-if="buildLog !== ''" class="build-log">{{ buildLog }}</pre>
+      <template #footer>
+        <n-button :disabled="buildRunning" @click="buildShow = false">关闭</n-button>
+        <n-button type="primary" :loading="buildRunning" @click="onBuild()">开始构建</n-button>
+      </template>
+    </n-modal>
     <pull-image-modal
       v-if="authStore.isAdmin"
       v-model:show="store.pullDialogVisible"
@@ -1362,6 +1419,16 @@ async function doComposeCreate(): Promise<void> {
 </template>
 
 <style scoped>
+.build-log {
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--dg-surface-2);
+  white-space: pre-wrap;
+  font-size: 12px;
+}
 .page {
   display: flex;
   flex-direction: column;

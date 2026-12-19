@@ -10,18 +10,33 @@ import (
 // 快照/TOP 同源于实时层最新槽位（一次内存读），history 只读环形缓冲投影；
 // 参数枚举校验统一收敛于此（ParamsGuard 职责，MON_001~003 映射，R-14）。
 // v1.3 起携带用户偏好仓库（概览布局 GET/PUT；nil 仅存在于未装配的测试构造）。
+// v0.8：prefs 若是带数据库的 PrefRepo，同时接上告警规则仓库和审计（main 不用改）。
 type Service struct {
-	buf   *MetricsBuffer
-	prefs PrefStore
+	buf     *MetricsBuffer
+	prefs   PrefStore
+	rules   AlertRuleStore
+	audit   AuditRecorder
+	signals ProcessSignaler
+	engine  *alertEngine
 }
 
 // NewService 构造监控服务（缓冲随服务创建；采集链路由 main 经 NewCollector
-// 单独编排启动）。布局偏好仓库未注入——需要布局接口时用 NewServiceWithPrefs。
-func NewService() *Service { return &Service{buf: NewMetricsBuffer()} }
+// 单独编排启动）。布局偏好与告警规则仓库未注入——需要时用 NewServiceWithPrefs。
+func NewService() *Service {
+	return &Service{
+		buf:     NewMetricsBuffer(),
+		signals: gopsutilSignaler{},
+		engine:  newAlertEngine(),
+	}
+}
 
 // NewServiceWithPrefs 构造监控服务并注入用户偏好仓库（main 装配；迁移 028）。
+// 偏好仓库若暴露告警表与数据库（store/monitoring.PrefRepo），一并接上规则与审计。
 func NewServiceWithPrefs(prefs PrefStore) *Service {
-	return &Service{buf: NewMetricsBuffer(), prefs: prefs}
+	s := NewService()
+	s.prefs = prefs
+	s.attachAlertStore(prefs)
+	return s
 }
 
 // Buffer 暴露进程内缓冲（api §4.1.5 MetricsBuffer 契约）：采集链路单写者写入，

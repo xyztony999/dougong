@@ -8,6 +8,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/adapter/dbmongo"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
 	"github.com/dougong/dougong/internal/service/audit"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
@@ -69,6 +70,12 @@ type MySQLGateway interface {
 	UpdateRow(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table, pkColumn, pkValue string, values map[string]any) (int64, error)
 	// DeleteRow 单列主键行删除（affected=0 → DBM_024）。
 	DeleteRow(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table, pkColumn, pkValue string) (int64, error)
+	// CreateTable 按白名单列建表。
+	CreateTable(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table string, cols []dbmysql.ColumnDef) error
+	// InsertRow 按列插入一行。
+	InsertRow(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table string, cols []string, values []any) (int64, error)
+	// ExecSQL 执行一条语句。query 为真时返回列和行。
+	ExecSQL(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, stmt string, query bool, maxRows int) (dbmysql.SQLResult, error)
 }
 
 // RedisGateway 是 §4.1.5 DbGateway 契约 Redis 族方法（adapter/dbredis.Gateway
@@ -90,6 +97,33 @@ type RedisGateway interface {
 	ScanKeys(ctx context.Context, t dbconn.Target, c dbconn.Creds, cursor, pattern string, count int) (string, []dbredis.KeyItem, error)
 	// KeyTTL 单 key TTL（-2 → dbredis.ErrKeyNotFound）。
 	KeyTTL(ctx context.Context, t dbconn.Target, c dbconn.Creds, key string) (int64, error)
+	// SetString 写入字符串。
+	SetString(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, value string) error
+	// AppendList 向列表末尾追加。
+	AppendList(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, value string) (int64, error)
+	// AppendSet 向集合追加成员。
+	AppendSet(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, value string) (int64, error)
+	// SetHashField 写入哈希字段。
+	SetHashField(ctx context.Context, t dbconn.Target, c dbconn.Creds, key, field, value string) (int64, error)
+	// DeleteKey 删除键。
+	DeleteKey(ctx context.Context, t dbconn.Target, c dbconn.Creds, key string) (int64, error)
+	// ExpireKey 设置过期秒数。键不存在时 ok 为 false。
+	ExpireKey(ctx context.Context, t dbconn.Target, c dbconn.Creds, key string, seconds int64) (bool, error)
+}
+
+// PostgresGateway 是 PostgreSQL 通道（adapter/dbpostgres，pgx/v5）。
+type PostgresGateway interface {
+	Ping(ctx context.Context, t dbconn.Target, c dbconn.Creds) error
+	ServerVersion(ctx context.Context, t dbconn.Target, c dbconn.Creds) (string, error)
+	ListDatabases(ctx context.Context, t dbconn.Target, c dbconn.Creds) ([]dbpostgres.DatabaseInfo, error)
+	DatabaseExists(ctx context.Context, t dbconn.Target, c dbconn.Creds, name string) (bool, error)
+	CreateDatabase(ctx context.Context, t dbconn.Target, c dbconn.Creds, name, encoding string) error
+	DropDatabase(ctx context.Context, t dbconn.Target, c dbconn.Creds, name string) error
+	ShowEncodings(ctx context.Context, t dbconn.Target, c dbconn.Creds) ([]string, error)
+	ListTables(ctx context.Context, t dbconn.Target, c dbconn.Creds, db string) ([]dbpostgres.TableInfo, error)
+	TableStructure(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table string) ([]dbpostgres.ColumnInfo, error)
+	TableRows(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, table string, offset, limit int) ([]map[string]any, int64, error)
+	ExecSQL(ctx context.Context, t dbconn.Target, c dbconn.Creds, db, stmt string, query bool, maxRows int) (dbpostgres.SQLResult, error)
 }
 
 // MongoGateway 是 §4.5.1 MongoGateway 契约（adapter/dbmongo.Gateway 实现——
@@ -201,3 +235,10 @@ func (a txAdapter) Commit() error { return a.t.Commit() }
 
 // Rollback 回滚事务。
 func (a txAdapter) Rollback() error { return a.t.Rollback() }
+
+// 编译期确认适配器实现通道接口。
+var (
+	_ MySQLGateway    = (*dbmysql.Gateway)(nil)
+	_ RedisGateway    = (*dbredis.Gateway)(nil)
+	_ PostgresGateway = (*dbpostgres.Gateway)(nil)
+)

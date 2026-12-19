@@ -2,6 +2,7 @@ package cronback
 
 import (
 	"context"
+	"net/url"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -18,6 +19,8 @@ var (
 	hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$`)
 	unixUserRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 	dbNameRe   = regexp.MustCompile(`^[A-Za-z0-9_$]{1,64}$`)
+	s3BucketRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	s3RegionRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // validateJobDef 校验任务定义四要素（name/源清单/目标/保留数/表达式——
@@ -103,8 +106,27 @@ func (s *Service) validateJobDef(ctx context.Context, req *BackupJobReq) (*store
 		target = storecron.TargetConfig{
 			Host: req.TargetConfig.Host, User: req.TargetConfig.User,
 			Port: req.TargetConfig.Port, Path: req.TargetConfig.Path}
+	case storecron.TargetS3:
+		if msg := validateS3Endpoint(req.TargetConfig.Endpoint); msg != "" {
+			fields = append(fields, errcode.FieldError{Field: "targetConfig.endpoint", Message: msg})
+		}
+		if msg := validateS3Bucket(req.TargetConfig.Bucket); msg != "" {
+			fields = append(fields, errcode.FieldError{Field: "targetConfig.bucket", Message: msg})
+		}
+		if msg := validateS3Region(req.TargetConfig.Region); msg != "" {
+			fields = append(fields, errcode.FieldError{Field: "targetConfig.region", Message: msg})
+		}
+		if msg := validateS3AccessKey(req.TargetConfig.AccessKey); msg != "" {
+			fields = append(fields, errcode.FieldError{Field: "targetConfig.accessKey", Message: msg})
+		}
+		target = storecron.TargetConfig{
+			Endpoint:  strings.TrimSpace(req.TargetConfig.Endpoint),
+			Bucket:    strings.TrimSpace(req.TargetConfig.Bucket),
+			Region:    strings.TrimSpace(req.TargetConfig.Region),
+			AccessKey: strings.TrimSpace(req.TargetConfig.AccessKey),
+		}
 	default:
-		fields = append(fields, errcode.FieldError{Field: "targetType", Message: "目标类型非法（local|rsync）"})
+		fields = append(fields, errcode.FieldError{Field: "targetType", Message: "目标类型非法（local|rsync|s3）"})
 	}
 
 	if req.RetentionCount < MinRetention || req.RetentionCount > MaxRetention {
@@ -124,6 +146,70 @@ func (s *Service) validateJobDef(ctx context.Context, req *BackupJobReq) (*store
 		TargetConfig: target, RetentionCount: req.RetentionCount,
 		ScheduleCron: NormalizeCronExpr(req.ScheduleCron), // 宏归一化写入（D-03）
 	}, nil
+}
+
+func validateS3Endpoint(raw string) string {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "服务地址须为 http 或 https，例如 https://s3.oss-cn-hangzhou.aliyuncs.com"
+	}
+	if u.User != nil {
+		return "服务地址不能带账号密码"
+	}
+	if u.Path != "" && u.Path != "/" {
+		return "服务地址不要带路径，只填到主机"
+	}
+	return ""
+}
+
+func validateS3Bucket(bucket string) string {
+	bucket = strings.TrimSpace(bucket)
+	if !s3BucketRe.MatchString(bucket) || strings.Contains(bucket, "..") {
+		return "存储桶名称须为 3 到 63 位小写字母、数字、点或短横线"
+	}
+	return ""
+}
+
+func validateS3Region(region string) string {
+	if !s3RegionRe.MatchString(strings.TrimSpace(region)) {
+		return "地域不能为空，例如 oss-cn-hangzhou 或 us-east-1"
+	}
+	return ""
+}
+
+func validateS3AccessKey(key string) string {
+	key = strings.TrimSpace(key)
+	if key == "" || strings.ContainsAny(key, " \t\r\n") || len(key) > 128 {
+		return "访问密钥 ID 不能为空，且不能含空白"
+	}
+	return ""
+}
+
+// applyS3Secret 把访问密钥加密进任务定义。新建必须提供密钥；修改时留空则沿用原密文。
+func (s *Service) applyS3Secret(job *storecron.Job, req *BackupJobReq, existing *storecron.Job) *errcode.Error {
+	if job.TargetType != storecron.TargetS3 {
+		return nil
+	}
+	secret := req.TargetConfig.Secret
+	if strings.TrimSpace(secret) == "" {
+		if existing != nil && existing.TargetType == storecron.TargetS3 && existing.TargetConfig.SecretEnc != "" {
+			job.TargetConfig.SecretEnc = existing.TargetConfig.SecretEnc
+			return nil
+		}
+		return errcode.ErrCBValidation.WithFields(errcode.FieldError{
+			Field: "targetConfig.secret", Message: "请填写访问密钥 Secret"})
+	}
+	if len(secret) > 256 {
+		return errcode.ErrCBValidation.WithFields(errcode.FieldError{
+			Field: "targetConfig.secret", Message: "访问密钥 Secret 不能超过 256 字符"})
+	}
+	enc, err := s.sealSecret(secret)
+	if err != nil {
+		return errcode.ErrInternal
+	}
+	job.TargetConfig.SecretEnc = enc
+	return nil
 }
 
 // isAbsPOSIX POSIX 绝对路径判定（目标环境 Linux；path 包跨平台一致）。

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { listAlerts } from '@/api/monitoring'
 import { useMonitorStore } from '@/stores/monitoring'
+import type { AlertsData, MonitorLayoutItem } from '@/types/monitoring'
+import AlertRulesModal from './components/AlertRulesModal.vue'
 import ComputeCard from './components/ComputeCard.vue'
 import LayoutCustomizer from './components/LayoutCustomizer.vue'
 import NoteCard from './components/NoteCard.vue'
@@ -9,7 +12,6 @@ import ResourceBar from './components/ResourceBar.vue'
 import ShortcutCard from './components/ShortcutCard.vue'
 import StorageNetworkCard from './components/StorageNetworkCard.vue'
 import SystemInfoCard from './components/SystemInfoCard.vue'
-import type { MonitorLayoutItem } from '@/types/monitoring'
 
 /**
  * 监控概览（PageSpec 6.1，路由 /monitoring，admin+readonly 完全一致——ADR-018 全可看；
@@ -18,17 +20,39 @@ import type { MonitorLayoutItem } from '@/types/monitoring'
  * 进程）可显隐 + 拖拽排序——布局按用户存库（GET/POST /monitoring/layout），弹层
  * 编辑即时生效、防抖保存。轮询生命周期与页面挂载/卸载配对——快照 3s + 系统信息 60s
  * （store 内集中管理，document.hidden 暂停、恢复可见立即拉取；onUnmounted 清全部）。
+ * v0.8：页头打开告警规则；有当前告警时顶部提示。告警 5 秒拉一次，页面隐藏时暂停。
+ * 结束进程的按钮在 TOP 进程卡里，只读账号不显示。
  */
 const store = useMonitorStore()
 const customizing = ref(false)
+const rulesOpen = ref(false)
+const alertState = ref<AlertsData>({ active: [], events: [] })
+const activeAlerts = computed(() => alertState.value.active ?? [])
+let alertTimer: ReturnType<typeof setInterval> | null = null
+
+async function refreshAlerts(): Promise<void> {
+  try {
+    alertState.value = await listAlerts()
+  } catch {
+    // 保留上次结果。连接中断由页头角标提示。
+  }
+}
 
 onMounted(() => {
   store.startRealtimePolling()
   void store.loadLayout()
+  void refreshAlerts()
+  alertTimer = setInterval(() => {
+    if (!document.hidden) void refreshAlerts()
+  }, 5000)
 })
 
 onUnmounted(() => {
   store.stopRealtimePolling()
+  if (alertTimer !== null) {
+    clearInterval(alertTimer)
+    alertTimer = null
+  }
 })
 
 /** 可见卡片（系统卡、说明卡、快捷入口），顺序即布局顺序 */
@@ -60,9 +84,14 @@ const hiddenModules = computed<Set<string>>(() => {
             布局保存失败
           </n-tag>
         </div>
+        <n-button size="small" quaternary @click="rulesOpen = true">告警规则</n-button>
         <n-button size="small" quaternary @click="customizing = true">自定义</n-button>
       </div>
     </div>
+
+    <n-alert v-if="activeAlerts.length > 0" type="warning" class="banner" title="有告警">
+      <div v-for="item in activeAlerts" :key="item.ruleId">{{ item.message }}</div>
+    </n-alert>
 
     <!-- degraded 横幅（D-08：部分指标采集失败，缺失项暂不显示，不虚构数据） -->
     <n-alert v-if="store.latestSnapshot?.degraded === true" type="info" class="banner">
@@ -96,6 +125,12 @@ const hiddenModules = computed<Set<string>>(() => {
     </div>
 
     <LayoutCustomizer v-model:show="customizing" />
+    <AlertRulesModal
+      v-model:show="rulesOpen"
+      :active="activeAlerts"
+      :events="alertState.events ?? []"
+      @changed="refreshAlerts"
+    />
   </div>
 </template>
 

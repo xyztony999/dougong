@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DG_CSS_VARS, darkThemeOverrides, lightThemeOverrides } from '@/theme'
 import appSource from '@/App.vue?raw'
+import appearanceSource from '@/appearance.ts?raw'
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -178,9 +179,12 @@ describe('② App.vue：按当前主题写 --dg-* 到 documentElement，跟随�
     expect(appSource).toContain('colorScheme')
   })
 
-  it('prefers-color-scheme 跟随 + naive darkTheme 覆盖层机制保留（暗色一等公民）', () => {
-    expect(appSource).toContain("matchMedia('(prefers-color-scheme: dark)')")
-    expect(appSource).toContain('addEventListener')
+  it('prefers-color-scheme 跟随 + 可锁定浅色或深色 + naive darkTheme 覆盖层', () => {
+    expect(appearanceSource).toContain("matchMedia('(prefers-color-scheme: dark)')")
+    expect(appearanceSource).toContain('addEventListener')
+    expect(appearanceSource).toContain("choice === 'light'")
+    expect(appearanceSource).toContain("choice === 'dark'")
+    expect(appSource).toContain('resolvedDark')
     expect(appSource).toContain('darkTheme')
     expect(appSource).toContain('darkThemeOverrides')
     expect(appSource).toContain('lightThemeOverrides')

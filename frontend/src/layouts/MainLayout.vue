@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
+import { appearanceGet, appearanceUpdate } from '@/api/panel'
+import { isThemeChoice, setThemeChoice, themeChoice } from '@/appearance'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { NIcon } from 'naive-ui'
@@ -122,7 +124,8 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   apps: AppsOutline,
   // db-tools 菜单项（main.go 登记 icon=dbtool；两角色下发——ADR-018 目录/任务可看，
   // 工具访问整体 admin 专属 ⚠️A10：readonly 操作面不渲染+工具路径 gating 不可达）
-  dbtool: ConstructOutline
+  dbtool: ConstructOutline,
+  k8s: ServerOutline
 }
 
 function resolveIcon(name: string): Component {
@@ -181,9 +184,37 @@ function onCrumbClick(crumb: DbCrumb): void {
   if (crumb.path !== null) void router.push(crumb.path)
 }
 
+const themeOptions = [
+  { label: '跟随系统', value: 'system' },
+  { label: '浅色', value: 'light' },
+  { label: '深色', value: 'dark' }
+]
+
+async function onThemePick(value: string): Promise<void> {
+  if (!isThemeChoice(value)) return
+  setThemeChoice(value)
+  try {
+    await appearanceUpdate(value)
+  } catch {
+    message.warning('外观没有保存到账号，这台浏览器上仍然有效')
+  }
+}
+
 /** 布局每次挂载重新拉取（登出换角色登录后不残留上一角色菜单） */
 onMounted(() => {
   void panelStore.loadMenu()
+  void (async () => {
+    try {
+      const saved = await appearanceGet()
+      if (saved.explicit && isThemeChoice(saved.theme)) {
+        setThemeChoice(saved.theme)
+        return
+      }
+      if (themeChoice.value !== 'system') await appearanceUpdate(themeChoice.value)
+    } catch {
+      // 账号同步失败时继续用这台浏览器上的选择
+    }
+  })()
 })
 
 function retryMenu(): void {
@@ -293,6 +324,13 @@ async function onLogout(): Promise<void> {
             </span>
           </div>
           <div class="header-right">
+            <n-select
+              class="theme-select"
+              size="small"
+              :value="themeChoice"
+              :options="themeOptions"
+              @update:value="onThemePick"
+            />
             <span class="username">{{ authStore.currentUser?.username ?? '' }}</span>
             <n-tag :type="roleDict.tag" size="small">{{ roleDict.label }}</n-tag>
             <n-button size="small" :loading="logoutLoading" @click="onLogout">登出</n-button>
@@ -373,6 +411,9 @@ async function onLogout(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.theme-select {
+  width: 112px;
 }
 .username {
   font-size: 14px;

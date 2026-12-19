@@ -132,7 +132,10 @@ func TestEnvTypeSevenValues(t *testing.T) {
 	if err != nil || row.EnvType != EnvMongoDB {
 		t.Fatalf("get: %+v err=%v", row, err)
 	}
-	if _, err := s.Task().Create(ctx, Task{EnvType: "postgresql", Action: ActionInstall, RequestedBy: "admin"}); err == nil {
+	if _, err := s.Task().Create(ctx, Task{EnvType: EnvPostgreSQL, Action: ActionInstall, RequestedBy: "admin"}); err != nil {
+		t.Fatalf("postgresql 应可写入任务台账: %v", err)
+	}
+	if _, err := s.Task().Create(ctx, Task{EnvType: "oracle", Action: ActionInstall, RequestedBy: "admin"}); err == nil {
 		t.Fatal("非法 env_type 应被 CHECK 拒绝")
 	}
 }

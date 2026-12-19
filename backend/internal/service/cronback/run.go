@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/backupx"
@@ -121,20 +122,25 @@ func (s *Service) toDetailSourceDTOs(ctx context.Context, items []storecron.Sour
 }
 
 // detailTargetConfig 目标值对象 → detail 形态（rsync 形态恒含 port——存储值
-// 0〔缺省〕回填为 22；local 形态仅 path）。
+// 0〔缺省〕回填为 22；local 形态仅 path；s3 回连接参数，不回密钥）。
 func detailTargetConfig(j *storecron.Job) TargetConfigDetail {
 	tc := TargetConfigDetail{}
-	if j.TargetType == storecron.TargetRsync {
+	switch j.TargetType {
+	case storecron.TargetRsync:
 		host, user, path := j.TargetConfig.Host, j.TargetConfig.User, j.TargetConfig.Path
 		port := j.TargetConfig.Port
 		if port == 0 {
 			port = 22
 		}
 		tc.Host, tc.User, tc.Path, tc.Port = &host, &user, &path, &port
-		return tc
+	case storecron.TargetS3:
+		endpoint, bucket, region, accessKey := j.TargetConfig.Endpoint, j.TargetConfig.Bucket, j.TargetConfig.Region, j.TargetConfig.AccessKey
+		tc.Endpoint, tc.Bucket, tc.Region, tc.AccessKey = &endpoint, &bucket, &region, &accessKey
+		tc.SecretSet = j.TargetConfig.SecretEnc != ""
+	default:
+		path := j.TargetConfig.Path
+		tc.Path = &path
 	}
-	path := j.TargetConfig.Path
-	tc.Path = &path
 	return tc
 }
 
@@ -208,7 +214,12 @@ func (s *Service) RunBackupJob(ctx context.Context, actor *authsvc.Identity, job
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("cronback: commit: %w", err)
 	}
-	if !s.enqueue(workItem{runID: runID, startedAt: now, spec: s.jobSpecOf(job)}) {
+	it, werr := s.makeWork(job, runID, now)
+	if werr != nil {
+		s.failRunDirect(ctx, runID, now, "对象存储密钥无法解密")
+		return &BackupRunIDData{RunID: runID}, nil
+	}
+	if !s.enqueue(it) {
 		// 队列满（A-C9）：如实置失败——run 是唯一事实载体。
 		s.failRunDirect(ctx, runID, now, "执行队列已满，请稍后重试")
 	}
@@ -311,7 +322,7 @@ func (s *Service) BackupRunDetail(ctx context.Context, runID int64) (*BackupRunD
 		ArtifactPath: run.ArtifactPath, ArtifactSize: run.ArtifactSize,
 		Files: run.Files, ErrorMessage: run.ErrorMessage,
 	}
-	if run.Status == storecron.StatusSuccess && run.ArtifactPath != nil {
+	if run.Status == storecron.StatusSuccess && run.ArtifactPath != nil && !strings.HasPrefix(*run.ArtifactPath, s3Scheme) {
 		port := s.jobPortHint(ctx, run.JobID)
 		m, merr := s.exec.ReadManifestPath(ctx, *run.ArtifactPath, port)
 		switch {
@@ -346,8 +357,14 @@ func (s *Service) DownloadArtifact(ctx context.Context, actor *authsvc.Identity,
 		return nil, errcode.ErrCBValidation.WithFields(
 			errcode.FieldError{Field: "file", Message: "file 必须为产物清单内的文件名"})
 	}
-	port := s.jobPortHint(ctx, run.JobID)
-	local, cleanup, err := s.exec.PullFile(ctx, *run.ArtifactPath, file, port)
+	var local string
+	var cleanup func()
+	if strings.HasPrefix(*run.ArtifactPath, s3Scheme) {
+		local, cleanup, err = s.pullS3(ctx, run.ID, file)
+	} else {
+		port := s.jobPortHint(ctx, run.JobID)
+		local, cleanup, err = s.exec.PullFile(ctx, *run.ArtifactPath, file, port)
+	}
 	if err != nil {
 		if errors.Is(err, backupx.ErrArtifactMissing) {
 			return nil, errcode.ErrArtifactMissing
@@ -419,7 +436,13 @@ func (s *Service) runOneSafely(ctx context.Context, it workItem) {
 // 回写 + 轮转 DELETE + audit backup_rotated〔成功且确有删除时〕，D-09）→
 // 事务后产物清理（best-effort，A-C4）。
 func (s *Service) executeRun(ctx context.Context, it workItem) error {
-	res, execErr := s.exec.Execute(ctx, it.spec, it.startedAt)
+	var res backupx.ExecResult
+	var execErr error
+	if it.s3 != nil {
+		res, execErr = s.executeS3(ctx, it)
+	} else {
+		res, execErr = s.exec.Execute(ctx, it.spec, it.startedAt)
+	}
 	finishedAt := s.clock()
 	tx, err := s.store.BeginTx(ctx)
 	if err != nil {
@@ -467,6 +490,13 @@ func (s *Service) executeRun(ctx context.Context, it workItem) error {
 func (s *Service) cleanupArtifacts(ctx context.Context, victims []storecron.RotateVictim) {
 	for _, v := range victims {
 		if v.ArtifactPath == "" {
+			continue
+		}
+		if strings.HasPrefix(v.ArtifactPath, s3Scheme) {
+			if err := s.deleteS3Run(ctx, v.ID); err != nil {
+				slog.WarnContext(ctx, "cronback: s3 artifact cleanup deferred (orphan kept)",
+					"path", v.ArtifactPath, "err", err)
+			}
 			continue
 		}
 		if err := s.exec.RemoveArtifactPath(ctx, v.ArtifactPath, 0); err != nil {
@@ -572,16 +602,38 @@ func (s *Service) instanceLabel(ctx context.Context, instanceID int64) string {
 	return "#" + strconv.FormatInt(instanceID, 10)
 }
 
-// targetBrief 目标简述（local=路径；rsync=[user@]host:path）。
+// targetBrief 目标简述（local=路径；rsync=[user@]host:path；s3=桶 @ 服务地址，不含密钥）。
 func targetBrief(j storecron.Job) string {
-	if j.TargetType == storecron.TargetLocal {
+	switch j.TargetType {
+	case storecron.TargetLocal:
 		return j.TargetConfig.Path
+	case storecron.TargetS3:
+		return j.TargetConfig.Bucket + " @ " + j.TargetConfig.Endpoint
+	default:
+		host := j.TargetConfig.Host
+		if j.TargetConfig.User != "" {
+			host = j.TargetConfig.User + "@" + host
+		}
+		return host + ":" + j.TargetConfig.Path
 	}
-	host := j.TargetConfig.Host
-	if j.TargetConfig.User != "" {
-		host = j.TargetConfig.User + "@" + host
+}
+
+// makeWork 组装执行快照。s3 目标在入队前解开密钥，避免执行时再读已改过的任务行。
+func (s *Service) makeWork(job *storecron.Job, runID int64, now time.Time) (workItem, error) {
+	it := workItem{runID: runID, startedAt: now, spec: s.jobSpecOf(job)}
+	if job.TargetType != storecron.TargetS3 {
+		return it, nil
 	}
-	return host + ":" + j.TargetConfig.Path
+	secret, err := s.unsealSecret(job.TargetConfig.SecretEnc)
+	if err != nil {
+		return workItem{}, err
+	}
+	it.s3 = &s3Snap{
+		Endpoint: job.TargetConfig.Endpoint, Bucket: job.TargetConfig.Bucket,
+		Region: job.TargetConfig.Region, AccessKey: job.TargetConfig.AccessKey,
+		Secret: secret, SecretEnc: job.TargetConfig.SecretEnc,
+	}
+	return it, nil
 }
 
 // toStoreFiles 执行结果清单 → 存储形态。

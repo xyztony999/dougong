@@ -328,3 +328,85 @@ func (s *Service) TrashPurge(ctx context.Context, actor *authsvc.Identity) (*Pur
 		"", audit.ResultSuccess, map[string]any{"purgedCount": len(rows)})
 	return &PurgeData{PurgedCount: len(rows)}, nil
 }
+
+// GetTrashCleanup 读取自动清理设置（两角色可看；迁移 031 的单行，缺行按数据库错误）。
+func (s *Service) GetTrashCleanup(ctx context.Context) (*TrashCleanupData, error) {
+	row, err := s.store.TrashCleanup().Get(ctx)
+	if err != nil {
+		return nil, errcode.ErrFilesystem.WithData(ReasonData{Reason: "db_error"})
+	}
+	return &TrashCleanupData{Enabled: row.Enabled, RetainDays: row.RetainDays}, nil
+}
+
+// UpdateTrashCleanup 修改自动清理设置（仅管理员，由路由约束）。保留天数须在 1–90。
+// 关闭时仍保存天数，方便下次打开沿用。
+func (s *Service) UpdateTrashCleanup(ctx context.Context, actor *authsvc.Identity, enabled bool, retainDays int) (*TrashCleanupData, error) {
+	action := ActionTrashCleanupUpdated
+	if retainDays < 1 || retainDays > 90 {
+		err := errcode.ErrFileInvalidPath.WithFields(errcode.FieldError{
+			Field: "retainDays", Message: "保留天数须在 1 到 90 之间",
+		})
+		s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeTrashEntry,
+			"cleanup", audit.ResultFailure, detailError(err))
+		return nil, err
+	}
+	now := s.clock()
+	if err := s.store.TrashCleanup().Update(ctx, enabled, retainDays, now); err != nil {
+		s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeTrashEntry,
+			"cleanup", audit.ResultFailure, detailError(err))
+		return nil, errcode.ErrFilesystem.WithData(ReasonData{Reason: "db_error"})
+	}
+	s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeTrashEntry,
+		"cleanup", audit.ResultSuccess, map[string]any{"enabled": enabled, "retainDays": retainDays})
+	return &TrashCleanupData{Enabled: enabled, RetainDays: retainDays}, nil
+}
+
+// CleanupExpiredTrash 删除回收站里早于「now 减去保留天数」的在站条目。
+// 设置为关时返回 0 且不动任何条目。只删 status=in_trash 且超过天数的项，
+// 不碰已还原记录，也不删回收站目录以外的文件。now 由调用方传入，便于单测。
+func (s *Service) CleanupExpiredTrash(ctx context.Context, now time.Time) (int, error) {
+	cfg, err := s.store.TrashCleanup().Get(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("trash cleanup get: %w", err)
+	}
+	if !cfg.Enabled {
+		return 0, nil
+	}
+	if cfg.RetainDays < 1 || cfg.RetainDays > 90 {
+		return 0, fmt.Errorf("trash cleanup retain days %d", cfg.RetainDays)
+	}
+	cutoff := now.Add(-time.Duration(cfg.RetainDays) * 24 * time.Hour)
+	rows, err := s.store.Trash().ListInTrashBefore(ctx, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("trash cleanup list: %w", err)
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	trashDir, err := s.guard.TrashDir()
+	if err != nil {
+		return 0, err
+	}
+	purged := 0
+	var firstErr error
+	for _, r := range rows {
+		if r.Status != storefileman.TrashStatusInTrash {
+			continue
+		}
+		trashPath := trashPathOf(trashDir, r.TrashName)
+		if err := s.gw.RemoveTree(ctx, trashPath); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if err := s.store.Trash().Delete(ctx, r.ID); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		purged++
+	}
+	return purged, firstErr
+}

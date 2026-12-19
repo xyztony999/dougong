@@ -208,9 +208,17 @@ type CertStatusCert struct {
 // CertAcmeInfo ACME 概要（domain=bind_domain 当前值，null=未绑定；
 // autoRenew=内置每日调度固定开启，4.1.3）。
 type CertAcmeInfo struct {
-	Domain    *string `json:"domain"`
-	Challenge string  `json:"challenge"`
-	AutoRenew bool    `json:"autoRenew"`
+	Domain          *string `json:"domain"`
+	Challenge       string  `json:"challenge"`
+	AutoRenew       bool    `json:"autoRenew"`
+	DNSCredentialID *int64  `json:"dnsCredentialId,omitempty"`
+}
+
+// CertRequestInput 是 POST /panel/cert/request 的可选字段。
+// challenge 为空时按 http_01。dns_01 必须带网站管理里的凭据 id。
+type CertRequestInput struct {
+	Challenge       string `json:"challenge"`
+	DNSCredentialID int64  `json:"dnsCredentialId"`
 }
 
 // CertAcmeResult POST /panel/cert/{request,retry-renewal} 响应（形态相同，

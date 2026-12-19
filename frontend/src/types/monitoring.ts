@@ -7,8 +7,16 @@
  */
 import type { MetricDimension, MetricScope, MetricWindow } from './enums'
 
-/** 错误码标识（api 3.4；MON_001~004，AUTH_* 复用 account-auth 码族全局处理） */
-export type MonitorErrorCode = 'MON_001' | 'MON_002' | 'MON_003' | 'MON_004'
+/** 错误码标识（MON_001~004 为原查询码；MON_005~008 为 v0.8 告警与进程信号） */
+export type MonitorErrorCode =
+  | 'MON_001'
+  | 'MON_002'
+  | 'MON_003'
+  | 'MON_004'
+  | 'MON_005'
+  | 'MON_006'
+  | 'MON_007'
+  | 'MON_008'
 
 /**
  * 页面级兜底文案（PageSpec 第 1 节错误处理行）：
@@ -17,7 +25,11 @@ export type MonitorErrorCode = 'MON_001' | 'MON_002' | 'MON_003' | 'MON_004'
 export const MON_ERROR_TEXT: Readonly<Record<string, string>> = {
   MON_001: '查询参数非法：时间窗口不在支持范围内',
   MON_002: '查询参数非法：指标维度不在支持范围内',
-  MON_003: '查询参数非法：统计方式仅 CPU 维度可用'
+  MON_003: '查询参数非法：统计方式仅 CPU 维度可用',
+  MON_005: '告警规则不存在',
+  MON_006: '不能向这个进程发信号（PID 过小，或是面板自己）',
+  MON_007: '结束进程失败，进程可能已经退出或系统拒绝',
+  MON_008: '告警规则已达上限（20 条）'
 }
 
 /** ---- GET /monitoring/metrics/snapshot（api 4.1.4） ---- */
@@ -222,3 +234,79 @@ export const MONITOR_MODULES: ReadonlyArray<{ id: MonitorModuleID; label: string
   { id: 'apps', label: '项目' },
   { id: 'envs', label: '环境' }
 ]
+
+/** ---- v0.8 告警规则与当前告警 ---- */
+
+export type AlertMetric = 'cpu' | 'mem' | 'disk' | 'load'
+export type AlertEventKind = 'open' | 'close'
+export type ProcessSignalName = 'term' | 'kill'
+
+/** 指标说明。cpu/mem/disk 的阈值是百分比；load 是 1 分钟负载原值。 */
+export const ALERT_METRICS: ReadonlyArray<{ value: AlertMetric; label: string; percent: boolean }> = [
+  { value: 'cpu', label: 'CPU 使用率', percent: true },
+  { value: 'mem', label: '内存使用率', percent: true },
+  { value: 'disk', label: '磁盘使用率', percent: true },
+  { value: 'load', label: '1 分钟负载', percent: false }
+]
+
+export interface AlertRule {
+  id: number
+  metric: AlertMetric
+  threshold: number
+  durationMinutes: number
+  enabled: boolean
+  updatedAt: string
+}
+
+export interface AlertRuleList {
+  rules: AlertRule[]
+}
+
+export interface AlertRuleWrite {
+  id?: number
+  metric: AlertMetric
+  threshold: number
+  durationMinutes: number
+  enabled: boolean
+}
+
+export interface ActiveAlert {
+  ruleId: number
+  metric: AlertMetric
+  threshold: number
+  durationMinutes: number
+  value: number
+  mount?: string
+  since: string
+  message: string
+}
+
+export interface AlertEvent {
+  id: number
+  ruleId: number
+  metric: AlertMetric
+  kind: AlertEventKind
+  value: number
+  threshold: number
+  at: string
+  message: string
+}
+
+export interface AlertsData {
+  active: ActiveAlert[]
+  events: AlertEvent[]
+}
+
+export interface ProcessSignalBody {
+  pid: number
+  signal: ProcessSignalName
+}
+
+export interface ProcessSignalResult {
+  pid: number
+  signal: ProcessSignalName
+}
+
+export function alertMetricLabel(metric: string): string {
+  return ALERT_METRICS.find((item) => item.value === metric)?.label ?? metric
+}

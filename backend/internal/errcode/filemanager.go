@@ -38,4 +38,7 @@ var (
 	// 仅进程内契约 TrashIntake 返回、不经 HTTP 产生；data.reason 区分
 	// protected/mount_point/cross_device/symlink；拒绝时零变更）。
 	ErrFileDirNotTrashable = New("FILE_016", "该目录不能移入回收站")
+	// ErrFileArchiveDownloadLimit FILE_017 目录打包下载超出文件数或未压缩总量上限
+	// （v0.8；data.reason 写明哪一项超了、上限是多少，响应前零字节）。
+	ErrFileArchiveDownloadLimit = New("FILE_017", "目录超出打包下载上限")
 )

@@ -36,6 +36,9 @@ type Service struct {
 	// chmodRecursiveLimit 递归 chmod 子树条目数上限（D-17；默认为编译期
 	// 常量 ChmodRecursiveMaxEntries，可注入覆盖供测试）。
 	chmodRecursiveLimit int
+	// 目录打包下载上限（默认为编译期常量；测试可收紧，生产不改）。
+	archiveDownloadMaxFiles int
+	archiveDownloadMaxBytes int64
 	// panelOwnedDirs 面板自有目录清单（v1.2 Gate 1 补强：PANEL_OWNED_DIRS，
 	// 装配期由 main 注入——取值权威在 site-mgmt 侧 api-site-mgmt.md §3.4，
 	// 本模块不自行推断、不写死路径）。保护判定见 trashintake.go。
@@ -50,13 +53,15 @@ func New(gw FSGateway, st *storefileman.Store, rec AuditRecorder, guard *PathSco
 	}
 	empty := []string(nil)
 	s := &Service{
-		gw:                  gw,
-		store:               st,
-		audit:               rec,
-		guard:               guard,
-		chunks:              NewChunkStore(time.Now),
-		clock:               time.Now,
-		chmodRecursiveLimit: ChmodRecursiveMaxEntries,
+		gw:                      gw,
+		store:                   st,
+		audit:                   rec,
+		guard:                   guard,
+		chunks:                  NewChunkStore(time.Now),
+		clock:                   time.Now,
+		chmodRecursiveLimit:     ChmodRecursiveMaxEntries,
+		archiveDownloadMaxFiles: ArchiveDownloadMaxFiles,
+		archiveDownloadMaxBytes: ArchiveDownloadMaxBytes,
 	}
 	s.panelOwnedDirs.Store(&empty)
 	return s
@@ -79,10 +84,75 @@ func (s *Service) panelOwned() []string {
 // Guard 暴露守卫（main 启动加载/装配与 api 层测试使用）。
 func (s *Service) Guard() *PathScopeGuard { return s.guard }
 
+// SetClock 替换服务与分块仓库共用的时钟（测试注入；nil 恢复 time.Now）。
+func (s *Service) SetClock(clock func() time.Time) {
+	if clock == nil {
+		clock = time.Now
+	}
+	s.clock = clock
+	s.chunks.setClock(clock)
+}
+
+// SetArchiveDownloadLimits 收紧目录打包下载上限（测试用；非正值忽略，
+// 生产保持 ArchiveDownloadMaxFiles / ArchiveDownloadMaxBytes）。
+func (s *Service) SetArchiveDownloadLimits(maxFiles int, maxBytes int64) {
+	if maxFiles > 0 {
+		s.archiveDownloadMaxFiles = maxFiles
+	}
+	if maxBytes > 0 {
+		s.archiveDownloadMaxBytes = maxBytes
+	}
+}
+
+func (s *Service) archiveFileCap() int {
+	if s.archiveDownloadMaxFiles > 0 {
+		return s.archiveDownloadMaxFiles
+	}
+	return ArchiveDownloadMaxFiles
+}
+
+func (s *Service) archiveByteCap() int64 {
+	if s.archiveDownloadMaxBytes > 0 {
+		return s.archiveDownloadMaxBytes
+	}
+	return ArchiveDownloadMaxBytes
+}
+
 // ChunkSweeper 暴露分块任务清理循环（main 以 goroutine 编排，G-06 唯一
-// 退出路径=ctx 取消；D-10 1h 无活动作废）。
+// 退出路径=ctx 取消；未完成上传在最后活动后保留 ChunkTaskTTL）。
 func (s *Service) ChunkSweeper(ctx context.Context, interval time.Duration) error {
 	return s.chunks.RunSweeper(ctx, s.gw, interval)
+}
+
+// TrashCleanupSweeper 按间隔清理回收站里超过保留天数的条目（main 以
+// goroutine 编排；启动先跑一轮，之后按 interval 重复；ctx 取消即退出）。
+// 设置关闭时每轮都是空操作。interval ≤ 0 时按 24 小时。
+func (s *Service) TrashCleanupSweeper(ctx context.Context, interval time.Duration) error {
+	if interval <= 0 {
+		interval = 24 * time.Hour
+	}
+	s.sweepTrash(ctx)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			s.sweepTrash(ctx)
+		}
+	}
+}
+
+func (s *Service) sweepTrash(ctx context.Context) {
+	n, err := s.CleanupExpiredTrash(ctx, s.clock())
+	if err != nil {
+		slog.WarnContext(ctx, "file-manager: trash cleanup", "purged", n, "err", err)
+		return
+	}
+	if n > 0 {
+		slog.InfoContext(ctx, "file-manager: trash cleanup", "purged", n)
+	}
 }
 
 // ---- 审计（D-09：文件系统操作审计非同事务，失败重试一次、仍失败记面板

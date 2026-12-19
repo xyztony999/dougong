@@ -29,6 +29,9 @@ type ConfigFS struct {
 	LookPath  func(string) (string, error)
 	Run       func(ctx context.Context, name string, args []string) (string, error)
 	FileSize  func(string) (int64, error)
+	Lstat     func(string) (os.FileInfo, error)
+	Remove    func(string) error
+	RemoveAll func(string) error
 }
 
 type configFS struct {
@@ -39,6 +42,9 @@ type configFS struct {
 	lookPath  func(string) (string, error)
 	run       func(ctx context.Context, name string, args []string) (string, error)
 	fileSize  func(string) (int64, error)
+	lstat     func(string) (os.FileInfo, error)
+	remove    func(string) error
+	removeAll func(string) error
 }
 
 func (c *ConfigFS) asFS() configFS {
@@ -63,6 +69,15 @@ func (c *ConfigFS) asFS() configFS {
 	}
 	if c.FileSize != nil {
 		out.fileSize = c.FileSize
+	}
+	if c.Lstat != nil {
+		out.lstat = c.Lstat
+	}
+	if c.Remove != nil {
+		out.remove = c.Remove
+	}
+	if c.RemoveAll != nil {
+		out.removeAll = c.RemoveAll
 	}
 	return out
 }
@@ -91,6 +106,9 @@ func prodConfigFS() configFS {
 			}
 			return fi.Size(), nil
 		},
+		lstat:     os.Lstat,
+		remove:    os.Remove,
+		removeAll: os.RemoveAll,
 	}
 }
 
@@ -245,6 +263,10 @@ func envFileDefs(envType string) []fileDef {
 		}
 	case storeenv.EnvMongoDB:
 		return []fileDef{{ID: "mongod", Label: "mongod.conf", Candidates: []string{"/etc/mongod.conf"}}}
+	case envPostgreSQL:
+		return []fileDef{{ID: "main", Label: "postgresql.conf", Candidates: []string{
+			"/var/lib/pgsql/data/postgresql.conf"},
+			Globs: []string{"/etc/postgresql/*/main/postgresql.conf"}}}
 	}
 	return nil
 }
@@ -336,6 +358,16 @@ func envSettingDefs(envType string) []settingDef {
 			{Key: "bindIp", Label: "监听地址", Type: "text", FileID: "mongod",
 				Find:  regexp.MustCompile(`(?m)^(\s*)bindIp:\s*\S+`),
 				Write: func(indent, value string) string { return text(indent, "bindIp: %s", value) }},
+		}
+	case envPostgreSQL:
+		ini := func(key string) *regexp.Regexp {
+			return regexp.MustCompile(`(?m)^(\s*)#?\s*` + regexp.QuoteMeta(key) + `\s*=\s*\S+`)
+		}
+		return []settingDef{
+			{Key: "port", Label: "端口", Type: "number", FileID: "main",
+				Find: ini("port"), Write: func(indent, value string) string { return text(indent, "port = %s", value) }},
+			{Key: "max_connections", Label: "最大连接数", Type: "number", FileID: "main",
+				Find: ini("max_connections"), Write: func(indent, value string) string { return text(indent, "max_connections = %s", value) }},
 		}
 	}
 	return nil

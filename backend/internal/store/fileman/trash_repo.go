@@ -79,6 +79,27 @@ func (r *TrashRepo) ListInTrash(ctx context.Context) ([]TrashEntry, error) {
 	return out, wrapErr("trash list in_trash rows", rows.Err())
 }
 
+// ListInTrashBefore 列出仍在站、且删除时间早于 before 的条目（自动清理用；
+// 等于 before 的不返回——「超过保留天数」才删）。
+func (r *TrashRepo) ListInTrashBefore(ctx context.Context, before time.Time) ([]TrashEntry, error) {
+	rows, err := r.x.QueryContext(ctx,
+		`SELECT `+trashCols+` FROM trash_entry WHERE status = ? AND deleted_at < ? ORDER BY deleted_at ASC, id ASC`,
+		TrashStatusInTrash, formatTime(before))
+	if err != nil {
+		return nil, wrapErr("trash list expired", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []TrashEntry
+	for rows.Next() {
+		e, err := scanTrash(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, wrapErr("trash list expired rows", rows.Err())
+}
+
 // UpdateRestored 还原（SQL #6：status in_trash→restored + resolved_at，
 // 条件带 status='in_trash' 防终态逆转，I-02；返回是否实际更新）。
 func (r *TrashRepo) UpdateRestored(ctx context.Context, id int64, at time.Time) (bool, error) {

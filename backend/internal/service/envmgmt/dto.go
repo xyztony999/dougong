@@ -24,17 +24,19 @@ const (
 
 // 审计动作码与对象类型（api §3.4 业务常量；v1.1 补 env_repo_configured 实现）。
 const (
-	AuditActionEnvInstallStarted   = "env_install_started"
-	AuditActionEnvUpgradeStarted   = "env_upgrade_started"
-	AuditActionEnvUninstallStarted = "env_uninstall_started"
-	AuditActionEnvTaskFinished     = "env_task_finished"
-	AuditActionEnvRepoConfigured   = "env_repo_configured"
-	AuditActionEnvBootstrap        = "env_bootstrap" // v1.2 安装后配置就绪引导（detail 不含密码）
-	AuditActionEnvServiceStarted   = "env_service_started"
-	AuditActionEnvServiceStopped   = "env_service_stopped"
-	AuditActionEnvServiceRestarted = "env_service_restarted"
-	AuditActionEnvServiceEnabled   = "env_service_enabled"
-	AuditActionEnvServiceDisabled  = "env_service_disabled"
+	AuditActionEnvInstallStarted        = "env_install_started"
+	AuditActionEnvUpgradeStarted        = "env_upgrade_started"
+	AuditActionEnvUninstallStarted      = "env_uninstall_started"
+	AuditActionEnvMajorUpgradeStarted   = "env_major_upgrade_started"   // 跨大版本，与普通升级分开
+	AuditActionEnvPurgeUninstallStarted = "env_purge_uninstall_started" // 卸载并删除数据和配置
+	AuditActionEnvTaskFinished          = "env_task_finished"
+	AuditActionEnvRepoConfigured        = "env_repo_configured"
+	AuditActionEnvBootstrap             = "env_bootstrap" // v1.2 安装后配置就绪引导（detail 不含密码）
+	AuditActionEnvServiceStarted        = "env_service_started"
+	AuditActionEnvServiceStopped        = "env_service_stopped"
+	AuditActionEnvServiceRestarted      = "env_service_restarted"
+	AuditActionEnvServiceEnabled        = "env_service_enabled"
+	AuditActionEnvServiceDisabled       = "env_service_disabled"
 	// v1.9 包与扩展管理四个审计动作码（api §3.4；发起与终态各一次，批量卸载
 	// 不逐包记——任务是审计对象，与 env_task_finished 粒度一致）。
 	AuditActionEnvPackageInstallStarted   = "env_package_install_started"

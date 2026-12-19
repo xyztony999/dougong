@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/errcode"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
@@ -67,6 +68,29 @@ func dnsCredPayloadFor(provider string, p DnsCredentialPayload) error {
 		return errcode.ErrCertInvalidDomainInput.WithData(ReasonData{Reason: "provider 取值非法（cloudflare|aliyun|dnspod）"})
 	}
 	return nil
+}
+
+// DNSCredentialMaterial 给面板证书 DNS-01 读取已有凭据。明文只返回给调用方内存，
+// 不改网站证书的申请和续期。
+func (s *Service) DNSCredentialMaterial(ctx context.Context, id int64) (string, acme.DnsCredential, error) {
+	cred, err := s.store.DnsCred().GetByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, storesitemgmt.ErrDnsCredentialNotFound) {
+			return "", acme.DnsCredential{}, errcode.ErrDnsCredentialNotFound
+		}
+		return "", acme.DnsCredential{}, fmt.Errorf("site-mgmt: get dns credential: %w", err)
+	}
+	opts, err := s.dnsOpts(cred)
+	if err != nil {
+		return "", acme.DnsCredential{}, err
+	}
+	return opts.Provider, acme.DnsCredential{
+		APIToken:        opts.Credential.APIToken,
+		AccessKeyID:     opts.Credential.AccessKeyID,
+		AccessKeySecret: opts.Credential.AccessKeySecret,
+		SecretID:        opts.Credential.SecretID,
+		SecretKey:       opts.Credential.SecretKey,
+	}, nil
 }
 
 // DnsCredentialList GET /sites/dns-credential/list（D-20：零回显；引用计数

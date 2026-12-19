@@ -12,6 +12,7 @@ import (
 	"github.com/dougong/dougong/internal/adapter/dbconn"
 	"github.com/dougong/dougong/internal/adapter/dbmongo"
 	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/internal/adapter/dbpostgres"
 	"github.com/dougong/dougong/internal/adapter/dbredis"
 	"github.com/dougong/dougong/internal/errcode"
 	"github.com/dougong/dougong/internal/service/audit"
@@ -22,15 +23,16 @@ import (
 // Service 是数据库管理应用服务（门面：instance/mysql/database/dbuser/
 // backup/redis/key/mongo 全部接口编排；分层纪律——不感知 HTTP）。
 type Service struct {
-	mysql  MySQLGateway
-	redis  RedisGateway
-	mongo  MongoGateway
-	store  StoreAPI
-	audit  AuditRecorder
-	vault  *CredentialVault
-	prober *InstanceProber
-	busy   *BusyTable
-	clock  clockNow
+	mysql    MySQLGateway
+	redis    RedisGateway
+	mongo    MongoGateway
+	postgres PostgresGateway
+	store    StoreAPI
+	audit    AuditRecorder
+	vault    *CredentialVault
+	prober   *InstanceProber
+	busy     *BusyTable
+	clock    clockNow
 
 	// dataDir 面板数据目录（v0.7 MongoDumpTarget 临时密码文件专用子目录的
 	// 落位基准，§4.10；SetDataDir 由 main 装配注入；测试可注入临时目录）。
@@ -61,7 +63,16 @@ func New(store StoreAPI, mysql MySQLGateway, redis RedisGateway, mongo MongoGate
 		clock: time.Now,
 	}
 	s.prober = NewProber(store, mysql, redis, mongo, vault, nil)
+	s.SetPostgresGateway(dbpostgres.NewGateway())
 	return s
+}
+
+// SetPostgresGateway 替换 PostgreSQL 通道（生产由 New 装入 pgx；测试注入替身）。
+func (s *Service) SetPostgresGateway(g PostgresGateway) {
+	s.postgres = g
+	if s.prober != nil {
+		s.prober.postgres = g
+	}
 }
 
 // ---- I-05 统一前置链 ----
@@ -198,19 +209,19 @@ func translateGatewayErr(err error) error {
 	}
 	switch {
 	case errors.Is(err, dbmysql.ErrAuthRejected), errors.Is(err, dbredis.ErrAuthRejected),
-		errors.Is(err, dbmongo.ErrAuthRejected):
+		errors.Is(err, dbmongo.ErrAuthRejected), errors.Is(err, dbpostgres.ErrAuthRejected):
 		return errcode.ErrDBMCredentialsInvalid.WithData(map[string]string{"reason": reasonOf(err)})
 	case errors.Is(err, dbmysql.ErrConnFailed), errors.Is(err, dbredis.ErrConnFailed),
-		errors.Is(err, dbmongo.ErrConnFailed):
+		errors.Is(err, dbmongo.ErrConnFailed), errors.Is(err, dbpostgres.ErrConnFailed):
 		return errcode.ErrDBMConnTestFailed.WithData(map[string]string{"reason": reasonOf(err)})
 	case errors.Is(err, dbmysql.ErrUnavailable), errors.Is(err, dbredis.ErrUnavailable):
 		return errcode.ErrDBMChannelUnavailable.WithData(map[string]string{"reason": reasonOf(err)})
-	case errors.Is(err, dbmongo.ErrUnauthorized):
+	case errors.Is(err, dbmongo.ErrUnauthorized), errors.Is(err, dbpostgres.ErrUnauthorized):
 		// DBM_029：身份对但无权执行（区别 DBM_005 认证被拒；A-DB13 编号裁定）。
 		return errcode.ErrDBMEngineUnauthorized.WithData(map[string]string{"reason": reasonOf(err)})
-	case errors.Is(err, dbmysql.ErrDatabaseExists):
+	case errors.Is(err, dbmysql.ErrDatabaseExists), errors.Is(err, dbpostgres.ErrDatabaseExists):
 		return errcode.ErrDBMDatabaseExists
-	case errors.Is(err, dbmysql.ErrDatabaseNotFound):
+	case errors.Is(err, dbmysql.ErrDatabaseNotFound), errors.Is(err, dbpostgres.ErrDatabaseNotFound):
 		return errcode.ErrDBMDatabaseNotFound
 	case errors.Is(err, dbmysql.ErrUserExists), errors.Is(err, dbmongo.ErrUserExists):
 		return errcode.ErrDBMDBUserExists
@@ -225,8 +236,10 @@ func translateGatewayErr(err error) error {
 	case errors.Is(err, dbmysql.ErrImportFailed):
 		return errcode.ErrDBMImportFailed.WithData(map[string]string{"reason": reasonOf(err)})
 	// v2.3 表级/集合文档治理哨兵（D-22/D-23）。
-	case errors.Is(err, dbmysql.ErrTableNotFound):
+	case errors.Is(err, dbmysql.ErrTableNotFound), errors.Is(err, dbpostgres.ErrTableNotFound):
 		return errcode.ErrDBMTableNotFound
+	case errors.Is(err, dbmysql.ErrTableExists):
+		return errcode.ErrDBMTableExists
 	case errors.Is(err, dbmongo.ErrCollectionNotFound):
 		return errcode.ErrDBMCollectionNotFound
 	case errors.Is(err, dbmongo.ErrCollectionExists):
@@ -251,7 +264,7 @@ func translatePingErr(err error) error {
 	}
 	switch {
 	case errors.Is(err, dbmysql.ErrQueryFailed), errors.Is(err, dbredis.ErrCommandFailed),
-		errors.Is(err, dbmongo.ErrQueryFailed):
+		errors.Is(err, dbmongo.ErrQueryFailed), errors.Is(err, dbpostgres.ErrQueryFailed):
 		return errcode.ErrDBMConnTestFailed.WithData(map[string]string{"reason": reasonOf(err)})
 	}
 	return translateGatewayErr(err)

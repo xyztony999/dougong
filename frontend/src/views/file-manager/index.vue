@@ -4,7 +4,8 @@
  * admin 全功能；readonly 子集（ADR-018 负空间：无工具栏写按钮/无选择列/无操作列/
  * 无拖拽监听/名称列 file 点击无动作——20 个 ✗ 接口无入口）。
  * 刷新纪律（D-03）：手动 + 操作驱动无轮询；内容类操作成功重拉、元数据类（chmod/chown）行直更。
- * 上传管线（4.5，D-04/D-10）：≤5MiB 直传、>5MiB 逐文件分块（chunk-init→chunk×n→chunk-complete），
+ * 上传管线（4.5，D-04/D-10）：≤5MiB 直传、>5MiB 逐文件分块（chunk-init→chunk×n→chunk-complete）。
+ * 刷新后续传：同一个 uploadId 先查 chunk-status，跳过已收到的块。
  * 冲突 ask→FILE_005 统一决策 Modal（4.4.8）；分块同名冲突无覆盖通道（如实承接 api 契约）。
  */
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -23,7 +24,16 @@ import {
   SettingsOutline
 } from '@vicons/ionicons5'
 import { ApiError } from '@/api/http'
-import { chunkComplete, chunkInit, chunkUpload, entryDelete, entryDownload, entryUpload } from '@/api/file'
+import {
+  chunkComplete,
+  chunkInit,
+  chunkStatus,
+  chunkUpload,
+  entryArchiveDownload,
+  entryDelete,
+  entryDownload,
+  entryUpload
+} from '@/api/file'
 import { useAuthStore } from '@/stores/auth'
 import { useFileStore } from '@/stores/file'
 import {
@@ -36,6 +46,14 @@ import {
 } from '@/types/file'
 import type { ChmodFailureItem, EntrySortField, FileEntry } from '@/types/file'
 import { formatBytes, formatDateTime } from '@/utils/format'
+import {
+  findChunkSession,
+  receivedIndexSet,
+  removeChunkSession,
+  saveChunkSession,
+  sessionsInDir,
+  type KeyValueStorage
+} from './chunk-resume'
 import { fileActionError } from './errors'
 import { entryIcon, isArchiveName } from './icons'
 import type { ConflictPayload } from './components/ConflictModal.vue'
@@ -354,20 +372,77 @@ async function directUpload(dir: string, files: File[]): Promise<void> {
   }
 }
 
-/** 分块（>5MiB 触发；逐文件：chunk-init → chunk×n（NProgress=已完成块/总块）→ chunk-complete） */
+function uploadStorage(): KeyValueStorage | null {
+  try {
+    return sessionStorage
+  } catch {
+    return null
+  }
+}
+
+const resumeHint = ref('')
+
+function refreshResumeHint(): void {
+  const dir = store.resolvedPath ?? ''
+  const rows = sessionsInDir(uploadStorage(), dir)
+  if (rows.length === 0) {
+    resumeHint.value = ''
+    return
+  }
+  const names = rows.map((s) => s.fileName).join('、')
+  resumeHint.value = `有未完成的上传：${names}。重新选择同一个文件即可继续，已经传到服务器的块会跳过。`
+}
+
+/** 分块（>5MiB 触发；逐文件：已有 uploadId 则跳过已收到的块，否则 chunk-init） */
 async function chunkedUpload(dir: string, files: File[]): Promise<void> {
   let successCount = 0
+  const storage = uploadStorage()
   for (const f of files) {
     const totalChunks = Math.max(1, Math.ceil(f.size / UPLOAD_CHUNK_SIZE))
     uploadProgress.value = { fileName: f.name, percent: 0 }
     try {
-      const init = await chunkInit(dir, f.name, f.size, totalChunks)
-      for (let i = 0; i < totalChunks; i++) {
-        const blob = f.slice(i * UPLOAD_CHUNK_SIZE, Math.min((i + 1) * UPLOAD_CHUNK_SIZE, f.size))
-        await chunkUpload(init.uploadId, i, blob)
-        uploadProgress.value = { fileName: f.name, percent: Math.round(((i + 1) / totalChunks) * 100) }
+      let uploadId = ''
+      let skip = new Set<number>()
+      const saved = findChunkSession(storage, dir, f.name, f.size, totalChunks)
+      if (saved !== null) {
+        try {
+          const st = await chunkStatus(saved.uploadId)
+          if (st.fileName === f.name && st.totalSize === f.size && st.totalChunks === totalChunks) {
+            uploadId = st.uploadId
+            skip = receivedIndexSet(st.received)
+          }
+        } catch (e) {
+          if (!(e instanceof ApiError && e.is('FILE_010'))) throw e
+          removeChunkSession(storage, saved.uploadId)
+        }
       }
-      await chunkComplete(init.uploadId)
+      if (uploadId === '') {
+        const init = await chunkInit(dir, f.name, f.size, totalChunks)
+        uploadId = init.uploadId
+        saveChunkSession(storage, {
+          uploadId,
+          dir,
+          fileName: f.name,
+          totalSize: f.size,
+          totalChunks
+        })
+      } else if (skip.size > 0) {
+        message.info(`继续上传「${f.name}」，已跳过 ${skip.size} 个已收到的块`)
+      }
+      let done = 0
+      for (let i = 0; i < totalChunks; i++) {
+        if (skip.has(i)) {
+          done += 1
+          uploadProgress.value = { fileName: f.name, percent: Math.round((done / totalChunks) * 100) }
+          continue
+        }
+        const blob = f.slice(i * UPLOAD_CHUNK_SIZE, Math.min((i + 1) * UPLOAD_CHUNK_SIZE, f.size))
+        await chunkUpload(uploadId, i, blob)
+        done += 1
+        uploadProgress.value = { fileName: f.name, percent: Math.round((done / totalChunks) * 100) }
+      }
+      await chunkComplete(uploadId)
+      removeChunkSession(storage, uploadId)
       successCount += 1
     } catch (e) {
       // chunk-init 同名预检 FILE_005：api 无 onConflict 参数——提示改名/取消，不虚构覆盖通道（4.5 修正声明）
@@ -375,18 +450,42 @@ async function chunkedUpload(dir: string, files: File[]): Promise<void> {
         message.warning(`目标已存在同名文件：${f.name}（请本地重命名后重传或取消）`)
         continue
       }
+      if (e instanceof ApiError && e.is('FILE_004')) {
+        removeChunkSession(storage, findChunkSession(storage, dir, f.name, f.size, totalChunks)?.uploadId ?? '')
+        message.warning(`目标已存在同名文件：${f.name}`)
+        continue
+      }
       if (e instanceof ApiError && (e.is('FILE_010') || e.is('FILE_013'))) {
-        // D-10：中断即整任务作废（无断点续传 OUT-4）；终止该文件管线，继续下一文件
-        message.error(`「${f.name}」上传已终止（任务作废，重传需重新开始）`)
+        message.error(`「${f.name}」这一块没有传完。重新选择该文件可继续，已经传到服务器的块会跳过。`)
         continue
       }
       handleActionError(e)
     }
   }
+  refreshResumeHint()
   if (successCount > 0) {
     message.success(`已上传 ${successCount} 个文件`)
     await store.loadList()
   }
+}
+
+const archiveDownloading = ref(false)
+
+async function onArchiveDownload(path: string): Promise<void> {
+  if (archiveDownloading.value || path === '') return
+  archiveDownloading.value = true
+  try {
+    await entryArchiveDownload(path)
+  } catch (e) {
+    handleActionError(e)
+  } finally {
+    archiveDownloading.value = false
+  }
+}
+
+function onArchiveDownloadCurrent(): void {
+  const path = store.resolvedPath ?? store.writeDir()
+  void onArchiveDownload(path)
 }
 
 /** ---- 冲突决策（4.4.8：覆盖/跳过=携带决策重发；取消=放弃不重发） ---- */
@@ -420,6 +519,11 @@ function renderName(row: FileEntry): ReturnType<typeof h> {
         NButton,
         { text: true, type: 'primary', onClick: () => void store.navigate(row.path) },
         { default: () => row.name }
+      ),
+      h(
+        NButton,
+        { text: true, size: 'tiny', onClick: () => void onArchiveDownload(row.path) },
+        { default: () => '打包下载' }
       )
     ])
   }
@@ -542,6 +646,11 @@ watch(
   }
 )
 
+watch(
+  () => store.resolvedPath,
+  () => refreshResumeHint()
+)
+
 /** FILE_002 返回受管根（4.2：重置到受管根重拉） */
 function backToRoot(): void {
   void store.navigate('')
@@ -549,6 +658,7 @@ function backToRoot(): void {
 
 /** 进入页面拉取（D-03）；离开清理（选择/inFlight/picker 态，PageSpec 第 2 节刷新纪律末行） */
 onMounted(() => {
+  refreshResumeHint()
   void store.loadList()
 })
 
@@ -635,6 +745,14 @@ onUnmounted(() => {
               路径边界设置
             </n-button>
           </template>
+          <n-button
+            size="small"
+            :loading="archiveDownloading"
+            :disabled="store.resolvedPath === null"
+            @click="onArchiveDownloadCurrent"
+          >
+            打包下载
+          </n-button>
           <n-button size="small" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
         </div>
       </div>
@@ -651,6 +769,9 @@ onUnmounted(() => {
             确认删除所选 {{ store.selection.length }} 项？将移入回收站。
           </n-popconfirm>
         </span>
+      </div>
+      <div v-if="authStore.isAdmin && resumeHint !== ''" class="upload-progress">
+        <span class="meta">{{ resumeHint }}</span>
       </div>
       <div v-if="uploadProgress !== null" class="upload-progress">
         <span class="meta">{{ uploadProgress.fileName }}（分块上传中）</span>
@@ -714,6 +835,14 @@ onUnmounted(() => {
                       :checked="store.selection.includes(row.path)"
                       @update:checked="(v: boolean) => store.toggleSelection(row.path, v)"
                     />
+                    <n-button
+                      v-if="row.entryType === 'directory'"
+                      size="tiny"
+                      quaternary
+                      @click="onArchiveDownload(row.path)"
+                    >
+                      打包下载
+                    </n-button>
                     <n-dropdown
                       v-if="authStore.isAdmin"
                       trigger="click"

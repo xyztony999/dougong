@@ -1,6 +1,6 @@
-// Package monitoring 存储层：监控模块的持久化设施。监控指标本身零持久化
-// （ADR-014 环形缓冲在内存），本包只承载**用户级视图偏好**（迁移 028 user_pref；
-// 首个消费者=监控概览卡片布局，d0-clarification-monitoring-layout-2026-12-10.md）。
+// Package monitoring 存储层：监控模块的持久化设施。监控指标历史仍不落库
+// （ADR-014 环形缓冲在内存）。本包承载用户级视图偏好（迁移 028 user_pref）
+// 与告警规则（迁移 030 monitoring_alert_rule）。告警事件不在本包。
 package monitoring
 
 import (

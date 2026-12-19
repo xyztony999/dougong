@@ -24,8 +24,13 @@ import type {
   DbUserRevokeResult,
   InstanceIdResult,
   InstanceListData,
+  KeyAppendPayload,
+  KeyDeletePayload,
+  KeyExpirePayload,
   KeyListData,
   KeyListQuery,
+  KeyMutationResult,
+  KeySetPayload,
   KeyTtlData,
   MongoDatabaseListData,
   MongoRoleResult,
@@ -57,10 +62,15 @@ import type {
   RedisSlowlogData,
   RescanResult,
   RowDeletePayload,
+  RowInsertPayload,
+  RowInsertResult,
   RowListData,
   RowListQuery,
   RowMutationResult,
   RowUpdatePayload,
+  SqlExecPayload,
+  SqlExecResult,
+  TableCreatePayload,
   TableDropPayload,
   TableListData,
   TableMutationResult,
@@ -332,6 +342,41 @@ export function rowUpdate(payload: RowUpdatePayload): Promise<RowMutationResult>
 /** rowDelete：行删除（WHERE 主键=旧值参数化；匹配 0 行 DBM_024 如实） */
 export function rowDelete(payload: RowDeletePayload): Promise<RowMutationResult> {
   return request<RowMutationResult>('/db/row/delete', { method: 'POST', body: payload })
+}
+
+/** tableCreate：建表。列类型只有整数、大整数、短文本、长文本、日期时间、小数、是否。 */
+export function tableCreate(payload: TableCreatePayload): Promise<TableMutationResult> {
+  return request<TableMutationResult>('/db/table/create', { method: 'POST', body: payload })
+}
+
+/** rowInsert：按列插入一行。 */
+export function rowInsert(payload: RowInsertPayload): Promise<RowInsertResult> {
+  return request<RowInsertResult>('/db/row/insert', { method: 'POST', body: payload })
+}
+
+/** sqlExec：执行一条语句。写语句由页面先确认。 */
+export function sqlExec(payload: SqlExecPayload): Promise<SqlExecResult> {
+  return request<SqlExecResult>('/db/sql/exec', { method: 'POST', body: payload })
+}
+
+/** redisKeySet：把键写成字符串。 */
+export function redisKeySet(payload: KeySetPayload): Promise<KeyMutationResult> {
+  return request<KeyMutationResult>('/db/key/set', { method: 'POST', body: payload })
+}
+
+/** redisKeyAppend：按类型追加。列表从末尾加，集合加成员，哈希写字段。 */
+export function redisKeyAppend(payload: KeyAppendPayload): Promise<KeyMutationResult> {
+  return request<KeyMutationResult>('/db/key/append', { method: 'POST', body: payload })
+}
+
+/** redisKeyDelete：删除键。页面必须先确认。 */
+export function redisKeyDelete(payload: KeyDeletePayload): Promise<KeyMutationResult> {
+  return request<KeyMutationResult>('/db/key/delete', { method: 'POST', body: payload })
+}
+
+/** redisKeyExpire：设置过期秒数。0 表示马上过期。 */
+export function redisKeyExpire(payload: KeyExpirePayload): Promise<KeyMutationResult> {
+  return request<KeyMutationResult>('/db/key/expire', { method: 'POST', body: payload })
 }
 
 /** ---- MongoDB 集合与文档治理（api v2.3 §4.8；v1.4 F4 增量；I-05 前置 engine=mongodb） ---- */

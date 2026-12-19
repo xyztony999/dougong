@@ -313,7 +313,11 @@ export const DBM_ERROR_TEXT: Readonly<Record<string, string>> = {
   DBM_026: '文档 JSON 非法',
   DBM_027: '文档已不存在',
   DBM_028: '系统库（admin/config/local）不可删除',
-  DBM_029: '数据库拒绝操作：当前账号权限不足'
+  DBM_029: '数据库拒绝操作：当前账号权限不足',
+  DBM_031: '同名表已存在',
+  DBM_032: '语句为空，或一次写了多条语句',
+  DBM_033: '语句执行失败',
+  DBM_034: '键操作失败'
 }
 
 /** ApiError.data（unknown）→ data.reason 收窄（DBM_003/012/013 失败原因如实展示，api 3.4） */
@@ -339,7 +343,7 @@ export function dbmErrorText(code: string, data: unknown): string | null {
   if (
     code === 'DBM_003' || code === 'DBM_005' || code === 'DBM_006' ||
     code === 'DBM_012' || code === 'DBM_013' || code === 'DBM_021' || code === 'DBM_023' ||
-    code === 'DBM_029'
+    code === 'DBM_029' || code === 'DBM_033' || code === 'DBM_034'
   ) {
     const reason = reasonOf(data)
     if (reason !== null) return `${base}：${reason}`
@@ -581,6 +585,87 @@ export interface RowMutationResult {
   database: string
   table: string
   pkValue: string
+  affected: number
+}
+
+/** 建表列。类型只允许这七种。 */
+export type TableColumnType = 'int' | 'bigint' | 'varchar' | 'text' | 'datetime' | 'decimal' | 'bool'
+
+export interface TableColumnInput {
+  name: string
+  type: TableColumnType
+  length?: number
+  precision?: number
+  scale?: number
+  nullable: boolean
+  primaryKey: boolean
+}
+
+export interface TableCreatePayload {
+  instanceId: number
+  database: string
+  table: string
+  columns: TableColumnInput[]
+}
+
+export interface RowInsertPayload {
+  instanceId: number
+  database: string
+  table: string
+  values: Record<string, string | null>
+}
+
+export interface RowInsertResult {
+  instanceId: number
+  database: string
+  table: string
+  affected: number
+}
+
+export interface KeySetPayload {
+  instanceId: number
+  key: string
+  value: string
+}
+
+export interface KeyAppendPayload {
+  instanceId: number
+  key: string
+  type: 'list' | 'set' | 'hash'
+  value: string
+  field?: string
+}
+
+export interface KeyDeletePayload {
+  instanceId: number
+  key: string
+}
+
+export interface KeyExpirePayload {
+  instanceId: number
+  key: string
+  ttlSec: number
+}
+
+export interface KeyMutationResult {
+  instanceId: number
+  key: string
+  affected: number
+}
+
+export interface SqlExecPayload {
+  instanceId: number
+  database: string
+  sql: string
+}
+
+export interface SqlExecResult {
+  instanceId: number
+  database: string
+  kind: 'query' | 'exec'
+  columns: string[]
+  rows: Array<Array<string | number | boolean | null>>
+  truncated: boolean
   affected: number
 }
 
@@ -840,6 +925,6 @@ export const DBTOOL_LINKAGE_HINT_PASSWORD =
   '已部署的数据库工具下次打开时将自动使用新密码'
 
 export function toolLinkageHintFor(engine: DbEngine, kind: 'creds' | 'password'): string | null {
-  if (engine === 'redis') return null
+  if (engine === 'redis' || engine === 'postgres') return null
   return kind === 'creds' ? DBTOOL_LINKAGE_HINT_CREDS : DBTOOL_LINKAGE_HINT_PASSWORD
 }

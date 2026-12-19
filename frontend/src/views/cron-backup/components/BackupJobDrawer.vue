@@ -62,12 +62,18 @@ const formRef = ref<FormInst | null>(null)
 const submitting = ref(false)
 const form = reactive({
   name: '',
-  targetType: 'local' as 'local' | 'rsync',
+  targetType: 'local' as 'local' | 'rsync' | 's3',
   localPath: '',
   rsyncHost: '',
   rsyncUser: '',
   rsyncPort: null as number | null,
   rsyncPath: '',
+  s3Endpoint: '',
+  s3Bucket: '',
+  s3Region: '',
+  s3AccessKey: '',
+  s3Secret: '',
+  s3SecretSet: false,
   retentionCount: RETENTION_DEFAULT,
   scheduleCron: ''
 })
@@ -221,6 +227,25 @@ function buildTargetConfig(): BackupTargetConfig | null {
   if (form.targetType === 'local') {
     return form.localPath.trim() !== '' ? { path: form.localPath.trim() } : null
   }
+  if (form.targetType === 's3') {
+    if (
+      form.s3Endpoint.trim() === '' ||
+      form.s3Bucket.trim() === '' ||
+      form.s3Region.trim() === '' ||
+      form.s3AccessKey.trim() === ''
+    ) {
+      return null
+    }
+    if (form.s3Secret.trim() === '' && !form.s3SecretSet) return null
+    const secret = form.s3Secret.trim()
+    return {
+      endpoint: form.s3Endpoint.trim(),
+      bucket: form.s3Bucket.trim(),
+      region: form.s3Region.trim(),
+      accessKey: form.s3AccessKey.trim(),
+      ...(secret !== '' ? { secret } : {})
+    }
+  }
   if (form.rsyncHost.trim() === '' || form.rsyncUser.trim() === '' || form.rsyncPath.trim() === '') {
     return null
   }
@@ -301,12 +326,20 @@ function applyDetail(d: BackupJobDetailData): void {
   sourceRows.value = rows.length > 0 ? rows : [{ kind: 'site_dir', paths: [] }]
   // targetConfig 按 targetType 还原（rsync 形态恒含 port——服务端已把缺省归一 22，直填）
   const c = d.targetConfig
+  form.s3Secret = ''
+  form.s3SecretSet = false
   if (d.targetType === 'rsync' && 'host' in c) {
     form.rsyncHost = c.host
     form.rsyncUser = c.user
     form.rsyncPort = c.port ?? null
     form.rsyncPath = c.path
-  } else {
+  } else if (d.targetType === 's3' && 'bucket' in c) {
+    form.s3Endpoint = c.endpoint
+    form.s3Bucket = c.bucket
+    form.s3Region = c.region
+    form.s3AccessKey = c.accessKey
+    form.s3SecretSet = c.secretSet === true
+  } else if ('path' in c) {
     form.localPath = c.path
   }
 }
@@ -324,6 +357,12 @@ watch(show, (v) => {
   form.rsyncUser = ''
   form.rsyncPort = null
   form.rsyncPath = ''
+  form.s3Endpoint = ''
+  form.s3Bucket = ''
+  form.s3Region = ''
+  form.s3AccessKey = ''
+  form.s3Secret = ''
+  form.s3SecretSet = false
   form.retentionCount = RETENTION_DEFAULT
   form.scheduleCron = ''
   sourceRows.value = [{ kind: 'site_dir', paths: [] }]
@@ -518,6 +557,7 @@ function handleError(e: unknown): void {
             <n-radio-group v-model:value="form.targetType">
               <n-radio value="local">本地目录</n-radio>
               <n-radio value="rsync">rsync 远程</n-radio>
+              <n-radio value="s3">对象存储</n-radio>
             </n-radio-group>
           </n-form-item>
           <template v-if="form.targetType === 'local'">
@@ -529,6 +569,36 @@ function handleError(e: unknown): void {
                 clearable
               />
             </n-form-item>
+          </template>
+          <template v-else-if="form.targetType === 's3'">
+            <n-form-item label="服务地址">
+              <n-input
+                v-model:value="form.s3Endpoint"
+                class="mono-input"
+                placeholder="https://s3.oss-cn-hangzhou.aliyuncs.com"
+                clearable
+              />
+            </n-form-item>
+            <n-form-item label="存储桶">
+              <n-input v-model:value="form.s3Bucket" placeholder="例如 demo-bucket" clearable />
+            </n-form-item>
+            <n-form-item label="地域">
+              <n-input v-model:value="form.s3Region" placeholder="例如 oss-cn-hangzhou" clearable />
+            </n-form-item>
+            <n-form-item label="访问密钥 ID">
+              <n-input v-model:value="form.s3AccessKey" class="mono-input" clearable />
+            </n-form-item>
+            <n-form-item label="访问密钥 Secret">
+              <n-input
+                v-model:value="form.s3Secret"
+                type="password"
+                show-password-on="click"
+                :placeholder="form.s3SecretSet ? '已保存，留空则不修改' : '只在保存时提交，之后不再显示'"
+              />
+            </n-form-item>
+            <div class="hint">
+              目录按路径、大小和修改时间增量上传到新的一代；数据库每次全量导出。密钥加密保存，不会回显。兼容阿里云 OSS 的 S3 接口。
+            </div>
           </template>
           <template v-else>
             <n-form-item label="主机 host" path="rsyncHost">

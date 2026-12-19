@@ -45,7 +45,7 @@ type Service struct {
 	taskOutput *outputRing      // 采集回调（worker 内存态 ring 挂钩，D-08）
 	bootstrap  BootstrapGateway // db-mgmt 安装后配置就绪 OHS（v1.2，D-15；nil=未装配）
 	cfs        configFS         // 配置文件 IO（测试注入；生产 os/exec）
-	pinVersion sync.Map         // taskID → 指定版本（面板重启时在途任务会标 failed，不必落库）
+	taskPins   sync.Map         // taskID → taskPin（指定版本 / 跨大版本 / 清数据路径；面板重启时在途任务会标 failed，不必落库）
 	upgCache   *upgradeCache    // C5 新版本检测结论缓存（D-24：TTL 600s + 单飞合并）
 	// panelUsage 面板依赖包卸载警示的在用判定读契约（v1.9 D-30；nil=未装配 →
 	// 保守按在用）。启动期经 SetPanelUsage 注入，其后只读。
@@ -118,8 +118,10 @@ var Catalog = []CatalogEntry{
 		UnitByFamily: map[string]string{"apt": "mysql.service", "dnf": "mysqld.service", "yum": "mysqld.service"},
 		PkgByFamily: map[string][]string{
 			// W3 拍板：MySQL 官方源不代配；检测兼容 mysql-community-server 自装形态。
-			"apt": {"mysql-server", "mysql-community-server"},
-			"dnf": {"mysql-server", "mysql-community-server"}, "yum": {"mysql-server", "mysql-community-server"}}},
+			// mariadb-server 只作已装探测（发行版默认 MariaDB）。安装仍取首选 mysql-server。
+			"apt": {"mysql-server", "mysql-community-server", "mariadb-server"},
+			"dnf": {"mysql-server", "mysql-community-server", "mariadb-server"},
+			"yum": {"mysql-server", "mysql-community-server", "mariadb-server"}}},
 	{Type: storeenv.EnvRedis, DisplayName: "Redis",
 		Description:  "Redis 内存数据库",
 		UnitByFamily: map[string]string{"apt": "redis-server.service", "dnf": "redis.service", "yum": "redis.service"},
@@ -172,7 +174,20 @@ var Catalog = []CatalogEntry{
 		ExtraPkgsByFamily: map[string][]string{
 			"apt": {"python3-venv", "python3-pip"},
 			"dnf": {"python3-pip"}, "yum": {"python3-pip"}}},
+	// v0.8 PostgreSQL：发行版仓库包，不代配第三方源（与 MySQL 同口径）。
+	// apt 的服务器元包就是 postgresql。dnf/yum 上 postgresql 只是客户端，
+	// 装它起不了服务，所以安装首选 postgresql-server。
+	{Type: envPostgreSQL, DisplayName: "PostgreSQL",
+		Description:  "PostgreSQL 数据库服务器",
+		UnitByFamily: map[string]string{"apt": "postgresql.service", "dnf": "postgresql.service", "yum": "postgresql.service"},
+		PkgByFamily: map[string][]string{
+			"apt": {"postgresql"},
+			"dnf": {"postgresql-server"},
+			"yum": {"postgresql-server"}}},
 }
+
+// envPostgreSQL 环境目录取值（迁移 034 起任务台账可以记录它）。
+const envPostgreSQL = storeenv.EnvPostgreSQL
 
 // CatalogByType 目录索引。
 func CatalogByType(envType string) *CatalogEntry {
@@ -248,6 +263,9 @@ func (s *Service) EnvStatus(ctx context.Context, envType string) (installed bool
 // 返回映射全名（下发供呈现，操作时 systemd 如实报 ENV_006）。
 func (s *Service) unitFor(ctx context.Context, e *CatalogEntry, family string) (unit string, detail sysd.UnitDetail, ok bool) {
 	lit := e.UnitByFamily[family]
+	if alt := s.mariadbUnit(ctx, e, family); alt != "" {
+		lit = alt
+	}
 	var litDetail sysd.UnitDetail
 	litErr := true
 	if lit != "" {
@@ -346,6 +364,9 @@ func (s *Service) EnvList(ctx context.Context) (*EnvListData, error) {
 				item.Installed = &installed
 			}
 		}
+		if item.Installed != nil && *item.Installed {
+			item.DisplayName = s.mysqlDisplayName(ctx, e, ch.Family)
+		}
 		if unit, d, ok := s.unitFor(ctx, e, ch.Family); unit != "" {
 			item.UnitName = unit
 			if ok {
@@ -397,7 +418,7 @@ func (s *Service) Install(ctx context.Context, actor *authsvc.Identity, envType,
 		return nil, err
 	}
 	if version != "" {
-		s.pinVersion.Store(taskID, version)
+		s.rememberPin(taskID, taskPin{Version: version})
 	}
 	s.dispatchWorker(taskID)
 	return &TaskCreatedData{TaskID: taskID, Action: action}, nil

@@ -29,6 +29,7 @@ import {
 import { formatDateTime } from '@/utils/format'
 import { ConnStateTag, EngineTag, identityText } from '../render'
 import RowEditModal from './components/RowEditModal.vue'
+import RowInsertModal from './components/RowInsertModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -103,6 +104,7 @@ const rows = ref<TableRow[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(BROWSE_PAGE_SIZE_DEFAULT)
+const insertShow = ref(false)
 const rowsLoading = ref(false)
 const rowsGeneratedAt = ref<string | null>(null)
 
@@ -375,7 +377,9 @@ onMounted(() => {
           <template v-if="authStore.isAdmin">
             <div class="toolbar">
               <n-button size="small" :loading="rowsLoading" @click="loadRows()">刷新</n-button>
-              <!-- 本轮无「插入行」入口（OUT-12） -->
+              <n-button size="small" type="primary" :disabled="structure === null" @click="insertShow = true">
+                插入一行
+              </n-button>
               <span class="meta">快照时间 {{ formatDateTime(rowsGeneratedAt) }}</span>
             </div>
             <n-data-table
@@ -430,6 +434,14 @@ onMounted(() => {
       </n-tabs>
     </n-card>
 
+    <row-insert-modal
+      v-model:show="insertShow"
+      :instance-id="instanceId"
+      :database="database"
+      :table="tableName"
+      :structure="structure"
+      @inserted="loadRows"
+    />
     <!-- 5.12 行编辑弹窗（admin，singlePk=true 入口） -->
     <RowEditModal
       v-model:show="editShow"

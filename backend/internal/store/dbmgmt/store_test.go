@@ -33,6 +33,28 @@ func newTestStore(t *testing.T) *Store {
 	return New(db)
 }
 
+func TestPostgresEngineRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	inst := sampleInstance("postgres|tcp:localhost:5432")
+	inst.Engine = EnginePostgres
+	inst.Port = intPtr(5432)
+	tx, err := s.BeginTx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Instance().UpsertDiscovered(ctx, inst, ConnStateReachable, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Instance().GetByIdentity(ctx, inst.IdentityKey)
+	if err != nil || got == nil || got.Engine != EnginePostgres {
+		t.Fatalf("postgres row: %+v %v", got, err)
+	}
+}
+
 func strPtr(s string) *string { return &s }
 func intPtr(i int) *int       { return &i }
 

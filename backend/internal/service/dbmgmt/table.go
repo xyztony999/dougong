@@ -24,9 +24,12 @@ import (
 
 // TableList GET /db/table/list：表清单实况投影（元数据两角色，D-24）。
 func (s *Service) TableList(ctx context.Context, instanceID, database string) (*TableListData, error) {
-	_, t, c, err := s.governTarget(ctx, instanceID, familyMySQL)
+	inst, t, c, err := s.governRelational(ctx, instanceID)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		return s.postgresTableList(ctx, t, c, database)
 	}
 	if err := validateDatabaseName(database); err != nil {
 		return nil, err
@@ -51,9 +54,12 @@ func (s *Service) TableList(ctx context.Context, instanceID, database string) (*
 // TableStructure GET /db/table/structure：表结构实况投影 + 单列主键派生
 // （元数据两角色；singlePk/pkColumn 为前端行写入口禁用判定同源，I-10）。
 func (s *Service) TableStructure(ctx context.Context, instanceID, database, table string) (*TableStructureData, error) {
-	_, t, c, err := s.governTarget(ctx, instanceID, familyMySQL)
+	inst, t, c, err := s.governRelational(ctx, instanceID)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		return s.postgresTableStructure(ctx, t, c, database, table)
 	}
 	cols, err := s.tableColumns(ctx, t, c, database, table)
 	if err != nil {
@@ -65,13 +71,16 @@ func (s *Service) TableStructure(ctx context.Context, instanceID, database, tabl
 // TableRows GET /db/row/list：行数据分页（JSON_OBJECT 逐行聚合通道 D-22；
 // admin 专属——行数据属数据内容取出，I-11/D-24 路由层承载）。
 func (s *Service) TableRows(ctx context.Context, instanceID, database, table, pageRaw, pageSizeRaw string) (*RowListData, error) {
-	_, t, c, err := s.governTarget(ctx, instanceID, familyMySQL)
+	inst, t, c, err := s.governRelational(ctx, instanceID)
 	if err != nil {
 		return nil, err
 	}
 	page, pageSize, err := parsePagination(pageRaw, pageSizeRaw, TablePageDefault, TablePageLimit)
 	if err != nil {
 		return nil, err
+	}
+	if storedb.IsPostgresEngine(inst.Engine) {
+		return s.postgresTableRows(ctx, t, c, database, table, page, pageSize)
 	}
 	cols, err := s.tableColumns(ctx, t, c, database, table)
 	if err != nil {
