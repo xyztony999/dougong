@@ -107,6 +107,7 @@ import (
 	storefileman "github.com/dougong/dougong/internal/store/fileman"
 	storemon "github.com/dougong/dougong/internal/store/monitoring"
 	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
 
 	"github.com/gin-gonic/gin"
@@ -569,8 +570,18 @@ func run(args []string) error {
 	})
 	appSvc.RecoverInFlight(ctx)
 
-	// v0.8 一键部署：模板编译进二进制，启动走本机 docker compose up。
-	quickDeploy := quicksvc.NewQuickDeploy(composeRunner, auditSvc)
+	// 一键部署应用目录（api-app-mgmt v1.7）：内置 8 模板编译进二进制；
+	// 数据库配套复用 dbSvc（建库/建用户/授权/清理），自动建站与 HTTPS 复用
+	// 复用 siteSvc，compose 走 composeRunner，登记表 quick_deploy_app（迁移 035）。
+	quickStore := storequick.New(db)
+	quickDeploy := quicksvc.NewQuickDeploy(
+		composeRunner,
+		quicksvc.AdaptDatabaseProvisioner(dbSvc),
+		quicksvc.AdaptAutoSite(siteSvc),
+		quickStore,
+		auditSvc,
+		quicksvc.WithPanelDataDir(panelDataDir),
+	)
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "quick-deploy", Title: "一键部署", Path: "/deploy",
 			Icon: "container", Order: 820, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
