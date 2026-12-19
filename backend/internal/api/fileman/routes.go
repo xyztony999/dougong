@@ -28,8 +28,9 @@ func NewModule(auth *authsvc.Service, svc *filemansvc.Service) *Module {
 // Prefix 挂载前缀 /files（api §3.1 域段）。
 func (m *Module) Prefix() string { return "/files" }
 
-// Register 注册接口（§3.3 权限矩阵：读组两角色含目录打包下载与回收站设置；
-// 分块状态 admin 只读；写组 admin 专属 + CSRF。readonly 越界由 RoleRequired
+// Register 注册接口（§3.3 权限矩阵：读组两角色含回收站设置；目录打包下载与
+// 单文件下载同为数据取出，归 admin 读组（ADR-018 只读禁上传下载）；分块状态
+// admin 只读；写组 admin 专属 + CSRF。readonly 越界由 RoleRequired
 // 拦截返回 AUTH_008，接口层不自建权限分支）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
@@ -38,7 +39,6 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	both := rg.Group("", middleware.AuthRequired(m.auth),
 		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
 	both.GET("/entry/list", m.h.List)
-	both.GET("/entry/archive-download", m.h.ArchiveDownload)
 	both.GET("/trash/list", m.h.TrashList)
 	both.GET("/trash/cleanup", m.h.TrashCleanupGet)
 
@@ -47,6 +47,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 		middleware.RequireRole(authsvc.RoleAdmin))
 	adminRead.GET("/path-scope/get", m.h.ScopeGet)
 	adminRead.GET("/entry/download", m.h.Download)
+	adminRead.GET("/entry/archive-download", m.h.ArchiveDownload)
 	adminRead.GET("/entry/content", m.h.Content)
 	adminRead.GET("/system-accounts/list", m.h.SystemAccounts)
 	adminRead.GET("/upload/chunk-status", m.h.ChunkStatus)

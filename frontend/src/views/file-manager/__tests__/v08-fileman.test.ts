@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/http'
+import indexSource from '../index.vue?raw'
 import { fileActionError } from '../errors'
 import {
   findChunkSession,
@@ -10,6 +13,11 @@ import {
   type KeyValueStorage
 } from '../chunk-resume'
 import { trashCleanupDaysError, trashCleanupSummary } from '../trash-cleanup-text'
+
+const routes = readFileSync(
+  path.resolve(__dirname, '../../../../../backend/internal/api/fileman/routes.go'),
+  'utf8'
+)
 
 class MemoryStorage implements KeyValueStorage {
   private data = new Map<string, string>()
@@ -102,5 +110,31 @@ describe('打包下载超限提示', () => {
       })
     )
     expect(info?.text).toBe('保留天数须在 1 到 90 之间')
+  })
+})
+
+describe('打包下载只给管理员', () => {
+  it('后端：目录打包下载和单文件下载同在仅管理员的读组', () => {
+    expect(routes).toContain(`adminRead.GET("/entry/download", m.h.Download)`)
+    expect(routes).toContain(`adminRead.GET("/entry/archive-download", m.h.ArchiveDownload)`)
+    expect(routes).not.toContain('both.GET("/entry/archive-download"')
+  })
+
+  it('前端：工具栏、图标卡片、名称列三处入口都只在管理员下出现', () => {
+    const template = indexSource.slice(indexSource.indexOf('<template>'))
+    const tags = template.match(/<n-button\b[^>]*>/g) ?? []
+    const archiveTags = tags.filter((tag) => tag.includes('onArchiveDownload'))
+    expect(archiveTags).toHaveLength(2)
+    for (const tag of archiveTags) expect(tag).toContain('v-if="authStore.isAdmin')
+
+    const render = indexSource.slice(
+      indexSource.indexOf('function renderName'),
+      indexSource.indexOf('const columns')
+    )
+    const gate = render.indexOf('if (authStore.isAdmin) {')
+    const call = render.indexOf('onArchiveDownload(row.path)')
+    expect(gate).toBeGreaterThan(-1)
+    expect(call).toBeGreaterThan(gate)
+    expect(call - gate).toBeLessThan(200)
   })
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 文件管理列表页（PageSpec 第 4 节，路由 /files）。
- * admin 全功能；readonly 子集（ADR-018 负空间：无工具栏写按钮/无选择列/无操作列/
+ * admin 全功能；readonly 子集（ADR-018 负空间：无工具栏写按钮/无打包下载/无选择列/无操作列/
  * 无拖拽监听/名称列 file 点击无动作——20 个 ✗ 接口无入口）。
  * 刷新纪律（D-03）：手动 + 操作驱动无轮询；内容类操作成功重拉、元数据类（chmod/chown）行直更。
  * 上传管线（4.5，D-04/D-10）：≤5MiB 直传、>5MiB 逐文件分块（chunk-init→chunk×n→chunk-complete）。
@@ -513,19 +513,25 @@ function renderName(row: FileEntry): ReturnType<typeof h> {
   const wrap = (children: ReturnType<typeof h>[]): ReturnType<typeof h> =>
     h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0 } }, children)
   if (row.entryType === 'directory') {
-    return wrap([
+    const children: ReturnType<typeof h>[] = [
       iconNode,
       h(
         NButton,
         { text: true, type: 'primary', onClick: () => void store.navigate(row.path) },
         { default: () => row.name }
-      ),
-      h(
-        NButton,
-        { text: true, size: 'tiny', onClick: () => void onArchiveDownload(row.path) },
-        { default: () => '打包下载' }
       )
-    ])
+    ]
+    // 打包下载是数据取出，和单文件下载一样只给 admin（ADR-018）
+    if (authStore.isAdmin) {
+      children.push(
+        h(
+          NButton,
+          { text: true, size: 'tiny', onClick: () => void onArchiveDownload(row.path) },
+          { default: () => '打包下载' }
+        )
+      )
+    }
+    return wrap(children)
   }
   if (row.entryType === 'symlink') {
     // 链接图标（紫）+ 名称尾注「→ 目标」；不展开目标（api 4.2.4）
@@ -746,6 +752,7 @@ onUnmounted(() => {
             </n-button>
           </template>
           <n-button
+            v-if="authStore.isAdmin"
             size="small"
             :loading="archiveDownloading"
             :disabled="store.resolvedPath === null"
@@ -836,7 +843,7 @@ onUnmounted(() => {
                       @update:checked="(v: boolean) => store.toggleSelection(row.path, v)"
                     />
                     <n-button
-                      v-if="row.entryType === 'directory'"
+                      v-if="authStore.isAdmin && row.entryType === 'directory'"
                       size="tiny"
                       quaternary
                       @click="onArchiveDownload(row.path)"

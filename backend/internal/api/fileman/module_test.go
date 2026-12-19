@@ -483,8 +483,11 @@ func TestV08ChunkStatusTrashCleanupAndArchiveDownload(t *testing.T) {
 	}
 
 	writeFileT(t, filepath.Join(app.root, "pack.txt"), "packed")
+	// 目录打包下载是数据取出：readonly 越界被拦（ADR-018），admin 才能下载。
+	env = app.doJSON(t, ro, "GET", "/files/entry/archive-download?path="+app.root, nil)
+	wantCode(t, env, "AUTH_008")
 	req, _ := http.NewRequest("GET", app.ts.URL+"/files/entry/archive-download?path="+app.root, nil)
-	req.Header.Set("Cookie", authsvc.SessionCookieName+"="+ro.cookie)
+	req.Header.Set("Cookie", authsvc.SessionCookieName+"="+admin.cookie)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("archive download: %v", err)
@@ -497,7 +500,7 @@ func TestV08ChunkStatusTrashCleanupAndArchiveDownload(t *testing.T) {
 	if cd := resp.Header.Get("Content-Disposition"); !strings.Contains(cd, ".tar.gz") {
 		t.Fatalf("content-disposition = %q", cd)
 	}
-	env = app.doJSON(t, ro, "GET", "/files/entry/archive-download?path="+filepath.Join(app.root, "pack.txt"), nil)
+	env = app.doJSON(t, admin, "GET", "/files/entry/archive-download?path="+filepath.Join(app.root, "pack.txt"), nil)
 	wantCode(t, env, "FILE_012")
 }
 
