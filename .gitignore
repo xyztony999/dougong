@@ -2,6 +2,7 @@
 .zcode/
 .mimosa/
 .claude/
+.cursor/
 
 # —— 前端构建与依赖 ——
 frontend/node_modules/
