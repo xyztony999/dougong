@@ -541,7 +541,7 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = local
  * 「审计动作码中文释义」177 码全量；v0.7 Gate 1 W-01 落实 170 码，v0.7.0 补发 W-06 随
  * api v2.5 增至 173——+panel-core 面板证书生命周期三码；v0.7.1 随 api v2.6 增至 177——
  * +env-mgmt 包与扩展管理四码；PageSpec account-auth 第 3 节
- * auditActionLabel 行）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
+ * auditActionLabel 行；v2.8 增至 180——+app-mgmt 一键部署应用目录三码）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
  * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
 export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRecord({
@@ -702,6 +702,10 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   app_site_linked: '创建应用站点', // app-mgmt / docker-mgmt 双模块同码（字典单行登记）
   app_task_finished: '结束应用任务',
   app_task_started: '发起应用任务',
+  // app-mgmt 一键部署应用目录（api-account-auth.md v2.8 字典 177→180）
+  quick_deploy_app_created: '部署应用',
+  quick_deploy_app_operated: '操作已部署应用',
+  quick_deploy_app_removed: '移除已部署应用',
   // docker-mgmt（22+1：app_site_linked 见上，双模块同码单行）
   app_created: '新建面板应用',
   app_deleted: '删除面板应用',
@@ -905,6 +909,17 @@ export type AppRuntime = 'python' | 'node'
 export const APP_RUNTIME: Record<AppRuntime, DictItem> = localized({
   python: { label: 'Python', tag: 'info' },
   node: { label: 'Node', tag: 'default' }
+})
+
+/** deploy_app_status（api-app-mgmt.md v1.7 增量 v1.7；04-business-enum.md 入池）：
+ *  已部署应用列表状态（实时推导，不落库）——运行中/部分运行/已停止/已丢失/不可用。 */
+export type DeployAppStatus = 'running' | 'partial' | 'stopped' | 'missing' | 'unavailable'
+export const DEPLOY_APP_STATUS: Record<DeployAppStatus, DictItem> = localized({
+  running: { label: '运行中', tag: 'success' },
+  partial: { label: '部分运行', tag: 'warning' },
+  stopped: { label: '已停止', tag: 'default' },
+  missing: { label: '已丢失', tag: 'error' },
+  unavailable: { label: '不可用', tag: 'default' }
 })
 
 /** app_health_status（v0.7 C6，api-app-mgmt v1.6 D-19/D-20，与池/api/前端三方 S8 同值）：

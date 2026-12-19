@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { hostPortOk, projectNameOk } from '@/views/deploy/check'
+import { validateDeployDirectory, validateDeployPort } from '@/views/deploy/check'
 import { namespaceOk } from '@/views/k8s/check'
 
-describe('一键部署表单', () => {
-  it('接受合法目录名和端口', () => {
-    expect(projectNameOk('/opt/whoami')).toBe(true)
-    expect(projectNameOk('D:\\opt\\nginx-demo')).toBe(true)
-    expect(projectNameOk('/opt/MyApp')).toBe(false)
-    expect(projectNameOk('/')).toBe(false)
-    expect(hostPortOk(8080)).toBe(true)
-    expect(hostPortOk(0)).toBe(false)
-    expect(hostPortOk(65536)).toBe(false)
+describe('一键部署表单（v1.5 增量：目录/端口预校验）', () => {
+  it('安装目录：非空、绝对路径、目录名合法', () => {
+    expect(validateDeployDirectory('/opt/whoami')).toBeNull()
+    expect(validateDeployDirectory('/opt/dougong-apps/wordpress')).toBeNull()
+    expect(validateDeployDirectory('')).not.toBeNull()
+    expect(validateDeployDirectory('opt/whoami')).not.toBeNull()
+    expect(validateDeployDirectory('/opt/MyApp')).not.toBeNull()
+    expect(validateDeployDirectory('/')).not.toBeNull()
+    expect(validateDeployPort(8080)).toBeNull()
+    expect(validateDeployPort(1)).toBeNull()
+    expect(validateDeployPort(65535)).toBeNull()
+    expect(validateDeployPort(0)).not.toBeNull()
+    expect(validateDeployPort(65536)).not.toBeNull()
+    expect(validateDeployPort(80.5)).not.toBeNull()
+    expect(validateDeployPort(null)).not.toBeNull()
   })
 })
 

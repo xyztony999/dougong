@@ -1,8 +1,9 @@
 /**
  * 审计动作码中文释义字典测试（v0.7 Gate 1 W-01 落实；v0.7.0 补发 Gate 1 W-06 同值钉死基线
- * 随 api-account-auth.md v2.5 字典 170→173；v0.7.1 随 api v2.6 包与扩展管理四码 173→177）：
- * 唯一数据源 = api-account-auth.md v2.6 §3.4「审计动作码中文释义」177 码全量——
- * 计数（177）、模块分组前缀计数、锚点释义逐字对齐字典（含面板证书生命周期三码、包与扩展管理四码）、
+ * 随 api-account-auth.md v2.5 字典 170→173；v0.7.1 随 api v2.6 包与扩展管理四码 173→177；
+ * v0.8 一键部署应用目录随 api v2.8 三码 177→180）：
+ * 唯一数据源 = api-account-auth.md v2.8 §3.4「审计动作码中文释义」180 码全量——
+ * 计数（180）、模块分组前缀计数、锚点释义逐字对齐字典（含面板证书生命周期三码、包与扩展管理四码、一键部署三码）、
  * 既有各轮登记码全部仍在（合并不丢失）、释义文案卫生（非空、无错误码字样、无感叹号/emoji）。
  */
 import { describe, expect, it } from 'vitest'
@@ -16,7 +17,8 @@ const MODULE_TOTALS: ReadonlyArray<{ prefix: string; count: number; note: string
   { prefix: 'firewall_', count: 8, note: 'firewall 8' },
   { prefix: 'terminal_', count: 2, note: 'terminal 2' },
   { prefix: 'env_', count: 16, note: 'env-mgmt 16（v0.7.1 包与扩展管理 +4）' },
-  { prefix: 'file_', count: 11, note: 'file-manager file_ 前缀 11' }
+  { prefix: 'file_', count: 11, note: 'file-manager file_ 前缀 11' },
+  { prefix: 'quick_deploy_', count: 3, note: 'app-mgmt 一键部署应用目录 3（v0.8.x 增量）' }
 ]
 
 /** account-auth 本模块 20 码（字典前 20 行） */
@@ -28,12 +30,12 @@ const ACCOUNT_AUTH_CODES: readonly string[] = [
   'webauthn_registered'
 ]
 
-describe('审计动作码字典（api-account-auth.md v2.6 §3.4，177 码）', () => {
-  it('全量 177 码：键数与 AUDIT_ACTION_CODES 一致且无重复', () => {
+describe('审计动作码字典（api-account-auth.md v2.8 §3.4，180 码）', () => {
+  it('全量 180 码：键数与 AUDIT_ACTION_CODES 一致且无重复', () => {
     const keys = Object.keys(AUDIT_ACTION_TEXT)
-    expect(keys.length).toBe(177)
+    expect(keys.length).toBe(180)
     expect(new Set(keys).size).toBe(keys.length)
-    expect(AUDIT_ACTION_CODES.length).toBe(177)
+    expect(AUDIT_ACTION_CODES.length).toBe(180)
   })
 
   it('模块分组前缀计数与字典表一致', () => {
@@ -87,6 +89,10 @@ describe('审计动作码字典（api-account-auth.md v2.6 §3.4，177 码）', 
     expect(AUDIT_ACTION_TEXT.env_package_upgrade_started).toBe('开始升级包')
     expect(AUDIT_ACTION_TEXT.env_package_uninstall_started).toBe('开始卸载包')
     expect(AUDIT_ACTION_TEXT.env_package_task_finished).toBe('结束包操作任务')
+    // v0.8 一键部署应用目录三码（api-app-mgmt.md v1.7 / api-account-auth.md v2.8，释义逐字）
+    expect(AUDIT_ACTION_TEXT.quick_deploy_app_created).toBe('部署应用')
+    expect(AUDIT_ACTION_TEXT.quick_deploy_app_operated).toBe('操作已部署应用')
+    expect(AUDIT_ACTION_TEXT.quick_deploy_app_removed).toBe('移除已部署应用')
   })
 
   it('其它轮次已登记的既有码全部仍在（合并不丢失）', () => {

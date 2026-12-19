@@ -101,10 +101,6 @@ export default defineConfig({
         target: backendAddr,
         changeOrigin: true
       },
-      '/deploy': {
-        target: backendAddr,
-        changeOrigin: true
-      },
       '/k8s': {
         target: backendAddr,
         changeOrigin: true
