@@ -1,8 +1,8 @@
 /**
- * 三主题设计令牌（v0.8.0 换肤，visual-theme-reskin-2026-12-19.md v2.0 §2–§5）——唯一事实源。
+ * 三主题设计令牌（visual-theme-reskin-2026-12-19.md v2.2 §2–§5）——唯一事实源。
  * 三套配色主题（Palette）× 暗/亮两套模式 = 6 套 TokenSet，逐值取自规格 §3–§5：
- *   - wood   木构 · 暖调（暗 #17130F 底 / 亮暖纸底）
- *   - indigo 靛蓝 · 冷调（预装默认；暗 #0F1520 底 / 亮冷白底）
+ *   - wood   木构 · 暖调（暗 #151413 暖炭底 / 亮暖纸底）
+ *   - indigo 靛蓝 · 冷调（预装默认；暗 #12141A 冷炭底 / 亮冷白底）
  *   - bright 明亮 · 青绿（暗 #12161B 镜像 / 亮 #F5F6F8 底）
  * 同一份 TokenSet 驱动两个出口（程序化生成，永不漂移）：
  *   1. Naive UI themeOverrides（getThemeOverrides(palette, mode)）；
@@ -61,7 +61,7 @@ const METRICS = {
 } as const
 
 /* ------------------------------------------------------------------ */
-/* 令牌表（visual-theme-reskin-2026-12-19.md v2.0 §3–§5 逐值落实）        */
+/* 令牌表（visual-theme-reskin-2026-12-19.md v2.2 §3–§5 逐值落实）        */
 /* ------------------------------------------------------------------ */
 
 /** 三套配色主题（按账号偏好存 user_pref panel.palette；无记录 = indigo 预装默认） */
@@ -105,27 +105,27 @@ export interface TokenSet {
 
 /** 3 主题 × 暗/亮 = 6 套令牌（规格 §3 / §4 / §5 逐值） */
 export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
-  // A 木构 · 暖调（2026-12-19 微调：暖纸底 / 胡桃棕主色 / 木色层次更分明）
+  // A 木构 · 暖调（暗：中性暖炭底 + 黄铜主色 + 暗漆红胶囊；亮：暖纸底）
   wood: {
     dark: {
-      surface0: '#1A1511',
-      surface1: '#231C16',
-      surface2: '#2D251D',
-      surface3: 'rgba(242,235,223,0.06)',
-      line: '#423728',
-      text1: '#F2ECE1',
-      text2: '#C0B39F',
-      text3: '#8C7F6C',
+      surface0: '#151413',
+      surface1: '#1E1C19',
+      surface2: '#292622',
+      surface3: 'rgba(240,234,223,0.07)',
+      line: '#3A352E',
+      text1: '#F1EDE5',
+      text2: '#B8B1A4',
+      text3: '#888175',
       run: '#5DC192',
-      warn: '#E4AA5A',
-      stop: '#DB6C56',
-      idle: '#8C7F6C',
-      primary: '#D6A563',
-      primaryHover: '#E8BA7C',
-      primaryPressed: '#BC8B4D',
-      accentNav: '#B8472F',
+      warn: '#E3AE5F',
+      stop: '#DB6E5A',
+      idle: '#888175',
+      primary: '#C18D57',
+      primaryHover: '#D19E68',
+      primaryPressed: '#AB7A47',
+      accentNav: '#A94A36',
       onPrimary: '#10151A',
-      pressed: 'rgba(242,235,223,0.10)',
+      pressed: 'rgba(240,234,223,0.11)',
       shadowRgb: '0, 0, 0'
     },
     light: {
@@ -144,33 +144,33 @@ export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
       primary: '#7A4F22',
       primaryHover: '#90602E',
       primaryPressed: '#623E19',
-      accentNav: '#B8472F',
+      accentNav: '#A94A36',
       onPrimary: '#FFFFFF',
       pressed: 'rgba(36,27,17,0.09)',
       shadowRgb: '18, 26, 34'
     }
   },
-  // B 靛蓝 · 冷调（预装默认；2026-12-19 微调：靛紫蓝主色 + 靛蓝导航胶囊，冷调更统一）
+  // B 靛蓝 · 冷调（暗：中性冷炭底 + 靛紫蓝主色 + 靛蓝胶囊；预装默认）
   indigo: {
     dark: {
-      surface0: '#0D1322',
-      surface1: '#131B2E',
-      surface2: '#1A2439',
-      surface3: 'rgba(228,234,246,0.06)',
-      line: '#293651',
-      text1: '#E6ECF7',
-      text2: '#9EADCA',
-      text3: '#71809F',
-      run: '#3EC08F',
-      warn: '#E0A458',
-      stop: '#E0695B',
-      idle: '#71809F',
-      primary: '#8EA2F3',
-      primaryHover: '#A6B7F8',
-      primaryPressed: '#7488E0',
+      surface0: '#12141A',
+      surface1: '#1A1D25',
+      surface2: '#242832',
+      surface3: 'rgba(226,232,245,0.07)',
+      line: '#343A48',
+      text1: '#ECF0F7',
+      text2: '#A7B0C1',
+      text3: '#777F90',
+      run: '#4EC79A',
+      warn: '#E2AC62',
+      stop: '#E27468',
+      idle: '#777F90',
+      primary: '#7A8FE8',
+      primaryHover: '#92A5F2',
+      primaryPressed: '#667BDB',
       accentNav: '#4F5FD6',
       onPrimary: '#10151A',
-      pressed: 'rgba(228,234,246,0.10)',
+      pressed: 'rgba(226,232,245,0.11)',
       shadowRgb: '0, 0, 0'
     },
     light: {
