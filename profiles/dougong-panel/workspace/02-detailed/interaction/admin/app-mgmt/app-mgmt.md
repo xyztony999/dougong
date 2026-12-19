@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.4 |
+| 版本 | v1.5 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.4 接口路径订正（M2 三段式）：appLogGet 路径 /app/log → **/app/log/tail**，与 api v1.6 同步；Action 17 不变、界面零变更、前后端同版本发布旧路径不留。v1.3 site-mgmt v3.0 跨模块登记：站点列与「建站」入口补呈现口径——经「建站」生成的站点在网站管理页被删除后，应用列表回到「仅本机可访问」、建站入口恢复；Action 与接口零变更。v1.2 v0.7 迭代增量 D4：C6 应用健康检查——应用列表增「健康」列；运维抽屉增「健康检查」页签；新增 Action appHealthSave 与字典 app_health_status；17 Action） |
+| 最后更新 | 2026-12-19（v1.5 一键部署应用目录增量——/deploy 页面重做：应用目录 8 模板 + 已部署应用管理；Action +8（deployTemplateList/deployAppList/deployAppLogs 两角色；deployAppCreate/Start/Stop/Restart/Remove admin），Action 17→25；详见增量 v1.5）；2026-11-30（v1.4 接口路径订正（M2 三段式）：appLogGet 路径 /app/log → **/app/log/tail**，与 api v1.6 同步；Action 17 不变、界面零变更、前后端同版本发布旧路径不留。v1.3 site-mgmt v3.0 跨模块登记：站点列与「建站」入口补呈现口径——经「建站」生成的站点在网站管理页被删除后，应用列表回到「仅本机可访问」、建站入口恢复；Action 与接口零变更。v1.2 v0.7 迭代增量 D4：C6 应用健康检查——应用列表增「健康」列；运维抽屉增「健康检查」页签；新增 Action appHealthSave 与字典 app_health_status；17 Action） |
 | 用户类型 | admin |
-| 唯一数据源 | 02-detailed/api/api-app-mgmt.md v1.6 |
+| 唯一数据源 | 02-detailed/api/api-app-mgmt.md v1.7 |
 | 组件体系 | Vue 3 + Naive UI（NGrid/NCard/NTag/NButton/NModal/NPopconfirm/NDrawer/NAlert/NSwitch/NSpin/NInputNumber/NSelect/NDataTable/NInput/NForm/NFormItem） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-app-mgmt.md D-01~D-21）+ ⚠️A1~A12 + ⚠️A14 + FL v2.1 + PRD FR-01~13 推导，标注于各节；呈现裁定沿 env-mgmt/db-tools 先例（任务 Drawer 5s 轮询终态即停、强确认 NModal 输入锁定、实况三态如实） |
 
@@ -310,3 +310,43 @@
 - **「建站」按钮**：站点被删除后恢复为「建站暴露」，可以再次建站；同名站点仍在时仍由网站管理侧拒绝并引导。
 - **删除应用弹窗**：提示文案补一句「（「建站」生成的站点可在该页删除）」。
 - **场景表**：见 4.1.1。
+
+## 增量 v1.5（2026-12-19）：一键部署应用目录（/deploy 页面）
+
+> 依据 api-app-mgmt.md v1.7 增量 v1.7、prd-app-mgmt.md v1.6，及 admin/readonly 既有约束（ADR-018）。本节是权威增量：**新增 1 个页面（/deploy 一键部署）与 8 个 Action（admin Action 17→25；S7 25/25，与 /app 17 + /deploy 8 一一对应）**；路由 `/deploy` 已存在（菜单 key quick-deploy，标题「一键部署」），页面重做。
+
+### 第 2 节 Action 增量（8 个；路径收进 /app/deploy/* 三段式）
+
+| Action | 方法 | 路径 | 入口 | 权限 | CSRF |
+|--------|------|------|------|------|------|
+| deployTemplateList | GET | /app/deploy/templates | 页面加载（两区块共用） | admin+readonly | — |
+| deployAppList | GET | /app/deploy/apps | 页面加载 / 操作后刷新 | admin+readonly | — |
+| deployAppLogs | GET | /app/deploy/logs | 已部署应用行「日志」 | admin+readonly | — |
+| deployAppCreate | POST | /app/deploy/create | 模板卡片「部署」弹窗确认 | admin | ✓ |
+| deployAppStart | POST | /app/deploy/start | 已部署应用行「启动」 | admin | ✓ |
+| deployAppStop | POST | /app/deploy/stop | 已部署应用行「停止」 | admin | ✓ |
+| deployAppRestart | POST | /app/deploy/restart | 已部署应用行「重启」 | admin | ✓ |
+| deployAppRemove | POST | /app/deploy/remove | 已部署应用行「移除」确认弹窗 | admin | ✓ |
+
+### 第 4 节新增页面：一键部署（/deploy，config / 混合列表页，admin）
+
+- **页面结构**：页头标题「一键部署」+ 两块：
+  1. **应用目录**：8 个模板卡片网格（每卡：名称、分类 Tag、简介、默认访问端口、镜像名、需要数据库标；仅 admin 显示「部署」按钮）。模板固定顺序与 id：wordpress、cloudreve、halo、typecho、alist、gitea、wikijs、nextcloud。卡片加载自 `deployTemplateList`；空/失败 NEmpty + 重试。
+  2. **已部署应用**：NDataTable 列：应用（模板名 + 项目名 link 无跳转）、状态 NTag（deploy_app_status 字典：running=success 运行中 / partial=warning 部分运行 / stopped=default 已停止 / missing=error 已丢失 / unavailable=default 不可用）、访问入口（domain 非空为链接 `accessUrl`，空则 `http://<当前主机>:<port>` 文本）、安装目录（mono 截断 tooltip）、端口、创建时间、操作列（启动/停止/重启/日志/移除，按 status 启用：启动仅 stopped/missing? missing 需目录存在；停止/重启仅 running/partial；日志始终可点；移除始终可点；操作中 loading 防重复；一次点击一个写请求）。
+- **部署弹窗（NModal，:mask-closable=false）**：选模板后打开；字段：
+  - 模板只读摘要（名称/简介/镜像/容器端口/默认端口/是否需数据库）；
+  - 安装目录 NInput（默认 `/opt/dougong-apps/<模板id>`，必填；hint：绝对路径、目录名=项目名、小写字母/数字/连字符；目录不存在会自动创建）；
+  - 访问端口 NInputNumber（1~65535，默认模板 defaultHostPort）；
+  - 域名 NInput（可选，placeholder `blog.example.com`；hint：填写后自动在网站管理创建反向代理站点并反代到本机端口）；
+  - HTTPS NSwitch（仅域名非空可开，默认关；hint：自动复用覆盖该域名的已有有效证书；没有可用证书会保持 HTTP 并提示到 SSL 证书页申请）；
+  - 数据库实例 NSelect（仅 requiresDatabase 模板显示；options 来自 `/db/instance/list` 过滤 engine∈mysql/mariadb；加载失败提示重试；无可用实例时 NAlert 警告 + 「去环境管理安装」链接 `/env` + 提交禁用；hint：自动建库建用户并写入应用配置，随机密码只在结果里显示一次）；
+  - 内存上限 MB（可选 NInputNumber 64~1048576，空=不限）与 CPU 上限（可选 NInputNumber 0.1~64，两位小数，空=不限）；
+  - 底部：取消 / 部署（primary，提交中 loading 且禁用）。
+  - 提交成功 → 关闭表单弹窗并打开 **部署结果弹窗**：访问入口（域名链接或 `http://<主机>:<端口>`）；凭证区块（数据库：地址 `host.docker.internal` + 端口 + 库名 + 用户名 + 密码；Nextcloud 管理员：admin + 随机密码；每个值带复制按钮，NAlert 提示「密码只显示这一次，请立即保存」）；警告列表（https_no_certificate / https_attach_failed 等 warning）；按钮「完成」。失败 → message.error（映射 QD_001~QD_012 / AUTH_012，不吐密码）。
+- **日志抽屉（NDrawer 右侧，宽 720px）**：标题「应用日志 · <项目名>」；tail 档位 NSelect 200/500/1000（默认 500）+ 刷新；日志 NInput textarea 只读或 pre 滚动；空态「暂无日志」；关闭即清理。
+- **移除确认弹窗（NModal 强确认）**：显示项目名、安装目录、数据库名（如有）、站点域名（如有）；勾选框「同时删除数据」（默认不勾）：勾选时说明将递归删除安装目录、删除应用创建的数据库与用户、删除自动创建的站点，不可恢复；取消/确认移除（error 按钮）；确认成功 message.success 并刷新列表。
+- **刷新纪律**：进入页面并行拉取 deployTemplateList + deployAppList；部署成功/移除成功/启停重启成功后重拉 deployAppList；模板列表页面会话内不重复拉取（失败重试除外）。
+- **状态与过滤**：无分页（应用数量级小）；空态 NEmpty「还没有部署应用」；只读见下方 readonly 文档。
+- **字典引用**：新引用 `deploy_app_status`（新入池）；既有 `db_engine`（数据库实例显示名）；无新增其它字典 Key。
+- **第 7 节路由表**：`/deploy` 一键部署（既有路由，页面组件 views/deploy/index.vue 重做；菜单 key quick-deploy 两角色可见；meta.title「一键部署」）。
+- **第 8 节自查增项**：22 一键部署页面与 api v1.7 8 接口 S7 25/25；模板固定 8 个顺序一致；Action 触发即执行且一次点击一个写请求；凭证不回显二次；只读负空间与 readonly v1.5 一致；loading/空态/失败重试齐备。

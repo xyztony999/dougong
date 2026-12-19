@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.8 |
+| 版本 | v2.9 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-19（v2.8 rule_added / event_added：§4.10 BackupInstanceGateway 增补 PostgreSQL 分支——新增 PgDumpTarget（连接信息 + 0600 临时密码文件，PGPASSFILE 形态，D-31）、DatabaseNames 扩 postgres（滤系统库）；v0.8.0 重发增量，输入 d0-clarification-v080-r2-2026-12-19.md §2）；2026-11-30（v2.7 消费侧定稿同步〔api-db-tools.md v1.9 D-28〕：§4.9 落定提供方两条依赖——①每次成功写入登录信息都推进 cred_updated_at〔CredentialsUpdatedAt 来源；四个写点与不推进情形写明〕、②读取顺序先取 CredentialsUpdatedAt 再取凭据〔反序会在并发改密窗口把旧串标成已同步〕；5.1 消费登记写全（db_tool.cred_synced_at〔迁移 025，已批准〕的比对点与写入点）；文档头「接口规约」按 go-vue3 现状订正；零 HTTP/零 DDL/零错误码变更。v2.6 契约对齐〔主会话裁定〕：「实例登录信息变更」进程内契约与消费方 db-tools 统一为一个口径——订阅方回调 `OnInstanceCredentialsChanged(ctx, instanceID)`〔载荷只含实例标识〕、登记方法 `RegisterCredentialChangeSubscriber` 不变、`ReadyInfo.CredentialsUpdatedAt` 保留；新增 D-30 调用语义〔落库事务提交后、响应写出前、同步、不重试、等待上限 30s〕；零 HTTP/零 DDL/零错误码变更。v2.5 v0.7 迭代增量：备份实例信息 OHS 补登 + MongoDB 连接信息分支〔§4.10 新增〕、工具登录信息变更通知提供方关系〔§4.9 扩展〕、+DBM_030；零 HTTP/零 DDL/零迁移变更；v2.4 db-tools ToolCredentialGateway OHS 提供方登记、v2.3.1 §3.4 补记 DBM_029 沿存） |
+| 最后更新 | 2026-12-19（v2.9 rule_added：一键部署应用数据库配套消费登记——app-mgmt quickdeploy 复用既有服务方法完成实例校验/建库建用户授权/清理，零新 HTTP/DDL/错误码/枚举；详见增量 v2.9）；2026-12-19（v2.8 rule_added / event_added：§4.10 BackupInstanceGateway 增补 PostgreSQL 分支——新增 PgDumpTarget（连接信息 + 0600 临时密码文件，PGPASSFILE 形态，D-31）、DatabaseNames 扩 postgres（滤系统库）；v0.8.0 重发增量，输入 d0-clarification-v080-r2-2026-12-19.md §2）；2026-11-30（v2.7 消费侧定稿同步〔api-db-tools.md v1.9 D-28〕：§4.9 落定提供方两条依赖——①每次成功写入登录信息都推进 cred_updated_at〔CredentialsUpdatedAt 来源；四个写点与不推进情形写明〕、②读取顺序先取 CredentialsUpdatedAt 再取凭据〔反序会在并发改密窗口把旧串标成已同步〕；5.1 消费登记写全（db_tool.cred_synced_at〔迁移 025，已批准〕的比对点与写入点）；文档头「接口规约」按 go-vue3 现状订正；零 HTTP/零 DDL/零错误码变更。v2.6 契约对齐〔主会话裁定〕：「实例登录信息变更」进程内契约与消费方 db-tools 统一为一个口径——订阅方回调 `OnInstanceCredentialsChanged(ctx, instanceID)`〔载荷只含实例标识〕、登记方法 `RegisterCredentialChangeSubscriber` 不变、`ReadyInfo.CredentialsUpdatedAt` 保留；新增 D-30 调用语义〔落库事务提交后、响应写出前、同步、不重试、等待上限 30s〕；零 HTTP/零 DDL/零错误码变更。v2.5 v0.7 迭代增量：备份实例信息 OHS 补登 + MongoDB 连接信息分支〔§4.10 新增〕、工具登录信息变更通知提供方关系〔§4.9 扩展〕、+DBM_030；零 HTTP/零 DDL/零迁移变更；v2.4 db-tools ToolCredentialGateway OHS 提供方登记、v2.3.1 §3.4 补记 DBM_029 沿存） |
 | 输入 | prd-database-mgmt.md v1.4（v1.3：FR-40 实例连接信息供给 / FR-41 登录信息变更通知，待对齐-12；v1.4：通知契约口径与消费方统一）、domain-model.md v1.23、d0-clarification-database-mgmt.md、D1 三文档 v1.3；**v2.5 增量**：d0-clarification-v0.7-iteration-2026-11-30.md（v0.7 迭代 D0 报告批4：C2 为备份提供实例信息 / B7 实例密码修改后数据库工具换用新登录信息）+ api-cron-backup.md v2.0（消费方契约登记 D-15~D-18）；**v2.6 增量**：主会话裁定（提供方 database-mgmt 与消费方 db-tools 的「实例登录信息变更」契约统一口径）+ api-db-tools.md v1.9 D-28（消费方侧登记）；**v2.3 增量**：d0-clarification-database-mgmt-ux-2026-11-18.md（用户实机反馈 5 项拍板 Q1~Q6）、ADR-031（D-18 修订）、prd-database-mgmt.md v1.2 FR-24~39 与待对齐-11；v2.2 安装后配置就绪联动输入沿旧（d0-clarification-2026-11-17-bootstrap.md、api-env-mgmt.md v1.2、prd-env-mgmt.md v1.2 FR-07）；**v2.7 增量**：api-db-tools.md v1.9 D-28 定稿（消费侧持久化 db_tool.cred_synced_at〔迁移 025，已批准〕；比对点 GET /dbtool/tool/list、POST /dbtool/access/open、/access/reopen；写入点 install 终态 / upgrade 终态 / 通知触发的刷新成功 / access/rotate 成功） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018）；路径沿项目三段式 `/db/{resource}/{action}`（G1-08）、读 GET / 写 POST；与 api-account-auth.md 同一响应/错误码契约 |
 
@@ -917,3 +917,14 @@ CREATE INDEX IF NOT EXISTS idx_dbinst_engine ON db_instance(engine);
 ### 6.3 版本号规则
 
 语义化版本：vMAJOR.MINOR——结构/接口增删改升 MAJOR；字段/枚举/规则微调升 MINOR；本文档随模块迭代在 6.1 追加行。
+
+## 增量 v2.9（2026-12-19）：一键部署应用数据库配套消费登记
+
+> 依据 api-app-mgmt.md v1.7 增量 v1.7 与 d0-clarification-oneclick-2026-12-19.md。本节是权威增量；**零新 HTTP 接口 / 零 DDL / 零迁移 / 零错误码 / 零枚举**。
+
+- **消费方登记（§5.1）**：app-mgmt 一键部署（quickdeploy）通过本模块既有公开服务方法完成应用数据库自动配套（adapter 位于 app-mgmt，不新增 dbmgmt HTTP/提供方法）：
+  - 实例校验：ListInstances / InstanceArchive 读取实例，仅接受 engine ∈ {mysql, mariadb}、TCP 可达且已配置登录信息的实例（失败由 app-mgmt 映射 QD_008）；
+  - 建库建用户授权：CreateDatabase（charset=utf8mb4，库名 `qd_<slug>`）/ CreateDBUser（user `qd_<slug>`、host `%`、随机密码由调用方生成）/ GrantDBUser（level=all，库级 `db.*`）——审计沿用既有 database_created / dbuser_created / dbuser_granted；
+  - 清理：DeleteDBUser + DeleteDatabase（移除应用且 deleteData=true 时；不存在由调用方视为已清理）——审计沿用 dbuser_deleted / database_dropped；
+  - 不自动安装或升级数据库；不触碰 PostgreSQL / MongoDB / Redis 引擎；不新增密码存储（应用随机密码仅在 app-mgmt 创建响应返回一次并从 compose env 使用）。
+- **调用边界**：建库名/用户名/密码由 app-mgmt 生成并经参数传入；本模块不感知模板；错误码透传上游 DBM_* 由 app-mgmt 包装 QD_009。

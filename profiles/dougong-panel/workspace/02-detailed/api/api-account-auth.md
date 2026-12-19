@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.7 |
+| 版本 | v2.8 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-19（v2.7 rule_added：3.4 新增「错误消息语言」——响应包络 message、fields[].message 与错误载荷中的用户说明字段按请求语言输出 zh-CN / en-US，错误码与结构不变；请求语言解析：已登录按当前账号偏好 user_pref panel.lang，未登录按面板全局 panel_config.lang，回落 zh-CN；不翻日志/审计 detail/外部命令原始输出）；2026-12-09（v2.6 环境包管理增量登记：3.4 审计动作码中文释义字典 173→**177**——env-mgmt 包与扩展管理四码（env_package_install_started=开始安装包 / env_package_upgrade_started=开始升级包 / env_package_uninstall_started=开始卸载包 / env_package_task_finished=结束包操作任务，动作码权威声明见 api-env-mgmt.md v1.9 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.5 面板证书生命周期三码 170→173、v2.4 见更新记录） |
+| 最后更新 | 2026-12-19（v2.8 rule_added：3.4 审计动作码中文释义字典 177→180——app-mgmt 一键部署应用目录三码 quick_deploy_app_created=部署应用 / quick_deploy_app_operated=操作已部署应用 / quick_deploy_app_removed=移除已部署应用；零接口/DDL/错误码/枚举变更；详见增量 v2.8）；2026-12-19（v2.7 rule_added：3.4 新增「错误消息语言」——响应包络 message、fields[].message 与错误载荷中的用户说明字段按请求语言输出 zh-CN / en-US，错误码与结构不变；请求语言解析：已登录按当前账号偏好 user_pref panel.lang，未登录按面板全局 panel_config.lang，回落 zh-CN；不翻日志/审计 detail/外部命令原始输出）；2026-12-09（v2.6 环境包管理增量登记：3.4 审计动作码中文释义字典 173→**177**——env-mgmt 包与扩展管理四码（env_package_install_started=开始安装包 / env_package_upgrade_started=开始升级包 / env_package_uninstall_started=开始卸载包 / env_package_task_finished=结束包操作任务，动作码权威声明见 api-env-mgmt.md v1.9 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.5 面板证书生命周期三码 170→173、v2.4 见更新记录） |
 | 输入 | prd-account-auth.md v1.3（完备性检查通过：G 5/5、T 适用 5/5、N 4/4；FR-01~26，v1.3 +B5 三项小修 +FR-26 访问频次认证侧）、domain-model.md v1.0、d0-clarification-account-auth.md、d0-clarification-v0.7-iteration-2026-11-30.md（B5/E1）、api-panel-core.md v3.0/v3.2（D-P24/D-P25 限流与来源地址解析〔v3.2：可信代理键名与默认值〕；D-P23 会话时长设置） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02/ADR-019）；鉴权=RBAC 两角色边界矩阵（ADR-018） |
 
@@ -200,7 +200,7 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 
 **业务常量**（审计细粒度动作码，非枚举池条目）：`login_success / login_failed / account_locked / account_unlocked / logout / force_logout / user_created / user_deleted / password_reset / password_changed / totp_enabled / totp_disabled / init_completed / audit_exported / audit_purged / webauthn_registered / webauthn_deleted / username_changed（panel-core CLI 救援，source=cli） / second_factor_disabled（panel-core CLI disable-2fa 紧急关闭两步验证：清除动态码/passkey/恢复码，security，source=cli，v2.5 增量） / recovery_codes_generated（生成恢复码，security；v2.1 补记——service/auth/recovery.go 落码已有、此前文档漏列）`（action 列存此码，category 存 audit_action 枚举）。
 
-**审计动作码中文释义（跨模块汇总字典，v2.1 新增、v2.4 收齐全量、v2.5 随 panel-core 面板证书生命周期增量续登三码、v2.6 随 env-mgmt 环境包管理增量续登四码；审计日志页「动作」列 tooltip 与筛选项标签的唯一数据源）**：action 列下发各模块动作码原值，前端按本表映射为自然语言释义；**表外码原样显示动作码、不虚构释义**（已收齐——177 码：14 份 API 文档声明的全部动作码 + 1 个仅代码声明码〔backup_run_interrupted，归 cron-backup，其 API 侧声明由批4 补登〕+ v2.5 panel-core 面板证书生命周期三码 + v2.6 env-mgmt 包与扩展管理四码；后续新增动作码时同步本表；登记口径=码、释义、所属模块三列，所属模块为纯模块名）。
+**审计动作码中文释义（跨模块汇总字典，v2.1 新增、v2.4 收齐全量、v2.5 随 panel-core 面板证书生命周期增量续登三码、v2.6 随 env-mgmt 环境包管理增量续登四码、v2.8 随 app-mgmt 一键部署应用目录增量续登三码；审计日志页「动作」列 tooltip 与筛选项标签的唯一数据源）**：action 列下发各模块动作码原值，前端按本表映射为自然语言释义；**表外码原样显示动作码、不虚构释义**（已收齐——180 码：14 份 API 文档声明的全部动作码 + 1 个仅代码声明码〔backup_run_interrupted，归 cron-backup，其 API 侧声明由批4 补登〕+ v2.5 panel-core 面板证书生命周期三码 + v2.6 env-mgmt 包与扩展管理四码；后续新增动作码时同步本表；登记口径=码、释义、所属模块三列，所属模块为纯模块名）。
 
 | 所属模块 | 动作码 | 中文释义 |
 |---------|--------|---------|
@@ -350,6 +350,9 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 | app-mgmt / docker-mgmt | app_site_linked | 创建应用站点 |
 | app-mgmt | app_task_finished | 结束应用任务 |
 | app-mgmt | app_task_started | 发起应用任务 |
+| app-mgmt | quick_deploy_app_created | 部署应用 |
+| app-mgmt | quick_deploy_app_operated | 操作已部署应用 |
+| app-mgmt | quick_deploy_app_removed | 移除已部署应用 |
 | docker-mgmt | app_created | 新建面板应用 |
 | docker-mgmt | app_deleted | 删除面板应用 |
 | docker-mgmt | app_service_op | 操作面板应用服务 |
@@ -841,3 +844,13 @@ CREATE TABLE IF NOT EXISTS init_state (
 ### 6.3 版本号规则
 
 语义化版本：vMAJOR.MINOR——**修订（Gate 1 W-01，2026-12-01，与 env-mgmt/app-mgmt 同口径）**：接口新增（additive，不破坏既有调用）升 MINOR；删除接口或改变既有语义（不兼容）升 MAJOR；字段/枚举/规则微调升 MINOR；已发布版本不追溯重编；本文档随模块迭代在 6.1 追加行。本轮 v2.4→v2.5 为字典条目新增（规则层），按修订后规则升 MINOR。
+
+## 增量 v2.8（2026-12-19）：审计动作码字典 177→180（一键部署应用目录）
+
+> 依据 api-app-mgmt.md v1.7 增量 v1.7 与 d0-clarification-oneclick-2026-12-19.md。本节是权威增量；**零接口 / 零 DDL / 零错误码 / 零枚举变更**；3.4 审计动作码中文释义字典 177→180，新增 3 行：
+
+| 所属模块 | 动作码 | 中文释义 |
+|---------|--------|---------|
+| app-mgmt | quick_deploy_app_created | 部署应用 |
+| app-mgmt | quick_deploy_app_operated | 操作已部署应用 |
+| app-mgmt | quick_deploy_app_removed | 移除已部署应用 |

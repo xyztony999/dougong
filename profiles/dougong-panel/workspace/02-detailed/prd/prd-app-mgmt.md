@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.5 |
+| 版本 | v1.6 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.5 用户裁决 1 口径同步：应用单元日志同样仅管理员可经服务管理的服务日志接口查看——⚠️A8 边界覆盖两个入口；FR 行为零变更。v1.4 site-mgmt v3.0 跨模块登记：建站联动产物为「面板创建」站点、可在网站管理页删除，删除后「已建站」随站点实况变为未建站；FR 行为零变更。v1.3 v0.7 迭代增量：C6 应用健康检查——FR-13 新增；IN 11→12、OUT-6 改述；新增 ⚠️A14；原「应用层探活二期」翻转） |
+| 最后更新 | 2026-12-19（v1.6 一键部署应用目录增量——IN 12→13，OUT-3 翻转，新增 FR-14~16 与业务规则 BR-23~26，模板 8 个内置随版本发布；详见增量 v1.6）；2026-11-30（v1.5 用户裁决 1 口径同步：应用单元日志同样仅管理员可经服务管理的服务日志接口查看——⚠️A8 边界覆盖两个入口；FR 行为零变更。v1.4 site-mgmt v3.0 跨模块登记：建站联动产物为「面板创建」站点、可在网站管理页删除，删除后「已建站」随站点实况变为未建站；FR 行为零变更。v1.3 v0.7 迭代增量：C6 应用健康检查——FR-13 新增；IN 11→12、OUT-6 改述；新增 ⚠️A14；原「应用层探活二期」翻转） |
 | 输入 | D0 澄清拍板（d0-clarification-app-mgmt-2026-11-20.md，Q1 venv+systemd 主线·容器侧仅排查/Q2 env-mgmt 扩 Python/Q3 能力四项全选/Q4 容器取证只读指向 readonly 账号）、**D0 v0.7 迭代澄清报告（d0-clarification-v0.7-iteration-2026-11-30.md §1.3 C6 应用健康检查）**、D1 三文档（business-arch-app-mgmt.md v2.1/application-arch-app-mgmt.md v2.2/function-list-app-mgmt.md v2.1，⚠️A1~A12 + ⚠️A14 + 安全架构 BA 2.4 四道防线/AA 附录C）、env-mgmt 三文档 v1.6（Python 环境供给 ⚠️A18）、domain-model.md v1.27、prd-env-mgmt.md v1.8（Python 环境 FR-09）、nim-proxy 本体形态（FastAPI+uvicorn+requirements.txt）、idea.md §3/§7（R-02/R-03/R-08/R-09/R-14/ADR-018）、**api-site-mgmt.md v3.1 / prd-site-mgmt.md v1.4（站点来源 site_origin、站点删除与移出管理；v1.4 跨模块登记的输入）**、**用户裁决 1（2026-11-30，服务日志对只读角色的可见范围）与 prd-service-mgmt.md v1.2（FR-10 ⑥）/ api-service-mgmt.md v1.2（D-12）——v1.5 口径同步的输入** |
 | 下游 | D3 API 设计（02-detailed/api/api-app-mgmt.md）、D4 交互设计（02-detailed/interaction/{admin,readonly}/app-mgmt/） |
 
@@ -43,7 +43,7 @@
 |---|------|------|
 | 1 | 容器路线应用部署（镜像构建/compose 应用编排一键部署） | 不做（D0 Q1 拍板；容器管理能力已在 docker-mgmt，本轮容器侧仅排查零开发） |
 | 2 | Python 多版本共存（pyenv/自选版本） | 不做（⚠️A11；系统 python3 单版本，沿 PHP 多版本二期先例） |
-| 3 | 应用市场/模板一键部署 | 不做（用户自有应用，无内置应用目录——区别于 db-tools 工具目录形态 ⚠️A1） |
+| 3 | 应用市场/模板一键部署 | ~~不做（用户自有应用，无内置应用目录——区别于 db-tools 工具目录形态 ⚠️A1）~~ → **v1.6 翻转：内置应用目录一键部署纳入 IN-13（见增量 v1.6）；远端应用商店/自定义模板仍不做** |
 | 4 | 多进程应用拓扑（Celery worker/定时任务伴生进程） | 不做（⚠️A4 单应用单 unit） |
 | 5 | 代码上传/在线开发 | 不做（⚠️A1 代码放置归 file-manager/终端；本模块仅校验存在性） |
 | 6 | 健康检查之外的处置与告警：自动重启 / 自愈、告警通知、多探活点、连续失败阈值平滑 | 不做（**v1.3 修订**：应用 HTTP 健康检查本身已自「MVP 不做、二期」转入 IN-12——C6，只检查不处置，⚠️A14） |
@@ -340,3 +340,45 @@ v1.5 登记复核：第九部分 +跨模块登记 1 行（应用单元日志经�
 - **不变的部分**：应用单元在服务管理清单中对两种角色仍如实可见，运行状态与属性照常可看（⚠️A12）；本模块应用日志的仅管理员可读不变；Node 应用的日志走 PM2 日志文件，不经系统日志单元可读，不受此规则影响。
 - **前缀一致性**：两侧各持一份同值的单元命名前缀常量，由对方侧跨包测试锁定；本模块若调整命名前缀，需同步 service-mgmt 的日志可见范围守卫。
 - **落位**：第九部分跨模块登记 +1 行；⚠️A8、第三部分只读角色行、FR-09 末尾、N2 第 11 项补同口径说明。
+
+## 增量 v1.6（2026-12-19）：一键部署应用目录（宝塔式应用/框架）
+
+> 依据 d0-clarification-oneclick-2026-12-19.md（用户 `/pipeline` 需求 + D0 四问拍板）与 business-arch-app-mgmt.md v2.2 / application-arch-app-mgmt.md v2.3 / function-list-app-mgmt.md v2.2。本节是权威增量：**OUT-3「应用市场/模板一键部署」翻转为 IN-13**；IN 12→13；新增 FR-14~16；新增业务规则 4 条；完备性检查仍通过（G 5/5、T 适用 9/9、N 4/4）。
+
+### IN / OUT 变更
+
+| 项 | 变更 |
+|----|------|
+| IN-13（新增） | 一键部署应用目录：面板内置 8 个应用/框架模板（WordPress、Cloudreve、Halo、Typecho、Alist、Gitea、Wiki.js、Nextcloud），随版本发布、零外呼；管理员一键部署并管理已部署应用（启停/重启/日志/移除）；自动建站反代与可选已有证书 HTTPS；复用已装 MySQL/MariaDB 自动建库建用户；目录/清单/日志两角色可看（ADR-018） |
+| OUT-3（改述） | 远端应用商店/在线模板源/自动更新目录、用户自定义模板或导入 compose 不做（模板仅内置随版本发布）；不自动安装或升级数据库（未装只提示去环境管理）；不自动申请 ACME 证书（只自动复用已有有效证书，新申请仍到 SSL 证书页）；不做应用版本升级、应用备份还原、参数事后编辑、多容器编排、非容器形态、Windows |
+
+### FR 明细（增量）
+
+| 编号 | 功能 | 说明 | 审计 |
+|------|------|------|------|
+| FR-14 | 应用模板目录查看（C-16-05） | `GET /app/deploy/templates` 返回内置 8 模板（id/name/summary/description/category/image/containerPort/defaultHostPort/requiresDatabase/databaseEngine），顺序固定；只读资料展示，不触发外呼；两角色可看 | —（查看类） |
+| FR-15 | 一键部署应用（C-16-05） | admin+CSRF。输入模板、安装目录、访问端口、域名（可选）、HTTPS（可选，仅域名非空）、数据库实例（需要数据库的模板必填）、内存/CPU 上限（可选）；校验失败逐项报错（QD_001~QD_004、QD_008、QD_011、AUTH_012）。执行：安装目录不存在则创建（0755；拒绝根目录/面板数据目录/已有非面板编排/已部署同名项目）；需要数据库时复用已装 MySQL/MariaDB：库名与用户名 `qd_`+项目名规整（≤32）、随机 24 位密码、charset=utf8mb4、用户 host `%`、授权 all；生成 compose 编排（0600，含 `# dougong-quick-deploy` 标记；数据卷挂载到安装目录下 `data/`；需要数据库时 env 通过 `host.docker.internal:<端口>` 连宿主机库，compose 加 `extra_hosts: host.docker.internal:host-gateway`；Nextcloud 另写随机管理员密码 env）并 `docker compose up -d`；域名非空时在网站管理自动建反向代理站点（reverse_proxy、listen 80、upstream 127.0.0.1:<端口>、WebSocket 透传开）；`https=true` 时尝试用覆盖域名的已有有效/临期证书（补 443 ssl 监听并部署证书），无可用证书保持 HTTP 并在结果返回警告；任一步失败尽力回滚本次新建资源（compose down、删站点、删库删用户、删新建目录）并返回主因。成功登记已部署应用记录（迁移 035 quick_deploy_app，不存密码）；返回应用条目 + 一次性凭证 `credentials.database{host,port,name,user,password}` / `credentials.admin{username,password}`（Nextcloud）+ `warnings[]`（https_no_certificate / https_attach_failed） | quick_deploy_app_created（detail 不含密码；失败也记 failure 与错误码） |
+| FR-16 | 已部署应用管理（S-61-06） | 列表 `GET /app/deploy/apps` 两角色可看：记录合并 docker compose 实况推导状态（running 全部运行 / partial 部分运行 / stopped 项目存在但无运行容器 / missing 记录在但容器或目录缺失 / unavailable Docker 不可用）、容器计数、访问入口（有域名=http(s)://域名，否则端口访问提示）、目录、端口、数据库名/用户（不含密码）、创建人与时间；admin 可启动（compose up -d）/停止（compose stop）/重启（compose restart），日志 `GET /app/deploy/logs` 两角色可看（tail 1~2000 默认 500，UI 档位 200/500/1000，记录不存在 QD_007，项目未运行返回空行）；移除 `POST /app/deploy/remove`（admin+CSRF）：compose down → 删除自动创建站点（不存在视为已清理）→ deleteData=true 时删除应用创建的数据库与用户并递归删除安装目录（幂等；路径安全校验）→ 删除记录；清理失败返回 QD_012/QD_009 并保留记录可重试 | quick_deploy_app_operated（启动/停止/重启，detail={project,action}）；quick_deploy_app_removed（detail={project,deleteData,siteId,dbName}） |
+
+### 业务规则（增量）
+
+| # | 规则 |
+|---|------|
+| BR-23 | 模板只能来自内置目录（8 个固定 id）；请求中的模板 id 不在目录 → QD_001 |
+| BR-24 | 数据卷挂载与编排文件必须位于安装目录内；安装目录名即 compose 项目名，全表唯一；目录含非面板 compose 或已有同项目记录 → QD_004；禁止根目录、面板数据目录及其子目录 |
+| BR-25 | 凭证（数据库随机密码、Nextcloud 管理员随机密码）仅在创建响应返回一次，不落库、不进审计、不在任何列表接口回显；compose 文件 0600 |
+| BR-26 | 证件与建站失败回滚：自动创建的资源（站点、数据库与用户、新建目录、编排文件）在失败时尽力清理；移除清理幂等（资源已不存在视为成功）；HTTPS 无可用证书不是失败（warning，保持 HTTP） |
+
+### 非功能与异常（增量）
+
+- N5（资源上限）：内存上限 64~1048576 MB、CPU 上限 0.1~64（两位小数）可选，写入 compose `mem_limit`/`cpus`；越界 AUTH_012 字段错误。
+- 异常：Docker 不可用（QD_006）如实报错不代装；数据库实例未配凭据/不可达（QD_008）；建库建用户失败（QD_009，data.reason 上游原因）；自动建站失败（QD_010）；移除清理失败（QD_012，保留记录重试）；无可用证书（warning https_no_certificate）。
+- 安全：全部写操作 admin+CSRF，日志与清单 readonly 可看（ADR-018），凭证不回显，错误信息不吐密码。
+
+### 完备性检查（增量）
+
+| 层级 | 结果 |
+|------|------|
+| 第一层 G1-G5 | 5/5 通过（目标/范围/角色/对象/关系均已在既有 PRD 与本节写明） |
+| 第二层 T1-T9 | 适用 9/9（新增数据实体 quick_deploy_app 字段表见 api v1.7；状态为实时推导非持久化状态机，不新增 T2 流转） |
+| 第三层 N1-N4 | 4/4（N5 资源上限补充） |

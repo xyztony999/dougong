@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.2 |
+| 版本 | v2.3 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v2.2 site-mgmt v3.0 跨模块登记：附录 B 跨模块契约 +1 行——建站联动产物为「面板创建」站点，可在网站管理页删除，删除后「已建站」随实况变为未建站；零逻辑变更。v2.1 v0.7 迭代增量：C6 应用健康检查——S-61 新增功能子模块 S-61-05 应用健康检查〔admin 配置 + 两角色可看结论〕、后台健康探测循环与 HTTP 探测网关；无新功能模块） |
+| 最后更新 | 2026-12-19（v2.3 一键部署应用目录增量——新增子模块 C-16-05 应用一键部署与 S-61-06 已部署应用管理，新增表 quick_deploy_app〔迁移 035〕，消费 site-mgmt 建站/证书与 database-mgmt 建库配套；详见增量 v2.3）；2026-11-30（v2.2 site-mgmt v3.0 跨模块登记：附录 B 跨模块契约 +1 行——建站联动产物为「面板创建」站点，可在网站管理页删除，删除后「已建站」随实况变为未建站；零逻辑变更。v2.1 v0.7 迭代增量：C6 应用健康检查——S-61 新增功能子模块 S-61-05 应用健康检查〔admin 配置 + 两角色可看结论〕、后台健康探测循环与 HTTP 探测网关；无新功能模块） |
 
 ## 第一部分：文档概述
 
@@ -410,3 +410,19 @@ DDD 归类结论（依据 d1 分册归类原则逐条判定）：
 | S-61-04 站点暴露联动 | 功能说明补一句：关联站点的删除归 site-mgmt |
 
 - **边界**：删除应用不删站点的既有口径不变（⚠️A5）；需要撤除站点时到网站管理页删除。
+
+## 增量 v2.3（2026-12-19）：一键部署应用目录
+
+> 依据 d0-clarification-oneclick-2026-12-19.md 与 business-arch-app-mgmt.md v2.2。本节是权威增量；新增 2 个功能子模块（C-16-05 / S-61-06），无新功能模块。
+
+| 功能子模块 | 编号 | 所属 | 职责 |
+|-----------|------|------|------|
+| 应用一键部署 | C-16-05 | L3 应用部署与变更 | 8 个内置模板目录；参数校验；安装目录与 compose 编排准备；按需建库建用户；compose up；自动建站反代与可选已有证书 HTTPS；一次性凭证；失败回滚与审计 |
+| 已部署应用管理 | S-61-06 | L3 应用运行与暴露 | 已部署应用登记（迁移 035 quick_deploy_app）+ 实时状态推导（ComposeRunner project facts）；启动/停止/重启/日志；移除（保留数据默认 / deleteData 彻底删除目录与库）；自动站点清理；两角色可见、写操作 admin |
+
+- **实现组件**：`service/appmgmt/quickdeploy`（模板目录、compose 渲染、部署/生命周期编排、quick_deploy_app 仓储）；`api/appmgmt/quickdeploy`（`/deploy` 8 接口）；`frontend/src/views/deploy`（应用目录 + 已部署应用）与 `api/deploy.ts`。
+- **跨模块契约（附录B 增补 2 行）**：
+  - 消费 site-mgmt：经现有服务方法 CreateSite（reverse_proxy，listen 80）、ListSites、UpdateSite（补 443 ssl）、CertList、CertDeploy、DeleteSite 完成自动建站与 HTTPS 配套；无新 site-mgmt HTTP/提供方法；登记于 api-site-mgmt.md v3.4。
+  - 消费 database-mgmt：经现有服务方法 ListInstances / CreateDatabase / CreateDBUser / GrantDBUser / DeleteDBUser / DeleteDatabase 完成实例校验与建库建用户/清理；adapter 在 app-mgmt quickdeploy；无新 dbmgmt HTTP/提供方法；登记于 api-database-mgmt.md v2.9。
+  - 消费 dockerx.ComposeRunner：Run（up/stop/restart/down）、ListProjectFacts、Logs（既有适配器，main 装配注入）。
+- **数据与安全**：新增表 quick_deploy_app（迁移 035，不含密码）；凭证只在创建响应返回一次；compose 文件 0600；审计 +3 动作码；安全防线二补「部署/操作/移除审计不含密码」；防线四补「只读无写入口」。

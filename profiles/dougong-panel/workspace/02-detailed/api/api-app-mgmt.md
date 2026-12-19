@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.6 |
+| 版本 | v1.7 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.6 接口路径订正（M2 三段式口径）：应用日志接口由两段式 GET /app/log 订正为 **GET /app/log/tail**，前后端同版本发布、旧路径不留；3.3 矩阵 / 接口清单 / 接口详情 / 5.1 / D-11 与 v1.2、v1.5 增量节一并同步；接口数 17 不变、请求与响应形状不变。v1.5 用户裁决 1 口径同步：应用单元日志同样仅管理员可经服务管理日志接口查看——service-mgmt GET /services/unit/logs 对只读角色拒绝 `dougong-app-*` 单元（AUTH_008）；⚠️A8 边界覆盖两个入口；零接口、零逻辑变更。v1.4 site-mgmt v3.0 跨模块登记：建站联动产物为「面板创建」站点，可在网站管理页删除；删除后 hasSite 随站点实况变 false；补齐提供方登记；零接口、零逻辑变更。v1.3 v0.7 迭代增量 D3：C6 应用健康检查——新增 POST /app/app/health、list 条目增 health、新增错误码 APP_017、新增枚举 app_health_status、迁移 022_app_health.sql 表重建；接口 16→17。v1.2 2026-11-23 宝塔式重组 D3：create 增 runtime 与 Node 启动方式、容器形态下线 APP_014；list 增运行时与 Node 就绪度；迁移 018）。**跨模块登记（不升版本，2026-12-09）**：+进程内读契约 HasNodeProjects（供 env-mgmt 卸载警示在用判定消费——api-env-mgmt.md v1.9 D-30 PanelUsageGateway；v0.7.1 用户裁决）；零 HTTP 接口变更、零逻辑变更（新增一个只读方法） |
+| 最后更新 | 2026-12-19（v1.7 interface_added / table_added / enum_added / rule_added：一键部署应用目录增量——新增 /deploy 第二接口前缀 8 接口（deployTemplateList/deployAppList/deployAppLogs 两角色 + deployAppCreate/Start/Stop/Restart/Remove admin+CSRF），接口 17→25；迁移 035 quick_deploy_app；错误码 QD_001~012；枚举 deploy_app_status；审计动作码 +3 字典 177→180；模板 8 个；详见增量 v1.7）；2026-11-30（v1.6 接口路径订正（M2 三段式口径）：应用日志接口由两段式 GET /app/log 订正为 **GET /app/log/tail**，前后端同版本发布、旧路径不留；3.3 矩阵 / 接口清单 / 接口详情 / 5.1 / D-11 与 v1.2、v1.5 增量节一并同步；接口数 17 不变、请求与响应形状不变。v1.5 用户裁决 1 口径同步：应用单元日志同样仅管理员可经服务管理日志接口查看——service-mgmt GET /services/unit/logs 对只读角色拒绝 `dougong-app-*` 单元（AUTH_008）；⚠️A8 边界覆盖两个入口；零接口、零逻辑变更。v1.4 site-mgmt v3.0 跨模块登记：建站联动产物为「面板创建」站点，可在网站管理页删除；删除后 hasSite 随站点实况变 false；补齐提供方登记；零接口、零逻辑变更。v1.3 v0.7 迭代增量 D3：C6 应用健康检查——新增 POST /app/app/health、list 条目增 health、新增错误码 APP_017、新增枚举 app_health_status、迁移 022_app_health.sql 表重建；接口 16→17。v1.2 2026-11-23 宝塔式重组 D3：create 增 runtime 与 Node 启动方式、容器形态下线 APP_014；list 增运行时与 Node 就绪度；迁移 018）。**跨模块登记（不升版本，2026-12-09）**：+进程内读契约 HasNodeProjects（供 env-mgmt 卸载警示在用判定消费——api-env-mgmt.md v1.9 D-30 PanelUsageGateway；v0.7.1 用户裁决）；零 HTTP 接口变更、零逻辑变更（新增一个只读方法） |
 | 输入 | prd-app-mgmt.md v1.5（FR-01~13；完备性检查通过：G 5/5、T 适用 8/8、N 4/4；**FR-13 应用健康检查，D0 v0.7 C6**；v1.4 跨模块登记；v1.5 服务日志可见范围同步）、**用户裁决 1（2026-11-30，服务日志对只读角色的可见范围）与 api-service-mgmt.md v1.2（D-12：readonly 请求 `dougong-app-*` 单元日志 → AUTH_008）**、domain-model.md v1.27（app+app_task 双聚合根+启动方式值对象）、D1 三文档（BA v2.1 / AA v2.2 / FL v2.1，⚠️A1~A12+⚠️A14+安全四道防线）、d0-clarification-v0.7-iteration-2026-11-30.md（C6 + §4 迁移号预分配 022）、**api-site-mgmt.md v3.1（站点来源 site_origin、面板创建标记、POST /sites/site/delete 与 site/unmanage，D-24~D-26）**、api-env-mgmt.md v1.8、prd-env-mgmt.md v1.8 |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018；日志 admin 专属 ⚠️A8）；外部命令一律字面量参数数组（R-08） |
 
@@ -738,3 +738,110 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_app_unit ON app(unit_name);
 ### C. 不受影响的接口
 
 健康检查 `POST /app/app/health`、服务操作 `/app/service/{verb}`（路径段承载动作，沿 env-mgmt 先例）、建站 `POST /app/site/link` 等其余 16 个接口均为三段式，本节零变更；订正后全模块 17/17 三段式。
+
+## 增量 v1.7（2026-12-19）：一键部署应用目录（/app/deploy 子资源）
+
+> 依据 prd-app-mgmt.md v1.6（FR-14~16）、application-arch-app-mgmt.md v2.3、d0-clarification-oneclick-2026-12-19.md。**接口 17→25**（既有 `/app` 17 个不变，新增 `/app/deploy/*` 8 个——统一收在既有 `/app` 前缀内，域 `app`/资源 `deploy`/动作段 8 个，全部三段式 `/{domain}/{resource}/{action}`，不新增第二前缀）；**表 +1**（quick_deploy_app，迁移 035）；**错误码 +12**（QD_001~QD_012，QD 段沿用 v0.8 既有代号并补齐）；**枚举 +1**（deploy_app_status 入池）；**审计动作码 +3**（quick_deploy_app_created / quick_deploy_app_operated / quick_deploy_app_removed → 字典 177→180）；零配置键。替代 v0.8 未登记的 `/deploy/templates` 与 `/deploy/up`（不留旧路径，前后端同版本发布）。
+
+### A. 接口清单与权限矩阵（/app/deploy 8 个）
+
+| Action | Method | Path | admin | readonly | CSRF | 说明 |
+|--------|--------|------|-------|----------|------|------|
+| deployTemplateList | GET | /app/deploy/templates | ✓ | ✓ | — | 内置应用模板目录（8 个，固定顺序） |
+| deployAppList | GET | /app/deploy/apps | ✓ | ✓ | — | 已部署应用清单 + 实时状态 |
+| deployAppLogs | GET | /app/deploy/logs | ✓ | ✓ | — | 已部署应用日志尾部（两角色可看，ADR-018） |
+| deployAppCreate | POST | /app/deploy/create | ✓ | ✗（AUTH_008） | ✓ | 一键部署应用（含建库/建站/启动/登记） |
+| deployAppStart | POST | /app/deploy/start | ✓ | ✗（AUTH_008） | ✓ | 启动已部署应用（compose up -d） |
+| deployAppStop | POST | /app/deploy/stop | ✓ | ✗（AUTH_008） | ✓ | 停止已部署应用（compose stop，保留容器与数据） |
+| deployAppRestart | POST | /app/deploy/restart | ✓ | ✗（AUTH_008） | ✓ | 重启已部署应用（compose restart） |
+| deployAppRemove | POST | /app/deploy/remove | ✓ | ✗（AUTH_008） | ✓ | 移除已部署应用（可选删除数据） |
+
+### B. 结构与逐接口规格
+
+**DeployTemplateItem**：`{id, name, summary, description, category, image, containerPort, defaultHostPort, requiresDatabase, databaseEngine}`；`category ∈ {blog, cloud, code, knowledge}`；`databaseEngine ∈ {"", "mysql"}`（`requiresDatabase=true` 时 "mysql" 表示 MySQL/MariaDB 族）。
+
+**内置模板表（固定顺序）**：
+
+| id | name | category | image | containerPort | defaultHostPort | requiresDatabase |
+|----|------|----------|-------|---------------|-----------------|------------------|
+| wordpress | WordPress | blog | wordpress:6-apache | 80 | 8080 | true |
+| cloudreve | Cloudreve | cloud | cloudreve/cloudreve:3.8.3 | 5212 | 5212 | false |
+| halo | Halo | blog | halohub/halo:2.20 | 8090 | 8090 | false |
+| typecho | Typecho | blog | joyqi/typecho:1.2.1-php8.2-apache | 80 | 8081 | true |
+| alist | Alist | cloud | xhofe/alist:v3.44.0 | 5244 | 5244 | false |
+| gitea | Gitea | code | gitea/gitea:1.23 | 3000 | 3000 | false |
+| wikijs | Wiki.js | knowledge | requarks/wiki:2 | 3000 | 3001 | false |
+| nextcloud | Nextcloud | cloud | nextcloud:30-apache | 80 | 8082 | true |
+
+- **GET /app/deploy/templates**：无参；data=`{items: DeployTemplateItem[]}`。两角色；零外呼。
+- **DeployedAppItem**：`{project, templateId, templateName, directory, hostPort, domain, https, siteId, dbInstanceId: int64|null, dbName, dbUser, status, containers:{total,running}, accessUrl, createdBy, createdAt}`；`status ∈ deploy_app_status {running, partial, stopped, missing, unavailable}`；`accessUrl`：domain 非空时 `http(s)://<domain>`（https 按记录布尔），否则空串（前端显示 `http://<当前主机>:<port>`）；`templateName` 按 templateId 映射（未知 id 原样回显）；列表不含任何密码。
+- **GET /app/deploy/apps**：无参；data=`{items: DeployedAppItem[], generatedAt}`；按 createdAt 倒序；记录来自 quick_deploy_app，状态实时合并 ComposeRunner.ListProjectFacts：daemon 读取失败则全部项 status=unavailable；有记录但无 compose 项目或安装目录/编排文件缺失 → missing；项目容器全 running → running；部分 running → partial；无 running（含全 exited/created/paused? paused 不算 running）→ stopped。
+- **GET /app/deploy/logs**：query `project`（必填）、`tail`（缺省 500，1~2000，越界 AUTH_012）；记录不存在 QD_007；两角色；data=`{lines: string[], generatedAt}`；项目不存在或未运行返回 `lines: []`（不报错）；经 ComposeRunner.Logs 聚合。
+- **POST /app/deploy/create**：req=`{templateId, directory, hostPort, domain?, https?, dbInstanceId?, memoryLimitMb?, cpuLimit?}`。校验（顺序）：模板存在（QD_001）→ 目录合法（QD_002：非空、绝对路径、非根、非面板数据目录及其子目录；不存在则将被创建）→ hostPort 1~65535（QD_003）→ 项目名 = 目录基名匹配 `^[a-z0-9][a-z0-9-]{0,63}$` 且 quick_deploy_app.project 无记录、目录无 foreign compose / 非本面板 compose（QD_004）→ domain 非空时域名形态合法（QD_011），https=true 要求 domain 非空（QD_011）→ memoryLimitMb 64~1048576、cpuLimit 0.1~64（AUTH_012 fields）→ requiresDatabase 时 dbInstanceId 必填且经 database-mgmt 校验为已装可达且凭据就绪的 mysql/mariadb 实例（QD_008）。执行编排：①需要数据库→调用 database-mgmt：CreateDatabase(`qd_<slug>`, charset=utf8mb4) / CreateDBUser(user `qd_<slug>`, host `%`, 随机 24 位密码) / GrantDBUser(level=all)；②创建安装目录（MkdirAll 0755，记录本次新建）→ 写 `docker-compose.yml`（0600，含 `# dougong-quick-deploy` 首行与 `# template=<id>`；service `app`；镜像、端口 `"{hostPort}:{containerPort}"`、restart unless-stopped、bind 卷 `./data:...` 按模板；需要数据库时 env 用 `host.docker.internal:<端口>` 与库名/用户/密码并加 `extra_hosts: host.docker.internal:host-gateway`；Nextcloud 加 `NEXTCLOUD_ADMIN_USER=admin` 与随机密码 env、`NEXTCLOUD_TRUSTED_DOMAINS`；可选 `mem_limit: "{n}m"`、`cpus: "<n>"`）→ ③ComposeRunner.Run(up)（失败 QD_005 / QD_006）→ ④domain 非空：site-mgmt CreateSite（reverse_proxy、listen 80、serverNames=[domain]、upstream `127.0.0.1:<hostPort>`、websocket true）失败→QD_010；https=true：site-mgmt CertList 找覆盖 domain 的 valid/expiring_soon 证书→找到则 UpdateSite 补 `443 ssl` 监听 + CertDeploy（失败→warning https_attach_failed 保持 HTTP）；无可用→warning https_no_certificate→ ⑤插入 quick_deploy_app 记录 → ⑥审计 quick_deploy_app_created。任一步失败尽力回滚本次新建（ComposeRunner down、DeleteSite、DeleteDBUser/DeleteDatabase 反向、删新建目录/编排文件），回滚失败记日志，返回主错误。响应 data=`{app: DeployedAppItem, credentials: {database?: {host, port, name, user, password}, admin?: {username, password}}, warnings: [{kind, message}]}`；`database.host="host.docker.internal"`（提示容器内连接地址）、`port` 为实例端口；`admin` 仅 Nextcloud 返回；凭证不落库、不写审计。
+- **POST /app/deploy/start | stop | restart**：req=`{project}`；记录不存在 QD_007；按记录 directory/configFile 组 fact 执行 ComposeRunner.Run（up / stop / restart）；ComposeRunner 不可用 QD_006，ErrBusy/ExecError→QD_005 data.reason；成功后审计 quick_deploy_app_operated(detail={project, action})；响应 data=`{project, action, done:true}`。
+- **POST /app/deploy/remove**：req=`{project, deleteData?: bool（默认 false）}`；记录不存在 QD_007；执行：ComposeRunner.Run(down)（项目/容器不存在视为已清理；其它错误 QD_012）→ siteId 非空时 site-mgmt DeleteSite（站点不存在视为已清理；其它错误 QD_012，记录保留）→ deleteData=true：若 dbInstanceId/dbName 非空调 database-mgmt DeleteDBUser + DeleteDatabase（不存在视为已清理；错误 QD_009 记录保留）；递归删除安装目录（路径安全校验：绝对路径、非根、非面板数据目录、基名=project；不存在视为已清理；错误 QD_012 记录保留）→ 删除 quick_deploy_app 记录 → 审计 quick_deploy_app_removed(detail={project, deleteData, siteId, dbName})；响应 data=`{project, removed:true, dataDeleted: bool, siteRemoved: bool, databaseRemoved: bool}`。deleteData=false 时保留安装目录与数据库（仅停容器、删站点、删记录）。
+
+### C. 错误码（QD 段；全部双语）
+
+| 码 | 符号 | 说明 |
+|----|------|------|
+| QD_001 | TEMPLATE_NOT_FOUND | 没有这个模板 |
+| QD_002 | DEPLOY_DIR_INVALID | 安装目录不可用（data.reason：空/非绝对路径/根目录/面板数据目录/存在非目录等） |
+| QD_003 | HOST_PORT_INVALID | 宿主机端口不合法（1~65535 整数） |
+| QD_004 | DEPLOY_CONFLICT | 目录或项目已被占用（已有同项目部署记录 / 目录含原有编排文件 / 已有非面板 docker-compose.yml；data.reason） |
+| QD_005 | COMPOSE_FAILED | 应用启动或操作失败（data.reason：compose 错误首行/互斥繁忙） |
+| QD_006 | COMPOSE_UNAVAILABLE | 本机不能执行 docker compose（data.reason） |
+| QD_007 | APP_NOT_FOUND | 应用不存在（project 无记录） |
+| QD_008 | DATABASE_UNAVAILABLE | 数据库实例不可用（未选/不存在/非 MySQL 或 MariaDB/未配置登录信息/不可达，data.reason） |
+| QD_009 | DATABASE_PROVISION_FAILED | 应用数据库操作失败（建库/建用户/授权/删除失败，data.reason 含上游原因） |
+| QD_010 | SITE_LINK_FAILED | 自动建站失败（data.reason：site-mgmt 错误原因） |
+| QD_011 | DOMAIN_INVALID | 域名不合法（格式非法或 https=true 但域名为空） |
+| QD_012 | APP_REMOVE_FAILED | 移除已部署应用失败（compose/站点/目录清理失败，data.reason；记录保留可重试） |
+
+### D. 表 DDL（迁移 035_quick_deploy_app.sql）
+
+```sql
+CREATE TABLE quick_deploy_app (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  project       TEXT    NOT NULL UNIQUE,
+  template_id   TEXT    NOT NULL,
+  directory     TEXT    NOT NULL,
+  host_port     INTEGER NOT NULL,
+  domain        TEXT    NOT NULL DEFAULT '',
+  https         INTEGER NOT NULL DEFAULT 0,
+  site_id       TEXT    NOT NULL DEFAULT '',
+  db_instance_id INTEGER,
+  db_name       TEXT    NOT NULL DEFAULT '',
+  db_user       TEXT    NOT NULL DEFAULT '',
+  created_by    TEXT    NOT NULL,
+  created_at    DATETIME NOT NULL,
+  updated_at    DATETIME NOT NULL
+);
+CREATE INDEX idx_quick_deploy_app_created ON quick_deploy_app(created_at);
+```
+不存任何密码；`https` 为 0/1 布尔；无外键（dbInstanceId 弱引用）。
+
+### E. 枚举 / 审计
+
+- 枚举池新增 `deploy_app_status`（running | partial | stopped | missing | unavailable）——见 04-business-enum.md；池 S8 引用清单 +1。
+- 审计动作码 +3（字典 177→180，api-account-auth.md v2.8）：`quick_deploy_app_created`=部署应用、`quick_deploy_app_operated`=操作已部署应用（detail={project, action}）、`quick_deploy_app_removed`=移除已部署应用；detail 均不含密码。
+- 图标/菜单：菜单沿用既有 `quick-deploy`（「一键部署」/deploy，order 820，两角色可见）；不新增菜单行。
+
+### F. 跨模块 OHS 与装配
+
+| 契约 | 消费方 | 提供方 | 方法/语义 |
+|------|--------|--------|-----------|
+| AppDatabaseProvisioner（进程内） | app-mgmt quickdeploy | database-mgmt 既有公开服务方法（adapter 在 app-mgmt） | 实例校验（存在、engine∈mysql/mariadb、可达、凭据已配，返回端口）；Provision：CreateDatabase/CreateDBUser(host=%)/GrantDBUser(all)；Drop：DeleteDBUser + DeleteDatabase（不存在视为成功）；审计沿用 dbmgmt 既有动作；登记见 api-database-mgmt.md v2.9 |
+| AutoSiteGateway（进程内） | app-mgmt quickdeploy | site-mgmt 既有公开服务方法（adapter 在 app-mgmt） | CreateSite(reverse_proxy, listen 80, upstream 127.0.0.1:<port>, websocket=true) / CertList + UpdateSite(+443 ssl) + CertDeploy（HTTPS 复用）/ DeleteSite（不存在视为成功）；无新 site-mgmt HTTP；登记见 api-site-mgmt.md v3.4 |
+| ComposeRunner（进程内） | app-mgmt quickdeploy | dockerx.ComposeRunner（main 装配，既有适配器） | Run(up/stop/restart/down)、ListProjectFacts、Logs |
+| 仓储 | app-mgmt quickdeploy | store 层 quick_deploy_app repo（新增，SQL 只在 store） | Crud/ListByProject 等 |
+
+main 装配：`NewQuickDeploy(composeRunner, dbAdapter, siteAdapter, store, auditSvc)`（具体构造签名实现定；adapter 编译期断言满足 quickdeploy 定义接口）。
+
+### G. 机械自检 M1~M5
+
+- M1：8 个新路径全部 `/app/deploy/{action}` 三段式（域 app / 资源 deploy / 动作段；与既有 /app 17 个合计 25 个，零四段、单前缀 /app）；旧 v0.8 的 `/deploy/templates`、`/deploy/up` 删除不留（页面路由 `/deploy` 不变）。
+- M2：权限矩阵 8/8 覆盖（3 GET 两角色 + 5 POST admin+CSRF）；readonly 对 5 个写 Action AUTH_008。
+- M3：新增枚举 deploy_app_status 入池（04-business-enum.md）；其余引用沿用 db_engine 等池内枚举，无未入池值。
+- M4：无占位符残留；模板 id/错误码/字段名以本文为准。
+- M5：changelog/版本头齐备（v1.7）。

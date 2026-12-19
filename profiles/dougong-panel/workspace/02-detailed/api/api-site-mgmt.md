@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v3.3 |
+| 版本 | v3.4 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-15（v3.3 rule_added：已安装到面板的网站证书在续期或替换成功后，按变更前指纹回写 panel_cert，失败不回滚网站证书操作）；2026-12-01（v3.2 面板证书生命周期增量，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F3~F5：field_added——GET /sites/cert/list 响应条目 +`installedOnPanel:boolean`（按证书指纹〔DER SHA-256〕与 panel-core 当前证书指纹比对，消费 panel-core 进程内 OHS PanelCertFingerprinter，不新增持久化列）；**OHS 登记**：本模块向 panel-core 提供 PanelCertRecordReader（证书行与材料只读读取，cert/deploy 消费，1.5/5.1）；**消费登记**：证书页「面板访问证书」卡与行内「安装到面板 / 从面板解除」消费 panel-core cert/status·config/detail·cert/deploy·cert/detach（1.5/5.1）；CERT_006 面板场景订正注（面板安装关系的解除不经按站点寻址的 cert/undeploy）；v3.1 及此前见更新记录） |
+| 最后更新 | 2026-12-19（v3.4 rule_added：一键部署自动建站与 HTTPS 配套消费登记——app-mgmt quickdeploy 复用既有 CreateSite/UpdateSite/CertList/CertDeploy/DeleteSite，零新 HTTP/字段/DDL/错误码/枚举；详见增量 v3.4）；2026-12-15（v3.3 rule_added：已安装到面板的网站证书在续期或替换成功后，按变更前指纹回写 panel_cert，失败不回滚网站证书操作）；2026-12-01（v3.2 面板证书生命周期增量，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F3~F5：field_added——GET /sites/cert/list 响应条目 +`installedOnPanel:boolean`（按证书指纹〔DER SHA-256〕与 panel-core 当前证书指纹比对，消费 panel-core 进程内 OHS PanelCertFingerprinter，不新增持久化列）；**OHS 登记**：本模块向 panel-core 提供 PanelCertRecordReader（证书行与材料只读读取，cert/deploy 消费，1.5/5.1）；**消费登记**：证书页「面板访问证书」卡与行内「安装到面板 / 从面板解除」消费 panel-core cert/status·config/detail·cert/deploy·cert/detach（1.5/5.1）；CERT_006 面板场景订正注（面板安装关系的解除不经按站点寻址的 cert/undeploy）；v3.1 及此前见更新记录） |
 | 输入 | prd-site-mgmt.md v1.4（v0.7 迭代增量 FR-31~34 与 FR-06/07/08/09/13/14~17/20/25/26 增项 ⚠️A21~A24；v1.2 Gate 1 改判 DNS-01 纳入 ⚠️A20；v1.1 ⚠️A18/A19）、domain-model.md v1.30（site 投影字段 origin / legacy / siteType / loaded / securityHeaders 与登记表 site_exclusion〔迁移 023〕已登记）、d0-clarification-site-mgmt.md、d0-clarification-v0.7-iteration-2026-11-30.md（A1/A2/B1/C8）、**d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md（v0.7.0 补发增量 F3~F5：证书安装到面板 / 从面板解除 / 证书页「面板访问证书」卡与 installedOnPanel）**、api-panel-core.md v3.4（D-P26：cert/status 扩展字段 / cert/deploy / cert/detach / 指纹供给 PanelCertFingerprinter / config/detail https 组）、D1 三文档（BA/AA v1.4、FL v1.5）；v1.0 基线输入见变更记录 |
 | 接口规约 | 技术栈 go-vue3（backend-02-api-conventions）；**项目既有契约优先**——本模块自 v1.0 起沿用 `/sites/{resource}/{action}` 三段式（无 `/api/v1` 前缀）、读 GET / 写 POST、包络字段 `message`（与栈规约 `msg` 的差异为项目级既定偏差，全模块一致，不在本轮变更）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018）；安全写入=R-06 四步强制前置（本模块核心约束） |
 
@@ -718,3 +718,13 @@ CREATE TABLE IF NOT EXISTS site_exclusion (
 ### 6.3 版本号规则
 
 语义化版本：vMAJOR.MINOR——**修订（Gate 1 W-01，2026-12-01，与 env-mgmt/app-mgmt 同口径）**：接口新增（additive，不破坏既有调用）升 MINOR；删除接口或改变既有语义（不兼容）升 MAJOR；字段/枚举/规则微调升 MINOR；已发布版本不追溯重编；本文档随模块迭代在 6.1 追加行。本轮 v3.1→v3.2 为 additive 字段（cert/list 条目 +installedOnPanel）与 OHS 登记，按修订后规则升 MINOR。
+
+## 增量 v3.4（2026-12-19）：一键部署自动建站与 HTTPS 配套消费登记
+
+> 依据 api-app-mgmt.md v1.7 增量 v1.7 与 d0-clarification-oneclick-2026-12-19.md。本节是权威增量；**零新 HTTP 接口 / 零字段 / 零 DDL / 零错误码 / 零枚举**。
+
+- **消费方登记（§5.1）**：app-mgmt 一键部署（quickdeploy）调用本模块既有公开服务方法完成自动建站、HTTPS 复用与清理（adapter 位于 app-mgmt，不新增 site-mgmt HTTP/提供方法）：
+  - 建站：CreateSite（type=reverse_proxy，serverNames=[domain]，listen=`80`，upstream=`127.0.0.1:<宿主机端口>`，websocket=true）——生成「面板创建」站点（origin=panel，可被既有删除守卫管理），失败错误透传后由 app-mgmt 映射 QD_010；
+  - HTTPS（可选）：CertList 查找覆盖该域名且状态 valid / expiring_soon 的证书；找到→UpdateSite 补齐 `443 ssl` 监听 + CertDeploy 部署该证书；无可用证书→不报错（app-mgmt 返回 warning https_no_certificate 保持 HTTP）；证书申请不在部署流程内（仍由 SSL 证书页发起）；
+  - 清理：DeleteSite（移除已部署应用时删除自动创建站点；站点已不存在由调用方视为已清理）；站点根目录为空（reverse_proxy 无 root）不涉回收站。
+- **不变**：建站/证书全部既有校验与审计（site_created / cert_deployed / site_deleted）沿用；本模块不感知模板与具体应用；不新增证书自动签发调用。
