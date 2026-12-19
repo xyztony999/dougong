@@ -216,6 +216,8 @@ const dict: Record<string, string> = {
   '操作已部署应用': 'Operate deployed app',
   '移除已部署应用': 'Remove deployed app',
   '取消': 'Cancel',
+  '切换到浅色': 'Switch to light',
+  '切换到深色': 'Switch to dark',
   '取消暂停容器': 'Resumed container',
   '变更': 'Change',
   '只读': 'Read-only',

@@ -6,6 +6,7 @@ import {
   isPalette,
   isThemeChoice,
   paletteChoice,
+  resolvedDark,
   setPaletteChoice,
   setThemeChoice,
   themeChoice
@@ -27,7 +28,9 @@ import {
   FolderOutline,
   GlobeOutline,
   InformationCircleOutline,
+  LanguageOutline,
   LockClosedOutline,
+  MoonOutline,
   PeopleOutline,
   PersonCircleOutline,
   PersonOutline,
@@ -36,6 +39,7 @@ import {
   ServerOutline,
   SettingsOutline,
   ShieldCheckmarkOutline,
+  SunnyOutline,
   TerminalOutline,
   TimeOutline,
   TimerOutline,
@@ -196,38 +200,16 @@ function onCrumbClick(crumb: DbCrumb): void {
   if (crumb.path !== null) void router.push(crumb.path)
 }
 
-const themeOptions = computed(() => [
-  { label: t('跟随系统'), value: 'system' },
-  { label: t('浅色'), value: 'light' },
-  { label: t('深色'), value: 'dark' }
-])
+const themeToggleTitle = computed(() => (resolvedDark.value ? t('切换到浅色') : t('切换到深色')))
+const themeToggleIcon = computed(() => (resolvedDark.value ? SunnyOutline : MoonOutline))
+const langToggleTitle = computed(() => (currentLang.value === 'zh-CN' ? 'English' : '简体中文'))
+const langToggleIcon = LanguageOutline
 
-const paletteOptions = computed(() => [
-  { label: t('木构 · 暖调'), value: 'wood' },
-  { label: t('靛蓝 · 冷调'), value: 'indigo' },
-  { label: t('明亮 · 青绿'), value: 'bright' }
-])
-
-const langOptions = computed(() => [
-  { label: t('简体中文'), value: 'zh-CN' },
-  { label: t('English'), value: 'en-US' }
-])
-
-async function onThemePick(value: string): Promise<void> {
-  if (!isThemeChoice(value) || value === themeChoice.value) return
-  setThemeChoice(value)
+async function onThemeToggle(): Promise<void> {
+  const next = resolvedDark.value ? 'light' : 'dark'
+  setThemeChoice(next)
   try {
-    await appearanceUpdate({ theme: value })
-  } catch {
-    message.warning(t('外观没有保存到账号，这台浏览器上仍然有效'))
-  }
-}
-
-async function onPalettePick(value: string): Promise<void> {
-  if (!isPalette(value) || value === paletteChoice.value) return
-  setPaletteChoice(value)
-  try {
-    await appearanceUpdate({ palette: value })
+    await appearanceUpdate({ theme: next })
   } catch {
     message.warning(t('外观没有保存到账号，这台浏览器上仍然有效'))
   }
@@ -235,13 +217,13 @@ async function onPalettePick(value: string): Promise<void> {
 
 const langSaving = ref(false)
 
-async function onLangPick(value: string): Promise<void> {
-  if (!isLang(value) || value === currentLang.value) return
+async function onLangToggle(): Promise<void> {
+  if (langSaving.value) return
+  const next = currentLang.value === 'zh-CN' ? 'en-US' : 'zh-CN'
   langSaving.value = true
   try {
-    const saved = await languageUpdate(value)
-    if (isLang(saved.lang)) setLang(saved.lang)
-    message.success(t('已保存'))
+    const saved = await languageUpdate(next)
+    setLang(isLang(saved.lang) ? saved.lang : next)
   } catch {
     message.warning(t('界面语言没有保存到账号，界面仍保持原语言'))
   } finally {
@@ -392,28 +374,41 @@ async function onLogout(): Promise<void> {
             </span>
           </div>
           <div class="header-right">
-            <n-select
-              class="theme-select"
-              size="small"
-              :value="themeChoice"
-              :options="themeOptions"
-              @update:value="onThemePick"
-            />
-            <n-select
-              class="palette-select"
-              size="small"
-              :value="paletteChoice"
-              :options="paletteOptions"
-              @update:value="onPalettePick"
-            />
-            <n-select
-              class="lang-select"
-              size="small"
-              :value="currentLang"
-              :options="langOptions"
-              :loading="langSaving"
-              @update:value="onLangPick"
-            />
+            <n-tooltip trigger="hover">
+              <template #trigger>
+                <n-button
+                  quaternary
+                  circle
+                  size="small"
+                  class="theme-toggle"
+                  :aria-label="themeToggleTitle"
+                  @click="onThemeToggle"
+                >
+                  <template #icon>
+                    <n-icon :component="themeToggleIcon" />
+                  </template>
+                </n-button>
+              </template>
+              {{ themeToggleTitle }}
+            </n-tooltip>
+            <n-tooltip trigger="hover">
+              <template #trigger>
+                <n-button
+                  quaternary
+                  circle
+                  size="small"
+                  class="lang-toggle"
+                  :aria-label="langToggleTitle"
+                  :loading="langSaving"
+                  @click="onLangToggle"
+                >
+                  <template #icon>
+                    <n-icon :component="langToggleIcon" />
+                  </template>
+                </n-button>
+              </template>
+              {{ langToggleTitle }}
+            </n-tooltip>
             <span class="username">{{ authStore.currentUser?.username ?? '' }}</span>
             <n-tag :type="roleDict.tag" size="small">{{ roleDict.label }}</n-tag>
             <n-button size="small" :loading="logoutLoading" @click="onLogout">{{ t('登出') }}</n-button>
@@ -494,15 +489,6 @@ async function onLogout(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.theme-select {
-  width: 112px;
-}
-.palette-select {
-  width: 132px;
-}
-.lang-select {
-  width: 116px;
 }
 .username {
   font-size: 14px;

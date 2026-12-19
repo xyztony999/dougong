@@ -274,9 +274,6 @@ async function onConfirmSave(): Promise<void> {
       </n-popconfirm>
     </div>
 
-    <p class="hint">
-      {{ t('登录后最长保持登录的时间与无操作多久需重新登录。修改后重启生效；调小会让已超出新时长的登录失效，调大不影响已登录的会话。也可以直接编辑面板配置文件中的会话两项后重启。') }}
-    </p>
   </n-card>
 </template>
 

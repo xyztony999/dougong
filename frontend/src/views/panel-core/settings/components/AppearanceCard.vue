@@ -59,7 +59,6 @@ async function onPalettePick(value: string): Promise<void> {
 
 <template>
   <n-card :title="t('外观')">
-    <p class="hint">{{ t('主题与明暗互不影响；选择会记在你的账号上。') }}</p>
     <div class="fields">
       <div class="field">
         <span class="field-label">{{ t('明暗模式') }}</span>

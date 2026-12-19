@@ -8,7 +8,6 @@ import EntryPathCard from './components/EntryPathCard.vue'
 import HttpsCard from './components/HttpsCard.vue'
 import AppearanceCard from './components/AppearanceCard.vue'
 import LanguageCard from './components/LanguageCard.vue'
-import LangCard from './components/LangCard.vue'
 import ListenCard from './components/ListenCard.vue'
 import RateLimitCard from './components/RateLimitCard.vue'
 import SessionCard from './components/SessionCard.vue'
@@ -96,7 +95,6 @@ onMounted(() => {
       <div class="group-title">{{ t('常规') }}</div>
       <appearance-card />
       <language-card />
-      <lang-card :detail="panelStore.configDetail" />
       <div class="group-title">{{ t('网络与访问') }}</div>
       <listen-card :detail="panelStore.configDetail" />
       <entry-path-card :detail="panelStore.configDetail" />

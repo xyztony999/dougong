@@ -114,13 +114,13 @@ describe('① 会话时长保存链路（Card 7，api D-P23）', () => {
     expect((sessionCardSource.match(/v-if="authStore\.isAdmin"\s*\n?\s*:value="\w+Draft\.unitSeconds"/g) ?? []).length).toBe(2)
   })
 
-  it('横幅与角标：pending NAlert 待重启生效值并呈 + effectMode「需重启」角标 + 修改方式说明原句', () => {
+  it('横幅与角标：pending NAlert 待重启生效值并呈 + effectMode「需重启」角标', () => {
     expect(sessionCardSource).toMatch(/v-if="pending !== null"/)
     expect(sessionCardSource).toContain('已保存，重启服务后生效：绝对过期')
     expect(sessionCardSource).toContain('dictItem(CONFIG_EFFECT_MODE, props.detail.session.effectMode)')
-    // W-08：调小/调大影响说明原句（任务消息文案契约）
-    expect(sessionCardSource).toContain('调小会让已超出新时长的登录失效，调大不影响已登录的会话')
-    // 环境变量锁定态说明
+    // 设置页说明性提示文案已移除（UI 反馈轮）
+    expect(sessionCardSource).not.toContain('登录后最长保持登录的时间')
+    // 环境变量锁定态说明（告警，不是说明性提示）
     expect(sessionCardSource).toContain('会话时长由服务启动环境变量指定，无法在页面修改')
   })
 })
@@ -130,7 +130,7 @@ describe('② 访问频次 Card 9 只读展示（api D-P24/D-P25，prd OUT-9）'
     expect(rateLimitCardSource).toMatch(/import type \{ PanelConfigDetail \} from '@\/types\/panel'/)
     expect(rateLimitCardSource).not.toMatch(/from '@\/api\//)
     expect(rateLimitCardSource).not.toMatch(/n-popconfirm|n-button/)
-    expect(rateLimitCardSource).toContain('本页不可修改')
+    expect(rateLimitCardSource).not.toContain('class="hint"')
   })
 
   it('呈现四要素：全部接口上限 / 认证入口上限 / 可信代理 / 本次识别的来源地址', () => {
@@ -144,8 +144,6 @@ describe('② 访问频次 Card 9 只读展示（api D-P24/D-P25，prd OUT-9）'
     expect(rateLimitCardSource).toContain('未登记（不信任任何转发地址）')
     expect(rateLimitCardSource).toContain('由启动环境变量指定')
     expect(rateLimitCardSource).toContain('修改配置文件不生效，需调整环境变量后重启面板')
-    expect(rateLimitCardSource).toContain('trusted_proxies')
-    expect(rateLimitCardSource).toContain('DOUGONG_TRUSTED_PROXIES')
   })
 })
 

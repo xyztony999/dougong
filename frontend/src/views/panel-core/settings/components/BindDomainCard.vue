@@ -167,7 +167,6 @@ async function onUnbind(): Promise<void> {
         </div>
       </n-form-item>
     </n-form>
-    <p class="hint">{{ t('绑定后只能用这个域名打开面板，IP 和其他域名返回 404。') }}</p>
 
     <n-modal
       v-model:show="bindConfirmShow"

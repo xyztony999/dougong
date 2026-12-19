@@ -104,7 +104,6 @@ async function onCopy(text: string): Promise<void> {
         @update:value="onEnableRequest"
       />
     </div>
-    <p class="hint">{{ t('开启后，没带这段路径的访问会返回 404。改完立即生效。') }}</p>
 
     <!-- 当前入口路径：enabled 时展示，readonly 完整可见 -->
     <div v-if="enabled && currentFullPath !== ''" class="path-box">

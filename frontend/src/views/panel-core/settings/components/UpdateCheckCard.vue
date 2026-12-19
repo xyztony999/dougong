@@ -71,7 +71,6 @@ const checkedAtText = computed(() =>
       </n-popconfirm>
       <n-switch v-else :value="enabled" disabled />
     </div>
-    <p class="hint">{{ t('默认关闭；开启后仅在手动点击「检查更新」时发起一次外呼，面板自身不会自动外呼。') }}</p>
 
     <!-- 仅 admin 且开关开启时可用（api 权限矩阵 + I-P05 双重门控）；readonly 无此按钮（负空间） -->
     <div v-if="authStore.isAdmin" class="actions">

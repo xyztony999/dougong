@@ -64,12 +64,6 @@ const fromEnv = computed(() => props.detail.rateLimit.trustedProxiesFromEnv === 
       </n-descriptions-item>
     </n-descriptions>
 
-    <p class="hint" style="margin-top: 8px">
-      {{ t('若面板经反向代理或 CDN 访问，这里应显示你的实际访问地址；显示的是代理地址时，所有访问者会按该地址合并计数，需在配置文件登记可信代理后重启面板（同机反向代理默认已可信；CDN 或其他代理的地址段需手工登记，面板不内置）。') }}
-    </p>
-    <p class="hint">
-      {{ t('访问频次上限写在面板配置文件的访问频次（ratelimit）节，可信代理写在配置文件顶层的 trusted_proxies（也可用启动环境变量 DOUGONG_TRUSTED_PROXIES 指定，逗号分隔）；修改后需重启面板服务生效；本页不可修改。') }}
-    </p>
   </n-card>
 </template>
 

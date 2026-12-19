@@ -39,79 +39,79 @@ const SPEC: Record<Palette, { dark: Record<string, string>; light: Record<string
   // A 木构 · 暖调
   wood: {
     dark: {
-      '--dg-surface-0': '#17130F',
-      '--dg-surface-1': '#201B15',
-      '--dg-surface-2': '#2A231A',
-      '--dg-surface-3': 'rgba(240,233,221,0.06)',
-      '--dg-line': '#3B3226',
-      '--dg-text-1': '#F0E9DD',
-      '--dg-text-2': '#B8AC99',
-      '--dg-text-3': '#837867',
+      '--dg-surface-0': '#1A1511',
+      '--dg-surface-1': '#231C16',
+      '--dg-surface-2': '#2D251D',
+      '--dg-surface-3': 'rgba(242,235,223,0.06)',
+      '--dg-line': '#423728',
+      '--dg-text-1': '#F2ECE1',
+      '--dg-text-2': '#C0B39F',
+      '--dg-text-3': '#8C7F6C',
       '--dg-run': '#5DC192',
       '--dg-warn': '#E4AA5A',
       '--dg-stop': '#DB6C56',
-      '--dg-idle': '#837867',
-      '--dg-primary': '#CFA76E',
-      '--dg-primary-hover': '#DFBB86',
-      '--dg-primary-pressed': '#B38C55',
+      '--dg-idle': '#8C7F6C',
+      '--dg-primary': '#D6A563',
+      '--dg-primary-hover': '#E8BA7C',
+      '--dg-primary-pressed': '#BC8B4D',
       '--dg-accent-nav': '#B8472F'
     },
     light: {
-      '--dg-surface-0': '#F6F2EC',
+      '--dg-surface-0': '#F5F1E9',
       '--dg-surface-1': '#FFFFFF',
-      '--dg-surface-2': '#F8F4EE',
-      '--dg-surface-3': 'rgba(34,26,16,0.05)',
-      '--dg-line': '#E3DACD',
-      '--dg-text-1': '#221A10',
-      '--dg-text-2': '#655A4A',
-      '--dg-text-3': '#928574',
+      '--dg-surface-2': '#FAF6EF',
+      '--dg-surface-3': 'rgba(36,27,17,0.05)',
+      '--dg-line': '#E3D9C9',
+      '--dg-text-1': '#241B11',
+      '--dg-text-2': '#675A48',
+      '--dg-text-3': '#938573',
       '--dg-run': '#1E8A5E',
       '--dg-warn': '#A96B22',
       '--dg-stop': '#BE4636',
-      '--dg-idle': '#928574',
-      '--dg-primary': '#6E5226',
-      '--dg-primary-hover': '#836234',
-      '--dg-primary-pressed': '#583F1B',
+      '--dg-idle': '#938573',
+      '--dg-primary': '#7A4F22',
+      '--dg-primary-hover': '#90602E',
+      '--dg-primary-pressed': '#623E19',
       '--dg-accent-nav': '#B8472F'
     }
   },
   // B 靛蓝 · 冷调（预装默认）
   indigo: {
     dark: {
-      '--dg-surface-0': '#0F1520',
-      '--dg-surface-1': '#151D2B',
-      '--dg-surface-2': '#1C2738',
-      '--dg-surface-3': 'rgba(228,234,242,0.06)',
-      '--dg-line': '#2B374B',
-      '--dg-text-1': '#E4EAF2',
-      '--dg-text-2': '#98A6BA',
-      '--dg-text-3': '#6B7A8E',
+      '--dg-surface-0': '#0D1322',
+      '--dg-surface-1': '#131B2E',
+      '--dg-surface-2': '#1A2439',
+      '--dg-surface-3': 'rgba(228,234,246,0.06)',
+      '--dg-line': '#293651',
+      '--dg-text-1': '#E6ECF7',
+      '--dg-text-2': '#9EADCA',
+      '--dg-text-3': '#71809F',
       '--dg-run': '#3EC08F',
       '--dg-warn': '#E0A458',
       '--dg-stop': '#E0695B',
-      '--dg-idle': '#6B7A8E',
-      '--dg-primary': '#7FB0E0',
-      '--dg-primary-hover': '#99C2EA',
-      '--dg-primary-pressed': '#6594C4',
-      '--dg-accent-nav': '#C4553B'
+      '--dg-idle': '#71809F',
+      '--dg-primary': '#8EA2F3',
+      '--dg-primary-hover': '#A6B7F8',
+      '--dg-primary-pressed': '#7488E0',
+      '--dg-accent-nav': '#4F5FD6'
     },
     light: {
-      '--dg-surface-0': '#F1F4F8',
+      '--dg-surface-0': '#EEF1FA',
       '--dg-surface-1': '#FFFFFF',
-      '--dg-surface-2': '#F6F8FB',
-      '--dg-surface-3': 'rgba(19,32,49,0.05)',
-      '--dg-line': '#D8E0EA',
-      '--dg-text-1': '#132031',
-      '--dg-text-2': '#55657A',
-      '--dg-text-3': '#8291A3',
+      '--dg-surface-2': '#F5F7FD',
+      '--dg-surface-3': 'rgba(21,29,54,0.05)',
+      '--dg-line': '#D5DDF0',
+      '--dg-text-1': '#151C33',
+      '--dg-text-2': '#566286',
+      '--dg-text-3': '#8390AE',
       '--dg-run': '#1C8D62',
       '--dg-warn': '#AD7226',
       '--dg-stop': '#C2473A',
-      '--dg-idle': '#8291A3',
-      '--dg-primary': '#1F4E7A',
-      '--dg-primary-hover': '#2A618F',
-      '--dg-primary-pressed': '#173E62',
-      '--dg-accent-nav': '#C4553B'
+      '--dg-idle': '#8390AE',
+      '--dg-primary': '#2F4396',
+      '--dg-primary-hover': '#3B52AE',
+      '--dg-primary-pressed': '#24347A',
+      '--dg-accent-nav': '#4F5FD6'
     }
   },
   // C 明亮 · 青绿
@@ -202,7 +202,7 @@ describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落�
     }
   })
 
-  it('accent-nav 每套主题暗/亮同值（木构 #B8472F，靛蓝/明亮 #C4553B）', () => {
+  it('accent-nav 每套主题暗/亮同值（木构 #B8472F，靛蓝 #4F5FD6，明亮 #C4553B）', () => {
     for (const palette of PALETTES) {
       expect(
         DG_CSS_VARS[palette].light['--dg-accent-nav'],
@@ -210,7 +210,7 @@ describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落�
       ).toBe(DG_CSS_VARS[palette].dark['--dg-accent-nav'])
     }
     expect(DG_CSS_VARS.wood.dark['--dg-accent-nav']).toBe('#B8472F')
-    expect(DG_CSS_VARS.indigo.dark['--dg-accent-nav']).toBe('#C4553B')
+    expect(DG_CSS_VARS.indigo.dark['--dg-accent-nav']).toBe('#4F5FD6')
     expect(DG_CSS_VARS.bright.dark['--dg-accent-nav']).toBe('#C4553B')
   })
 

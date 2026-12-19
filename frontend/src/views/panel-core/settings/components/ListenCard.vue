@@ -127,7 +127,6 @@ async function onSave(): Promise<void> {
     <div v-if="authStore.isAdmin" class="actions">
       <n-button type="primary" :loading="saving" @click="onSave">{{ t('保存') }}</n-button>
     </div>
-    <p class="hint">{{ t('监听配置保存后不热生效，重启面板服务后应用（安装时生成的端口为默认值）。') }}</p>
   </n-card>
 </template>
 
