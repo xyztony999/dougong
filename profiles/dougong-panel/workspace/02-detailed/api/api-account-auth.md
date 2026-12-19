@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.6 |
+| 版本 | v2.7 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-09（v2.6 环境包管理增量登记：3.4 审计动作码中文释义字典 173→**177**——env-mgmt 包与扩展管理四码（env_package_install_started=开始安装包 / env_package_upgrade_started=开始升级包 / env_package_uninstall_started=开始卸载包 / env_package_task_finished=结束包操作任务，动作码权威声明见 api-env-mgmt.md v1.9 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.5 面板证书生命周期三码 170→173、v2.4 见更新记录） |
+| 最后更新 | 2026-12-19（v2.7 rule_added：3.4 新增「错误消息语言」——响应包络 message、fields[].message 与错误载荷中的用户说明字段按请求语言输出 zh-CN / en-US，错误码与结构不变；请求语言解析：已登录按当前账号偏好 user_pref panel.lang，未登录按面板全局 panel_config.lang，回落 zh-CN；不翻日志/审计 detail/外部命令原始输出）；2026-12-09（v2.6 环境包管理增量登记：3.4 审计动作码中文释义字典 173→**177**——env-mgmt 包与扩展管理四码（env_package_install_started=开始安装包 / env_package_upgrade_started=开始升级包 / env_package_uninstall_started=开始卸载包 / env_package_task_finished=结束包操作任务，动作码权威声明见 api-env-mgmt.md v1.9 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.5 面板证书生命周期三码 170→173、v2.4 见更新记录） |
 | 输入 | prd-account-auth.md v1.3（完备性检查通过：G 5/5、T 适用 5/5、N 4/4；FR-01~26，v1.3 +B5 三项小修 +FR-26 访问频次认证侧）、domain-model.md v1.0、d0-clarification-account-auth.md、d0-clarification-v0.7-iteration-2026-11-30.md（B5/E1）、api-panel-core.md v3.0/v3.2（D-P24/D-P25 限流与来源地址解析〔v3.2：可信代理键名与默认值〕；D-P23 会话时长设置） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02/ADR-019）；鉴权=RBAC 两角色边界矩阵（ADR-018） |
 
@@ -182,6 +182,8 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 | AUTH_017 | CREDENTIAL_NOT_FOUND | 登录失败 | passkey 不存在——v1.3 新增，v2.0 补入本表 |
 | AUTH_018 | WEBAUTHN_UNAVAILABLE | 登录被拒 | 当前访问地址不支持 passkey，请改用 HTTPS 域名访问——v1.3 新增，v2.0 补入本表 |
 | RATE_LIMITED | （跨模块公共码，引用 panel-core） | **HTTP 429** + `Retry-After` | 访问频次超限——panel-core 全局中间件统一输出（api-panel-core.md v3.2 3.4），本模块不定义限流码；认证六接口在更严桶（data.scope="auth"），其余接口在较宽桶（scope="global"）；**不计入 R-01 锁定、不写 login_failed 审计**（请求不到达登录业务，D-13）；前端：scope=auth 由登录页页面级倒计时处理，scope=global 由拦截器全局提示（v2.0） |
+
+**错误消息语言（v2.7，输入 d0-clarification-v080-r2-2026-12-19.md §1）**：响应包络的 `message`、校验失败载荷的 `data.fields[].message`，以及错误载荷里面向用户的说明字段（如 `data.reason`、`data.hint`），按请求语言输出简体中文（zh-CN）或英文（en-US）；`code`（符号串）、`data` 的机器字段与成功响应保持不变。**请求语言解析**（全模块共用，服务端网关处一次判定并挂在请求上下文）：已登录请求 → 当前账号的界面语言偏好（user_pref 键 `panel.lang`，合法取值 zh-CN / en-US；见 api-panel-core.md v3.7 D-P27）→ 无偏好或取值非法时取面板全局 `panel_config.lang` → 仍非法时 zh-CN；未登录请求（登录、初始化向导、公开认证接口）→ 面板全局 `panel_config.lang` → zh-CN。**不翻译**：服务端日志、审计 detail 与动作码释义（字典仍为中文）、外部命令原始输出（`nginx -t`、`mysqldump`、`pg_dump` 等的 stdout/stderr 原样透传）。**实现口径（供后端实现，非契约）**：errcode 的固定 message 按错误码持中英两份（或等价的消息表），字段校验/服务层原因句经双语消息构造，响应封装层按请求语言选字；新增或修改用户可见错误文案时必须同时提供中英两份。
 
 **枚举**（均在 workspace/01-solution/04-business-enum.md 定义，本次定稿）：
 
@@ -637,7 +639,7 @@ AuditEntry { ActorID *int64, ActorName string, Category audit_action,
 
 **接口详情**：
 
-- **GET /auth/init/check**：data=`{initialized:boolean, allowWizard:boolean}`；未初始化时全站中间件（InitGuard）依据此态拦截。
+- **GET /auth/init/check**：data=`{initialized:boolean, allowWizard:boolean, lang:"zh-CN"|"en-US"}`；未初始化时全站中间件（InitGuard）依据此态拦截。**v2.7（additive）**：`lang` = 面板全局默认界面语言 `panel_config.lang`（未登录页面——登录页与初始化向导——按此渲染界面文案；已登录后以账号偏好 `user_pref.panel.lang` 为准，见 api-panel-core.md v3.7 D-P27；未设置/非法时回落 zh-CN；错误文案语言解析同 api-account-auth.md §3.4「错误消息语言」）。
 - **POST /auth/init/wizard**：req `{username, password, totpSecret?, totpCode?}`（TOTP 可选一步完成：前端先本地或经 setup 类流程取得 secret——简化：向导含可选 TOTP 时，req 直接带 `totpSecret+code`，服务端验证后一并落库）；校验：I-10/A10、I-02 仲裁；成功：Set-Cookie（直接登录）+ data=`{csrfToken, user}`（等同登录成功响应）；已初始化返回 AUTH_009；审计：init_completed（security，source=web）。
 
 **CLI 入口（非 HTTP）——服务方法规格**：
@@ -820,6 +822,7 @@ CREATE TABLE IF NOT EXISTS init_state (
 | v2.4 | 2026-12-01 | rule_added | Gate 1 W-01 落实（主会话裁定：字典全量覆盖；输入=Gate 1 复核者产出的全量字典表〔14 份 API 文档声明扫描 + 后端代码旁证，git HEAD 9ce95e3〕）：**3.4「审计动作码中文释义」50 码 → 170 码全量收齐**——新增 119 个文档已声明码 + 1 个仅代码声明码 backup_run_interrupted（归 cron-backup，其 API 侧声明由批4 补登，本轮未动 cron-backup 文档）；monitoring 无审计动作码无行；app_site_linked 为 app-mgmt/docker-mgmt 双模块同码、单行登记（所属模块列「app-mgmt / docker-mgmt」）；**应用 7 条既有释义改写**（account_locked 锁定账户 / account_unlocked 解除账户锁定 / dbt_task_finished 结束数据库工具任务 / dbt_credential_rotated 更换工具访问密码 / dbt_credential_refreshed / site_unmanaged 移出站点管理 / site_managed 重新管理站点——动词开头、去内部术语）；**主会话 4 条裁定落定**：①file_deleted=「删除文件」（取用户界面动作，不取「移入回收站」结果表述）；②env_bootstrap=「完成环境安装后配置」与 instance_bootstrapped=「创建数据库管理账号」两条均保留、不合并（分属环境侧与数据库侧的两次审计事实）；③dns_credential_created/deleted=「新增 DNS 凭证」「删除 DNS 凭证」——沿用界面弹窗用词「凭证」（禁用词映射仅约束「凭据」，字典稿误作「DNS 服务商密钥」予以改回）；④app_service_op=「操作面板应用服务」（启动/停止/重启三合一，op 参数区分，不拆码）；**dbt_credential_refreshed 释义定「同步数据库连接信息」**（对齐 db-tools W-05 用户文案口径，不采字典稿「同步数据库账号密码」）；所属模块列统一为纯模块名（I-13 过程性批注清理）；引导语「其他模块存量码由所属批次续登」改「已收齐（170 码…）」；配套 admin PageSpec 4.3「动作」筛选改 NSelect filterable+tag（字典作建议项、表外码可自由输入——W-01 建议②采纳；PageSpec 侧不升版记订正）；零接口/零 DDL/零错误码/零枚举变更；M1~M5 增量重跑通过 | 3.4/6.1 |
 | v2.5 | 2026-12-01 | rule_added | 面板证书生命周期增量登记（输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md、api-panel-core.md v3.4 3.4 动作码声明）：**3.4 审计动作码中文释义字典 170→173**——+panel_cert_deployed（安装证书到面板）/ +panel_cert_detached（解除面板证书；web/cli 双源共用码）/ +panel_https_forced_off（强制关闭面板 HTTPS，服务器命令救援），释义说人话、所属模块=panel-core、按既有字典序插入；本模块零接口/零 DDL/零错误码/零枚举变更（动作码权威声明与审计 detail 结构在 api-panel-core.md v3.4 3.4，本表为界面呈现映射）；**Gate 1 订正（不升版本，2026-12-01，05-reports/gate1-v070-panel-cert-2026-12-01.md）**：W-01 6.3 版本号规则改写为 env-mgmt/app-mgmt 同口径（additive 接口/字段新增升 MINOR、删除或改语义升 MAJOR、已发布版本不追溯重编）；W-06 交接句归 api 侧同轮落 PageSpec account-auth（前端常量 AUDIT_ACTION_TEXT/auditActionLabel 随本表增至 173） | 3.4/6.1/6.3 |
 | v2.6 | 2026-12-09 | rule_added | 环境包管理增量登记（输入 d0-clarification-v071-env-packages-2026-12-09.md、api-env-mgmt.md v1.9 3.4 动作码声明；Gate 1 主会话复核补登）：**3.4 审计动作码中文释义字典 173→177**——+env_package_install_started（安装包）/ +env_package_upgrade_started（升级包）/ +env_package_uninstall_started（卸载包）/ +env_package_task_finished（包操作任务结束），释义说人话、所属模块=env-mgmt、按既有字典序插入；本模块零接口/零 DDL/零错误码/零枚举变更（动作码权威声明与审计 detail 结构在 api-env-mgmt.md v1.9 3.4，本表为界面呈现映射；批量卸载一次发起一次终态，任务是审计对象）；交接：前端常量 AUDIT_ACTION_TEXT（PageSpec 术语 auditActionLabel）随本表增至 177，PageSpec account-auth admin/readonly 同步 | 3.4/6.1 |
+| v2.7 | 2026-12-19 | rule_added | v0.8.0 重发增量——错误消息语言（输入 d0-clarification-v080-r2-2026-12-19.md §1，用户拍板：语言按账号偏好、后端全部错误文案双语）：**3.4 新增「错误消息语言」规则**——响应包络 message、data.fields[].message 与错误载荷里面向用户的说明字段（data.reason / data.hint 等）按请求语言输出 zh-CN / en-US；code 符号串、机器字段与成功响应不变；请求语言解析=已登录按当前账号偏好（user_pref panel.lang，api-panel-core.md v3.7 D-P27）→ 回落面板全局 panel_config.lang → 再回落 zh-CN，未登录按面板全局语言；不翻译：服务端日志、审计 detail/动作码释义、外部命令原始输出；新增/修改用户可见错误文案须同时提供中英两份。零新接口/零 DDL/零错误码/零枚举变更；**additive 字段**——GET /auth/init/check data +lang（面板全局默认界面语言，未登录页渲染用）；M1~M5 增量重跑通过 | 3.4/4.4/6.1 |
 
 ### 6.2 变更类型词汇表
 

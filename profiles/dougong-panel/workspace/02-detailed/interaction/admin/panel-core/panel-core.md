@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.10 |
+| 版本 | v1.12 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-16（v1.10 外观：顶栏与设置页可选跟随系统 / 浅色 / 深色，按账号保存）；2026-12-10（v1.9 fix 轮：5.2 关于页三卡布局；2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
+| 最后更新 | 2026-12-19（v1.12 图标：外观（明暗模式 + 配色主题）卡补全并统一接口路径——三套配色主题 木构 · 暖调 / 靛蓝 · 冷调（默认/预装）/ 明亮 · 青绿，按账号偏好切换、与明暗模式独立（d0-clarification-v080-r2-2026-12-19.md §3、visual-theme-reskin-2026-12-19.md v2.0）；Action 表补 appearanceGet/appearanceUpdate 两行（路径 /panel/appearance/get，W-01/W-02 本轮一起修）；顶栏行补配色主题与明暗两个选择；第 8 节 +22）；2026-12-19（v1.11 v0.8.0 重发增量——界面语言按账号偏好：设置页「常规」与顶栏增加界面语言选择（简体中文 / English，与外观并排，两角色都能改自己的、立即生效）；Action 13→15（+languageGet / languageUpdate）；Card 6 面板参数改为面板级默认语言（zh-CN / en-US 两项，admin 可改）；第 7 节顶栏行补界面语言选择；第 8 节 +全站双语文案与切换自查；数据源 api-panel-core.md v3.7）；2026-12-16（v1.10 外观：顶栏与设置页可选跟随系统 / 浅色 / 深色，按账号保存）；2026-12-10（v1.9 fix 轮：5.2 关于页三卡布局；2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
 | 用户类型 | admin（框架级行为：菜单渲染/首访 HTTPS 提示/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击/安全入口前缀寻址/访问频次超限的全局提示在本节定义，readonly 文档引用本文） |
-| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.4 |
+| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.7 |
 | 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约 + R-09/R-10 + ADR-018 + FL v1.6 + ADR-028/029 + v0.7 D0（A3/B6/E1）推导，标注于各节 |
 
@@ -35,11 +35,15 @@
 | certRetryRenewal | POST | /panel/cert/retry-renewal | settings·面板证书 Card | admin | ✓ |
 | certDeployToPanel | POST | /panel/cert/deploy | settings·HTTPS Card「安装已有证书」弹窗（v1.8 新增） | admin | ✓ |
 | certDetach | POST | /panel/cert/detach | settings·HTTPS Card「解除面板证书」（v1.8 新增） | admin | ✓ |
+| languageGet | GET | /panel/language/get | 顶栏与设置页「常规」·界面语言（v1.11 新增） | admin+readonly | — |
+| languageUpdate | POST | /panel/language/update | 顶栏与设置页「常规」·界面语言切换（v1.11 新增） | admin+readonly（改自己的偏好） | ✓ |
+| appearanceGet | GET | /panel/appearance/get | 顶栏与设置页「常规」·外观（明暗模式 + 配色主题，v1.10 引入；v1.12 路径统一三段式与补登） | admin+readonly | — |
+| appearanceUpdate | POST | /panel/appearance/update | 顶栏与设置页「常规」·外观切换（明暗/配色主题，v1.10 引入；v1.12 补登） | admin+readonly（改自己的偏好） | ✓ |
 | menuList | GET | /panel/menu/list | 框架侧边菜单（全局） | admin+readonly（服务端过滤） | — |
 | versionGet | GET | /panel/system/version | about | admin+readonly | — |
 | updateCheckRun | POST | /panel/system/update-check | settings·更新检查 Card | admin | ✓ |
 
-> S7 一致性：13 Action 与 api-panel-core.md v3.4 13 接口一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session；v1.8：+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知）无接口即无 Action，见第 7 节框架行为注记。
+> S7 一致性：v1.12 起 17 Action（13 既有 + languageGet/languageUpdate + appearanceGet/appearanceUpdate）与 api-panel-core.md v3.7 一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session；v1.8：+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach；v1.11：+languageGet ↔ GET /panel/language/get、+languageUpdate ↔ POST /panel/language/update；v1.12：+appearanceGet ↔ GET /panel/appearance/get、+appearanceUpdate ↔ POST /panel/appearance/update，S7 17/17）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知、全站界面文案双语与菜单 key 翻译、三套配色主题令牌切换）无接口即无 Action，见第 7 节框架行为注记。
 
 ## 第 3 节 字典 Key 清单
 
@@ -99,7 +103,7 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 | 分组 | 顺序 | Card |
 |------|------|------|
-| 常规 | ① | Card 6 面板参数（lang） |
+| 常规 | ① | 外观（v1.10 引入；v1.12 明暗模式 + 配色主题两个选择，个人偏好）→ 界面语言（v1.11，个人偏好）→ Card 6 面板参数（lang，全局面板默认语言） |
 | 网络与访问 | ② | Card 1 监听设置（listen）→ Card 2 安全入口（entryPath）→ Card 3 域名绑定（bindDomain）→ **Card 9 访问频次（rateLimit，v1.5 新增，只读展示）** |
 | 安全与证书 | ③ | Card 4 HTTPS 设置（https）→ Card 5 面板证书（cert ACME）→ Card 7 会话时长（session） |
 | 关于 | ④ | Card 8 更新检查（updateCheck） |
@@ -189,9 +193,13 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 | 字段 | 组件 | 校验 |
 |------|------|------|
-| 界面语言 | NSelect | 仅 `zh-CN` 单选项（MVP，api I-P08；PANEL_006 兜底） |
+| 界面语言 | NSelect | 选项 `zh-CN`（简体中文）/ `en-US`（English）两项（v1.11，api I-P08）；这是**面板级默认语言**——未登录页面（登录页、初始化向导）与尚未设置个人语言偏好的账号用它；账号自己的界面语言在「界面语言」卡或顶栏切换（见 5.1 常规组）。PANEL_006 兜底 |
 
 **按钮**：`保存`（configUpdate {lang}）→ 即时生效；Card 角标「即时生效」。
+
+**界面语言（v1.11，个人偏好 Card，常规组）**：数据源 languageGet（GET /panel/language/get → {lang, explicit, default}）。NSelect（选项：简体中文 zh-CN / English en-US；当前值取 lang）——切换即调用 languageUpdate {lang}，成功后立即切换全部界面文案并提示「已保存」；两角色都能改自己的（不写审计、存账号偏好 user_pref panel.lang）；保存失败时提示并保持原界面语言。hint 说明「选择会记在你的账号上；未选择时跟随面板默认语言（{default}）」。`explicit=false` 时展示当前有效值并注明跟随面板默认。
+
+**外观（v1.10 引入；v1.12 补全，个人偏好 Card，常规组）**：数据源 appearanceGet（GET /panel/appearance/get → `{theme, explicit, palette, paletteExplicit}`）。两个 NSelect：①明暗模式（theme：跟随系统 system / 浅色 light / 深色 dark）；②配色主题（palette：木构 · 暖调 wood / 靛蓝 · 冷调 indigo〔默认/预装〕/ 明亮 · 青绿 bright）。任一改变即调用 appearanceUpdate（只携带变更项，另一项不传）→ 立即切换并提示「已保存」；保存失败提示「外观没有保存到账号，这台浏览器上仍然有效」并保持本地效果。两角色都能改自己的（不写审计、存账号偏好 user_pref panel.theme / panel.palette）；hint 说明「主题与明暗互不影响；选择会记在你的账号上。」三套主题令牌见 visual-theme-reskin-2026-12-19.md v2.0。
 
 #### Card 7 会话时长（session，v1.5 由只读透传改为可编辑）
 
@@ -277,7 +285,8 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 侧边菜单渲染 | menuList → NMenu 树 | 进入框架后调用一次（D-P07 服务端按角色过滤下发，前端不硬编码菜单、不做二次过滤）；panel-core 自身菜单（面板设置/关于）亦经 ModuleMenuRegistry 构建期登记、由同一接口返回 |
 | 首访 HTTPS 建议 | configDetail.https.mode + location.protocol | 见 5.1 页面级横幅（FR-07，无独立接口） |
 | 安全入口前缀（v1.4 修订） | 服务端注入 `<base>` + 前端相对寻址 | 开启安全入口后，页面、脚本、图标、接口、WebSocket **全部位于 `/{entryPath}/` 之下**：①构建用相对地址（`base: './'`），入口 HTML 引用 `./assets/…`、`./favicon.svg`，按需分包相对入口脚本自身解析；②服务端下发入口 HTML 时注入 `<base href="/{entryPath}/">`（未开启时 `/`），深链接 `/{entryPath}/sites/12` 下的相对地址也解析到入口路径下（api D-P20）；③前端经统一「应用基址」辅助函数（读 `<base>`）给路由历史基址、接口请求、WebSocket 地址、图标、自动重新加载加前缀。未携带前缀的请求由 EntryPathGuard 返回标准 404（api D-P03，不进前端拦截器分流；书签丢失前缀 = 看到 404，属预期安全行为）。修复前实现从未做到本行意图（入口 HTML 与接口全是根路径写法），开启即白屏——取证与验收见 d0-clarification-panel-core-entry-path-2026-11-24.md |
-| 顶栏（v1.2） | 路由 meta.title + 菜单树 | 顶栏标题=当前页面标题（D-P18：路由 meta.title 优先、菜单 title 兜底——替换硬编码业务域显示名，内部术语不泄漏用户 UI）；用户名/角色/登出区不变（account-auth 复用）；非菜单页（403/编辑页等）以 meta.title 呈现 |
+| 顶栏（v1.2） | 路由 meta.title + 菜单树 | 顶栏标题=当前页面标题（D-P18：路由 meta.title 优先、菜单 title 兜底——替换硬编码业务域显示名，内部术语不泄漏用户 UI）；用户名/角色/登出区不变（account-auth 复用）；非菜单页（403/编辑页等）以 meta.title 呈现；**v1.11：顶栏增加界面语言选择（与外观选择并排，两角色可用）——语言选项 简体中文 / English，切换调 languageUpdate 并立即切换全站文案；页面加载时以 languageGet 的有效语言为准（账号偏好优先，否则面板默认）**；**v1.12：顶栏同时提供外观两个选择——明暗模式（跟随系统/浅色/深色）与配色主题（木构 · 暖调 / 靛蓝 · 冷调 / 明亮 · 青绿），与界面语言三个选择并排，两角色可用；页面加载时以 appearanceGet 的有效值为准（palette 无记录=indigo 预装默认）** |
+| 全站界面文案双语（v1.11） | languageGet / 前缀 account 语言 | 界面语言支持简体中文（zh-CN，默认）与 English（en-US）两种：①**全部界面文案**（页面、弹窗、提示、校验、空态、按钮、表格/图表标签、页面标题、路由 meta.title）按当前语言呈现，切换立即生效无需刷新；②导航按菜单 key 在前端翻译（菜单接口仍下发中文 title，不随语言变化）；③组件库（Naive UI）内置文案随语言切换；④后端错误信息的 message 与字段校验说明已按账号语言返回（api-account-auth.md v2.7 §3.4），前端直接呈现；前端自己的固定错误映射表（各模块 errors.ts）同步双语；⑤未登录页面（登录、初始化向导）用面板级默认语言（configDetail.lang.value / 登录前可用来源见 D3）；⑥设计文档不翻译；服务端日志、审计 detail 与外部命令原始输出不翻译；**v0.8.0 Gate 2 补记（W-03，不升版本）**：前端字典键=中文原文；同一中文原文在不同语境需要不同英文时（如按钮「关闭」=Close 与开关/模式状态「关闭」=Off），调用 t(中文原文, params, 语境) 取语义词条（字典键写作 中文原文 + 空格 + [语境]，缺项回落基础词条；zh-CN 始终返回中文原文） |
 | 页面切换的加载反馈（v1.3） | 路由守卫（beforeEach / afterEach / onError） | 点侧栏菜单项或页面内跳转后：①被点击的菜单项**立即高亮**（不等页面文件下载；目标不是菜单页时保持原高亮）；②切换超过 200ms 仍未完成时，顶栏标题右侧出现小转圈 +「正在加载页面…」；③切换完成或失败即消失。200ms 内完成的切换不出现（不闪烁）。快速连点以最后一次点击为准 |
 | 页面文件没下载下来——网络原因（v1.3） | router.onError / vite:preloadError | 界面留在原页面，提示「页面没加载出来。请检查网络后再点一次」；不自动重新加载；下一次点击自动重试，不需要刷新。入口脚本探测请求本身失败、或探测拿到 404 以外的其它状态码（反向代理的 5xx、不支持 HEAD 的 405 等）时同样按网络原因处理 |
 | 页面文件没下载下来——面板已升级、旧页面还开着（v1.3） | 同上；判定方式=对当前页面入口脚本的地址发 HEAD 请求（不走缓存），只有服务器明确回答该文件已不存在——标准 404，或 2xx 但内容不是 JavaScript（回退的 HTML）——才算面板已升级（api D-P19） | 自动重新加载并打开刚才点的页面，同一目标 30 秒内至多自动一次（防循环）；重新加载后提示「面板已更新，页面已重新打开」；自动重新加载后仍失败、或 30 秒内已自动重新加载过 → 弹出提示框「面板已更新，请刷新页面。」，按钮「刷新页面」（重新加载当前地址）/「取消」 |
@@ -311,6 +320,8 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 18 | 访问频次超限的全局提示（v1.5）：拦截器按包络 code 分流（HTTP 429 不误入 404 分支）、不自动重试、scope=auth 交登录页页面级处理不重复提示 | ✅ 第 7 节 |
 | 19 | 入口路径变更后的依赖方同步只作一句话说明（v1.5），不新增 Action、不呈现失败细节（后端尽力送达，依赖方自行补齐） | ✅ 5.1 Card 2 |
 | 20 | 面板证书生命周期呈现完整（v1.8）：域名不符警示（Card 4/5 两处 + readonly 可见）、「为当前域名申请」不符时可用（替换式，PANEL_011 不出现于不符场景）、「安装已有证书 / 解除面板证书」入口齐备、HTTPS 待重启三处呈现（页面级横幅 + Card 4 顶部警示 + 「监听待重启」角标）与 bootMode 展示、续期 hint 注明不符证书不自动续期 | ✅ 5.1 Card 4/5、页面级横幅表 |
+| 21 | 界面语言（v1.11）：账号偏好（设置页「常规」界面语言卡 + 顶栏并排选择，两角色可用；languageUpdate 立即生效）；面板级默认（Card 6 lang 两端选项）；全站界面文案双语与菜单 key 翻译、组件库内置文案随语言切换；后端错误信息按账号语言返回（前端直接呈现）；未登录页用面板默认语言；切换无刷新、保存失败保持原语言并提示 | ✅ 5.1 常规组 Card 6 与新增界面语言卡、第 7 节顶栏与全站双语行 |
+| 22 | 外观与三套配色主题（v1.12）：设置页「外观」卡与顶栏提供明暗模式（跟随系统/浅色/深色）与配色主题（木构 · 暖调 / 靛蓝 · 冷调〔默认/预装〕/ 明亮 · 青绿）两个独立选择，两角色可改自己的、立即生效、保存失败提示并保持本地效果；默认主题 indigo；切换入口 ↔ appearanceGet（GET /panel/appearance/get）与 appearanceUpdate（POST /panel/appearance/update `{theme?, palette?}`）；6 套令牌（3 主题 × 暗/亮）逐值等于 visual-theme-reskin-2026-12-19.md v2.0 | ✅ 5.1 常规组外观卡、第 7 节顶栏行；数据源 api-panel-core.md v3.7 D-P28 |
 
 ## 第 9 节 文档版本与变更记录
 
@@ -325,6 +336,8 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | v1.6 | 2026-11-30 | copy_revision / rule_changed | 订正与登记（数据源 api-panel-core.md v3.1）：**5.2 关于页**「检查更新」入口所在卡片编号订正为 Card 8 更新检查（原误记 Card 6 面板参数；Card 8 既有「检查更新」按钮定义不变，无双入口）；**5.1 Card 5 申请证书 / 手动重试续期** PANEL_008 呈现补充——api v3.1 D-P15 起 HTTP-01 验证入口只注入已被 nginx 加载的配置文件，无已加载候选时新增失败原因「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」，前端在固定文案后追加展示后端原因、不自动改 include；第 1 节错误处理同步；Action/字典/路由/负空间零变化（S7 11↔11）；readonly v1.6 同步数据源指针；依据指针同步 FL v1.5 |
 | v1.7 | 2026-11-30 | field_added / copy_revision | 用户裁决落实（数据源 api-panel-core.md v3.2 D-P25）：**Card 9 访问频次**——可信代理默认值改为本机回环地址（127.0.0.1、::1，展示为「本机回环地址（默认）」），其余为手工登记的代理/CDN 地址段；+trustedProxiesFromEnv 呈现（true 时 NTag「由启动环境变量指定」+ tooltip 说明改配置文件不生效）；「本次识别的来源地址」提示补充「同机反向代理默认已可信，CDN 或其他代理需手工登记、面板不内置」；「修改方式说明」改为上限在访问频次（ratelimit）节、可信代理在配置文件顶层 trusted_proxies（环境变量 DOUGONG_TRUSTED_PROXIES 逗号分隔亦可）；第 8 节自查第 17 项同步；Action/字典/路由/负空间零变化（S7 11↔11）；readonly v1.7 同步；2026-11-30 订正（不升版）：头部「组件体系」由「无激活栈 profile」改为 go-vue3 现状口径（沿 PageSpec docker-mgmt 写法）；2026-12-01 Gate 1 订正（不升版本）：W-08 Card 7 修改方式说明补「调小时长会让已超出新时长的登录失效，调大不影响已登录的会话」（文案契约 api-account-auth.md v2.3 §4.7、规则 api-panel-core.md v3.3 D-P23）；W-03 确认方式行 FL 指针 v1.6、数据源指针随 api v3.3 |
 | v1.10 | 2026-12-16 | interface_added | v0.8 外观（d0-clarification-v080-2026-12-16.md 第 1 节）：顶栏和设置页「常规」增加外观选择，取值跟随系统 / 浅色 / 深色。默认跟随系统。两角色都能改自己的。Action appearanceGet / appearanceUpdate 对应 GET /panel/appearance、POST /panel/appearance/update。文件编辑与站点配置编辑器跟随同一结果。令牌表不改。 |
+| v1.11 | 2026-12-19 | interface_added / copy_revision | v0.8.0 重发增量——界面语言按账号偏好（d0-clarification-v080-r2-2026-12-19.md §1，数据源 api-panel-core.md v3.7 D-P27）：**Action 13→15（+languageGet ↔ GET /panel/language/get、+languageUpdate ↔ POST /panel/language/update，S7 17/17 含 v1.10 外观两动作补登）**；设置页「常规」组加「界面语言」个人偏好卡（与外观并列；两角色可用；切换即保存账号偏好并立即切换全站文案）；Card 6 面板参数语言项改为面板级默认语言（zh-CN / en-US 两项，admin 可改）；第 7 节顶栏行补界面语言选择（与外观并排）+ 新增「全站界面文案双语」行（全部界面文案/菜单 key 翻译/组件库内置文案/后端错误信息/未登录页用面板默认/不翻范围）；第 8 节自查 +21；数据源指针 v3.4→v3.7；只读视图同步见 readonly v1.9 |
+| v1.12 | 2026-12-19 | interface_added / copy_revision | 三主题外观 + 外观接口补登/路径统一（d0-clarification-v080-r2-2026-12-19.md §3 用户补充：A/B/C 三套主题全部开放切换、预装 B；W-01/W-02 本轮一起修；数据源 api-panel-core.md v3.7 D-P28、visual-theme-reskin-2026-12-19.md v2.0）：**Action 表补 appearanceGet ↔ GET /panel/appearance/get（三段式路径，原两段式）与 appearanceUpdate ↔ POST /panel/appearance/update，S7 17/17**；5.1 常规组补「外观（明暗模式 + 配色主题）」个人偏好卡描述（明暗三态 + 三主题 木构/靛蓝〔默认〕/明亮；切换即时生效、失败回退提示）；顶栏行补外观两个选择（与界面语言三选择并排）；第 8 节 +22；只读视图同步见 readonly v1.10；**Gate 2 订正（不升版本，2026-12-19，W-03）**：第 7 节全站界面文案双语行补记实现层约定——字典键=中文原文，同词异译语境用可选语境参数 t(中文原文, params, 语境) 与语境词条（字典键写作 中文原文 + 空格 + [语境]，缺项回落基础词条，zh-CN 返回中文原文） |
 | v1.8 | 2026-12-01 | interface_added / rule_changed / copy_revision | 面板证书生命周期增量 D4（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach，S7 13/13）；**Card 4 HTTPS 设置**——+域名不符警示（certStatus.cert.domainMismatch 驱动，文案「证书属于旧域名，需要为新域名单独申请」）、+「为当前域名申请」（不符时可用，与 Card 5 申请同一动作与 loading 语义）、+「安装已有证书」弹窗（跨模块消费 GET /sites/cert/list 选证书 → certDeployToPanel；CERT_001/PANEL_015 分流）、+「解除面板证书」（NPopconfirm 强确认，解除后 HTTPS 关闭不降自签）；生效口径订正（A-P3）——「to off 直接生效」改「配置即时保存、监听随重启生效」，页面级横幅 +restartPending 行、Card 4 顶部警示与「监听待重启」角标、bootMode 内联展示；**Card 5 面板证书**——证书摘要 +域名不符 red tag（readonly 同样可见）、申请按钮不符时可用（hint 注明替换式）、PANEL_011 仅相符场景出现、自动续期 hint 注明不符证书不自动续期（F7）；第 1 节错误处理 +PANEL_015（按 data 区分文案）/CERT_001；第 8 节自查 19→20 项；字典/路由零变化；readonly v1.8 同步（负空间 7→9）；**Gate 1 订正（不升版本，2026-12-01，W-07）**：PANEL_015 文案模板改为固定两态单句（「证书不适用于当前绑定的域名」/「证书尚未签发成功或已失效」，不依赖 data 两值非空，bindDomain=null 不会出现不符态）；「安装已有证书」弹窗补行级禁用规则（已安装/域名不覆盖→禁用+tooltip；面板未绑定域名→不按域名禁用，服务端校验为权威） |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（本次 find 复核：payload 下无 design/front-spec checklist，frontend-specs 仅存在于未激活的栈 profile vue3-engine/react-vite 下），本节按分册 9 节结构逐节落实，并以第 8 节 12 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。

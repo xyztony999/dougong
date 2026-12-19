@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.8 |
+| 版本 | v1.10 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-01（v1.8 随 admin v1.8 / api v3.4 面板证书生命周期增量：域名不符警示与「域名不符」tag、HTTPS 待重启横幅与「监听待重启」角标均只读可见（查看类信息，ADR-018 全可看）；负空间 7→9（+certDeployToPanel / certDetach）；Action/字典/路由零变化） |
+| 最后更新 | 2026-12-19（v1.10 随 admin v1.12 / api v3.7：外观三主题（木构/靛蓝〔默认〕/明亮）+ 外观接口路径统一三段式——只读 Action 补 appearanceGet/appearanceUpdate 两行（路径 /panel/appearance/get）；外观/界面语言差异行补配色主题；与 admin 一致两角色可改自己的；数据源仍 v3.7）；2026-12-19（v1.9 随 admin v1.11 / api v3.7 界面语言增量：顶栏与设置页「常规」的界面语言选择、外观卡两角色可用（个人偏好，非变更操作）；外观/界面语言只读差异行补登（含 v1.10 外观）；+languageGet 只读 Action、+languageUpdate（两角色改自己的，非负空间）；面板参数 Card 为面板级默认语言只读展示；数据源指针 v3.4→v3.7）；2026-12-01（v1.8 随 admin v1.8 / api v3.4 面板证书生命周期增量：域名不符警示与「域名不符」tag、HTTPS 待重启横幅与「监听待重启」角标均只读可见（查看类信息，ADR-018 全可看）；负空间 7→9（+certDeployToPanel / certDetach）；Action/字典/路由零变化） |
 | 用户类型 | readonly |
-| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.4 |
+| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.7 |
 | 公共页定义 | 复用 admin 文档（../admin/panel-core/panel-core.md 第 7 节）：框架级行为（菜单渲染/首访 HTTPS 提示/入口前缀寻址〔服务端注入 `<base>` + 前端相对寻址，v1.4〕/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击，v1.4/访问频次超限的全局提示，v1.5） |
 | 边界依据 | ADR-018：全可看（设置项当前值全部可见，含安全入口路径值——FL 附录B 决策）+ 禁一切变更 + 禁 Web 终端 + 禁上传下载 |
 | 组件体系 | Vue 3 + Naive UI（同 admin 文档） |
@@ -29,8 +29,12 @@
 | certStatus | GET | /panel/cert/status | settings·面板证书 Card | 面板证书状态只读查看（v1.1 新增；来源/状态/有效期/失败原因可见，ADR-018 全可看） |
 | menuList | GET | /panel/menu/list | 框架侧边菜单 | 服务端已按角色过滤（api D-P07），前端直接渲染 |
 | versionGet | GET | /panel/system/version | about | 与 admin 一致 |
+| languageGet | GET | /panel/language/get | 顶栏与设置页「常规」·界面语言（v1.9 新增） | 自己的有效界面语言（lang/explicit/default） |
+| languageUpdate | POST | /panel/language/update | 顶栏与设置页「常规」·界面语言切换（v1.9 新增） | **两角色都可改自己的语言偏好**（个人偏好，非变更操作、不改面板状态、不写审计——不在负空间内；存账号偏好 user_pref panel.lang） |
+| appearanceGet | GET | /panel/appearance/get | 顶栏与设置页「常规」·外观（v1.10 新增） | 自己的明暗模式与配色主题（theme/explicit/palette/paletteExplicit） |
+| appearanceUpdate | POST | /panel/appearance/update | 顶栏与设置页「常规」·外观切换（v1.10 新增） | **两角色都可改自己的外观偏好**（明暗 + 配色主题；非变更操作、不写审计；存账号偏好 panel.theme / panel.palette） |
 
-**负空间（readonly 不可见 Action，9 个，对应 api 3.3 权限矩阵 ✗ 项 + ADR-018；v1.8：7→9）**：configUpdate（含域名绑定/解绑字段）/ **sessionUpdate（会话时长修改，v1.5 新增负空间）** / entryPathRegenerate / certUpload / certRequest / certRetryRenewal / **certDeployToPanel（安装面板证书，v1.8 新增负空间）** / **certDetach（解除面板证书，v1.8 新增负空间）** / updateCheckRun——前端按 role===admin 隐藏入口 + 后端 AUTH_008 双保险；越界直达请求返回 403 语义页提示边界原因。特别地：更新检查「手动触发」、面板证书「申请」「手动重试续期」「安装」「解除」对 readonly 不可见（产生外呼/变更的动作从变更边界从紧把握，FL 附录B 解释性决策 + api 权限矩阵从紧注）；各开关与状态查看态本身可见（控件禁用而非隐藏）；访问频次上限对两角色均为只读展示（配置文件项，admin 亦无页面修改入口，v1.5）。
+**负空间（readonly 不可见 Action，9 个，对应 api 3.3 权限矩阵 ✗ 项 + ADR-018；v1.8：7→9）**：configUpdate（含域名绑定/解绑字段）/ **sessionUpdate（会话时长修改，v1.5 新增负空间）** / entryPathRegenerate / certUpload / certRequest / certRetryRenewal / **certDeployToPanel（安装面板证书，v1.8 新增负空间）** / **certDetach（解除面板证书，v1.8 新增负空间）** / updateCheckRun——前端按 role===admin 隐藏入口 + 后端 AUTH_008 双保险；越界直达请求返回 403 语义页提示边界原因。特别地：更新检查「手动触发」、面板证书「申请」「手动重试续期」「安装」「解除」对 readonly 不可见（产生外呼/变更的动作从变更边界从紧把握，FL 附录B 解释性决策 + api 权限矩阵从紧注）；各开关与状态查看态本身可见（控件禁用而非隐藏）；访问频次上限对两角色均为只读展示（配置文件项，admin 亦无页面修改入口，v1.5）。**个人偏好除外（v1.10/v1.11，v1.9/v1.10 补登）**：外观（明暗模式 + 配色主题）与界面语言是账号自己的偏好、不改变面板或他人状态——readonly 与 admin 同样可改自己的（appearanceGet/appearanceUpdate、languageGet/languageUpdate 两角色可调，均不在负空间内）。
 
 ## 第 3 节 字典 Key 清单
 
@@ -56,7 +60,8 @@
 | 访问频次（v1.5 新增） | 与 admin 完全一致（本就只读展示：阈值、可信代理、本次来源地址与核对提示全部可见；admin 亦无写入口，无差异）；v1.7：可信代理默认值（本机回环地址）与「由启动环境变量指定」标注同样可见 |
 | HTTPS 设置 | 模式下拉 disabled（四态含 acme 可见；启动时模式 bootMode 与待重启警示〔v1.8〕可见）；证书导入区不渲染（无 PEM 输入框）；证书摘要（来源/颁发者/有效期）与**域名不符警示（v1.8：domainMismatch=true 时可见，查看类）**；无「导入证书」「保存」「为当前域名申请」「安装已有证书」「解除面板证书」按钮（负空间见第 2 节） |
 | 面板证书（v1.1） | certStatus 只读渲染：ACME 域名/挑战方式/自动续期说明（含不符证书不自动续期，v1.8）/证书摘要（来源+状态 tag+**域名不符 tag〔v1.8〕**/颁发者/有效期）/lastError 可见；无「申请证书」「手动重试续期」按钮（负空间：外呼触发从紧，见第 2 节） |
-| 面板参数 | 语言下拉 disabled（当前值 zh-CN 可见）；无「保存」按钮 |
+| 面板参数 | 语言下拉 disabled（当前值可见）；无「保存」按钮（面板级默认语言，仅 admin 可改，v1.9 口径） |
+| 外观 / 界面语言（v1.10 / v1.11 / v1.12 个人偏好，v1.9/v1.10 补登） | **与 admin 完全一致——两角色都可改自己的**（外观：明暗模式 + 配色主题三选一〔木构 · 暖调 / 靛蓝 · 冷调（默认）/ 明亮 · 青绿〕；界面语言选择；均不 disabled、无差异；存账号偏好、立即生效；非变更操作） |
 | 会话时长（v1.5 由「会话参数」更名并改为可编辑） | 当前生效值（易读单位）与待重启生效值、环境变量锁定态提示均可见（ADR-018 全可看）；两项输入框 disabled 且不渲染单位选择（无编辑能力）；无「保存」按钮（负空间：sessionUpdate） |
 | 更新检查 | 开关状态可见（disabled NSwitch）；无「检查更新」按钮（负空间：外呼触发从紧，见第 2 节） |
 
@@ -101,5 +106,7 @@
 | v1.6 | 2026-11-30 | rule_changed | 随 admin v1.6 / api v3.1：数据源指针更新（D-P15 HTTP-01 验证入口只注入已被 nginx 加载的配置文件、PANEL_008 说明扩展——证书申请与重试为 admin 专属动作，readonly 负空间不变，证书摘要只读渲染〔lastError 可见〕不受影响）；Action/负空间/字典/路由零变化 |
 | v1.7 | 2026-11-30 | field_added | 随 admin v1.7 / api v3.2：访问频次卡片可信代理默认值改为本机回环地址（127.0.0.1、::1）并如实展示，+trustedProxiesFromEnv 标注（由启动环境变量指定时可见）；只读展示语义不变，无写入口；Action/负空间/字典/路由零变化；2026-12-01 Gate 1 订正（不升版本）：I-02 第 3 节字典 Key 清单补列 cert_status（v1.0 起漏列，页面 4.x 证书状态 tag 实际用之）；数据源指针随 api v3.3 |
 | v1.8 | 2026-12-01 | interface_changed | 随 admin v1.8 / api v3.4（面板证书生命周期增量，d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**负空间 7→9（+certDeployToPanel / certDetach，admin 专属变更动作）**；可看项 +域名不符警示（HTTPS Card 警示条与面板证书 Card「域名不符」tag，certStatus.cert.domainMismatch 驱动，查看类信息 ADR-018 全可看）与 HTTPS 待重启警示横幅（detail.https.restartPending）及启动时模式（bootMode）展示；自动续期说明补「证书与绑定域名不符时不自动续期」；只读 Action 4 不变（4 读 + 9 负空间 = 面板 13 接口全集）；字典/路由零变化；第 8 节自查第 2 项同步 |
+| v1.9 | 2026-12-19 | interface_added / rule_changed | 随 admin v1.11 / api v3.7（界面语言按账号偏好；并补登 v1.10 外观个人偏好）：①只读 Action 4→6（+languageGet 读自己的有效语言、+appearanceGet 补登）；languageUpdate 为两角色可调的个人偏好（非负空间）、appearanceUpdate 同（v1.10 补登）；②第 5.1 节差异表——面板参数 Card 改为面板级默认语言只读展示；新增「外观 / 界面语言（个人偏好）」行：两角色都可改自己的；③第 2 节负空间说明补个人偏好例外；④第 7 节顶栏界面语言选择同 admin；第 8 节自查同步；数据源指针 v3.4→v3.7 |
+| v1.10 | 2026-12-19 | interface_added / rule_changed | 随 admin v1.12 / api v3.7（三主题外观 + 外观接口补登/路径统一）：①只读 Action 6→8（+appearanceGet ↔ GET /panel/appearance/get、+appearanceUpdate ↔ POST /panel/appearance/update，两角色可改自己的、非负空间）；②第 5.1 节外观/界面语言差异行补配色主题三选一（木构 · 暖调 / 靛蓝 · 冷调（默认）/ 明亮 · 青绿）；③第 7 节顶栏同 admin（明暗 + 配色主题 + 界面语言三个选择）；④第 2 节负空间个人偏好例外段补 appearanceGet/appearanceUpdate；数据源仍 v3.7；Gate 2 订正（不升版本，2026-12-19，W-03）：第 7 节界面语言双语实现约定（同词异译语境词条）随 admin 文档 v1.12 补记 |
 
 > FX 清单执行方式同 admin 文档第 9 节注记（清单文件未随 payload 发布，按 9 节结构落实 + 第 8 节自查；全量留待 Gate 1）。

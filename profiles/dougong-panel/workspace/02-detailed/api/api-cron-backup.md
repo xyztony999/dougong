@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.2 |
+| 版本 | v2.3 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-15（v2.2 field_added：计划任务列表与表达式校验增加 description 人话，与既有五段解析同一套语义）；2026-11-30（v2.1 跨模块登记：cron.journalctl_bin 亦供 service-mgmt 服务日志读取通道使用——3.2 依赖行 + 3.4 配置项补登既有键；接口 / 表 / 迁移 / 配置键数量均不变） |
+| 最后更新 | 2026-12-19（v2.3 rule_added / enum_value_added：PostgreSQL 备份源——database 源引擎门槛扩 postgres（仅 TCP 连接方式；socket 保存即拒）；新增 PgDumpTarget 消费契约（临时密码文件 + PGPASSFILE）与 pg_dump 执行分支（D-20）；配置键 +cron.pg_dump_bin；db_engine 枚举 +postgres；DatabaseNames 扩 postgres）；2026-12-15（v2.2 field_added：计划任务列表与表达式校验增加 description 人话，与既有五段解析同一套语义）；2026-11-30（v2.1 跨模块登记：cron.journalctl_bin 亦供 service-mgmt 服务日志读取通道使用——3.2 依赖行 + 3.4 配置项补登既有键；接口 / 表 / 迁移 / 配置键数量均不变） |
 | 输入 | prd-cron-backup.md v1.1（完备性复检通过 G 5/5·T 适用 6/6·N 4/4）、domain-model.md v1.14（backup_job 行原「无启停开关 OUT」备注**已同步**——聚合文档已含启用标记 enabled 列〔迁移 021〕；domain-model 版本指针由主会话全局订正）、d0-clarification-cron-backup.md、d0-clarification-v0.7-iteration-2026-11-30.md（v0.7 迭代 D0 报告，批4 条目 B2/C1/C2）、D1 三文档 v1.1；**v2.1 跨模块输入**：api-service-mgmt.md v1.1（D-10 服务日志读取通道复用配置键 cron.journalctl_bin） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018）；路径沿项目三段式 `/cron/{resource}/{action}`（G1-08）、读 GET / 写 POST；与 api-account-auth.md 同一响应/错误码契约 |
 
@@ -43,8 +43,9 @@
 | D-15 | **备份任务详情读接口=编辑回填的唯一来源（v2.0，D0 报告 B2）**：`GET /cron/backup-job/detail?jobId=` 返回任务完整定义（sourceItems/targetConfig 结构化值 + enabled + 读时派生 nextFireAt/lastRun + createdAt/updatedAt）；list 仍只回概要（sourceSummary[{type, ref, engine}]/targetBrief），**list 响应中实现曾超集透传的 path/instanceId/database 不入契约**——前端回填一律走 detail，D4 编辑抽屉改为按 detail 回填并移除「整体替换」提示；两角色可读（沿 list 权限，ADR-018）；update 请求体不变（不含 enabled，启停经独立动作 D-16） | 现状只有 list（backend/internal/api/cronback/routes.go:41-62），编辑须整体重选源与目标（frontend BackupJobDrawer.vue 已声明偏差）；详情为只读派生接口、零写副作用；结构化定义仅在 detail 下发，清单载荷不膨胀 |
 | D-16 | **启用/停用=调度参与标记（v2.0，D0 报告 C1）**：backup_job.enabled 布尔列（SQLite 0/1；迁移 **021_cron_backup_job_enabled.sql**：`ALTER TABLE backup_job ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1`——存量任务一律启用，升级前后调度行为一致）；两个独立动作 `POST /cron/backup-job/enable`、`/disable`（沿 site-mgmt `/sites/site/enable\|disable`、service-mgmt `/services/unit/enable\|disable` 两动作先例；幂等——标记已一致=无操作成功、不写库不写审计）；调度 tick 仅对 enabled=true 的 job 判定到期；停用 job 的 nextFireAt=null；立即执行（run）对停用 job 同样可用；update 不触碰 enabled；在途执行不受影响；**非状态机**（无终态、可逆、不驱动其他对象——prd 第六部分辨析） | 布尔而非枚举：沿公共枚举池「布尔表示 API true/false、存储 0/1」约定，零新增枚举；DEFAULT 1 保证带数据升级零行为变化（ADD COLUMN 型，无表重建，自增序号不受影响） |
 | D-17 | **MongoDB 备份执行边界（v2.0，D0 报告 C2）**：database-mgmt 提供进程内读契约 **BackupInstanceGateway**（api-database-mgmt.md §4.10）：InstanceArchive（实例档案：存在性/引擎/连接方式/显示名）、DumpStream·DatabaseNames（MySQL 族导出流与库清单）、**MongoDumpTarget（MongoDB 连接信息 + 登录信息）**；本模块 backupx 负责 mongodump 执行与产物管理。MongoDumpTarget 返回 `{Engine, Host, Port, Username, AuthDatabase:"admin", InstanceName, PasswordFile, Release}`——**登录密码由 database-mgmt 写入 0600 临时密码文件（mongodump `--config` 可读的 password 项）并以文件路径提供，明文不出 database-mgmt 进程内边界**（与 DumpStream「凭据不出域」同精神；区别于 db-tools ToolCredentialGateway 返回明文——工具侧须把凭据拼进 URL/env）；本模块以参数数组运行 `mongodump --host H --port P --username U --authenticationDatabase admin --config <PasswordFile> [--db D] --archive <产物路径> --gzip`，进程退出（含失败）后调用 Release 删除临时文件。产物：指定库项→`mongo-{实例名}-{库名}.archive.gz`，整实例项→单归档 `mongo-{实例名}.archive.gz`（不逐库展开）；任一源失败→整体 failure（I-04 不变）；失败原因可辨：未找到 mongodump / 版本过旧（不支持 --config，需 database tools 100.3 及以上）/ 实例未就绪（database-mgmt 返回原因）/ mongodump stderr 首行；mongodump 二进制经配置键 `cron.mongodump_bin` 解析（默认 "mongodump"，exec.LookPath） | mongodump 为外部命令，须在调用侧进程运行；`--config` 使密码不进 argv（ps 不可见——G-03「密码不进 argv」同纪律，MYSQL_PWD env 先例的 Mongo 等价物）；临时文件形态把「谁能看到明文」收敛到 database-mgmt 一处；mongodb-org 元包通常随带 database-tools，缺失如实失败、不自动安装（R-09 零外呼） |
-| D-18 | **可备份引擎门槛（v2.0，D0 报告 C2）**：create/update 的 database 项保存时经 InstanceArchive 校验——实例不存在→CB_001（既有）；engine=redis→CB_001「Redis 实例不支持作为备份源」；engine=mongodb 且 connMode=socket→CB_001「socket 连接方式的 MongoDB 实例暂不支持备份，请改用 TCP 连接方式的实例档案」；mysql/mariadb 与 mongodb（TCP）放行。**现状差异如实登记**：此前抽屉实例下拉不区分引擎（BackupJobDrawer.vue loadLinkage 列出全部实例），Redis/MongoDB 实例可保存但执行必败（DumpStream/DatabaseNames 经 governTargetByID(familyMySQL) 前置拒绝）；本决策把失败前移到保存时并放开 MongoDB。**socket 方式 MongoDB 备份已裁决不支持**（D0 §8.1，2026-11-30 用户接受；prd 待对齐-10 已回填） | 「不信任前端」+ 失败尽早暴露（R-14）；整实例 Mongo 项不逐库展开：mongodump 原生整库归档语义，免一次库清单往返 |
+| D-18 | **可备份引擎门槛（v2.0，D0 报告 C2；v2.3 扩 PostgreSQL）**：create/update 的 database 项保存时经 InstanceArchive 校验——实例不存在→CB_001（既有）；engine=redis→CB_001「Redis 实例不支持作为备份源」；engine=mongodb 且 connMode=socket→CB_001「socket 连接方式的 MongoDB 实例暂不支持备份，请改用 TCP 连接方式的实例档案」；**v2.3：engine=postgres 且 connMode=tcp→放行；connMode=socket→CB_001「socket 连接方式的 PostgreSQL 实例暂不支持备份，请改用 TCP 连接方式的实例档案」**；mysql/mariadb、mongodb（TCP）与 postgres（TCP）放行。**现状差异如实登记**：此前抽屉实例下拉不区分引擎（BackupJobDrawer.vue loadLinkage 列出全部实例），Redis/MongoDB 实例可保存但执行必败（DumpStream/DatabaseNames 经 governTargetByID(familyMySQL) 前置拒绝）；本决策把失败前移到保存时并放开 MongoDB。**socket 方式 MongoDB 备份已裁决不支持**（D0 §8.1，2026-11-30 用户接受；prd 待对齐-10 已回填）；**v2.3：PostgreSQL 仅支持 TCP 连接方式实例**（socket+peer 认证无法经 pg_dump 用已存凭据连接，沿 MongoDB socket 同口径） | 「不信任前端」+ 失败尽早暴露（R-14）；整实例 Mongo 项不逐库展开：mongodump 原生整库归档语义，免一次库清单往返 |
 | D-19 | **表达式人话（v2.2）**：合法五段（含已归一化的标准宏）由与校验、预览同一套 ParseCronExpr 生成一句中文 `description`。全集段（分钟 0–59、小时 0–23、日 1–31、月 1–12、周 0–6）视同 `*`。句式：五段皆不限制→「每分钟」；仅 `*/n` 分钟且其余不限制→「每 n 分钟」；单个分钟 + 小时不限制→「每小时的第 m 分」；单个分钟 + 若干整点→「每天 H1、H2 点 m 分」，周受限且日不限制时「每天」换成「每周一、周四」，日受限且周不限制时换成「每月 D1、D2 日」，日与周同时受限时写成「每月 D 日，或周 X（命中任一天即执行）」；月受限时句首加月份。其余步进/区间回退为「分钟 …；小时 …」省略不限制的段。解析失败时 description 为空串，不另造错误码。周名 0 与 7 都是周日，列出时 7 归入周日且不重复。六段及以上不在本语法内，description 为空，原表达式照常展示 | 列表与预览共用一句人话，避免前后端各写一套 crontab 翻译；选择器只生成五段，仍走既有校验 |
+| D-20 | **PostgreSQL 备份执行边界（v2.3；输入 d0-clarification-v080-r2-2026-12-19.md §2）**：database-mgmt 的 BackupInstanceGateway 扩 PostgreSQL 分支——InstanceArchive 已能返回 engine=postgres（v0.8 实例档案）；**DatabaseNames** 扩 postgres 也可用（过滤系统库 postgres / template0 / template1，按名字典序）；**新增 PgDumpTarget(instanceID)** → `{Engine:"postgres", Host, Port, Username, InstanceName, PasswordFile, Release}`（沿 MongoDumpTarget 形态：登录信息由 database-mgmt 解密后写 0600 临时密码文件，pg_dump 经环境变量 `PGPASSFILE` 读取，明文不出其域；文件内容按 libpq 格式 `host:port:*:user:password`）；本模块 backupx 以参数数组运行 `pg_dump --no-password --host=127.0.0.1 --port=P --username=U --dbname=D --no-owner --no-privileges`（-Fp 纯 SQL），stdout 压缩落 `db-{实例名}-{库名}.sql.gz`（与 MySQL 族产物命名同构；整实例项按 DatabaseNames 逐库展开，同 MySQL 族）；进程退出（含失败）后调用 Release；失败原因可辨：未找到 pg_dump / 版本过旧（如需 pg_dump 14 及以上）/ 实例未就绪（database-mgmt 返回原因）/ pg_dump stderr 首行；pg_dump 二进制经配置键 `cron.pg_dump_bin` 解析（默认 "pg_dump"，exec.LookPath） | pg_dump 为外部命令须在调用侧运行；PGPASSFILE 使密码不进 argv 与命令行可见处（临时文件 0600）；与 mongodump 临时密码文件同一「路径跨边界、内容不跨边界」口径（I-15）；纯 SQL 与 mysqldump 产物同类、人工可读；还原不在本轮（prd OUT-1） |
 
 ### 1.4 领域对象总览
 
@@ -59,7 +60,7 @@
 | 上下文 | 关系 | 机制 |
 |--------|------|------|
 | account-auth | 消费 | OHS：AuditService.Record（R-03，任务 CRUD/启停/触发/下载同事务或紧随写入）；遵奉者：Cookie+CSRF 协议（R-02）+ 只读边界（ADR-018） |
-| database-mgmt | 消费（**首个关联领域对象**） | OHS（进程内）**BackupInstanceGateway**（v2.0 正式登记，api-database-mgmt.md §4.10/§5.1）：InstanceArchive（任务保存时实例可备份性校验与显示名解析——v2.0 扩返回连接方式）、DumpStream·DatabaseNames（MySQL 族数据库源导出流与整实例库清单展开——原「DbGateway.DumpDatabase 消费登记」的落地形态，v2.0 补登）、MongoDumpTarget（MongoDB 连接信息与登录信息——临时密码文件形态，v2.0 新增）；实例/库清单经其既有 HTTP 接口由前端联动消费（1.2⑦，v2.0 +`/db/mdb/list`）；凭据明文不离开其域（⚠️A18 精神） |
+| database-mgmt | 消费（**首个关联领域对象**） | OHS（进程内）**BackupInstanceGateway**（v2.0 正式登记，api-database-mgmt.md §4.10/§5.1）：InstanceArchive（任务保存时实例可备份性校验与显示名解析——v2.0 扩返回连接方式）、DumpStream·DatabaseNames（MySQL 族数据库源导出流与整实例库清单展开——原「DbGateway.DumpDatabase 消费登记」的落地形态，v2.0 补登；**v2.3：DatabaseNames 扩 postgres**）、MongoDumpTarget（MongoDB 连接信息与登录信息——临时密码文件形态，v2.0 新增）、**PgDumpTarget（v2.3 新增：PostgreSQL 连接信息与登录信息——临时密码文件 + PGPASSFILE 形态，D-20）**；实例/库清单经其既有 HTTP 接口由前端联动消费（1.2⑦，v2.0 +`/db/mdb/list`；v2.3 PostgreSQL 库清单走既有 `/db/database/list`）；凭据明文不离开其域（⚠️A18 精神） |
 | site-mgmt | 消费 | 站点目录候选经其 `/sites/site/list` 前端联动消费（docRoot 字段）；保存后为路径值快照、不持续引用 |
 | rsync 远程目标（用户基础设施） | ACL | backupx 适配器推送（R-08 参数数组；用户主动配置，R-09 例外语义，与 ACME 同判） |
 | cron 本机组件 | 数据源与动作通道 | cronx 适配器承载 crontab 读写/日志读取/代执行，经 3.2 网关契约收敛（非外部业务系统，无 ACL 必要） |
@@ -94,7 +95,7 @@ cron_job（无聚合根：crontab 实况投影，零台账）
 | I-09 | source_items 非空且每项类型合法（site_dir 项 path 为绝对路径；database 项 instanceId 为正整数、database 为合法库名或缺省） | CB_001 |
 | I-10 | target_config 与 target_type 匹配（local 必 path、rsync 必 host+user+path） | CB_001 |
 | I-11（v2.0） | enabled=false 的任务不产生 trigger=cron 的 run（调度器不对其判定到期）；trigger=manual 的 run 不受 enabled 约束；启停不改变在途 run | 调度器 tick 过滤（D-13/D-16）；结构保证（run 接口不读 enabled） |
-| I-12（v2.0） | source_items 的 database 项仅引用可备份实例：engine ∈ {mysql, mariadb}，或 engine=mongodb 且 conn_mode=tcp | 保存时 InstanceRefChecker 校验（CB_001，D-18）；执行期实例变为不可备份（如引擎/连接方式纠正）→ run.failure 如实记录 |
+| I-12（v2.0） | source_items 的 database 项仅引用可备份实例：engine ∈ {mysql, mariadb}，或 engine=mongodb 且 conn_mode=tcp，或 engine=postgres 且 conn_mode=tcp（v2.3） | 保存时 InstanceRefChecker 校验（CB_001，D-18）；执行期实例变为不可备份（如引擎/连接方式纠正）→ run.failure 如实记录 |
 
 ### 2.3 跨聚合根编排
 
@@ -132,6 +133,7 @@ cron_job（无聚合根：crontab 实况投影，零台账）
 | AuditService.Record | 进程内 OHS（account-auth） | R-03；SQLite 域内变更同事务、命令/传输类动作紧随写入（D-09 口径）；v2.0：启用/停用与写库同事务 |
 | SQLite (modernc.org/sqlite) | 存储 | backup_job/backup_run 两表（5.3；v2.0：backup_job +enabled 列，迁移 021）；轮转与终态回写同事务（D-09） |
 | mongodump 二进制（配置键 cron.mongodump_bin） | 外部命令通道 | exec.LookPath 解析（默认 "mongodump"，可绝对路径）；仅 MongoDB 源执行时调用；缺失/版本过旧按执行失败如实记录（D-17）；本模块不安装、不升级该二进制 |
+| pg_dump 二进制（配置键 cron.pg_dump_bin，v2.3） | 外部命令通道 | exec.LookPath 解析（默认 "pg_dump"，可绝对路径）；仅 PostgreSQL 源执行时调用；缺失/版本不适按执行失败如实记录（D-20）；本模块不安装、不升级该二进制 |
 | journalctl 二进制（配置键 cron.journalctl_bin，既有键） | 外部命令通道（**跨模块共用，v2.1 登记**） | exec.LookPath 解析（默认 "journalctl"，可绝对路径）；本模块 cron 日志尾部读取时调用，缺失或查询失败按 D-04 降级到文件源；**cron.journalctl_bin 亦供 service-mgmt 的服务日志读取通道（adapter/journalx）使用**（api-service-mgmt.md v1.1 D-10：GET /services/unit/logs，main 装配期注入）——同一键、同一默认值与环境变量 DOUGONG_JOURNALCTL_BIN，service-mgmt 不另设键；改配须两个模块一并回归 |
 
 ### 3.3 权限模型
@@ -181,7 +183,7 @@ cron_job（无聚合根：crontab 实况投影，零台账）
 | backup_target_type | local \| rsync | 目标类型 |
 | backup_trigger | cron \| manual | run 触发方式 |
 | backup_run_status | running \| success \| failure | run 状态机（ADR-016） |
-| db_engine（v2.0 引用，database-mgmt 定稿） | mysql \| mariadb \| redis \| mongodb | 源明细 engine 标注字段的取值域（list sourceSummary / detail sourceItems / run detail sources）；redis 值不可被选为备份源（D-18），仅用于存量/悬空场景如实呈现 |
+| db_engine（v2.0 引用，database-mgmt 定稿） | mysql \| mariadb \| redis \| mongodb \| postgres（v2.3 扩值，database-mgmt v0.8 定稿） | 源明细 engine 标注字段的取值域（list sourceSummary / detail sourceItems / run detail sources）；redis 值不可被选为备份源（D-18），仅用于存量/悬空场景如实呈现；postgres 可被选为备份源（限 TCP 连接方式，D-18/D-20） |
 | audit_action / audit_result / audit_source | （复用 account-auth） | 审计写入 |
 
 **业务常量**（审计动作码与档位，非枚举池条目）：动作码 `cron_job_created / cron_job_updated / cron_job_deleted / cron_job_triggered / backup_job_created / backup_job_updated / backup_job_deleted / backup_job_enabled（v2.0）/ backup_job_disabled（v2.0）/ backup_run_triggered / backup_artifact_downloaded / backup_rotated / backup_run_interrupted（Gate 1 补登，共 13 个）`（object_type=cron_job/backup_job/backup_run）；**`backup_run_interrupted`＝标记中断的备份任务**：面板启动时把上次未跑完（status=running 的孤儿）备份置为失败并留痕（category=change、source=system、actor=system、object_type=backup_run、object_id="all"、detail={count, message:"面板重启中断"}；2.3 启动恢复编排 / D-08）；档位常量 `TRIGGER_TIMEOUT=120s`、`OUTPUT_MAX=64KB（尾部截断）`、`PREVIEW_COUNT=5`、`LOG_LINES 默认 200 档位 [50,100,200,500,1000]`、`SCHEDULER_TICK=1min`（均编译期常量，不入库不配置）；v2.0 审计 detail 增量：backup_job_created/updated 不变；backup_job_enabled/disabled detail={name, enabled:true\|false}。
@@ -192,6 +194,7 @@ cron_job（无聚合根：crontab 实况投影，零台账）
 |--------|--------|---------|------|
 | cron.mongodump_bin | "mongodump" | DOUGONG_MONGODUMP_BIN | mongodump 二进制（经 exec.LookPath 解析，可绝对路径）；仅 MongoDB 源备份执行时调用；空值启动校验失败（与 cron.* 其余二进制键同口径）；不自动安装（R-09） |
 | cron.journalctl_bin（既有键，v2.1 补登） | "journalctl" | DOUGONG_JOURNALCTL_BIN | journalctl 二进制（经 exec.LookPath 解析，可绝对路径）；本模块 cron 日志尾部读取首选源（D-04，缺失或查询失败降级文件源）；**亦供 service-mgmt 的服务日志读取通道（adapter/journalx）使用**（api-service-mgmt.md v1.1）——键归属本模块（cron.* 组），无新增配置键；空值启动校验失败 |
+| cron.pg_dump_bin（v2.3） | "pg_dump" | DOUGONG_PG_DUMP_BIN | pg_dump 二进制（经 exec.LookPath 解析，可绝对路径）；仅 PostgreSQL 源备份执行时调用；空值启动校验失败（与 cron.* 其余二进制键同口径）；不自动安装（R-09） |
 
 ## 4. 聚合根详细设计
 
@@ -469,6 +472,7 @@ ALTER TABLE backup_job ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
 | v2.1 | 2026-11-30 | rule_added（跨模块登记） | 跨模块同步（来自批3 service-mgmt v1.1：api-service-mgmt.md D-10 服务日志读取通道 adapter/journalx）：**①rule_added**——既有配置键 cron.journalctl_bin（默认 "journalctl"，环境变量 DOUGONG_JOURNALCTL_BIN，重启生效）登记为跨模块共用：亦供 service-mgmt 的服务日志读取通道（adapter/journalx）使用，同键同默认值、service-mgmt 不另设键，改配须两模块一并回归；3.2 CronLogSource 行补键名、+「journalctl 二进制」依赖行，3.4 配置项表补登该既有键（标题改「v2.0 新增 + v2.1 补登既有键」）；**②接口 / 错误码 / 枚举 / 表 / 迁移 / 配置键数量均不变**（无新增配置键——该键为既有键补登）；M1~M5 结论不变；**同日收尾订正（不升版本）**：文档头「接口规约」由「无激活技术栈」改为 go-vue3 栈规约现状口径（沿 api-docker-mgmt.md / api-firewall.md 先例；接口 / DTO / 错误码零变更）；**Gate 1 订正（不升版本，2026-11-30）**：W-02——「输入」行 domain-model 的「聚合文档待同步项」改为已同步（聚合文档已含 backup_job.enabled，迁移 021；版本指针归主会话全局订正）；W-03——D-18 中 socket 方式 MongoDB 备份由「待裁决」改为**已裁决不支持**（D0 §8.1）；W-05——4.3.4 GET /cron/job/list 与 3.4 错误码段写明**主机无 crontab 时返回空列表（HTTP 200 / code 0），不返回 INTERNAL、不新增通道类错误码**（现行实现上抛 INTERNAL 为代码缺陷，归 v0.7 代码阶段修复，D0 §8.3），写接口失败语义不变；**审计动作码补登（Gate 1 收尾）**——3.4 业务常量补 `backup_run_interrupted`（**标记中断的备份任务**：面板启动时把上次未跑完的备份置为失败并留痕；category=change、source=system、actor=system、object_type=backup_run、object_id="all"、detail={count, message:"面板重启中断"}），动作码 12→13；2.3 启动恢复编排补该动作码（此前仅代码声明 service/cronback/consts.go、文档未登记） | 2.3 / 3.2 / 3.4 / 6.1 |
 
 | v2.2 | 2026-12-15 | field_added | 计划任务表达式人话（D-19）：GET /cron/job/list 的 items 与 systemEntries.cronDFiles[].entries 增加 description；POST /cron/job/validate 成功 data 增加 description。与 ParseCronExpr 同一套语义，解析失败为空串。零新接口、零 DDL、零错误码。备份任务接口不变。 | 1.3、4.3.4、6.1 |
+| v2.3 | 2026-12-19 | rule_added / enum_value_added / field_added | v0.8.0 重发增量——PostgreSQL 备份源（输入 d0-clarification-v080-r2-2026-12-19.md §2；用户拍板：与 MySQL 同口径，选库或留空=整实例）：**可备份引擎门槛扩 postgres**（D-18 修订 + I-12：engine=postgres 且 connMode=tcp 放行，socket 方式 CB_001 保存即拒）；**新增 D-20**（执行边界：PgDumpTarget 消费契约〔临时密码文件 + PGPASSFILE〕、pg_dump 参数数组执行、产物 `db-{实例名}-{库名}.sql.gz`、缺失/过旧/未就绪失败原因可辨）；**消费契约扩展**——BackupInstanceGateway.DatabaseNames 扩 postgres（滤系统库）；**配置键 +cron.pg_dump_bin**（默认 "pg_dump"，DOUGONG_PG_DUMP_BIN）；**枚举 db_engine +postgres**（enum_value_added，database-mgmt v0.8 定稿）；零新 HTTP 接口/零 DDL/零新错误码；M1~M5 增量重跑通过 | 1.3（D-18 修订、D-20 新增）/1.5/3.2/3.4/4.1.1/6.1 |
 
 ### 6.2 变更类型词汇表
 

@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.2 |
+| 版本 | v1.3 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-15（v1.2：计划任务表达式下列出人话；新建/编辑可按时间选择生成五段式。备份任务调度框不变） |
+| 最后更新 | 2026-12-19（v1.3 v0.8.0 重发增量——PostgreSQL 备份源：数据库行实例下拉可备份引擎 +postgres（限 TCP 方式；socket 禁用并说明）；库 NSelect PostgreSQL 走 /db/database/list；未选库=整实例逐库备份；db_engine 字典引用 +postgres；第 9 节 +v1.3；数据源 api-cron-backup.md v2.3）；2026-12-15（v1.2：计划任务表达式下列出人话；新建/编辑可按时间选择生成五段式。备份任务调度框不变） |
 | 用户类型 | admin（readonly 视角为本文档子集，差异见 ../readonly/cron-backup/cron-backup.md） |
-| 唯一数据源 | 02-detailed/api/api-cron-backup.md v2.2 |
+| 唯一数据源 | 02-detailed/api/api-cron-backup.md v2.3 |
 | 组件体系 | Vue 3 + Naive UI（NTabs/NDataTable/NSelect/NInput/NButton/NTag/NPopconfirm/NModal/NAlert/NEmpty/NDrawer/NForm/NFormItem/NInputNumber/NCollapse/NSwitch/NCheckbox/NDescriptions；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile，不使用 vue3-engine 栈 Scm\* 组件」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm\* 组件体系，组件选型为 Naive UI） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-cron-backup.md D-01~D-18 + I-01~I-12）+ ADR-018 + FL v1.1 推导，标注于各节 |
 
@@ -73,7 +73,7 @@
 | backup_target_type | local / rsync | 目标类型列 Tag + Drawer 目标类型下拉（条件显隐目标字段组） |
 | backup_trigger | cron / manual | 历史列表触发方式列 dict（筛选下拉同源） |
 | backup_run_status | running / success / failure | 历史/详情状态列 dict + colorTag（筛选下拉同源）；详情 Drawer 轮询判定依据 |
-| db_engine（v1.1 引用，database-mgmt 定稿） | mysql / mariadb / redis / mongodb | 备份源 Tag 引擎前缀（MySQL/MariaDB/MongoDB 显示名取 db_engine 字典 label；redis 值仅用于存量/悬空场景如实呈现，新选不可选——api D-18）；详情 sources 同源 |
+| db_engine（v1.1 引用，database-mgmt 定稿；**v1.3 +postgres**） | mysql / mariadb / redis / mongodb / postgres | 备份源 Tag 引擎前缀（MySQL/MariaDB/MongoDB/PostgreSQL 显示名取 db_engine 字典 label；redis 值仅用于存量/悬空场景如实呈现，新选不可选——api D-18；postgres 可选〔限 TCP 连接方式〕——api D-18/D-20）；详情 sources 同源 |
 | panel_role | admin / readonly | 菜单可见性判定（authStore 复用） |
 
 局部常量（非枚举池条目，前端 TS 常量；v1.1）：任务启用状态取值 `enabled: true\|false`（api 布尔字段，非枚举）——文案 已启用 / 已停用；MongoDB 整实例项 ref 约定「{实例名}·*」。
@@ -253,7 +253,7 @@ NDrawer（右侧，宽 720px，标题「新建备份任务」/「编辑备份任
 | 名称 name | NInput | ≤64 字符；唯一性服务端 CB_005（编辑态排除自身） |
 | 备份源 sourceItems | 动态行组（4.3.1） | 至少 1 行（I-09）；两类行混合 |
 | ├ 站点目录行 | NSelect（multiple，options=站点清单 docRoot 路径 {label:站点名·路径}) | 选取即值快照（api 值快照语义——tooltip「保存后为路径快照，站点变更不自动跟随」） |
-| └ 数据库行 | 实例 NSelect（options=/db/instance/list **经可备份引擎过滤：仅列 engine ∈ mysql/mariadb/mongodb 的实例**；mongodb 且 connMode=socket 的实例选项禁用并 tooltip「该实例为本机套接字连接方式，暂不支持备份，请改用 TCP 连接方式的实例」；redis 实例不出现——v1.1，api D-18）+ 库 NSelect（multiple，options=实例选定后拉取：mysql/mariadb 走 `/db/database/list?instanceId=`，mongodb 走 `/db/mdb/list?instanceId=`；未选库=整实例：MySQL 族=全部库逐库备份，MongoDB=整实例单归档） | instanceId 引用（I-09 InstanceRefChecker 服务端兜底 CB_001）；服务端 CB_001 field=sourceItems 的 message 以 message.error 逐条呈现（如「Redis 实例不支持作为备份源」） |
+| └ 数据库行 | 实例 NSelect（options=/db/instance/list **经可备份引擎过滤：仅列 engine ∈ mysql/mariadb/mongodb/postgres 的实例**；mongodb 且 connMode=socket 的实例选项禁用并 tooltip「该实例为本机套接字连接方式，暂不支持备份，请改用 TCP 连接方式的实例」；**v1.3：postgres 且 connMode=socket 的实例同样禁用并 tooltip「该实例为本机套接字连接方式，暂不支持备份，请改用 TCP 连接方式的实例」**；redis 实例不出现——v1.1，api D-18）+ 库 NSelect（multiple，options=实例选定后拉取：mysql/mariadb 与 **postgres（v1.3）** 走 `/db/database/list?instanceId=`，mongodb 走 `/db/mdb/list?instanceId=`；未选库=整实例：MySQL 族与 PostgreSQL=全部库逐库备份，MongoDB=整实例单归档） | instanceId 引用（I-09 InstanceRefChecker 服务端兜底 CB_001）；服务端 CB_001 field=sourceItems 的 message 以 message.error 逐条呈现（如「Redis 实例不支持作为备份源」「socket 连接方式的 PostgreSQL 实例暂不支持备份，请改用 TCP 连接方式的实例档案」） |
 | 目标类型 targetType | NRadioGroup（backup_target_type 两值，local 默认） | 条件显隐目标字段组 |
 | ├ 本地目录（local） | NInput（绝对路径） | 非面板数据目录（服务端校验 CB_001，api D-06 防递归覆盖） |
 | └ rsync 远程 | host NInput + user NInput + port NInputNumber（可空默认 22）+ path NInput | MVP ssh 免密（表单底部灰字「远程目标经 ssh 免密连接，面板不存储任何凭据」，api D-06） |
@@ -326,6 +326,7 @@ NDrawer（右侧，宽 720px，标题「新建备份任务」/「编辑备份任
 |------|------|---------|------|
 | v1.0 | 2026-11-14 | initial | 首次生成：2 hybrid 页面（/cron 计划任务页双 Tab+预置位分区+任务 Dialog+触发 Modal；/cron/backup 备份页双 Tab+任务 Drawer+执行详情 Drawer）、15 Action（GET 6 + POST 9）、5 字典 Key + panel_role 复用、0 独立路由表单页/0 独立详情页；立即备份异步 runId+Drawer 5s 轮询（api D-07 留 D4 节奏落定）、手动触发同步 120s 结果 Modal（api D-05）、表达式校验双消费预览（D2 口径-2）、系统预置位只读分区（D1 口径-1）为本阶段核心交互定义 |
 | v1.2 | 2026-12-15 | rule_changed | 计划任务表达式人话与按时间选择（api v2.2 D-19）：列表与系统预置条目在原表达式下显示 description；新建/编辑增加「填写表达式 / 按时间选择」，选择器生成五段式后仍走 jobValidate。备份任务调度框不改。只读视角看到同一列人话，无新 Action。涉及 4.1.2、4.1.4、5.1、第 8 节 |
+| v1.3 | 2026-12-19 | rule_changed | v0.8.0 重发增量——PostgreSQL 备份源（d0-clarification-v080-r2-2026-12-19.md §2，数据源 api-cron-backup.md v2.3 D-18/D-20）：数据库行实例下拉可备份引擎 +postgres（限 TCP 连接方式；socket 方式选项禁用并 tooltip 说明）；PostgreSQL 库清单走既有 `/db/database/list?instanceId=`；未选库=整实例（逐库备份，同 MySQL 族）；db_engine 字典引用 +postgres（取值显示 PostgreSQL）；服务端 CB_001 提示同步；零新 Action/零新字典 Key（S7 18/18 不变）；数据源指针 v2.2→v2.3 |
 | v1.1 | 2026-11-30 | interface_added / rule_changed | v0.7 迭代增量（api v2.0 同步，D0 报告批4 B2/C1/C2）：①Action 15→18（+backupJobDetail GET / backupJobEnable POST / backupJobDisable POST；S7 18/18）；②备份任务表 +「状态」列（受控 NSwitch：开启直接启用、关闭经 NPopconfirm 确认后停用）、调度列停用态「已停用，不调度」、备份源 Tag 前置引擎显示名（engine 字段）、立即备份对停用任务可用；③5.3 Drawer 重写编辑态——按 backupJobDetail 回填（回填规则表：源行归并/目标还原/已不存在值保留可见）、删除原「整体替换提示」NAlert、启用状态只读展示、实例下拉仅列可备份实例（socket 方式 MongoDB 选项禁用并说明）、MongoDB 库清单走 /db/mdb/list；④执行详情 Drawer 源明细带引擎、产物清单含 mongo-*.archive.gz 与还原提示；⑤字典 +db_engine 引用（S8 零新增枚举）+ 局部常量（启用状态文案、整实例 ref「·*」）；⑥刷新纪律 +2 行（编辑打开拉详情、启停成功重拉）；⑦第 8 节 +检查 14~18（涉及节：2/3/4.2/5.3/6/8）；**同日收尾订正（不升版本）**：头部组件体系「无激活栈 profile」订正为 go-vue3 现状口径（沿 api-firewall.md / docker-mgmt PageSpec 先例），文档头「最后更新」补更新说明（原只有日期）；**Gate 1 订正（不升版本，2026-11-30）**：W-01——唯一数据源 api v2.0 → v2.1；W-05——第 2 节刷新纪律「进入页面」行删去「cron/备份服务恒在」的假设，并注明主机未安装 crontab 时清单接口返回空列表（HTTP 200 / code 0）、页面按空态呈现、不设引导态不报错；4.1.2 空态行同步（api-cron-backup.md 4.3.4 / 3.4） |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（firewall/docker-mgmt 等先例同口径复核），本节按分册 9 节结构逐节落实，并以第 8 节 13 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
