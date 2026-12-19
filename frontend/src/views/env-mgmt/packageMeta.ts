@@ -6,6 +6,7 @@
 import type { EnvPackageTaskDetail, EnvPackageVersionItem } from '@/types/env'
 import type { EnvTaskAction, PackageManager, PackageManagerFamily } from '@/types/enums'
 import { PACKAGE_MANAGER } from '@/types/enums'
+import { t } from '@/i18n'
 
 /** 批量卸载单次包数上限（api D-28 编译期常量；超限入口禁用，服务端 AUTH_012 兜底） */
 export const PKG_BATCH_UNINSTALL_MAX = 20
@@ -38,19 +39,19 @@ export function validPackageName(manager: PackageManager, name: string): boolean
 /** 包名不合白名单时输入框下方的规则说明（按管理器说人话） */
 export function packageNameRuleText(manager: PackageManager): string {
   if (manager === 'pip') {
-    return '包名由字母、数字、点、下划线、连字符组成，首尾是字母或数字，如 requests、Flask'
+    return t('包名由字母、数字、点、下划线、连字符组成，首尾是字母或数字，如 requests、Flask')
   }
   if (manager === 'distro') {
-    return '填 PHP 扩展包名，以 php 开头，如 php-redis、php8.3-xdebug'
+    return t('填 PHP 扩展包名，以 php 开头，如 php-redis、php8.3-xdebug')
   }
-  return '包名用小写字母、数字、连字符、点、下划线，不以连字符开头；可用 @范围/ 前缀，如 typescript、@vue/cli'
+  return t('包名用小写字母、数字、连字符、点、下划线，不以连字符开头；可用 @范围/ 前缀，如 typescript、@vue/cli')
 }
 
 /** 管理器显示名：distro 带上实际族（apt/dnf/yum），其余为 npm / bun / pnpm / pip */
 export function managerLabel(manager: PackageManager, family: PackageManagerFamily | null): string {
   const label = PACKAGE_MANAGER[manager]?.label ?? manager
   if (manager !== 'distro' || family === null) return label
-  return `${label}（${family}）`
+  return t('{label}（{family}）', { label, family })
 }
 
 /**
@@ -63,28 +64,30 @@ export function canProxyInstall(manager: PackageManager, npmAvailable: boolean):
 
 /** 未检出管理器的说明文字（按缺席原因说清楚下一步） */
 export function missingManagerNote(manager: PackageManager, npmAvailable: boolean): string {
-  if (manager === 'npm') return '未检测到 npm，重新安装 Node 后可恢复'
-  if (!npmAvailable) return `未检测到 ${manager}，需先有 npm 才能由面板安装`
-  return `未检测到 ${manager}`
+  if (manager === 'npm') return t('未检测到 npm，重新安装 Node 后可恢复')
+  if (!npmAvailable) return t('未检测到 {manager}，需先有 npm 才能由面板安装', { manager })
+  return t('未检测到 {manager}', { manager })
 }
 
 /** 安装弹窗说明行（按管理器区分，PageSpec 4.2.10） */
 export function installNoteText(manager: PackageManager): string {
   if (manager === 'pip') {
-    return '安装到系统 Python（python3 -m pip），不指定版本时装最新版'
+    return t('安装到系统 Python（python3 -m pip），不指定版本时装最新版')
   }
   if (manager === 'distro') {
-    return '经系统包管理器安装 PHP 扩展包，包名形如 php-redis；Ubuntu/Debian 上会连同真实扩展包（phpX.Y-redis）一起安装，清单里显示的是后者'
+    return t(
+      '经系统包管理器安装 PHP 扩展包，包名形如 php-redis；Ubuntu/Debian 上会连同真实扩展包（phpX.Y-redis）一起安装，清单里显示的是后者'
+    )
   }
-  return '全局安装（-g），不指定版本时装最新版'
+  return t('全局安装（-g），不指定版本时装最新版')
 }
 
 /** 包名输入框占位（按管理器给示例） */
 export function packageNamePlaceholder(manager: PackageManager): string {
-  if (manager === 'pip') return '如 requests'
-  if (manager === 'distro') return '如 php-xdebug'
-  if (manager === 'npm') return '如 yarn'
-  return '如 typescript'
+  if (manager === 'pip') return t('如 requests')
+  if (manager === 'distro') return t('如 php-xdebug')
+  if (manager === 'npm') return t('如 yarn')
+  return t('如 typescript')
 }
 
 /**
@@ -92,9 +95,9 @@ export function packageNamePlaceholder(manager: PackageManager): string {
  * relation=null（未装或服务端比较不了）只显示版本号、不虚构。
  */
 export function versionRelationLabel(relation: EnvPackageVersionItem['relation']): string {
-  if (relation === 'same') return '当前'
-  if (relation === 'newer') return '更新'
-  if (relation === 'older') return '更旧'
+  if (relation === 'same') return t('当前')
+  if (relation === 'newer') return t('更新')
+  if (relation === 'older') return t('更旧')
   return ''
 }
 
@@ -118,15 +121,18 @@ export function isProxyInstallTask(
 
 /** 包名列的简写：单包直显；两包「a、b」；三个及以上「a、b 等 N 个」 */
 export function packageNamesBrief(names: readonly string[]): string {
-  if (names.length <= 2) return names.join('、')
-  return `${names.slice(0, 2).join('、')} 等 ${names.length} 个`
+  if (names.length <= 2) return names.join(t('、'))
+  return t('{names} 等 {n} 个', {
+    names: names.slice(0, 2).join(t('、')),
+    n: names.length
+  })
 }
 
 /** 动作在包语境的动词：安装 / 升级 / 卸载（与「安装包/升级包/卸载包」同取值域） */
 export function packageActionVerb(action: EnvTaskAction): string {
-  if (action === 'upgrade') return '升级'
-  if (action === 'uninstall') return '卸载'
-  return '安装'
+  if (action === 'upgrade') return t('升级')
+  if (action === 'uninstall') return t('卸载')
+  return t('安装')
 }
 
 /** 在途横幅文案：「安装 typescript 进行中」 */
@@ -136,25 +142,40 @@ export function inFlightBannerText(
   version: string | null
 ): string {
   const target = version === null || version === '' ? '' : ` ${version}`
-  return `${packageActionVerb(action)} ${packageNamesBrief(names)}${target} 进行中`
+  return t('{action} {names}{version} 进行中', {
+    action: packageActionVerb(action),
+    names: packageNamesBrief(names),
+    version: target
+  })
 }
 
 /** 任务成功后的结果文案（页签内结果 toast / 结果态横幅共用） */
 export function packageTaskDoneText(task: EnvPackageTaskDetail): string {
   const suffix = task.version === null ? '' : ` ${task.version}`
-  return `${packageActionVerb(task.action)} ${packageNamesBrief(task.packageNames)}${suffix} 完成`
+  return t('{action} {names}{version} 完成', {
+    action: packageActionVerb(task.action),
+    names: packageNamesBrief(task.packageNames),
+    version: suffix
+  })
 }
 
 /** 任务失败后的结果文案（失败原因原文由调用方另起一行呈现） */
 export function packageTaskFailedText(task: EnvPackageTaskDetail): string {
   const suffix = task.version === null ? '' : ` ${task.version}`
-  return `${packageActionVerb(task.action)} ${packageNamesBrief(task.packageNames)}${suffix} 失败`
+  return t('{action} {names}{version} 失败', {
+    action: packageActionVerb(task.action),
+    names: packageNamesBrief(task.packageNames),
+    version: suffix
+  })
 }
 
 /** 代装完成说明（面板不改 shell 配置、不执行 pnpm setup——目录加入 PATH 由用户自行处理） */
 export function proxyInstallDoneText(manager: 'bun' | 'pnpm', commandDir: string): string {
-  if (commandDir === '') return `已安装 ${manager}`
-  return `已安装 ${manager}。它的全局命令目录是 ${commandDir}，在终端里直接使用需要把该目录加入 PATH`
+  if (commandDir === '') return t('已安装 {manager}', { manager })
+  return t(
+    '已安装 {manager}。它的全局命令目录是 {dir}，在终端里直接使用需要把该目录加入 PATH',
+    { manager, dir: commandDir }
+  )
 }
 
 /**
@@ -163,8 +184,8 @@ export function proxyInstallDoneText(manager: 'bun' | 'pnpm', commandDir: string
  */
 export function phpExtEffectText(serviceRunning: boolean | null): string {
   return serviceRunning === true
-    ? '如需让扩展生效，请重启 PHP-FPM 服务'
-    : '服务当前未运行，扩展将在服务下次启动时生效'
+    ? t('如需让扩展生效，请重启 PHP-FPM 服务')
+    : t('服务当前未运行，扩展将在服务下次启动时生效')
 }
 
 /** 包名本地筛选：大小写不敏感的包含匹配（清单全量下发，筛选不请求服务端） */

@@ -8,6 +8,7 @@
  * - readonly 与 admin 全等（属性查看为只读能力，FL 附录A）。
  */
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { SERVICE_ACTIVE_STATE, SERVICE_ENABLED_STATE, UNIT_TYPE, dictItem } from '@/types/enums'
 import type { DictItem } from '@/types/enums'
 import type { ServiceUnitDetail } from '@/types/service'
@@ -28,18 +29,18 @@ const loadStateText = computed(() => props.detail.loadState ?? '—')
 
 <template>
   <n-descriptions :column="1" label-placement="left" bordered size="small">
-    <n-descriptions-item label="名称">{{ detail.name }}</n-descriptions-item>
-    <n-descriptions-item label="类型">
+    <n-descriptions-item :label="t('名称')">{{ detail.name }}</n-descriptions-item>
+    <n-descriptions-item :label="t('类型')">
       <n-tag :type="typeDict.tag" size="small" :bordered="false">{{ typeDict.label }}</n-tag>
     </n-descriptions-item>
-    <n-descriptions-item label="运行状态">
+    <n-descriptions-item :label="t('运行状态')">
       <n-tag :type="activeDict.tag" size="small" :bordered="false">{{ activeDict.label }}</n-tag>
     </n-descriptions-item>
-    <n-descriptions-item label="状态细分">{{ detail.subState }}</n-descriptions-item>
-    <n-descriptions-item label="开机自启">
+    <n-descriptions-item :label="t('状态细分')">{{ detail.subState }}</n-descriptions-item>
+    <n-descriptions-item :label="t('开机自启')">
       <n-tag :type="enabledDict.tag" size="small" :bordered="false">{{ enabledDict.label }}</n-tag>
     </n-descriptions-item>
-    <n-descriptions-item label="描述">{{ descriptionText }}</n-descriptions-item>
-    <n-descriptions-item label="加载状态">{{ loadStateText }}</n-descriptions-item>
+    <n-descriptions-item :label="t('描述')">{{ descriptionText }}</n-descriptions-item>
+    <n-descriptions-item :label="t('加载状态')">{{ loadStateText }}</n-descriptions-item>
   </n-descriptions>
 </template>

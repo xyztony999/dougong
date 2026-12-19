@@ -80,7 +80,9 @@ function expectApiRoute(apiRoutes: Set<string>, apiSrc: string, fnName: string):
 describe('网站管理页三分栏（网站 / Python 项目 / Node 项目）', () => {
   it('三个分栏齐全，且两个项目分栏按运行时各挂一份面板', () => {
     for (const [name, label] of [['site', '网站'], ['python', 'Python 项目'], ['node', 'Node 项目']] as const) {
-      expect(hubSource, `缺少「${label}」分栏`).toMatch(new RegExp(`<NTabPane key="${name}" name="${name}" tab="${label}"`))
+      expect(hubSource, `缺少「${label}」分栏`).toContain(
+        `<NTabPane key="${name}" name="${name}" :tab="t('${label}')"`
+      )
     }
     expect(hubSource).toContain('<AppProjectsPane runtime="python" />')
     expect(hubSource).toContain('<AppProjectsPane runtime="node" />')
@@ -107,7 +109,8 @@ describe('网站管理页三分栏（网站 / Python 项目 / Node 项目）', (
 describe('项目面板：创建入口与操作链路（Python / Node 同一面板）', () => {
   it('创建项目：表头与空态各一个入口 → 弹窗 → 提交 → appCreate，并带上运行时', () => {
     // 表头入口条件是 isAdmin；空态入口条件是 isAdmin && !loadError（两者都是 admin 专属）
-    const buttonRe = /v-if="isAdmin[^"]*"[^>]*@click="createShow = true"[^>]*>\s*创建\{\{ runtimeLabel \}\}项目/g
+    const buttonRe =
+      /v-if="isAdmin[^"]*"[^>]*@click="createShow = true"[^>]*>\s*\{\{\s*t\('创建\{runtime\}项目',\s*\{\s*runtime:\s*runtimeLabel\s*\}\)\s*\}\}/g
     expect(paneSource.match(buttonRe)?.length, '创建入口应有两处（表头 + 空态）').toBe(2)
     // 两处入口都必须受 isAdmin 约束（readonly 不渲染创建入口）
     for (const m of paneSource.matchAll(/<NButton v-if="([^"]+)"[^>]*@click="createShow = true"/g)) {
@@ -140,7 +143,9 @@ describe('项目面板：创建入口与操作链路（Python / Node 同一面�
     expect(paneSource).toContain(':data="items" :loading="loading"')
     expect(bodyOf(paneSource, 'readyTag')).toContain('if (!loaded.value)')
     expect(bodyOf(paneSource, 'needEnvGuide')).toContain('loaded.value &&')
-    expect(paneSource).toContain(":description=\"loaded ? `还没有${runtimeLabel}项目` : '未能读取项目列表'\"")
+    expect(paneSource).toContain(
+      ":description=\"loaded ? t('还没有{runtime}项目', { runtime: runtimeLabel }) : t('未能读取项目列表')\""
+    )
   })
 })
 
@@ -154,7 +159,7 @@ describe('项目面板：Node 运行时（PM2）与容器运行形态下线', ()
 
   it('Node 分栏呈现 PM2 实况（状态 / 重启次数 / 内存），开机自启开关切换前二次确认', () => {
     expect(paneSource).toContain('PM2_STATUS_TEXT')
-    expect(paneSource).toContain('重启 ${r.restarts ?? 0} 次')
+    expect(paneSource).toContain("t('重启 {n} 次 · {memory}', { n: r.restarts ?? 0")
     expect(paneSource).toContain('关闭开机自启会同时停止应用')
     expect(paneSource).toContain('开启开机自启会同时启动应用')
   })
@@ -206,7 +211,7 @@ describe('前端接口地址 ↔ 后端路由注册（跨层契约）', () => {
 
 describe('容器管理「应用」页签：入口与操作链路', () => {
   it('页签挂载在容器页签之后；创建应用 → 弹窗 → 提交 → appCreate', () => {
-    expect(dockerViewSource).toMatch(/<n-tab-pane name="apps" tab="应用">\s*<AppsTab \/>/)
+    expect(dockerViewSource).toMatch(/<n-tab-pane name="apps" :tab="t\('应用'\)">\s*<AppsTab \/>/)
     expect(dockerViewSource.indexOf('name="apps"')).toBeGreaterThan(dockerViewSource.indexOf('name="containers"'))
     expectEntryChain(appsTabSource, {
       action: '创建应用',
@@ -240,7 +245,7 @@ describe('容器管理「应用」页签：入口与操作链路', () => {
 
   it('创建表单覆盖拍板字段（名称/镜像/主机端口/容器端口/环境变量多组/挂载多组/重启策略）', () => {
     for (const label of ['应用名', '镜像', '主机端口', '容器端口', '环境变量', '挂载', '重启策略']) {
-      expect(appsTabSource, `创建表单缺少「${label}」`).toContain(`label="${label}"`)
+      expect(appsTabSource, `创建表单缺少「${label}」`).toContain(`:label="t('${label}')"`)
     }
     expect(appsTabSource).toContain('添加环境变量')
     expect(appsTabSource).toContain('添加挂载')
@@ -249,7 +254,7 @@ describe('容器管理「应用」页签：入口与操作链路', () => {
 
   it('readonly 负空间：创建按钮与操作列均为 admin 专属', () => {
     expect(appsTabSource).toMatch(/v-if="isAdmin" type="primary" @click="openCreate"/)
-    expect(appsTabSource).toMatch(/if \(isAdmin\.value\) \{\s*base\.push\(\{\s*title: '操作'/)
+    expect(appsTabSource).toMatch(/if \(isAdmin\.value\) \{\s*base\.push\(\{\s*title: t\('操作'\)/)
   })
 })
 
@@ -263,7 +268,7 @@ describe('Compose 页签：零容器项目可见、可删除', () => {
     // 接法必须是「按钮弹出确认，确认后才执行」。删除不可恢复；按钮自己绑 onClick 的话点一下就删了
     // （v0.4.0 开发中在真实浏览器里撞到，全仓同类写法由 __tests__/confirm-trigger.test.ts 把关）
     expect(dockerViewSource).toMatch(
-      /const deleteBtn = h\(\s*NButton,\s*\{[^}]*\},\s*\{ default: \(\) => '删除项目' \},?\s*\)\s*nodes\.push\(\s*h\(\s*NPopconfirm,\s*\{ onPositiveClick: \(\) => void execComposeDelete\(row\) \},\s*\{\s*trigger: \(\) => deleteBtn,/
+      /const deleteBtn = h\(\s*NButton,\s*\{[^}]*\},\s*\{ default: \(\) => t\('删除项目'\) \},?\s*\)\s*nodes\.push\(\s*h\(\s*NPopconfirm,\s*\{ onPositiveClick: \(\) => void execComposeDelete\(row\) \},\s*\{\s*trigger: \(\) => deleteBtn,/
     )
     const del = bodyOf(dockerViewSource, 'execComposeDelete')
     expect(del).toContain('composeDelete(')

@@ -27,6 +27,7 @@ import type {
   UserListItem,
   UserResetPasswordReq
 } from '@/types/auth'
+import { t } from '@/i18n'
 import { ApiError, buildQuery, request } from './http'
 import { normalizeAuditListResult } from '@/utils/audit'
 import { withBase } from '@/utils/base'
@@ -155,7 +156,7 @@ export async function exportAuditLog(filter: AuditFilter): Promise<void> {
     headers: { Accept: 'text/csv, application/json' }
   })
   if (res.status === 404) {
-    throw new ApiError('NOT_FOUND', '请求的资源不存在（404）', null)
+    throw new ApiError('NOT_FOUND', t('请求的资源不存在（404）'), null)
   }
   const contentType = res.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
@@ -164,10 +165,10 @@ export async function exportAuditLog(filter: AuditFilter): Promise<void> {
       // E1 修复：与 request() 同口径——现行后端 symbol 符号串直上，数值 401NN 仅历史兜底归一（utils/errcode.ts）
       throw new ApiError(normalizeCode(env.code), env.message, env.data)
     }
-    throw new ApiError('BAD_RESPONSE', '导出响应异常：业务码为 0 但内容为 JSON', null)
+    throw new ApiError('BAD_RESPONSE', t('导出响应异常：业务码为 0 但内容为 JSON'), null)
   }
   if (!res.ok) {
-    throw new ApiError('BAD_RESPONSE', `导出失败（HTTP ${res.status}）`, null)
+    throw new ApiError('BAD_RESPONSE', t('导出失败（HTTP {status}）', { status: res.status }), null)
   }
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)

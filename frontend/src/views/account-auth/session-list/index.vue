@@ -5,6 +5,7 @@ import { NButton, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { sessionList, sessionRevoke } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { t } from '@/i18n'
 import type { SessionListItem } from '@/types/auth'
 import { formatDateTime } from '@/utils/format'
 
@@ -17,13 +18,13 @@ const loading = ref(false)
 /** 列定义：API 全量返回有效会话、按 lastActiveAt 倒序（无查询参数——诚实无查询区） */
 const columns = computed<DataTableColumns<SessionListItem>>(() => {
   const base: DataTableColumns<SessionListItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '用户名', key: 'username', width: 140 },
-    { title: '会话标识', key: 'id', width: 140, render: (row) => row.id },
-    { title: '建立时间', key: 'createdAt', width: 180, render: (row) => formatDateTime(row.createdAt) },
-    { title: '最后活跃', key: 'lastActiveAt', width: 180, render: (row) => formatDateTime(row.lastActiveAt) },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('用户名'), key: 'username', width: 140 },
+    { title: t('会话标识'), key: 'id', width: 140, render: (row) => row.id },
+    { title: t('建立时间'), key: 'createdAt', width: 180, render: (row) => formatDateTime(row.createdAt) },
+    { title: t('最后活跃'), key: 'lastActiveAt', width: 180, render: (row) => formatDateTime(row.lastActiveAt) },
     {
-      title: '来源',
+      title: t('来源'),
       key: 'sourceIp',
       width: 140,
       // v0.7 B5②：悬浮展示该会话的浏览器与设备信息（接口下发 userAgent 原文，api D-12）；
@@ -42,18 +43,18 @@ const columns = computed<DataTableColumns<SessionListItem>>(() => {
       }
     },
     {
-      title: '标记',
+      title: t('标记'),
       key: 'current',
       width: 100,
       render: (row) =>
         row.current
-          ? h(NTag, { type: 'info', size: 'small', bordered: false }, { default: () => '当前会话' })
+          ? h(NTag, { type: 'info', size: 'small', bordered: false }, { default: () => t('当前会话') })
           : null
     }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 120,
       fixed: 'right',
@@ -69,9 +70,9 @@ const columns = computed<DataTableColumns<SessionListItem>>(() => {
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true, disabled: row.current },
-                { default: () => '强制下线' }
+                { default: () => t('强制下线') }
               ),
-            default: () => `确认强制下线 ${row.username}？该用户将立即被退出登录。`
+            default: () => t('确认强制下线 {username}？该用户将立即被退出登录。', { username: row.username })
           }
         )
     })
@@ -97,7 +98,7 @@ async function load(): Promise<void> {
 async function onRevoke(row: SessionListItem): Promise<void> {
   try {
     await sessionRevoke({ sessionId: row.id })
-    message.success(`已强制下线 ${row.username}`)
+    message.success(t('已强制下线 {username}', { username: row.username }))
   } catch {
     // 错误已由拦截器统一提示
   } finally {
@@ -112,13 +113,13 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <n-card title="在线会话">
+    <n-card :title="t('在线会话')">
       <template #header-extra>
-        <n-button size="small" @click="load">刷新</n-button>
+        <n-button size="small" @click="load">{{ t('刷新') }}</n-button>
       </template>
-      <n-alert v-if="!loading && loadError" type="error" title="会话列表加载失败">
-        请求未成功，可重试。
-        <n-button size="small" @click="load">重试</n-button>
+      <n-alert v-if="!loading && loadError" type="error" :title="t('会话列表加载失败')">
+        {{ t('请求未成功，可重试。') }}
+        <n-button size="small" @click="load">{{ t('重试') }}</n-button>
       </n-alert>
       <n-data-table
         v-else

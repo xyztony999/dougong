@@ -11,6 +11,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { entryList } from '@/api/file'
 import type { FileEntry } from '@/types/file'
 import type { EntrySortField, EntrySortOrder } from '@/types/file'
@@ -90,14 +91,14 @@ export const useFileStore = defineStore('file', () => {
       selection.value = selection.value.filter((p) => alive.has(p))
     } catch (e) {
       if (e instanceof ApiError && e.is('FILE_002')) {
-        scopeError.value = '该路径不受管理（越界或命中排除目录）'
+        scopeError.value = t('该路径不受管理（越界或命中排除目录）')
         entries.value = []
         total.value = 0
         generatedAt.value = null
       } else if (e instanceof ApiError && e.is('FILE_012')) {
         // PageSpec 第 1 节：FILE_012 warning + 刷新——目标目录已不存在，回受管根重拉（防死循环：仅非根路径时）；
         // 递归重拉入口会复位 listBizError，故重拉完成后回填（页面 watch 呈现 warning 且已回根）
-        const msg = '目标目录不存在'
+        const msg = t('目标目录不存在')
         if (currentPath.value !== '') {
           currentPath.value = ''
           listLoading.value = false
@@ -196,7 +197,7 @@ export const useFileStore = defineStore('file', () => {
       }
     } catch (e) {
       if (e instanceof ApiError && e.is('FILE_002')) {
-        pickerScopeError.value = '该路径不受管理（越界或命中排除目录）'
+        pickerScopeError.value = t('该路径不受管理（越界或命中排除目录）')
         pickerDirs.value = []
       }
       // 其余由拦截器提示

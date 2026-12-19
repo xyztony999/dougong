@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** 建表。只提供七种列类型，不做外键和索引。 */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { tableCreate } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { dbmErrorText } from '@/types/database'
 import {
   COLUMN_TYPE_OPTIONS,
@@ -17,6 +18,9 @@ const props = defineProps<{ instanceId: number; database: string }>()
 const emit = defineEmits<{ created: [] }>()
 
 const message = useMessage()
+const columnTypeOptions = computed(() =>
+  COLUMN_TYPE_OPTIONS.map((o) => ({ label: t(o.label), value: o.value }))
+)
 const tableName = ref('')
 const columns = ref<ColumnDraft[]>([emptyColumn()])
 const saving = ref(false)
@@ -57,7 +61,7 @@ async function onSubmit(): Promise<void> {
         primaryKey: col.primaryKey
       }))
     })
-    message.success(`表 ${tableName.value.trim()} 已创建`)
+    message.success(t('表 {name} 已创建', { name: tableName.value.trim() }))
     show.value = false
     emit('created')
   } catch (e) {
@@ -71,32 +75,32 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <n-modal v-model:show="show" preset="card" title="新建表" style="width: 760px">
+  <n-modal v-model:show="show" preset="card" :title="t('新建表')" style="width: 760px">
     <n-form label-placement="left" label-width="72">
-      <n-form-item label="表名" :feedback="inlineError ?? undefined" :validation-status="inlineError ? 'error' : undefined">
-        <n-input v-model:value="tableName" placeholder="字母或下划线开头" />
+      <n-form-item :label="t('表名')" :feedback="inlineError ?? undefined" :validation-status="inlineError ? 'error' : undefined">
+        <n-input v-model:value="tableName" :placeholder="t('字母或下划线开头')" />
       </n-form-item>
     </n-form>
     <div v-for="(col, index) in columns" :key="index" class="col-row">
-      <n-input v-model:value="col.name" placeholder="列名" />
-      <n-select v-model:value="col.type" :options="COLUMN_TYPE_OPTIONS" />
-      <n-input-number v-if="col.type === 'varchar'" v-model:value="col.length" :min="1" :max="16383" placeholder="长度" />
+      <n-input v-model:value="col.name" :placeholder="t('列名')" />
+      <n-select v-model:value="col.type" :options="columnTypeOptions" />
+      <n-input-number v-if="col.type === 'varchar'" v-model:value="col.length" :min="1" :max="16383" :placeholder="t('长度')" />
       <template v-else-if="col.type === 'decimal'">
-        <n-input-number v-model:value="col.precision" :min="1" :max="65" placeholder="精度" />
-        <n-input-number v-model:value="col.scale" :min="0" :max="30" placeholder="小数位" />
+        <n-input-number v-model:value="col.precision" :min="1" :max="65" :placeholder="t('精度')" />
+        <n-input-number v-model:value="col.scale" :min="0" :max="30" :placeholder="t('小数位')" />
       </template>
-      <n-checkbox v-model:checked="col.nullable" :disabled="col.primaryKey">可空</n-checkbox>
+      <n-checkbox v-model:checked="col.nullable" :disabled="col.primaryKey">{{ t('可空') }}</n-checkbox>
       <n-checkbox
         v-model:checked="col.primaryKey"
         @update:checked="(v: boolean) => { if (v) col.nullable = false }"
-      >主键</n-checkbox>
-      <n-button text type="error" :disabled="columns.length === 1" @click="removeColumn(index)">移除</n-button>
+      >{{ t('主键') }}</n-checkbox>
+      <n-button text type="error" :disabled="columns.length === 1" @click="removeColumn(index)">{{ t('移除') }}</n-button>
     </div>
-    <n-button size="small" @click="addColumn">添加列</n-button>
+    <n-button size="small" @click="addColumn">{{ t('添加列') }}</n-button>
     <template #footer>
       <n-space justify="end">
-        <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">创建</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('创建') }}</n-button>
       </n-space>
     </template>
   </n-modal>

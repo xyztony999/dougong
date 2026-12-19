@@ -11,6 +11,7 @@ import {
   unitStart,
   unitStop
 } from '@/api/service'
+import { t, translatedRecord } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useServiceStore } from '@/stores/service'
 import {
@@ -38,18 +39,21 @@ const message = useMessage()
 type UnitAction = 'start' | 'stop' | 'restart'
 
 /** 动作成功文案（PageSpec 4.3：message.success「已启动/已停止/已重启」） */
-const ACTION_DONE_TEXT: Readonly<Record<UnitAction, string>> = {
+const ACTION_DONE_TEXT: Readonly<Record<UnitAction, string>> = translatedRecord({
   start: '已启动',
   stop: '已停止',
   restart: '已重启'
-}
+})
 
 /** ---- 工具条（4.1：参数变更即触发 unitList） ---- */
 
 /** 状态过滤下拉（字典单一事实源 enums.ts；多选值由 store 拼接逗号 query） */
-const stateOptions: SelectOption[] = (
-  Object.keys(SERVICE_ACTIVE_STATE) as ServiceActiveState[]
-).map((value) => ({ label: SERVICE_ACTIVE_STATE[value].label, value }))
+const stateOptions = computed<SelectOption[]>(() =>
+  (Object.keys(SERVICE_ACTIVE_STATE) as ServiceActiveState[]).map((value) => ({
+    label: SERVICE_ACTIVE_STATE[value].label,
+    value
+  }))
+)
 
 const stateFilter = ref<ServiceActiveState[]>([])
 const searchTerm = ref('')
@@ -147,7 +151,7 @@ async function onToggleAutostart(row: ServiceUnitItem, targetEnabled: boolean): 
   store.setInFlight(name)
   try {
     const data = targetEnabled ? await unitEnable(name) : await unitDisable(name)
-    message.success(targetEnabled ? '已启用开机自启' : '已关闭开机自启')
+    message.success(targetEnabled ? t('已启用开机自启') : t('已关闭开机自启'))
     store.applySnapshot({ name: data.name, enabledState: data.enabledState })
   } catch (e) {
     handleActionError(e)
@@ -165,9 +169,9 @@ function dictTag(map: Readonly<Record<string, DictItem>>, value: string): VNode 
 
 const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
   const base: DataTableColumns<ServiceUnitItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '名称',
+      title: t('名称'),
       key: 'name',
       width: 220,
       fixed: 'left',
@@ -179,25 +183,25 @@ const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
         )
     },
     {
-      title: '类型',
+      title: t('类型'),
       key: 'unitType',
       width: 100,
       render: (row) => dictItem(UNIT_TYPE, row.unitType).label
     },
     {
-      title: '运行状态',
+      title: t('运行状态'),
       key: 'activeState',
       width: 110,
       render: (row) => dictTag(SERVICE_ACTIVE_STATE, row.activeState)
     },
     {
-      title: '状态细分',
+      title: t('状态细分'),
       key: 'subState',
       width: 130,
       render: (row) => row.subState // 原值透传（D-04：不翻译不归类）
     },
     {
-      title: '开机自启',
+      title: t('开机自启'),
       key: 'enabledState',
       width: 130,
       render: (row) => {
@@ -218,7 +222,7 @@ const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 220,
       fixed: 'right',
@@ -231,7 +235,7 @@ const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
             h(
               NButton,
               { size: 'small', disabled: inFlight, onClick: () => void onOperate(row, 'start') },
-              { default: () => '启动' }
+              { default: () => t('启动') }
             )
           )
         }
@@ -245,9 +249,9 @@ const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
                   h(
                     NButton,
                     { size: 'small', type: 'error', ghost: true, disabled: inFlight },
-                    { default: () => '停止' }
+                    { default: () => t('停止') }
                   ),
-                default: () => '确认停止该服务？运行中的服务将被中断。'
+                default: () => t('确认停止该服务？运行中的服务将被中断。')
               }
             )
           )
@@ -262,9 +266,9 @@ const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
                   h(
                     NButton,
                     { size: 'small', type: 'warning', ghost: true, disabled: inFlight },
-                    { default: () => '重启' }
+                    { default: () => t('重启') }
                   ),
-                default: () => '确认重启该服务？服务将短暂中断。'
+                default: () => t('确认重启该服务？服务将短暂中断。')
               }
             )
           )
@@ -274,7 +278,7 @@ const columns = computed<DataTableColumns<ServiceUnitItem>>(() => {
           h(
             NButton,
             { size: 'small', disabled: inFlight, onClick: () => store.openDrawer(row.name) },
-            { default: () => '属性' }
+            { default: () => t('属性') }
           )
         )
         return buttons
@@ -296,7 +300,7 @@ function rowKey(row: ServiceUnitItem): string {
 watch(
   () => store.listBizError,
   (msg) => {
-    if (msg !== null) message.error(msg)
+    if (msg !== null) message.error(t(msg))
   }
 )
 
@@ -325,26 +329,26 @@ onUnmounted(() => {
           clearable
           :options="stateOptions"
           class="ctrl-state"
-          placeholder="运行状态（空=全部）"
+          :placeholder="t('运行状态（空=全部）')"
         />
-        <n-input v-model:value="searchTerm" clearable class="ctrl-search" placeholder="名称搜索" />
+        <n-input v-model:value="searchTerm" clearable class="ctrl-search" :placeholder="t('名称搜索')" />
         <n-button type="primary" :loading="store.listLoading" @click="store.loadList()">
-          刷新
+          {{ t('刷新') }}
         </n-button>
       </div>
     </n-card>
 
     <!-- SVC_008：页面级错误横幅 + 重试，表格区域不渲染（I-01 不显示过期数据） -->
     <n-card v-if="store.listUnavailable" size="small">
-      <n-alert type="error" title="systemd 不可用，无法获取服务列表">
-        <n-button size="small" @click="store.loadList()">重试</n-button>
+      <n-alert type="error" :title="t('systemd 不可用，无法获取服务列表')">
+        <n-button size="small" @click="store.loadList()">{{ t('重试') }}</n-button>
       </n-alert>
     </n-card>
 
-    <n-card v-else size="small" title="服务列表">
+    <n-card v-else size="small" :title="t('服务列表')">
       <template #header-extra>
         <span class="meta">
-          共 {{ store.total }} 个 unit · 数据生成于 {{ generatedAtText }}
+          {{ t('共 {total} 个 unit · 数据生成于 {time}', { total: store.total, time: generatedAtText }) }}
         </span>
       </template>
       <!-- 全量返回不分页（D-02）；空结果 NEmpty（搜索无结果为常态非错误） -->
@@ -356,7 +360,7 @@ onUnmounted(() => {
         :row-key="rowKey"
       >
         <template #empty>
-          <n-empty description="未匹配到服务" class="empty" />
+          <n-empty :description="t('未匹配到服务')" class="empty" />
         </template>
       </n-data-table>
     </n-card>
@@ -368,7 +372,7 @@ onUnmounted(() => {
     <n-modal
       :show="failResult !== null"
       preset="card"
-      title="操作失败"
+      :title="t('操作失败')"
       style="width: 440px"
       :mask-closable="true"
       @update:show="
@@ -378,9 +382,9 @@ onUnmounted(() => {
       "
     >
       <n-descriptions v-if="failResult !== null" :column="1" label-placement="left" bordered size="small">
-        <n-descriptions-item label="服务">{{ failResult.name }}</n-descriptions-item>
-        <n-descriptions-item label="失败原因">{{ failResult.reason }}</n-descriptions-item>
-        <n-descriptions-item label="实际状态">
+        <n-descriptions-item :label="t('服务')">{{ failResult.name }}</n-descriptions-item>
+        <n-descriptions-item :label="t('失败原因')">{{ failResult.reason }}</n-descriptions-item>
+        <n-descriptions-item :label="t('实际状态')">
           <n-tag v-if="failStateDict !== null" :type="failStateDict.tag" size="small" :bordered="false">
             {{ failStateDict.label }}
           </n-tag>
@@ -390,7 +394,7 @@ onUnmounted(() => {
       </n-descriptions>
       <template #footer>
         <div class="modal-footer">
-          <n-button @click="failResult = null">关闭</n-button>
+          <n-button @click="failResult = null">{{ t('关闭') }}</n-button>
         </div>
       </template>
     </n-modal>

@@ -5,11 +5,12 @@
  * 三选一（默认 zip 预选——请求恒带 format）；targetName 选填（留空=服务端缺省 archive.{ext}）；
  * 产物落当前浏览目录；FILE_004 同名直接错误（D-13 无覆盖，不触发冲突决策）。
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { entryArchive } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { ARCHIVE_FORMAT } from '@/types/enums'
 import type { ArchiveFormat } from '@/types/enums'
 import type { FileEntry } from '@/types/file'
@@ -34,20 +35,22 @@ const saving = ref(false)
 const format = ref<ArchiveFormat>('zip')
 const targetName = ref('')
 
-const formatOptions: SelectOption[] = (Object.keys(ARCHIVE_FORMAT) as ArchiveFormat[]).map((v) => ({
-  label: ARCHIVE_FORMAT[v].label,
-  value: v
-}))
+const formatOptions = computed<SelectOption[]>(() =>
+  (Object.keys(ARCHIVE_FORMAT) as ArchiveFormat[]).map((v) => ({
+    label: ARCHIVE_FORMAT[v].label,
+    value: v
+  }))
+)
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   targetName: [
     {
       validator: (_rule, value: string) => value === '' || (!value.includes('/') && !value.includes('\\')),
-      message: '产物名不能包含路径分隔符',
+      message: t('产物名不能包含路径分隔符'),
       trigger: ['blur', 'input']
     }
   ]
-}
+}))
 
 watch(show, (v) => {
   if (v) {
@@ -66,14 +69,21 @@ async function onSubmit(): Promise<void> {
       format.value,
       targetName.value.trim() === '' ? undefined : targetName.value.trim()
     )
-    message.success(`已压缩 ${props.selected.length} 项 → ${data.path}`)
+    message.success(t('已压缩 {count} 项 → {path}', { count: props.selected.length, path: data.path }))
     show.value = false
     emit('done')
   } catch (e) {
     if (e instanceof ApiError) {
       // D-13：产物同名直接错误，无覆盖决策（非 D-07 冲突流）
       if (e.is('FILE_004')) {
-        message.warning(`「${targetName.value.trim() === '' ? `archive.${archiveExtension(format.value)}` : targetName.value.trim()}」已存在`)
+        message.warning(
+          t('「{name}」已存在', {
+            name:
+              targetName.value.trim() === ''
+                ? `archive.${archiveExtension(format.value)}`
+                : targetName.value.trim()
+          })
+        )
         return
       }
       const info = fileActionError(e)
@@ -92,26 +102,26 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="压缩"
+    :title="t('压缩')"
     style="width: 440px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
     <n-form ref="formRef" :model="{ targetName }" :rules="rules" label-placement="top">
-      <n-form-item label="打包对象">
-        <span class="summary">已选 {{ selected.length }} 项（产物将落当前浏览目录，含目录递归打包）</span>
+      <n-form-item :label="t('打包对象')">
+        <span class="summary">{{ t('已选 {count} 项（产物将落当前浏览目录，含目录递归打包）', { count: selected.length }) }}</span>
       </n-form-item>
-      <n-form-item label="格式" path="format">
+      <n-form-item :label="t('格式')" path="format">
         <n-select v-model:value="format" :options="formatOptions" />
       </n-form-item>
-      <n-form-item label="产物名" path="targetName">
-        <n-input v-model:value="targetName" :placeholder="`留空 = archive.${archiveExtension(format)}`" @keydown.enter.prevent />
+      <n-form-item :label="t('产物名')" path="targetName">
+        <n-input v-model:value="targetName" :placeholder="t('留空 = archive.{ext}', { ext: archiveExtension(format) })" @keydown.enter.prevent />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">压缩</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('压缩') }}</n-button>
       </div>
     </template>
   </n-modal>

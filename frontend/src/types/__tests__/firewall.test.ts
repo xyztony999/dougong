@@ -3,7 +3,8 @@
  * capabilities 能力面契约（D-19）、FW_005 三维度 data 收窄与文案（5.3，Gate 1 W-03——
  * clientIp 为空时替代文案）、FW_011~015 登记与文案卫生（F-07）。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import {
   FW_ERROR_TEXT,
   dangerClientIpText,
@@ -12,6 +13,10 @@ import {
 } from '@/types/firewall'
 import type { FirewallBackendStatusData, FirewallDangerInfo } from '@/types/firewall'
 import type { FirewallCapability } from '@/types/firewall'
+
+afterEach(() => {
+  resetLang()
+})
 
 describe('capabilities 能力面（v1.1 D-19：页签照此渲染，前端不自行推断）', () => {
   it('FirewallCapability 四值类型（编译期收敛，运行时抽验形状契约）', () => {
@@ -133,5 +138,68 @@ describe('FW_011~015 登记与文案卫生（PageSpec 第 1 节 v1.1）', () => 
       expect(text).not.toMatch(/[！!]/)
       expect(text).not.toMatch(/FW_\d/)
     }
+  })
+})
+
+describe('i18n 文案随语言切换（FW_ERROR_TEXT / dangerHintText）', () => {
+  const info = (over: Partial<FirewallDangerInfo>): FirewallDangerInfo =>
+    ({
+      hit: 'panel_port',
+      panelPort: 8443,
+      rulePort: '8443',
+      action: 'deny',
+      hint: '',
+      ...over
+    }) as FirewallDangerInfo
+
+  it('zh-CN 原样返回中文原文（导出形态不变，属性访问仍为 string）', () => {
+    expect(FW_ERROR_TEXT['FW_011']).toBe('请输入单个 IP 或网段')
+    expect(dangerHintText(info({ hit: 'panel_port' }))).toBe(
+      '此操作可能导致面板失去访问，确认执行前请确保保有服务器本地 / SSH 救援通道。'
+    )
+    expect(dangerHintText(info({ hit: 'zone_switch' }))).toBe(
+      '目标区域未放行面板自身端口，切换后可能导致面板失去访问。确认执行前请确保保有服务器本地 / SSH 救援通道。'
+    )
+  })
+
+  it('en-US：错误文案映射表与三维度警示文案（含 clientIp 空替代文案）切到英文', () => {
+    setLang('en-US')
+    expect(dangerHintText(info({ hit: 'panel_port' }))).toBe(
+      'This operation may cut off access to the panel. Before confirming, make sure you have local server or SSH recovery access.'
+    )
+    expect(dangerHintText(info({ hit: 'client_source', clientIp: '198.51.100.7' }))).toBe(
+      'The address range in this list rule includes the address you are using to access the panel. You may lose access immediately after applying it. Before confirming, make sure you have local server or SSH recovery access.'
+    )
+    expect(dangerHintText(info({ hit: 'zone_switch' }))).toBe(
+      'The target zone does not allow the panel\'s own port. Switching to it may cut off access to the panel. Before confirming, make sure you have local server or SSH recovery access.'
+    )
+    expect(dangerHintText(info({ hit: 'client_source', clientIp: null }))).toBe(
+      'Your current access address could not be determined, so this list rule may lock you out of the panel. Before confirming, make sure you have local server or SSH recovery access.'
+    )
+    expect(dangerHintText(null)).toBe(
+      'This operation may cut off access to the panel. Before confirming, make sure you have local server or SSH recovery access.'
+    )
+    expect(FW_ERROR_TEXT['FW_006']).toBe('An equivalent rule already exists; it was not added again.')
+    expect(FW_ERROR_TEXT['FW_007']).toBe('The permanent configuration was written, but applying it at runtime failed.')
+    expect(FW_ERROR_TEXT['FW_010']).toBe(
+      'Firewall backend unavailable (for example, the firewalld service is stopped)'
+    )
+    expect(FW_ERROR_TEXT['FW_011']).toBe('Enter a single IP or network')
+    expect(FW_ERROR_TEXT['FW_012']).toBe('Select a service from the list')
+    expect(FW_ERROR_TEXT['FW_013']).toBe('This feature is only available with firewalld')
+    expect(FW_ERROR_TEXT['FW_014']).toBe('Zone not found (it may have been changed outside the panel).')
+    expect(FW_ERROR_TEXT['FW_015']).toBe('Interface not found. Refresh and try again.')
+  })
+
+  it('en-US：FW_ERROR_TEXT 全部条目均有英文译文（不缺词条回落中文）', () => {
+    setLang('en-US')
+    for (const code of Object.keys(FW_ERROR_TEXT)) {
+      expect(FW_ERROR_TEXT[code], code).not.toMatch(/[\u4e00-\u9fff]/)
+    }
+  })
+
+  it('服务端 data.hint 原样呈现，不二次翻译', () => {
+    setLang('en-US')
+    expect(dangerHintText(info({ hint: 'Server-provided reason.' }))).toBe('Server-provided reason.')
   })
 })

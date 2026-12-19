@@ -16,6 +16,7 @@ import type {
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { ComposeOption } from 'echarts/core'
+import { t } from '@/i18n'
 import type { MetricSeries, MetricUnit } from '@/types/monitoring'
 import { formatBps, formatBytes } from '@/utils/format'
 
@@ -64,7 +65,7 @@ function buildOption(): TrendOption {
       trigger: 'axis',
       valueFormatter: (value: unknown): string => {
         if (typeof value === 'number') return formatByUnit(unit, value)
-        if (value === null || value === '-') return '缺失'
+        if (value === null || value === '-') return t('缺失')
         return String(value)
       }
     },

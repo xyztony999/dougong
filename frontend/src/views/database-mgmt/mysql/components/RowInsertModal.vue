@@ -4,6 +4,7 @@ import { ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { rowInsert } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { TableStructureData } from '@/types/database'
 import { dbmErrorText } from '@/types/database'
 
@@ -40,7 +41,7 @@ async function onSubmit(): Promise<void> {
     if (text !== undefined && text !== '') values[col.column] = text
   }
   if (Object.keys(values).length === 0) {
-    inlineError.value = '请至少填写一列'
+    inlineError.value = t('请至少填写一列')
     return
   }
   inlineError.value = null
@@ -52,7 +53,7 @@ async function onSubmit(): Promise<void> {
       table: props.table,
       values
     })
-    message.success('已插入一行')
+    message.success(t('已插入一行'))
     show.value = false
     emit('inserted')
   } catch (e) {
@@ -64,18 +65,18 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <n-modal v-model:show="show" preset="card" title="插入一行" style="width: 560px">
-    <p class="hint">留空的列不写入。勾选「空」会把这一列写成空值。</p>
+  <n-modal v-model:show="show" preset="card" :title="t('插入一行')" style="width: 560px">
+    <p class="hint">{{ t('留空的列不写入。勾选「空」会把这一列写成空值。') }}</p>
     <div v-for="col in structure?.columns ?? []" :key="col.column" class="row">
       <span class="name">{{ col.column }}</span>
       <n-input v-model:value="texts[col.column]" :disabled="nulls[col.column] === true" />
-      <n-checkbox v-model:checked="nulls[col.column]">空</n-checkbox>
+      <n-checkbox v-model:checked="nulls[col.column]">{{ t('空') }}</n-checkbox>
     </div>
     <n-alert v-if="inlineError" type="error" :show-icon="false">{{ inlineError }}</n-alert>
     <template #footer>
       <n-space justify="end">
-        <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">插入</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('插入') }}</n-button>
       </n-space>
     </template>
   </n-modal>

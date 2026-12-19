@@ -4,6 +4,7 @@
  * 连接地址里的 localhost 是服务器上的地址，不是用户电脑。
  * 密码不出现在任何可复制文本里。
  */
+import { t } from '@/i18n'
 import type { DbConnMode } from '@/types/enums'
 
 export const COMPASS_SSH_PORT = 22
@@ -45,7 +46,7 @@ export function compassGuide(instance: CompassInstance, sshHost: string): Compas
   if (host === '' || port === undefined || !Number.isInteger(port) || port < 1 || port > 65535) {
     return { kind: 'incomplete' }
   }
-  const server = sshHost.trim() !== '' ? sshHost.trim() : '服务器地址'
+  const server = sshHost.trim() !== '' ? sshHost.trim() : t('服务器地址')
   const username = instance.credUsername?.trim() ?? ''
   return {
     kind: 'tcp',

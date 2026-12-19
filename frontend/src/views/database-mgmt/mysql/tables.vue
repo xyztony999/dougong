@@ -15,6 +15,7 @@ import { NButton, NPopconfirm, NTooltip } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { tableDrop, tableList } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import type { DataTableItem } from '@/types/database'
@@ -93,7 +94,7 @@ async function onDropTable(row: DataTableItem): Promise<void> {
       database: database.value,
       table: row.name
     })
-    message.success(`表 ${row.name} 已删除（不可逆）`)
+    message.success(t('表 {name} 已删除（不可逆）', { name: row.name }))
     void loadTables()
   } catch (e) {
     toastDbm(e)
@@ -105,9 +106,9 @@ async function onDropTable(row: DataTableItem): Promise<void> {
 
 const columns = computed<DataTableColumns<DataTableItem>>(() => {
   const cols: DataTableColumns<DataTableItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '表名',
+      title: t('表名'),
       key: 'name',
       width: 240,
       fixed: 'left',
@@ -118,15 +119,15 @@ const columns = computed<DataTableColumns<DataTableItem>>(() => {
           { default: () => row.name }
         )
     },
-    { title: '存储引擎', key: 'engine', width: 110 },
+    { title: t('存储引擎'), key: 'engine', width: 110 },
     {
       title: () =>
         h(
           NTooltip,
           null,
           {
-            trigger: () => h('span', null, '行数(估)'),
-            default: () => 'InnoDB 统计估算值，非精确计数'
+            trigger: () => h('span', null, t('行数(估)')),
+            default: () => t('InnoDB 统计估算值，非精确计数')
           }
         ),
       key: 'rowEstimate',
@@ -135,20 +136,20 @@ const columns = computed<DataTableColumns<DataTableItem>>(() => {
       render: (row) => (row.rowEstimate === null ? '—' : String(row.rowEstimate))
     },
     {
-      title: '数据大小',
+      title: t('数据大小'),
       key: 'dataSizeBytes',
       width: 120,
       align: 'right',
       render: (row) => formatBytes(row.dataSizeBytes)
     },
     {
-      title: '排序规则',
+      title: t('排序规则'),
       key: 'collation',
       width: 160,
       render: (row) => row.collation ?? '—'
     },
     {
-      title: '注释',
+      title: t('注释'),
       key: 'comment',
       width: 200,
       ellipsis: { tooltip: true },
@@ -158,7 +159,7 @@ const columns = computed<DataTableColumns<DataTableItem>>(() => {
   // readonly 操作列整列不渲染（浏览数据/结构经表名行点击；删除表负空间）
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 240,
       fixed: 'right',
@@ -166,12 +167,12 @@ const columns = computed<DataTableColumns<DataTableItem>>(() => {
         h(
           NButton,
           { size: 'small', onClick: stopAnd(() => navigateToTable(row.name)) },
-          { default: () => '浏览数据' }
+          { default: () => t('浏览数据') }
         ),
         h(
           NButton,
           { size: 'small', onClick: stopAnd(() => navigateToTable(row.name, 'structure')) },
-          { default: () => '结构' }
+          { default: () => t('结构') }
         ),
         h(
           NPopconfirm,
@@ -181,10 +182,10 @@ const columns = computed<DataTableColumns<DataTableItem>>(() => {
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true, onClick: stopAnd(() => undefined) },
-                { default: () => '删除表' }
+                { default: () => t('删除表') }
               ),
             default: () =>
-              `不可逆：连同表内数据与结构一并删除（DROP TABLE）${row.name}，确认？`
+              t('不可逆：连同表内数据与结构一并删除（DROP TABLE）{name}，确认？', { name: row.name })
           }
         )
       ]
@@ -201,7 +202,7 @@ function rowProps(row: DataTableItem): { onClick: () => void } {
 
 onMounted(() => {
   if (instance.value === null) {
-    message.error('实例档案不存在（可能已被移除），已返回实例清单')
+    message.error(t('实例档案不存在（可能已被移除），已返回实例清单'))
     void router.replace('/databases')
     return
   }
@@ -218,12 +219,12 @@ onMounted(() => {
           <EngineTag :engine="instance.engine" />
           <span class="identity">{{ identityText(instance) }}</span>
           <ConnStateTag :conn-state="instance.connState" />
-          <n-tag size="small" :bordered="false">库 {{ database }}</n-tag>
+          <n-tag size="small" :bordered="false">{{ t('库 {name}', { name: database }) }}</n-tag>
         </template>
         <span class="spacer" />
         <!-- 冗余返回入口（7.2：面包屑为主，文字按钮可选保留） -->
         <n-button text size="small" @click="router.push('/databases')">
-          返回实例清单
+          {{ t('返回实例清单') }}
         </n-button>
       </div>
     </n-card>
@@ -231,19 +232,19 @@ onMounted(() => {
     <n-alert
       v-if="instance !== null && !governable"
       type="warning"
-      title="实例无法管理"
+      :title="t('实例无法管理')"
     >
       {{
         instance.connState !== 'reachable'
-          ? '实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。'
-          : '实例未配置账号密码——请先在实例清单配置账号密码后再管理。'
+          ? t('实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。')
+          : t('实例未配置账号密码——请先在实例清单配置账号密码后再管理。')
       }}
     </n-alert>
 
-    <n-card size="small" :title="`表清单 · ${database}`">
+    <n-card size="small" :title="t('表清单 · {database}', { database })">
       <template #header-extra>
         <span class="meta">
-          共 {{ tables.length }} 张表 · 快照时间 {{ formatDateTime(generatedAt) }}
+          {{ t('共 {n} 张表 · 快照时间 {time}', { n: tables.length, time: formatDateTime(generatedAt) }) }}
         </span>
       </template>
       <!-- 工具栏：无新建入口（OUT-12 本轮不做建表）；刷新两角色保留 -->
@@ -255,10 +256,10 @@ onMounted(() => {
           :disabled="!governable"
           @click="createShow = true"
         >
-          新建表
+          {{ t('新建表') }}
         </n-button>
         <n-button size="small" :loading="loading" :disabled="!governable" @click="loadTables()">
-          刷新
+          {{ t('刷新') }}
         </n-button>
       </div>
       <n-data-table
@@ -270,7 +271,7 @@ onMounted(() => {
         :row-props="rowProps"
       >
         <template #empty>
-          <n-empty description="该库暂无表" class="empty" />
+          <n-empty :description="t('该库暂无表')" class="empty" />
         </template>
       </n-data-table>
     </n-card>

@@ -5,14 +5,20 @@
  * - resetLogRows：尾部读取 / 重新加载行整体替换。
  * 日志行渲染 key 用 cursor（不用时间戳或数组下标——同一时间戳可有多条、续取追加后下标漂移）。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import {
   LOG_TAIL_OPTIONS,
+  SVC_ERROR_TEXT,
   appendLogRows,
   nextAfterCursor,
   resetLogRows
 } from '@/types/service'
 import type { ServiceLogEntry } from '@/types/service'
+
+afterEach(() => {
+  resetLang()
+})
 
 function entry(cursor: string, ts = '2026-11-30T00:00:00Z', message = 'line'): ServiceLogEntry {
   return { ts, message, cursor }
@@ -34,6 +40,25 @@ describe('nextAfterCursor（实现约定 ③：nextCursor=null 续取省略 afte
 describe('LOG_TAIL_OPTIONS（api 常量：200/500/1000，默认 200）', () => {
   it('档位集合与顺序固定', () => {
     expect([...LOG_TAIL_OPTIONS]).toEqual([200, 500, 1000])
+  })
+})
+
+describe('SVC_ERROR_TEXT（translatedRecord：按当前语言取值）', () => {
+  it('zh-CN 原样；en-US 取英文字典', () => {
+    expect(SVC_ERROR_TEXT['SVC_001']).toBe('参数非法')
+    expect(SVC_ERROR_TEXT['SVC_006']).toBe('操作仍在执行，请稍后刷新列表确认结果')
+    expect(SVC_ERROR_TEXT['SVC_008']).toBe('systemd 不可用，无法获取服务列表')
+    setLang('en-US')
+    expect(SVC_ERROR_TEXT['SVC_001']).toBe('Invalid parameters')
+    expect(SVC_ERROR_TEXT['SVC_003']).toBe(
+      'This service no longer exists (it may have been uninstalled)'
+    )
+    expect(SVC_ERROR_TEXT['SVC_006']).toBe(
+      'The operation is still running. Refresh the list later to check the result'
+    )
+    expect(SVC_ERROR_TEXT['SVC_008']).toBe(
+      'systemd is unavailable; the service list cannot be loaded'
+    )
   })
 })
 

@@ -67,8 +67,8 @@ function bodyOf(src: string, name: string): string {
 describe('①② 删除站点 / 移出管理（D-24~D-26 终点动作）', () => {
   it('列表入口：「更多 ▾」下拉按来源二选一，选中仅打开弹窗（不自带执行、不发预检）', () => {
     expect(paneSource).toMatch(/NDropdown,\s*\{\s*options: \[terminalOption\],\s*trigger: 'click'/)
-    expect(paneSource).toMatch(/row\.origin === 'panel'\s*\n\s*\? \{ key: 'delete', label: '删除站点' \}/)
-    expect(paneSource).toContain("{ key: 'unmanage', label: '移出管理' }")
+    expect(paneSource).toMatch(/row\.origin === 'panel'\s*\n\s*\? \{ key: 'delete', label: t\('删除站点'\) \}/)
+    expect(paneSource).toContain("{ key: 'unmanage', label: t('移出管理') }")
     const open = bodyOf(paneSource, 'openRemove')
     expect(open).toContain('removeShow.value = true')
     // 入口不自带执行：openRemove 不触达任何写接口，预检由弹窗打开时发起
@@ -137,7 +137,7 @@ describe('①② 删除站点 / 移出管理（D-24~D-26 终点动作）', () =>
 
 describe('③ 已移出的站点 / 重新管理（D-26）', () => {
   it('状态区入口 N>0 语义按钮 → 打开弹窗；弹窗数据=store（不额外发请求）', () => {
-    expect(paneSource).toContain('已移出的站点 ({{ store.unmanagedItems.length }})')
+    expect(paneSource).toContain("t('已移出的站点 ({n})', { n: store.unmanagedItems.length })")
     expect(paneSource).toContain('@click="unmanagedShow = true"')
     expect(paneSource).toContain('<unmanaged-sites-modal')
     expect(unmanagedModalSource).toContain('store.unmanagedItems')
@@ -158,7 +158,7 @@ describe('③ 已移出的站点 / 重新管理（D-26）', () => {
   })
 
   it('readonly 负空间：重新管理列仅 admin 渲染', () => {
-    expect(unmanagedModalSource).toMatch(/if \(authStore\.isAdmin\) \{\s*base\.push\(\{\s*title: '操作'/)
+    expect(unmanagedModalSource).toMatch(/if \(authStore\.isAdmin\) \{\s*base\.push\(\{\s*title: t\('操作'\)/)
   })
 })
 
@@ -178,7 +178,7 @@ describe('④ 安全响应头开关（D-27）', () => {
 
   it('readonly 负空间：开关仅 admin 渲染（状态 tag 两角色可见）', () => {
     expect(drawerSource).toContain('v-if="authStore.isAdmin && detail !== null"')
-    expect(drawerSource).toContain('title="安全响应头"')
+    expect(drawerSource).toContain("t('安全响应头')")
   })
 })
 

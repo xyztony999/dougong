@@ -15,6 +15,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import { sessionUpdate } from '@/api/panel'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelStore } from '@/stores/panel'
 import { CONFIG_EFFECT_MODE, dictItem } from '@/types/enums'
@@ -38,10 +39,12 @@ const effectTag = computed(() => dictItem(CONFIG_EFFECT_MODE, props.detail.sessi
 const lockedByEnv = computed(() => props.detail.session.lockedByEnv === true)
 const pending = computed(() => props.detail.session.pending)
 
-const unitOptions: SelectOption[] = SESSION_UNIT_OPTIONS.map((u) => ({
-  label: u.label,
-  value: u.value
-}))
+const unitOptions = computed<SelectOption[]>(() =>
+  SESSION_UNIT_OPTIONS.map((u) => ({
+    label: u.label,
+    value: u.value
+  }))
+)
 
 /** ---- 编辑草稿（初值随运行值变化时重置——重启生效后对齐新值） ---- */
 
@@ -135,8 +138,24 @@ async function onConfirmSave(): Promise<void> {
     // 统一 re-fetch：页面级「会话时长已修改」横幅与 Card 内待生效值随 detail 刷新出现
     await panelStore.loadConfig()
   } catch (err) {
-    const text = sessionSaveErrorText(err as { code?: unknown; data?: unknown })
-    if (text !== null) errorText.value = text
+    const errObj = err as { code?: unknown; data?: unknown }
+    const text = sessionSaveErrorText(errObj)
+    if (text !== null) {
+      if (errObj.code === 'PANEL_014') {
+        // 带 data.reason 时用占位符重新组装，保证英文界面也能翻译
+        const data = errObj.data
+        const reason =
+          typeof data === 'object' && data !== null && 'reason' in data
+            ? (data as { reason?: unknown }).reason
+            : null
+        errorText.value =
+          typeof reason === 'string' && reason !== ''
+            ? t('配置文件写入失败：{reason}', { reason })
+            : t('配置文件写入失败，请稍后重试')
+      } else {
+        errorText.value = text
+      }
+    }
     // 其余（AUTH_012 逐字段 / 网络等）已由拦截器统一提示；输入保留可修正后重试
   } finally {
     saving.value = false
@@ -145,17 +164,17 @@ async function onConfirmSave(): Promise<void> {
 </script>
 
 <template>
-  <n-card title="会话时长">
+  <n-card :title="t('会话时长')">
     <template #header-extra>
       <n-tag :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>
 
     <!-- 当前生效值（两角色可见；运行中生效值按人类可读单位展示） -->
     <n-descriptions label-placement="left" :column="1" bordered size="small" style="max-width: 560px">
-      <n-descriptions-item label="当前生效值 · 绝对过期时长">
+      <n-descriptions-item :label="t('当前生效值 · 绝对过期时长')">
         {{ formatSessionTimeout(detail.session.absoluteTimeout) }}
       </n-descriptions-item>
-      <n-descriptions-item label="当前生效值 · 空闲超时时长">
+      <n-descriptions-item :label="t('当前生效值 · 空闲超时时长')">
         {{ formatSessionTimeout(detail.session.idleTimeout) }}
       </n-descriptions-item>
     </n-descriptions>
@@ -166,10 +185,9 @@ async function onConfirmSave(): Promise<void> {
       type="warning"
       :closable="false"
       style="margin-top: 12px"
-      title="会话时长已修改，重启服务后生效"
+      :title="t('会话时长已修改，重启服务后生效')"
     >
-      已保存，重启服务后生效：绝对过期 {{ formatSessionTimeout(pending.absoluteTimeout) }}，空闲超时
-      {{ formatSessionTimeout(pending.idleTimeout) }}
+      {{ t('已保存，重启服务后生效：绝对过期 {absolute}，空闲超时 {idle}', { absolute: formatSessionTimeout(pending.absoluteTimeout), idle: formatSessionTimeout(pending.idleTimeout) }) }}
     </n-alert>
 
     <!-- 环境变量锁定态：输入禁用 + 说明（写入口 PANEL_013；两角色同等可见） -->
@@ -178,15 +196,15 @@ async function onConfirmSave(): Promise<void> {
       type="info"
       :closable="false"
       style="margin-top: 12px"
-      title="会话时长由服务启动环境变量指定，无法在页面修改"
+      :title="t('会话时长由服务启动环境变量指定，无法在页面修改')"
     >
-      请在服务环境中修改后重启面板
+      {{ t('请在服务环境中修改后重启面板') }}
     </n-alert>
 
     <!-- 编辑区（readonly：输入禁用、不渲染单位选择、无保存按钮） -->
     <div class="edit-grid" style="margin-top: 12px">
       <div class="edit-item">
-        <div class="edit-label">绝对过期时长</div>
+        <div class="edit-label">{{ t('绝对过期时长') }}</div>
         <div class="edit-inputs">
           <n-input-number
             :value="absoluteDraft.value"
@@ -204,13 +222,13 @@ async function onConfirmSave(): Promise<void> {
             style="width: 110px"
             @update:value="onAbsoluteUnit"
           />
-          <span v-else class="unit-text">{{ absoluteDraft.unitSeconds === 86400 ? '天' : absoluteDraft.unitSeconds === 3600 ? '小时' : '分钟' }}</span>
+          <span v-else class="unit-text">{{ absoluteDraft.unitSeconds === 86400 ? t('天') : absoluteDraft.unitSeconds === 3600 ? t('小时') : t('分钟') }}</span>
         </div>
         <p v-if="check.absoluteHint !== null" class="field-error">{{ check.absoluteHint }}</p>
-        <p v-else-if="absoluteRoundingNote" class="field-note">保存后将按分钟取整</p>
+        <p v-else-if="absoluteRoundingNote" class="field-note">{{ t('保存后将按分钟取整') }}</p>
       </div>
       <div class="edit-item">
-        <div class="edit-label">空闲超时时长</div>
+        <div class="edit-label">{{ t('空闲超时时长') }}</div>
         <div class="edit-inputs">
           <n-input-number
             :value="idleDraft.value"
@@ -228,10 +246,10 @@ async function onConfirmSave(): Promise<void> {
             style="width: 110px"
             @update:value="onIdleUnit"
           />
-          <span v-else class="unit-text">{{ idleDraft.unitSeconds === 86400 ? '天' : idleDraft.unitSeconds === 3600 ? '小时' : '分钟' }}</span>
+          <span v-else class="unit-text">{{ idleDraft.unitSeconds === 86400 ? t('天') : idleDraft.unitSeconds === 3600 ? t('小时') : t('分钟') }}</span>
         </div>
         <p v-if="check.idleHint !== null" class="field-error">{{ check.idleHint }}</p>
-        <p v-else-if="idleRoundingNote" class="field-note">保存后将按分钟取整</p>
+        <p v-else-if="idleRoundingNote" class="field-note">{{ t('保存后将按分钟取整') }}</p>
       </div>
     </div>
 
@@ -241,7 +259,7 @@ async function onConfirmSave(): Promise<void> {
       type="error"
       :closable="false"
       style="margin-top: 12px"
-      title="保存失败"
+      :title="t('保存失败')"
     >
       {{ errorText }}
     </n-alert>
@@ -249,15 +267,15 @@ async function onConfirmSave(): Promise<void> {
     <!-- 保存：NPopconfirm 只做说明与确认，确认前不发起任何请求（确认类按钮不自带执行） -->
     <div v-if="authStore.isAdmin && !lockedByEnv" class="actions">
       <n-popconfirm @positive-click="onConfirmSave">
-        保存后需重启面板服务才生效。确认保存？
+        {{ t('保存后需重启面板服务才生效。确认保存？') }}
         <template #trigger>
-          <n-button type="primary" :disabled="saveDisabled" :loading="saving">保存</n-button>
+          <n-button type="primary" :disabled="saveDisabled" :loading="saving">{{ t('保存') }}</n-button>
         </template>
       </n-popconfirm>
     </div>
 
     <p class="hint">
-      登录后最长保持登录的时间与无操作多久需重新登录。修改后重启生效；调小会让已超出新时长的登录失效，调大不影响已登录的会话。也可以直接编辑面板配置文件中的会话两项后重启。
+      {{ t('登录后最长保持登录的时间与无操作多久需重新登录。修改后重启生效；调小会让已超出新时长的登录失效，调大不影响已登录的会话。也可以直接编辑面板配置文件中的会话两项后重启。') }}
     </p>
   </n-card>
 </template>

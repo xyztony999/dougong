@@ -27,6 +27,7 @@
  */
 import type { DbEngine } from '@/types/enums'
 import { DB_ENGINE } from '@/types/enums'
+import { t } from '@/i18n'
 import type {
   BackupJobDetailData,
   BackupJobDetailSourceItem,
@@ -58,7 +59,10 @@ export function normalizeSourceRef(raw: unknown): BackupSourceRef | null {
     }
     return {
       type,
-      ref: database === null ? `实例 ${instanceId}` : `实例 ${instanceId}·${database}`,
+      ref:
+        database === null
+          ? t('实例 {id}', { id: instanceId })
+          : t('实例 {id}·{database}', { id: instanceId, database }),
       engine: normalizeEngine(rec.engine)
     }
   }
@@ -141,7 +145,7 @@ export function engineDisplayLabel(engine: string | null): string | null {
  * 呈现「{实例名}·全部库」（PageSpec 4.2.2/第 6 节）；其余原样。
  */
 export function sourceRefText(ref: string): string {
-  return ref.endsWith('·*') ? `${ref.slice(0, -2)}·全部库` : ref
+  return ref.endsWith('·*') ? t('{ref}·全部库', { ref: ref.slice(0, -2) }) : ref
 }
 
 /**
@@ -150,6 +154,24 @@ export function sourceRefText(ref: string): string {
  */
 export function detailSourceRefText(item: BackupJobDetailSourceItem): string {
   if (item.type === 'site_dir') return item.path
-  const base = `实例 #${item.instanceId}`
-  return item.database !== undefined && item.database !== '' ? `${base}·${item.database}` : `${base}·全部库`
+  const base = t('实例 #{id}', { id: item.instanceId })
+  return item.database !== undefined && item.database !== ''
+    ? `${base}·${item.database}`
+    : t('{base}·全部库', { base })
+}
+
+/**
+ * 可备份引擎门槛（api-cron-backup.md v2.3 D-18/I-12 前端镜像）：mysql / mariadb /
+ * mongodb / postgres 可选；redis 不出现（其他未知引擎也不出现）。
+ */
+export function backupableEngine(engine: string): boolean {
+  return engine === 'mysql' || engine === 'mariadb' || engine === 'mongodb' || engine === 'postgres'
+}
+
+/**
+ * 该引擎在当前连接方式下不可备份：mongodb 与 postgres 仅支持 TCP 连接方式，
+ * socket 选项禁用并在 tooltip 说明（PageSpec 5.3 v1.3；沿 D-18 同口径）。
+ */
+export function backupSocketUnsupported(engine: string, connMode: string): boolean {
+  return (engine === 'mongodb' || engine === 'postgres') && connMode === 'socket'
 }

@@ -26,6 +26,7 @@ import type {
   SiteOrigin,
   SiteType
 } from './enums'
+import { t, translatedRecord } from '@/i18n'
 
 /** 站点主反代段（值对象；非反代站点 proxy=null；多反代 location 仅呈现首个，D-03）。
  *  hostHeader 为 string 且恒序列化（backend ProxyDTO.HostHeader string 无 omitempty，
@@ -366,7 +367,7 @@ export function fieldOfString(d: unknown, key: string): string | null {
  * 005/015~019 为专项交互（建站防重提示 / 安全头内联 / 来源错配 / 文件共享 / 根目录原因 /
  * 证书守卫清单），由调用方先截获后兜底到本表。015~020 为 v3.0 新增。
  */
-export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   SITE_001: '参数非法',
   SITE_002: '站点不存在（可能已被面板外改动），请刷新列表',
   SITE_003: '保存失败：nginx -t 校验未通过，配置已自动回滚',
@@ -387,10 +388,10 @@ export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = {
   SITE_018: '网站根目录不满足移入回收站的条件，已保留在原位置',
   SITE_019: '该站点仍部署着面板证书，请先解除部署再移出管理',
   SITE_020: 'nginx 没有加载任何可用于写入站点配置的目录'
-}
+})
 
 /** CERT_001~007 错误文案（PageSpec 第 1 节；003/005 专项交互由调用方截获） */
-export const CERT_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const CERT_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   CERT_001: '证书不存在',
   CERT_002: '证书状态不允许该操作',
   CERT_003: '该域名已有生效中的 ACME 证书或进行中的申请',
@@ -401,7 +402,7 @@ export const CERT_ERROR_TEXT: Readonly<Record<string, string>> = {
   CERT_008: '证书 PEM 非法（解析失败或超 1MiB）',
   CERT_009: 'DNS 凭证不存在',
   CERT_010: '域名输入非法（siteId 与 domains 二选一；泛域名须为 *.domain 形态）'
-}
+})
 
 
 /** ---- v1.2/v2.0 增量（D-18/D-20） ---- */
@@ -608,8 +609,8 @@ export function normalizeSiteDuplicateData(d: unknown): SiteDuplicateData {
 /** 主域名后的加载标记（PageSpec 4.1 行内标记）：false=「未被 nginx 加载」warning /
  * null=「无法确认是否加载」gray / true=null（不渲染，避免整列噪音） */
 export function loadedTag(loaded: boolean | null): { label: string; tag: 'warning' | 'default' } | null {
-  if (loaded === false) return { label: '未被 nginx 加载', tag: 'warning' }
-  if (loaded === null) return { label: '无法确认是否加载', tag: 'default' }
+  if (loaded === false) return { label: t('未被 nginx 加载'), tag: 'warning' }
+  if (loaded === null) return { label: t('无法确认是否加载'), tag: 'default' }
   return null
 }
 
@@ -633,53 +634,85 @@ export function coverageAlert(
   const unloadedDirs = coverage.dirs.filter((d) => !d.loaded).map((d) => d.dir)
   const fallbackNote =
     coverage.fallback && coverage.writableDir !== null
-      ? `；新建站点已按默认顺序选择了目录 ${coverage.writableDir}，请核对该目录是否被 nginx 加载`
+      ? t('；新建站点已按默认顺序选择了目录 {dir}，请核对该目录是否被 nginx 加载', {
+          dir: coverage.writableDir
+        })
       : ''
   if (coverage.status === 'ok') {
     const unloaded = items.filter((it) => it.loaded === false)
     if (unloaded.length > 0) {
       const names = unloaded.slice(0, 3).map((it) => it.serverNames[0] ?? it.serverNames.join(', '))
-      const more = unloaded.length > 3 ? '等' : ''
+      const more = unloaded.length > 3 ? t('等') : ''
       const dirHint =
         loadedDirs.length > 0
-          ? `nginx 当前加载的站点目录：${loadedDirs.join('、')}。`
-          : 'nginx 当前没有加载面板管理的站点目录。'
+          ? t('nginx 当前加载的站点目录：{dirs}。', { dirs: loadedDirs.join(t('、')) })
+          : t('nginx 当前没有加载面板管理的站点目录。')
       const unloadHint =
         unloadedDirs.length > 0
-          ? `请在 nginx 配置文件（${coverage.mainConf}）的 http 段加入对 ${unloadedDirs.join('、')} 的 include，或把站点配置文件移动到已加载的目录`
-          : `请检查 nginx 配置文件（${coverage.mainConf}）的 include 设置，或把站点配置文件移动到已加载的目录`
+          ? t(
+              '请在 nginx 配置文件（{conf}）的 http 段加入对 {dirs} 的 include，或把站点配置文件移动到已加载的目录',
+              { conf: coverage.mainConf, dirs: unloadedDirs.join(t('、')) }
+            )
+          : t('请检查 nginx 配置文件（{conf}）的 include 设置，或把站点配置文件移动到已加载的目录', {
+              conf: coverage.mainConf
+            })
       return {
         level: 'warning',
-        title: '有站点的配置文件没有被 nginx 加载',
-        text: `有 ${unloaded.length} 个站点的配置文件所在目录没有被 nginx 加载，修改后不会生效：${names.join('、')}${more}（其余在行内标记）${fallbackNote}`,
+        title: t('有站点的配置文件没有被 nginx 加载'),
+        text: t(
+          '有 {count} 个站点的配置文件所在目录没有被 nginx 加载，修改后不会生效：{names}{more}（其余在行内标记）{fallback}',
+          {
+            count: unloaded.length,
+            names: names.join(t('、')),
+            more,
+            fallback: fallbackNote
+          }
+        ),
         advice: `${dirHint}${unloadHint}`
       }
     }
     if (coverage.writableDir === null) {
       return {
         level: 'error',
-        title: '无法新建站点',
-        text: `nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点${fallbackNote}`,
-        advice: `请在 ${coverage.mainConf} 的 http 段加入一行，例如 include /etc/nginx/conf.d/*.conf;（目录取面板管理的三个目录之一），保存后点刷新`
+        title: t('无法新建站点'),
+        text: `${t('nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点')}${fallbackNote}`,
+        advice: t(
+          '请在 {conf} 的 http 段加入一行，例如 include /etc/nginx/conf.d/*.conf;（目录取面板管理的三个目录之一），保存后点刷新',
+          { conf: coverage.mainConf }
+        )
       }
     }
     return null
   }
   if (coverage.status === 'partial') {
+    const reason = coverage.reason !== null && coverage.reason !== '' ? coverage.reason : null
     return {
       level: 'warning',
-      title: 'nginx 配置读取不完整',
-      text: `未能完整读取 nginx 的配置引用，加载情况可能不准${coverage.reason !== null && coverage.reason !== '' ? `：${coverage.reason}` : ''}${fallbackNote}`,
-      advice: `请检查 ${coverage.mainConf} 中 include 指向的文件是否可读；新建站点将写入：${coverage.writableDir ?? '（暂未确定）'}`
+      title: t('nginx 配置读取不完整'),
+      text:
+        reason !== null
+          ? t('未能完整读取 nginx 的配置引用，加载情况可能不准：{reason}{fallback}', {
+              reason,
+              fallback: fallbackNote
+            })
+          : t('未能完整读取 nginx 的配置引用，加载情况可能不准{fallback}', { fallback: fallbackNote }),
+      advice: t('请检查 {conf} 中 include 指向的文件是否可读；新建站点将写入：{dir}', {
+        conf: coverage.mainConf,
+        dir: coverage.writableDir ?? t('（暂未确定）')
+      })
     }
   }
   // unknown：主配置不存在或不可读（保守行为——不标记任何站点为未加载，item.loaded=null）
   return {
     level: 'warning',
-    title: '无法读取 nginx 主配置',
-    text: `无法读取 nginx 主配置（${coverage.mainConf}），无法确认面板管理的目录是否被加载${fallbackNote}`,
-    advice:
+    title: t('无法读取 nginx 主配置'),
+    text: t('无法读取 nginx 主配置（{conf}），无法确认面板管理的目录是否被加载{fallback}', {
+      conf: coverage.mainConf,
+      fallback: fallbackNote
+    }),
+    advice: t(
       '新建站点时将按默认顺序（sites-enabled > conf.d > vhost.d）选择目录，请确认该目录已被 nginx 加载；并检查配置文件路径与读取权限'
+    )
   }
 }
 
@@ -687,22 +720,28 @@ export function coverageAlert(
 export function otherLoadedDirsNotice(dirs: readonly string[]): { text: string; advice: string } | null {
   if (dirs.length === 0) return null
   return {
-    text: `nginx 还加载了面板管理范围之外的站点配置目录：${dirs.join('、')}；这些目录中的站点不会出现在面板里`,
-    advice: '如需在面板中管理，请把站点配置放入面板管理的目录'
+    text: t(
+      'nginx 还加载了面板管理范围之外的站点配置目录：{dirs}；这些目录中的站点不会出现在面板里',
+      { dirs: dirs.join(t('、')) }
+    ),
+    advice: t('如需在面板中管理，请把站点配置放入面板管理的目录')
   }
 }
 
 /** 状态区检测状态 tag 的 tooltip 摘要（主配置路径 + 原因 + 各目录被加载/可放入新配置 + 新建落点） */
 export function coverageSummaryLines(c: SiteCoverage): string[] {
-  const lines: string[] = [`主配置：${c.mainConf}`]
+  const lines: string[] = [t('主配置：{conf}', { conf: c.mainConf })]
   if (c.reason !== null && c.reason !== '') lines.push(c.reason)
   for (const d of c.dirs) {
-    const parts = [d.loaded ? '已被加载' : '未被加载', d.acceptsNew ? '可放入新站点配置' : '不可放入新配置']
-    if (!d.exists) parts.push('目录不存在')
-    else if (!d.writable) parts.push('不可写')
-    lines.push(`${d.dir}（${parts.join('，')}）`)
+    const parts = [
+      d.loaded ? t('已被加载') : t('未被加载'),
+      d.acceptsNew ? t('可放入新站点配置') : t('不可放入新配置')
+    ]
+    if (!d.exists) parts.push(t('目录不存在'))
+    else if (!d.writable) parts.push(t('不可写'))
+    lines.push(t('{dir}（{parts}）', { dir: d.dir, parts: parts.join(t('，')) }))
   }
-  if (c.writableDir !== null) lines.push(`新建站点将写入：${c.writableDir}`)
+  if (c.writableDir !== null) lines.push(t('新建站点将写入：{dir}', { dir: c.writableDir }))
   return lines
 }
 
@@ -715,27 +754,27 @@ export function removeUnlocked(input: string, primaryDomain: string): boolean {
 export function rootTrashFallbackText(reason: string | null | undefined): string {
   switch (reason) {
     case 'no_root':
-      return '该站点没有网站根目录'
+      return t('该站点没有网站根目录')
     case 'multiple_roots':
-      return '该站点的各配置块声明的根目录不一致'
+      return t('该站点的各配置块声明的根目录不一致')
     case 'shared_root':
-      return '该目录同时被其他站点使用，不能整体移入回收站'
+      return t('该目录同时被其他站点使用，不能整体移入回收站')
     case 'protected':
-      return '该目录属于系统目录或面板自身使用的目录，不允许移入回收站'
+      return t('该目录属于系统目录或面板自身使用的目录，不允许移入回收站')
     case 'symlink':
-      return '该目录本身是一个符号链接，为避免误动其他位置的内容不会移入回收站'
+      return t('该目录本身是一个符号链接，为避免误动其他位置的内容不会移入回收站')
     case 'mount_point':
-      return '该目录是一个挂载点，不允许移入回收站'
+      return t('该目录是一个挂载点，不允许移入回收站')
     case 'cross_device':
-      return '网站目录与回收站不在同一块磁盘上，无法移入回收站'
+      return t('网站目录与回收站不在同一块磁盘上，无法移入回收站')
     case 'not_directory':
-      return '该路径不是一个目录，无法移入回收站'
+      return t('该路径不是一个目录，无法移入回收站')
     case 'invalid_path':
-      return '网站根目录路径无效，无法移入回收站'
+      return t('网站根目录路径无效，无法移入回收站')
     case 'not_exists':
-      return '网站根目录已不存在，无需处理'
+      return t('网站根目录已不存在，无需处理')
     default:
-      return '网站根目录暂时无法移入回收站'
+      return t('网站根目录暂时无法移入回收站')
   }
 }
 
@@ -747,13 +786,15 @@ export function rootTrashFallbackText(reason: string | null | undefined): string
 export function siteDeleteWarningNotice(kind: string, message: string | null | undefined): string | null {
   switch (kind) {
     case 'root_trash_failed':
-      return `站点已删除，但网站根目录未能移入回收站，仍在原位置。原因：${message ?? '（服务端未返回原因）'}。可到文件管理中手动处理`
+      return t('站点已删除，但网站根目录未能移入回收站，仍在原位置。原因：{reason}。可到文件管理中手动处理', {
+        reason: message ?? t('（服务端未返回原因）')
+      })
     case 'root_not_exists':
-      return '站点已删除；网站根目录已不存在，未做处理'
+      return t('站点已删除；网站根目录已不存在，未做处理')
     case 'root_trash_skipped':
-      return '站点已删除；因 nginx 重载失败，网站根目录未移入回收站，仍在原位置'
+      return t('站点已删除；因 nginx 重载失败，网站根目录未移入回收站，仍在原位置')
     case 'cert_ref_clear_failed':
-      return '证书部署关系记录清理未完成，可到证书页检查'
+      return t('证书部署关系记录清理未完成，可到证书页检查')
     default:
       return message !== null && message !== undefined && message !== '' ? message : null
   }
@@ -762,8 +803,8 @@ export function siteDeleteWarningNotice(kind: string, message: string | null | u
 /** 安全响应头状态 tag（PageSpec 4.4：panelManaged=false 且 enabled=true 后缀「手工配置」） */
 export function securityHeadersState(sh: SiteSecurityHeaders): { label: string; manual: boolean } {
   return sh.enabled
-    ? { label: '已开启', manual: !sh.panelManaged }
-    : { label: '未开启', manual: false }
+    ? { label: t('已开启'), manual: !sh.panelManaged }
+    : { label: t('未开启'), manual: false }
 }
 
 /** 安全响应头开关结果 toast（PageSpec 4.4：关闭时 removed 为空且 kept 非空=只有手工头；
@@ -775,9 +816,9 @@ export function securityHeadersToast(
   kept: readonly string[]
 ): string {
   if (!enabled && removed.length === 0 && kept.length > 0) {
-    return '未发现面板添加的响应头，手工编写的已保留'
+    return t('未发现面板添加的响应头，手工编写的已保留')
   }
-  return enabled ? '已开启安全响应头并生效' : '已关闭安全响应头并生效'
+  return enabled ? t('已开启安全响应头并生效') : t('已关闭安全响应头并生效')
 }
 
 /** ---- v0.7.0 增量（D-17 块级切换，PageSpec 4.4 代码对齐补记）：详情抽屉当前块纯函数 ---- */

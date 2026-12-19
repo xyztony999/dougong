@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue'
 import { useDialog, useMessage } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
+import { t } from '@/i18n'
 import { sqlExec } from '@/api/database'
 import { ApiError } from '@/api/http'
 import type { SqlExecResult } from '@/types/database'
@@ -29,7 +30,7 @@ const resultColumns = computed<DataTableColumns<Record<string, unknown>>>(() =>
     title: name,
     key: name,
     ellipsis: { tooltip: true },
-    render: (row) => (row[name] === null || row[name] === undefined ? '空' : String(row[name]))
+    render: (row) => (row[name] === null || row[name] === undefined ? t('空') : String(row[name]))
   }))
 )
 
@@ -47,7 +48,7 @@ async function run(): Promise<void> {
   const reason = sqlRejectReason(sql.value)
   errorText.value = reason
   if (reason !== null || database.value === null) {
-    if (database.value === null) errorText.value = '请先选择数据库'
+    if (database.value === null) errorText.value = t('请先选择数据库')
     return
   }
   running.value = true
@@ -59,7 +60,7 @@ async function run(): Promise<void> {
     })
     errorText.value = null
     if (result.value.kind === 'exec') {
-      message.success(`已执行，影响 ${result.value.affected} 行`)
+      message.success(t('已执行，影响 {n} 行', { n: result.value.affected }))
     }
   } catch (e) {
     if (e instanceof ApiError) errorText.value = dbmErrorText(e.code, e.data)
@@ -70,7 +71,7 @@ async function run(): Promise<void> {
 
 function onExecute(): void {
   if (database.value === null) {
-    errorText.value = '请先选择数据库'
+    errorText.value = t('请先选择数据库')
     return
   }
   const reason = sqlRejectReason(sql.value)
@@ -83,10 +84,10 @@ function onExecute(): void {
     return
   }
   dialog.warning({
-    title: '确认执行',
-    content: '这条语句会修改数据，执行后不能自动撤销。',
-    positiveText: '执行',
-    negativeText: '取消',
+    title: t('确认执行'),
+    content: t('这条语句会修改数据，执行后不能自动撤销。'),
+    positiveText: t('执行'),
+    negativeText: t('取消'),
     onPositiveClick: () => {
       void run()
     }
@@ -95,27 +96,27 @@ function onExecute(): void {
 </script>
 
 <template>
-  <n-card size="small" title="SQL 工作台">
+  <n-card size="small" :title="t('SQL 工作台')">
     <div class="bar">
       <n-select
         v-model:value="database"
         :options="dbOptions"
-        placeholder="选择数据库"
+        :placeholder="t('选择数据库')"
         class="db"
       />
-      <n-button type="primary" :loading="running" @click="onExecute">执行</n-button>
+      <n-button type="primary" :loading="running" @click="onExecute">{{ t('执行') }}</n-button>
     </div>
     <n-input
       v-model:value="sql"
       type="textarea"
-      placeholder="一次只能执行一条语句"
+      :placeholder="t('一次只能执行一条语句')"
       :autosize="{ minRows: 4, maxRows: 10 }"
     />
     <n-alert v-if="errorText" type="error" :show-icon="false" class="gap">{{ errorText }}</n-alert>
     <template v-if="result?.kind === 'query'">
       <p class="meta">
-        返回 {{ result.rows.length }} 行
-        <template v-if="result.truncated">，只显示前 1000 行</template>
+        {{ t('返回 {n} 行', { n: result.rows.length }) }}
+        <template v-if="result.truncated">{{ t('，只显示前 1000 行') }}</template>
       </p>
       <n-data-table :columns="resultColumns" :data="resultRows" :scroll-x="640" size="small" />
     </template>

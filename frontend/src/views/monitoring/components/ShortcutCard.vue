@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { shortcutLabel } from '@/types/monitoring'
 
 const props = defineProps<{ target: string }>()
@@ -6,7 +7,7 @@ const props = defineProps<{ target: string }>()
 
 <template>
   <n-card :title="shortcutLabel(props.target)" size="small">
-    <router-link class="open" :to="props.target">打开</router-link>
+    <router-link class="open" :to="props.target">{{ t('打开') }}</router-link>
   </n-card>
 </template>
 

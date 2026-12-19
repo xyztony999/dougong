@@ -12,6 +12,7 @@ import { NButton, NPopconfirm, NTag } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { redisKeyAppend, redisKeyDelete, redisKeyExpire, redisKeyList, redisKeySet, redisKeyTtl } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { KeyListItem } from '@/types/database'
 import { dbmErrorText } from '@/types/database'
 import { formatDateTime } from '@/utils/format'
@@ -60,7 +61,7 @@ async function fetchPage(cursor: string): Promise<void> {
     ttlMap.value = {}
   } catch (e) {
     if (e instanceof ApiError && e.is('DBM_017')) {
-      patternError.value = dbmErrorText(e.code, e.data) ?? 'key 匹配模式非法'
+      patternError.value = dbmErrorText(e.code, e.data) ?? t('key 匹配模式非法')
       return
     }
     if (e instanceof ApiError) {
@@ -108,7 +109,7 @@ async function onTtl(row: KeyListItem): Promise<void> {
     ttlMap.value[row.key] = data.ttlSec
   } catch (e) {
     if (e instanceof ApiError && e.is('DBM_015')) {
-      message.warning('key 不存在（可能已过期）')
+      message.warning(t('key 不存在（可能已过期）'))
       delete ttlMap.value[row.key]
       return
     }
@@ -121,32 +122,32 @@ async function onTtl(row: KeyListItem): Promise<void> {
   }
 }
 
-const editOptions = [
-  { label: '写入字符串', value: 'string' },
-  { label: '追加到列表', value: 'list' },
-  { label: '追加到集合', value: 'set' },
-  { label: '写入哈希字段', value: 'hash' },
-  { label: '设置过期', value: 'expire' }
-]
+const editOptions = computed(() => [
+  { label: t('写入字符串'), value: 'string' },
+  { label: t('追加到列表'), value: 'list' },
+  { label: t('追加到集合'), value: 'set' },
+  { label: t('写入哈希字段'), value: 'hash' },
+  { label: t('设置过期'), value: 'expire' }
+])
 
 async function onEdit(): Promise<void> {
   const key = editKey.value.trim()
   if (key === '') {
-    message.warning('请填写键')
+    message.warning(t('请填写键'))
     return
   }
   editSaving.value = true
   try {
     if (editOp.value === 'string') {
       await redisKeySet({ instanceId: props.instanceId, key, value: editValue.value })
-      message.success('已写入字符串')
+      message.success(t('已写入字符串'))
     } else if (editOp.value === 'expire') {
       await redisKeyExpire({
         instanceId: props.instanceId,
         key,
         ttlSec: editTtl.value ?? 0
       })
-      message.success('已设置过期时间')
+      message.success(t('已设置过期时间'))
     } else {
       await redisKeyAppend({
         instanceId: props.instanceId,
@@ -155,7 +156,7 @@ async function onEdit(): Promise<void> {
         value: editValue.value,
         field: editOp.value === 'hash' ? editField.value : undefined
       })
-      message.success('已追加')
+      message.success(t('已追加'))
     }
     if (items.value.length > 0) void fetchPage(pageCursors.value[pageIdx.value] ?? '0')
   } catch (e) {
@@ -171,7 +172,7 @@ async function onEdit(): Promise<void> {
 async function onDeleteKey(key: string): Promise<void> {
   try {
     const data = await redisKeyDelete({ instanceId: props.instanceId, key })
-    message.success(data.affected > 0 ? '已删除' : '键不存在或已经删除')
+    message.success(data.affected > 0 ? t('已删除') : t('键不存在或已经删除'))
     void fetchPage(pageCursors.value[pageIdx.value] ?? '0')
   } catch (e) {
     if (e instanceof ApiError) {
@@ -184,13 +185,13 @@ async function onDeleteKey(key: string): Promise<void> {
 function ttlText(key: string): string | null {
   const ttl = ttlMap.value[key]
   if (ttl === undefined) return null
-  return ttl === -1 ? '永不过期' : `${ttl} 秒`
+  return ttl === -1 ? t('永不过期') : t('{ttl} 秒', { ttl })
 }
 
-const columns: DataTableColumns<KeyListItem> = [
+const columns = computed<DataTableColumns<KeyListItem>>(() => [
   { title: 'key', key: 'key', width: 280, ellipsis: { tooltip: true } },
   {
-    title: '类型',
+    title: t('类型'),
     key: 'type',
     width: 120,
     render: (row) =>
@@ -212,12 +213,12 @@ const columns: DataTableColumns<KeyListItem> = [
           loading: ttlLoading.value.has(row.key),
           onClick: () => void onTtl(row)
         },
-        { default: () => '查 TTL' }
+        { default: () => t('查 TTL') }
       )
     }
   },
   {
-    title: '操作',
+    title: t('操作'),
     key: 'actions',
     width: 90,
     render: (row) =>
@@ -225,12 +226,12 @@ const columns: DataTableColumns<KeyListItem> = [
         NPopconfirm,
         { onPositiveClick: () => void onDeleteKey(row.key) },
         {
-          trigger: () => h(NButton, { size: 'tiny', type: 'error' }, { default: () => '删除' }),
-          default: () => `确认删除键 ${row.key}？删除后无法恢复。`
+          trigger: () => h(NButton, { size: 'tiny', type: 'error' }, { default: () => t('删除') }),
+          default: () => t('确认删除键 {key}？删除后无法恢复。', { key: row.key })
         }
       )
   }
-]
+])
 
 function rowKey(row: KeyListItem): string {
   return row.key
@@ -245,25 +246,25 @@ function rowKey(row: KeyListItem): string {
         v-model:value="pattern"
         class="pattern-input"
         :status="patternError !== null ? 'error' : undefined"
-        placeholder="匹配模式（支持通配，默认 *）"
+        :placeholder="t('匹配模式（支持通配，默认 *）')"
         @keyup.enter="onQuery"
       />
-      <n-button type="primary" size="small" :loading="loading" @click="onQuery">查询</n-button>
+      <n-button type="primary" size="small" :loading="loading" @click="onQuery">{{ t('查询') }}</n-button>
     </div>
     <div v-if="patternError !== null" class="pattern-error">{{ patternError }}</div>
 
     <div class="edit">
-      <n-input v-model:value="editKey" placeholder="键" class="edit-key" />
+      <n-input v-model:value="editKey" :placeholder="t('键')" class="edit-key" />
       <n-select v-model:value="editOp" :options="editOptions" class="edit-op" />
       <n-input
         v-if="editOp !== 'expire'"
         v-model:value="editValue"
-        placeholder="值"
+        :placeholder="t('值')"
         class="edit-value"
       />
-      <n-input v-if="editOp === 'hash'" v-model:value="editField" placeholder="字段" class="edit-field" />
-      <n-input-number v-if="editOp === 'expire'" v-model:value="editTtl" :min="0" placeholder="秒" />
-      <n-button type="primary" size="small" :loading="editSaving" @click="onEdit">保存</n-button>
+      <n-input v-if="editOp === 'hash'" v-model:value="editField" :placeholder="t('字段')" class="edit-field" />
+      <n-input-number v-if="editOp === 'expire'" v-model:value="editTtl" :min="0" :placeholder="t('秒')" />
+      <n-button type="primary" size="small" :loading="editSaving" @click="onEdit">{{ t('保存') }}</n-button>
     </div>
 
     <n-data-table
@@ -274,20 +275,20 @@ function rowKey(row: KeyListItem): string {
       :row-key="rowKey"
     >
       <template #empty>
-        <n-empty description="当前游标页无匹配 key" class="empty" />
+        <n-empty :description="t('当前游标页无匹配 key')" class="empty" />
       </template>
     </n-data-table>
 
     <!-- 游标分页（D-09：上一页/下一页，complete 标注已遍历完） -->
     <div class="pager">
       <span class="meta">
-        第 {{ pageIdx + 1 }} 页
-        <template v-if="generatedAt !== null">· 生成于 {{ formatDateTime(generatedAt) }}</template>
-        <template v-if="complete">· 已遍历完</template>
+        {{ t('第 {page} 页', { page: pageIdx + 1 }) }}
+        <template v-if="generatedAt !== null">{{ t('· 生成于 {time}', { time: formatDateTime(generatedAt) }) }}</template>
+        <template v-if="complete">{{ t('· 已遍历完') }}</template>
       </span>
       <span class="spacer" />
-      <n-button size="small" :disabled="!canPrev" @click="onPrev">上一页</n-button>
-      <n-button size="small" :disabled="!canNext" @click="onNext">下一页</n-button>
+      <n-button size="small" :disabled="!canPrev" @click="onPrev">{{ t('上一页') }}</n-button>
+      <n-button size="small" :disabled="!canNext" @click="onNext">{{ t('下一页') }}</n-button>
     </div>
   </div>
 </template>

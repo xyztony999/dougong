@@ -15,6 +15,7 @@ import type { SelectOption } from 'naive-ui'
 import { useDockerStore } from '@/stores/docker'
 import { DOCKER_LOG_END_REASON } from '@/types/enums'
 import { formatDateTime } from '@/utils/format'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   /** true=Compose 定位失败降级（日志端点 DK_015 同判不可用，控件禁用，PageSpec 5.2） */
@@ -26,7 +27,12 @@ const message = useMessage()
 
 /** tail 档位（api D-03 常量：缺省 500、取值域 1-2000 的档位化） */
 const TAIL_OPTIONS: readonly number[] = [200, 500, 1000, 2000]
-const tailOptions: SelectOption[] = TAIL_OPTIONS.map((n) => ({ label: `${n} 行`, value: n }))
+const tailOptions: SelectOption[] = TAIL_OPTIONS.map((n) => ({
+  get label() {
+    return t('{n} 行', { n })
+  },
+  value: n
+}))
 
 const linesEl = ref<HTMLElement | null>(null)
 
@@ -54,13 +60,13 @@ watch(
 watch(
   () => store.followBroken,
   (broken) => {
-    if (broken) message.error('日志流连接异常中断，可重新开启跟随重试')
+    if (broken) message.error(t('日志流连接异常中断，可重新开启跟随重试'))
   }
 )
 
 const endLineText = computed<string | null>(() => {
   if (store.followEnded !== null) return DOCKER_LOG_END_REASON[store.followEnded].label
-  if (store.followBroken) return '日志流已中断（可重新开启跟随重试）'
+  if (store.followBroken) return t('日志流已中断（可重新开启跟随重试）')
   return null
 })
 const endLineError = computed(
@@ -80,7 +86,7 @@ function onTailChange(tail: number): void {
 <template>
   <div class="log-card">
     <div class="log-toolbar">
-      <span class="toolbar-label">行数</span>
+      <span class="toolbar-label">{{ t('行数') }}</span>
       <n-select
         :value="store.logTail"
         :options="tailOptions"
@@ -89,23 +95,23 @@ function onTailChange(tail: number): void {
         class="tail-select"
         @update:value="onTailChange"
       />
-      <span class="toolbar-label">实时跟随</span>
+      <span class="toolbar-label">{{ t('实时跟随') }}</span>
       <n-switch
         :value="store.followActive"
         :disabled="props.disabled === true"
         size="small"
         @update:value="onToggleFollow"
       />
-      <span v-if="store.followActive" class="follow-on">跟随中</span>
+      <span v-if="store.followActive" class="follow-on">{{ t('跟随中') }}</span>
     </div>
     <div v-if="endLineText !== null" class="follow-end" :class="{ error: endLineError }">
       {{ endLineText }}
     </div>
     <div ref="linesEl" class="log-lines">
-      <div v-if="store.logLines.length === 0" class="log-empty">暂无日志</div>
+      <div v-if="store.logLines.length === 0" class="log-empty">{{ t('暂无日志') }}</div>
       <div v-for="(line, i) in store.logLines" :key="i" class="log-line">{{ line }}</div>
     </div>
-    <div class="meta">数据生成于 {{ formatDateTime(store.logGeneratedAt) }}</div>
+    <div class="meta">{{ t('数据生成于 {time}', { time: formatDateTime(store.logGeneratedAt) }) }}</div>
   </div>
 </template>
 

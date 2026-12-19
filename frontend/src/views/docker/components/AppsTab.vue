@@ -18,6 +18,7 @@ import { DOCKER_APP_STATE } from '@/types/enums'
 import { useDockerAppsStore } from '@/stores/docker-apps'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
+import { t } from '@/i18n'
 
 const store = useDockerAppsStore()
 const authStore = useAuthStore()
@@ -43,7 +44,7 @@ function errText(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e)
   const text = DK_ERROR_TEXT[e.code] ?? e.code
   const reason = dockerErrorReason(e.data)
-  return reason !== null ? `${text}：${reason}` : text
+  return reason !== null ? t('{message}：{reason}', { message: text, reason }) : text
 }
 
 /** daemon 不可用兜底：提示（页头状态由外层 store 的下次拉取呈现） */
@@ -81,12 +82,12 @@ const createForm = reactive<AppCreateForm>({
   restartPolicy: 'unless-stopped'
 })
 
-const restartPolicyOptions: SelectOption[] = [
-  { label: '除非手动停止', value: 'unless-stopped' },
-  { label: '总是重启', value: 'always' },
-  { label: '失败时重启', value: 'on-failure' },
-  { label: '不重启', value: 'no' }
-]
+const restartPolicyOptions = computed<SelectOption[]>(() => [
+  { label: t('除非手动停止'), value: 'unless-stopped' },
+  { label: t('总是重启'), value: 'always' },
+  { label: t('失败时重启'), value: 'on-failure' },
+  { label: t('不重启'), value: 'no' }
+])
 
 function openCreate(): void {
   createError.value = null
@@ -96,7 +97,7 @@ function openCreate(): void {
 async function submitCreate(): Promise<void> {
   createError.value = null
   if (!createForm.name.trim() || !createForm.image.trim()) {
-    createError.value = '请填写应用名和镜像'
+    createError.value = t('请填写应用名和镜像')
     return
   }
   createSubmitting.value = true
@@ -111,7 +112,7 @@ async function submitCreate(): Promise<void> {
       mounts: createForm.mounts.filter((m) => m.source.trim() !== '' || m.target.trim() !== ''),
       restartPolicy: createForm.restartPolicy
     })
-    message.success(`应用已创建并启动：${data.name}`)
+    message.success(t('应用已创建并启动：{name}', { name: data.name }))
     createShow.value = false
     createForm.name = ''
     createForm.image = ''
@@ -132,7 +133,13 @@ async function execService(row: DockerAppItem, op: AppOp): Promise<void> {
   setBusy(row.name)
   try {
     await appService(row.name, op)
-    message.success(op === 'start' ? '应用已启动' : op === 'stop' ? '应用已停止（容器保留）' : '应用已重启')
+    message.success(
+      op === 'start'
+        ? t('应用已启动')
+        : op === 'stop'
+          ? t('应用已停止（容器保留）')
+          : t('应用已重启')
+    )
     await store.load()
   } catch (e) {
     if (e instanceof ApiError && e.is('DK_028')) {
@@ -188,7 +195,7 @@ async function submitDelete(): Promise<void> {
   deleteSubmitting.value = true
   try {
     await appDelete(row.name)
-    message.success(`应用已删除：${row.name}`)
+    message.success(t('应用已删除：{name}', { name: row.name }))
     deleteShow.value = false
     await store.load()
   } catch (e) {
@@ -222,7 +229,7 @@ async function submitSite(): Promise<void> {
   siteSubmitting.value = true
   try {
     const data = await appSite(row.name, siteDomain.value.trim() !== '' ? [siteDomain.value.trim()] : [])
-    message.success(`站点已创建：${data.siteId}；域名与 HTTPS 可到网站管理配置`)
+    message.success(t('站点已创建：{siteId}；域名与 HTTPS 可到网站管理配置', { siteId: data.siteId }))
     siteShow.value = false
     await store.load()
   } catch (e) {
@@ -236,25 +243,25 @@ async function submitSite(): Promise<void> {
 
 const columns = computed<DataTableColumns<DockerAppItem>>(() => {
   const base: DataTableColumns<DockerAppItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '应用名',
+      title: t('应用名'),
       key: 'name',
       width: 180,
       // 应用名 link → 日志弹窗（查看类，两角色保留）
       render: (row) =>
         h(NButton, { text: true, type: 'primary', onClick: () => void openLogs(row) }, { default: () => row.name })
     },
-    { title: '镜像', key: 'image', width: 200, render: (row) => h('span', { class: 'mono' }, row.image || '—') },
+    { title: t('镜像'), key: 'image', width: 200, render: (row) => h('span', { class: 'mono' }, row.image || '—') },
     {
-      title: '本机端口',
+      title: t('本机端口'),
       key: 'port',
       width: 200,
       render: (row) =>
         row.hostPort > 0 ? `127.0.0.1:${row.hostPort} → ${row.containerPort}` : '—'
     },
     {
-      title: '状态',
+      title: t('状态'),
       key: 'state',
       width: 110,
       render: (row) => {
@@ -263,13 +270,16 @@ const columns = computed<DataTableColumns<DockerAppItem>>(() => {
       }
     },
     {
-      title: '站点',
+      title: t('站点'),
       key: 'site',
       width: 130,
       render: (row) => {
-        if (row.siteLinked === true) return h('a', { class: 'app-link', href: '/sites?tab=site', target: '_blank' }, '已建站')
+        if (row.siteLinked === true) return h('a', { class: 'app-link', href: '/sites?tab=site', target: '_blank' }, t('已建站'))
         if (row.siteLinked === false) {
-          return h(NTooltip, null, { trigger: () => '仅本机可访问', default: () => '应用端口只绑本机；可经「建站」反向代理对外暴露' })
+          return h(NTooltip, null, {
+            trigger: () => t('仅本机可访问'),
+            default: () => t('应用端口只绑本机；可经「建站」反向代理对外暴露')
+          })
         }
         return '—'
       }
@@ -277,7 +287,7 @@ const columns = computed<DataTableColumns<DockerAppItem>>(() => {
   ]
   if (isAdmin.value) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 330,
       fixed: 'right',
@@ -286,28 +296,28 @@ const columns = computed<DataTableColumns<DockerAppItem>>(() => {
         const nodes: ReturnType<typeof h>[] = []
         if (row.state === 'stopped') {
           nodes.push(
-            h(NButton, { size: 'small', disabled: busy, onClick: () => void execService(row, 'start') }, { default: () => '启动' })
+            h(NButton, { size: 'small', disabled: busy, onClick: () => void execService(row, 'start') }, { default: () => t('启动') })
           )
         } else {
           nodes.push(
             h(NPopconfirm, { onPositiveClick: () => void execService(row, 'stop') }, {
-              trigger: () => h(NButton, { size: 'small', disabled: busy }, { default: () => '停止' }),
-              default: () => `停止应用 ${row.name}？容器会保留，可随时再启动。`
+              trigger: () => h(NButton, { size: 'small', disabled: busy }, { default: () => t('停止') }),
+              default: () => t('停止应用 {name}？容器会保留，可随时再启动。', { name: row.name })
             }),
             h(NPopconfirm, { onPositiveClick: () => void execService(row, 'restart') }, {
-              trigger: () => h(NButton, { size: 'small', disabled: busy }, { default: () => '重启' }),
-              default: () => `重启应用 ${row.name}？`
+              trigger: () => h(NButton, { size: 'small', disabled: busy }, { default: () => t('重启') }),
+              default: () => t('重启应用 {name}？', { name: row.name })
             })
           )
         }
         nodes.push(
-          h(NButton, { size: 'small', onClick: () => void openLogs(row) }, { default: () => '日志' })
+          h(NButton, { size: 'small', onClick: () => void openLogs(row) }, { default: () => t('日志') })
         )
         if (row.siteLinked !== true) {
-          nodes.push(h(NButton, { size: 'small', onClick: () => openSite(row) }, { default: () => '建站' }))
+          nodes.push(h(NButton, { size: 'small', onClick: () => openSite(row) }, { default: () => t('建站') }))
         }
         nodes.push(
-          h(NButton, { size: 'small', type: 'error', ghost: true, disabled: busy, onClick: () => openDelete(row) }, { default: () => '删除' })
+          h(NButton, { size: 'small', type: 'error', ghost: true, disabled: busy, onClick: () => openDelete(row) }, { default: () => t('删除') })
         )
         return h('div', { class: 'row-actions' }, nodes)
       }
@@ -326,15 +336,15 @@ onMounted(() => {
 <template>
   <div class="apps-tab">
     <div class="controls-row">
-      <n-button v-if="isAdmin" type="primary" @click="openCreate">创建应用</n-button>
-      <n-button :loading="loading" @click="store.load()">刷新</n-button>
+      <n-button v-if="isAdmin" type="primary" @click="openCreate">{{ t('创建应用') }}</n-button>
+      <n-button :loading="loading" @click="store.load()">{{ t('刷新') }}</n-button>
     </div>
     <div class="meta">
-      数据生成于 {{ generatedAtText }} · 共 {{ total }} 个应用
+      {{ t('数据生成于 {time} · 共 {n} 个应用', { time: generatedAtText, n: total }) }}
     </div>
     <n-alert v-if="loadError" type="error" class="load-err">
       {{ loadError }}
-      <n-button size="tiny" @click="store.load()">重试</n-button>
+      <n-button size="tiny" @click="store.load()">{{ t('重试') }}</n-button>
     </n-alert>
     <n-data-table
       :columns="columns"
@@ -345,84 +355,84 @@ onMounted(() => {
     >
       <template #empty>
         <div class="tbl-empty">
-          <n-empty description="还没有应用" />
-          <n-button v-if="isAdmin && !loadError" size="small" type="primary" @click="openCreate">创建应用</n-button>
+          <n-empty :description="t('还没有应用')" />
+          <n-button v-if="isAdmin && !loadError" size="small" type="primary" @click="openCreate">{{ t('创建应用') }}</n-button>
         </div>
       </template>
     </n-data-table>
 
     <!-- 创建应用弹窗（失败保留并显示原因） -->
-    <n-modal v-if="isAdmin" v-model:show="createShow" preset="card" title="创建应用" style="width: 640px">
+    <n-modal v-if="isAdmin" v-model:show="createShow" preset="card" :title="t('创建应用')" style="width: 640px">
       <n-alert v-if="createError !== null" type="error" :bordered="false" class="create-error">{{ createError }}</n-alert>
       <n-form label-placement="left" label-width="90">
-        <n-form-item label="应用名"><n-input v-model:value="createForm.name" placeholder="小写字母、数字、连字符，如 my-app" /></n-form-item>
-        <n-form-item label="镜像"><n-input v-model:value="createForm.image" placeholder="nginx:latest" /></n-form-item>
-        <n-form-item label="主机端口"><n-input-number v-model:value="createForm.hostPort" :min="1" :max="65535" /></n-form-item>
-        <n-form-item label="容器端口"><n-input-number v-model:value="createForm.containerPort" :min="1" :max="65535" /></n-form-item>
-        <n-form-item label="环境变量">
+        <n-form-item :label="t('应用名')"><n-input v-model:value="createForm.name" :placeholder="t('小写字母、数字、连字符，如 my-app')" /></n-form-item>
+        <n-form-item :label="t('镜像')"><n-input v-model:value="createForm.image" placeholder="nginx:latest" /></n-form-item>
+        <n-form-item :label="t('主机端口')"><n-input-number v-model:value="createForm.hostPort" :min="1" :max="65535" /></n-form-item>
+        <n-form-item :label="t('容器端口')"><n-input-number v-model:value="createForm.containerPort" :min="1" :max="65535" /></n-form-item>
+        <n-form-item :label="t('环境变量')">
           <div class="row-list">
             <div v-for="(v, i) in createForm.env" :key="i" class="kv-row">
               <n-input v-model:value="v.key" placeholder="KEY" />
               <span class="kv-sep">=</span>
               <n-input v-model:value="v.value" placeholder="value" />
-              <n-button size="small" quaternary :disabled="createForm.env.length === 1" @click="createForm.env.splice(i, 1)">删除</n-button>
+              <n-button size="small" quaternary :disabled="createForm.env.length === 1" @click="createForm.env.splice(i, 1)">{{ t('删除') }}</n-button>
             </div>
-            <n-button size="small" dashed class="row-add" @click="createForm.env.push({ key: '', value: '' })">添加环境变量</n-button>
+            <n-button size="small" dashed class="row-add" @click="createForm.env.push({ key: '', value: '' })">{{ t('添加环境变量') }}</n-button>
           </div>
         </n-form-item>
-        <n-form-item label="挂载">
+        <n-form-item :label="t('挂载')">
           <div class="row-list">
             <div v-for="(m, i) in createForm.mounts" :key="i" class="kv-row">
-              <n-input v-model:value="m.source" placeholder="宿主机路径或卷名" />
+              <n-input v-model:value="m.source" :placeholder="t('宿主机路径或卷名')" />
               <span class="kv-sep">:</span>
-              <n-input v-model:value="m.target" placeholder="容器内路径（以 / 开头）" />
-              <n-button size="small" quaternary :disabled="createForm.mounts.length === 1" @click="createForm.mounts.splice(i, 1)">删除</n-button>
+              <n-input v-model:value="m.target" :placeholder="t('容器内路径（以 / 开头）')" />
+              <n-button size="small" quaternary :disabled="createForm.mounts.length === 1" @click="createForm.mounts.splice(i, 1)">{{ t('删除') }}</n-button>
             </div>
-            <n-button size="small" dashed class="row-add" @click="createForm.mounts.push({ source: '', target: '' })">添加挂载</n-button>
+            <n-button size="small" dashed class="row-add" @click="createForm.mounts.push({ source: '', target: '' })">{{ t('添加挂载') }}</n-button>
           </div>
         </n-form-item>
-        <n-form-item label="重启策略"><n-select v-model:value="createForm.restartPolicy" :options="restartPolicyOptions" /></n-form-item>
+        <n-form-item :label="t('重启策略')"><n-select v-model:value="createForm.restartPolicy" :options="restartPolicyOptions" /></n-form-item>
       </n-form>
-      <n-alert type="info" :bordered="false">应用端口只在本机可访问，建站后对外提供访问。</n-alert>
+      <n-alert type="info" :bordered="false">{{ t('应用端口只在本机可访问，建站后对外提供访问。') }}</n-alert>
       <template #footer>
-        <n-button @click="createShow = false">取消</n-button>
-        <n-button type="primary" :loading="createSubmitting" @click="submitCreate">创建并启动</n-button>
+        <n-button @click="createShow = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="createSubmitting" @click="submitCreate">{{ t('创建并启动') }}</n-button>
       </template>
     </n-modal>
 
     <!-- 日志弹窗（两角色可看） -->
-    <n-modal v-model:show="logsShow" preset="card" :title="`应用日志：${logsName}`" style="width: 760px">
+    <n-modal v-model:show="logsShow" preset="card" :title="t('应用日志：{name}', { name: logsName })" style="width: 760px">
       <div class="log-head">
-        <n-button size="small" :loading="logsLoading" @click="loadLogs">刷新</n-button>
+        <n-button size="small" :loading="logsLoading" @click="loadLogs">{{ t('刷新') }}</n-button>
       </div>
-      <pre class="log">{{ logsLines.length > 0 ? logsLines.join('\n') : '暂无日志' }}</pre>
+      <pre class="log">{{ logsLines.length > 0 ? logsLines.join('\n') : t('暂无日志') }}</pre>
     </n-modal>
 
     <!-- 建站弹窗 -->
-    <n-modal v-if="isAdmin" v-model:show="siteShow" preset="card" :title="`应用建站：${siteTarget?.name ?? ''}`" style="width: 480px">
+    <n-modal v-if="isAdmin" v-model:show="siteShow" preset="card" :title="t('应用建站：{name}', { name: siteTarget?.name ?? '' })" style="width: 480px">
       <n-alert type="info" :bordered="false">
-        将创建反向代理站点，把访问转发到应用的本机端口{{ siteTarget && siteTarget.hostPort > 0 ? ` 127.0.0.1:${siteTarget.hostPort}` : '' }}。
+        {{ t('将创建反向代理站点，把访问转发到应用的本机端口{port}。', { port: siteTarget && siteTarget.hostPort > 0 ? ` 127.0.0.1:${siteTarget.hostPort}` : '' }) }}
       </n-alert>
-      <n-form-item label="域名" label-placement="left" label-width="60">
-        <n-input v-model:value="siteDomain" placeholder="app.example.com（可留空，之后到网站管理绑定）" />
+      <n-form-item :label="t('域名')" label-placement="left" label-width="60">
+        <n-input v-model:value="siteDomain" :placeholder="t('app.example.com（可留空，之后到网站管理绑定）')" />
       </n-form-item>
       <template #footer>
-        <n-button @click="siteShow = false">取消</n-button>
-        <n-button type="primary" :loading="siteSubmitting" @click="submitSite">创建站点</n-button>
+        <n-button @click="siteShow = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="siteSubmitting" @click="submitSite">{{ t('创建站点') }}</n-button>
       </template>
     </n-modal>
 
     <!-- 删除应用（强确认：输入应用名） -->
-    <n-modal v-if="isAdmin" v-model:show="deleteShow" preset="card" title="删除应用" style="width: 520px">
+    <n-modal v-if="isAdmin" v-model:show="deleteShow" preset="card" :title="t('删除应用')" style="width: 520px">
       <n-alert type="warning">
-        将停止并移除容器，并删除项目目录 {{ deleteTarget?.workingDir }}，不可恢复。已建的站点不会删除。
+        {{ t('将停止并移除容器，并删除项目目录 {dir}，不可恢复。已建的站点不会删除。', { dir: deleteTarget?.workingDir ?? '' }) }}
       </n-alert>
-      <n-form-item label="输入应用名确认" label-placement="left" label-width="120">
+      <n-form-item :label="t('输入应用名确认')" label-placement="left" label-width="120">
         <n-input v-model:value="deleteConfirmInput" :placeholder="deleteTarget?.name" />
       </n-form-item>
       <template #footer>
-        <n-button @click="deleteShow = false">取消</n-button>
-        <n-button type="error" :loading="deleteSubmitting" :disabled="deleteConfirmInput !== deleteTarget?.name" @click="submitDelete">确认删除</n-button>
+        <n-button @click="deleteShow = false">{{ t('取消') }}</n-button>
+        <n-button type="error" :loading="deleteSubmitting" :disabled="deleteConfirmInput !== deleteTarget?.name" @click="submitDelete">{{ t('确认删除') }}</n-button>
       </template>
     </n-modal>
   </div>

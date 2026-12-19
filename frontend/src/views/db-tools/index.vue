@@ -23,6 +23,7 @@ import type { DataTableColumns, SelectOption } from 'naive-ui'
 import { dbtoolInstall, dbtoolOpen, dbtoolRotate, dbtoolUninstall, dbtoolUpgrade } from '@/api/dbtool'
 import { instanceList } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbtoolStore } from '@/stores/dbtool'
 import { DB_ENGINE, DB_TOOL_TASK_ACTION, DB_TOOL_TASK_STATUS, DB_TOOL_TYPE, dictItem } from '@/types/enums'
@@ -91,8 +92,11 @@ async function loadInstances(): Promise<void> {
 function boundInstanceText(item: DbToolItem): string | null {
   if (item.toolType !== 'mongo_express' || item.boundInstanceId === null) return null
   const inst = instances.value.find((it) => it.id === item.boundInstanceId)
-  if (inst === undefined) return `实例 #${item.boundInstanceId}`
-  return `${instanceIdentityText(inst)}（#${item.boundInstanceId}）`
+  if (inst === undefined) return t('实例 #{id}', { id: item.boundInstanceId })
+  return t('{identity}（#{id}）', {
+    identity: instanceIdentityText(inst),
+    id: item.boundInstanceId
+  })
 }
 
 /** ---- 错误分流（PageSpec 第 1 节：DBT 码页面级提示——拦截器不含 DBT 码集） ---- */
@@ -104,29 +108,29 @@ function handleDbtError(e: unknown): void {
     const missing = dbtMissingOf(e.data)
     message.error(
       missing.length > 0
-        ? `缺少依赖：${depsMissingSummary(missing)}——请到环境管理安装`
-        : '缺少依赖——请到环境管理安装'
+        ? t('缺少依赖：{summary}——请到环境管理安装', { summary: depsMissingSummary(missing) })
+        : t('缺少依赖——请到环境管理安装')
     )
     void store.loadList()
     return
   }
   if (e.is('DBT_003')) {
-    message.error('该工具有任务进行中')
+    message.error(t('该工具有任务进行中'))
     const taskId = dbtTaskIdOf(e.data)
     if (taskId !== null) viewRunningTask(taskId)
     return
   }
   if (e.is('DBT_004')) {
-    message.error('工具未安装——请先安装')
+    message.error(t('工具未安装——请先安装'))
     void store.loadList()
     return
   }
   if (e.is('DBT_006')) {
-    message.error('数据库实例不可用——请到数据库管理配置账号密码')
+    message.error(t('数据库实例不可用——请到数据库管理配置账号密码'))
     return
   }
   if (e.is('DBT_011')) {
-    message.info('已是最新版本，无需升级')
+    message.info(t('已是最新版本，无需升级'))
     return
   }
   const text = dbtErrorText(e.code, e.data)
@@ -143,7 +147,7 @@ async function doInstall(toolType: DbToolType, instanceId?: number): Promise<voi
   installing.value = toolType
   try {
     const res = await dbtoolInstall(toolType, instanceId)
-    message.success('任务已创建')
+    message.success(t('任务已创建'))
     installModalShow.value = false
     await store.refreshAfterWrite()
     viewRunningTask(res.taskId)
@@ -165,11 +169,17 @@ function onInstallClick(item: DbToolItem): void {
 /** 安装确认文案（PageSpec 4.1 v1.2：+自动建块说明——无面板域 nginx 落点时自动创建
  * 独立访问块〔端口 18090〕，安装成功后需放行该端口，api D-19） */
 function installIntroPhpmyadmin(catalogVersion: string): string {
-  return `安装 phpMyAdmin ${catalogVersion}。需要已安装 PHP-FPM 及相关扩展。用 IP 打开面板时会占用端口 ${DBTOOL_LANDING_PORT}，装完后在防火墙放行。`
+  return t(
+    '安装 phpMyAdmin {version}。需要已安装 PHP-FPM 及相关扩展。用 IP 打开面板时会占用端口 {port}，装完后在防火墙放行。',
+    { version: catalogVersion, port: DBTOOL_LANDING_PORT }
+  )
 }
 
 function installIntroMongo(catalogVersion: string): string {
-  return `安装 mongo-express ${catalogVersion}（本机服务，不对外）。需要已安装 Node.js，并选择一个 MongoDB 实例。用 IP 打开面板时会占用端口 ${DBTOOL_LANDING_PORT}。`
+  return t(
+    '安装 mongo-express {version}（本机服务，不对外）。需要已安装 Node.js，并选择一个 MongoDB 实例。用 IP 打开面板时会占用端口 {port}。',
+    { version: catalogVersion, port: DBTOOL_LANDING_PORT }
+  )
 }
 
 const phpmyadminCatalogVersion = computed(
@@ -187,7 +197,7 @@ async function onUpgrade(item: DbToolItem): Promise<void> {
   upgrading.value = item.toolType
   try {
     const res = await dbtoolUpgrade(item.toolType)
-    message.success('任务已创建')
+    message.success(t('任务已创建'))
     await store.refreshAfterWrite()
     viewRunningTask(res.taskId)
   } catch (e) {
@@ -198,7 +208,10 @@ async function onUpgrade(item: DbToolItem): Promise<void> {
 }
 
 function upgradeIntro(item: DbToolItem): string {
-  return `升级 ${item.displayName} 到 ${item.catalogVersion}。phpMyAdmin 会保留现有配置；mongo-express 会重装并重启，账号和地址不变。`
+  return t(
+    '升级 {name} 到 {version}。phpMyAdmin 会保留现有配置；mongo-express 会重装并重启，账号和地址不变。',
+    { name: item.displayName, version: item.catalogVersion }
+  )
 }
 
 /** ---- 卸载强确认（NModal 两段警示 + 输入工具显示名锁定，⚠️A5/D-15） ---- */
@@ -219,12 +232,12 @@ function openUninstall(item: DbToolItem): void {
 }
 
 async function onUninstall(): Promise<void> {
-  const t = uninstallTarget.value
-  if (t === null) return
+  const target = uninstallTarget.value
+  if (target === null) return
   uninstalling.value = true
   try {
-    const res = await dbtoolUninstall(t.toolType)
-    message.success('卸载任务已创建（不删除数据库数据）')
+    const res = await dbtoolUninstall(target.toolType)
+    message.success(t('卸载任务已创建（不删除数据库数据）'))
     uninstallTarget.value = null
     await store.refreshAfterWrite()
     viewRunningTask(res.taskId)
@@ -243,7 +256,7 @@ async function onRotate(item: DbToolItem): Promise<void> {
   rotating.value = true
   try {
     const res = await dbtoolRotate(item.toolType)
-    message.success(`密码已重置（${formatDateTime(res.rotatedAt)}）`)
+    message.success(t('密码已重置（{time}）', { time: formatDateTime(res.rotatedAt) }))
     void store.loadList()
   } catch (e) {
     handleDbtError(e)
@@ -338,16 +351,21 @@ function landingOf(item: DbToolItem): {
 
 /** ---- 任务清单列（Drawer 历史 Tab 宿主列定义，4.2） ---- */
 
-const toolTypeOptions: SelectOption[] = (Object.keys(DB_TOOL_TYPE) as DbToolType[]).map((v) => ({
-  label: DB_TOOL_TYPE[v].label,
-  value: v
-}))
-const statusOptions: SelectOption[] = (Object.keys(DB_TOOL_TASK_STATUS) as DbToolTaskStatus[]).map(
-  (v) => ({ label: DB_TOOL_TASK_STATUS[v].label, value: v })
+const toolTypeOptions = computed<SelectOption[]>(() =>
+  (Object.keys(DB_TOOL_TYPE) as DbToolType[]).map((v) => ({
+    label: DB_TOOL_TYPE[v].label,
+    value: v
+  }))
+)
+const statusOptions = computed<SelectOption[]>(() =>
+  (Object.keys(DB_TOOL_TASK_STATUS) as DbToolTaskStatus[]).map((v) => ({
+    label: DB_TOOL_TASK_STATUS[v].label,
+    value: v
+  }))
 )
 
 const taskColumns = computed<DataTableColumns<DbToolTaskItem>>(() => [
-  { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+  { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
   {
     title: 'ID',
     key: 'id',
@@ -360,19 +378,19 @@ const taskColumns = computed<DataTableColumns<DbToolTaskItem>>(() => [
       )
   },
   {
-    title: '工具',
+    title: t('工具'),
     key: 'toolType',
     width: 130,
     render: (row) => dictItem(DB_TOOL_TYPE, row.toolType).label
   },
   {
-    title: '动作',
+    title: t('动作'),
     key: 'action',
     width: 90,
     render: (row) => dictItem(DB_TOOL_TASK_ACTION, row.action).label
   },
   {
-    title: '状态',
+    title: t('状态'),
     key: 'status',
     width: 110,
     render: (row) => {
@@ -386,14 +404,14 @@ const taskColumns = computed<DataTableColumns<DbToolTaskItem>>(() => [
     }
   },
   {
-    title: '实例',
+    title: t('实例'),
     key: 'instanceId',
     width: 90,
     render: (row) => (row.instanceId === null ? '—' : String(row.instanceId))
   },
-  { title: '发起者', key: 'requestedBy', width: 100 },
-  { title: '发起时间', key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
-  { title: '结束时间', key: 'finishedAt', width: 170, render: (row) => formatDateTime(row.finishedAt) }
+  { title: t('发起者'), key: 'requestedBy', width: 100 },
+  { title: t('发起时间'), key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
+  { title: t('结束时间'), key: 'finishedAt', width: 170, render: (row) => formatDateTime(row.finishedAt) }
 ])
 
 onMounted(() => {
@@ -412,22 +430,22 @@ onUnmounted(() => {
     <!-- 页头：说明条 + 刷新 + generatedAt + 任务入口（两角色同等，观测能力） -->
     <n-card size="small">
       <n-alert type="info" :show-icon="true" style="margin-bottom: 10px">
-        {{ DBTOOL_PAGE_INTRO }}
+        {{ DBTOOL_PAGE_INTRO() }}
       </n-alert>
       <div class="head-row">
-        <span class="meta">探测于 {{ formatTime(store.generatedAt) }}</span>
+        <span class="meta">{{ t('探测于 {time}', { time: formatTime(store.generatedAt) }) }}</span>
         <div class="spacer"></div>
-        <n-button size="small" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
-        <n-button size="small" @click="openTasks">任务记录</n-button>
+        <n-button size="small" :loading="store.listLoading" @click="store.loadList()">{{ t('刷新') }}</n-button>
+        <n-button size="small" @click="openTasks">{{ t('任务记录') }}</n-button>
       </div>
       <n-alert
         v-if="store.listError"
         type="error"
         closable
         style="margin-top: 8px"
-        title="工具状态加载失败"
+        :title="t('工具状态加载失败')"
       >
-        <n-button size="tiny" @click="store.loadList()">重试</n-button>
+        <n-button size="tiny" @click="store.loadList()">{{ t('重试') }}</n-button>
       </n-alert>
     </n-card>
 
@@ -461,7 +479,7 @@ onUnmounted(() => {
         </template>
 
         <div class="tool-desc">{{ item.description }}</div>
-        <div class="tool-catalog">最新版本 {{ item.catalogVersion }}</div>
+        <div class="tool-catalog">{{ t('最新版本 {version}', { version: item.catalogVersion }) }}</div>
 
         <!-- 运行态（已装才呈现——未装无运行态语义，env-mgmt v0.1.4 先例；三态不虚构 D-02） -->
         <div v-if="item.installed" class="tool-row">
@@ -473,7 +491,7 @@ onUnmounted(() => {
             {{ runningStateTag(item.running).label }}
           </n-tag>
           <span v-if="boundInstanceText(item) !== null" class="bound-instance">
-            绑定实例 {{ boundInstanceText(item) }}
+            {{ t('绑定实例 {instance}', { instance: boundInstanceText(item) ?? '' }) }}
           </span>
         </div>
 
@@ -487,20 +505,20 @@ onUnmounted(() => {
           <li v-for="dep in item.depsMissing" :key="`${dep.kind}:${dep.name}`">
             <template v-if="dep.kind === 'env'">
               <span>{{ depMissingText(dep) }}</span>
-              <router-link to="/env" class="deps-link">到环境管理安装</router-link>
+              <router-link to="/env" class="deps-link">{{ t('到环境管理安装') }}</router-link>
             </template>
             <template v-else>
               <span>{{ depMissingText(dep) }}</span>
-              <span class="deps-hint">（到环境管理重装 PHP-FPM 即可补装，完成后刷新）</span>
+              <span class="deps-hint">{{ t('（到环境管理重装 PHP-FPM 即可补装，完成后刷新）') }}</span>
             </template>
           </li>
         </ul>
 
         <!-- 在途标记（I-06） -->
         <div v-if="item.runningTaskId !== null" class="tool-row">
-          <n-tag type="info" size="small" :bordered="false">任务进行中</n-tag>
+          <n-tag type="info" size="small" :bordered="false">{{ t('任务进行中') }}</n-tag>
           <n-button size="tiny" text type="primary" @click="viewRunningTask(item.runningTaskId ?? 0)">
-            查看
+            {{ t('查看') }}
           </n-button>
         </div>
 
@@ -548,11 +566,11 @@ onUnmounted(() => {
               <n-tooltip v-if="!item.depsReady" :show-arrow="true">
                 <template #trigger>
                   <span>
-                    <n-button size="small" type="primary" disabled>安装</n-button>
+                    <n-button size="small" type="primary" disabled>{{ t('安装') }}</n-button>
                   </span>
                 </template>
-                依赖缺失：{{ depsMissingSummary(item.depsMissing) }}
-                <router-link to="/env" class="deps-link">到环境管理安装</router-link>
+                {{ t('依赖缺失：{summary}', { summary: depsMissingSummary(item.depsMissing) }) }}
+                <router-link to="/env" class="deps-link">{{ t('到环境管理安装') }}</router-link>
               </n-tooltip>
               <n-popconfirm
                 v-else-if="item.toolType === 'phpmyadmin'"
@@ -565,7 +583,7 @@ onUnmounted(() => {
                     :loading="installing === 'phpmyadmin'"
                     :disabled="changeDisabled(item)"
                   >
-                    安装
+                    {{ t('安装') }}
                   </n-button>
                 </template>
                 {{ installIntroPhpmyadmin(phpmyadminCatalogVersion) }}
@@ -578,7 +596,7 @@ onUnmounted(() => {
                 :disabled="changeDisabled(item)"
                 @click="onInstallClick(item)"
               >
-                安装
+                {{ t('安装') }}
               </n-button>
             </template>
             <template v-else>
@@ -588,7 +606,7 @@ onUnmounted(() => {
                 :loading="opening === item.toolType"
                 @click="onOpenClick(item)"
               >
-                打开
+                {{ t('打开') }}
               </n-button>
               <n-popconfirm @positive-click="onUpgrade(item)">
                 <template #trigger>
@@ -597,7 +615,7 @@ onUnmounted(() => {
                     :loading="upgrading === item.toolType"
                     :disabled="changeDisabled(item)"
                   >
-                    升级
+                    {{ t('升级') }}
                   </n-button>
                 </template>
                 {{ upgradeIntro(item) }}
@@ -609,7 +627,7 @@ onUnmounted(() => {
                 :disabled="changeDisabled(item)"
                 @click="openUninstall(item)"
               >
-                卸载
+                {{ t('卸载') }}
               </n-button>
               <!-- 轮换凭据仅 mongo_express 渲染（phpmyadmin 无轮换入口 D-08/DBT_009） -->
               <n-popconfirm
@@ -618,10 +636,10 @@ onUnmounted(() => {
               >
                 <template #trigger>
                   <n-button size="small" :loading="rotating" :disabled="changeDisabled(item)">
-                    重置密码
+                    {{ t('重置密码') }}
                   </n-button>
                 </template>
-                将重新生成 mongo-express 的访问密码（旧密码立即失效），无需重新登录。
+                {{ t('将重新生成 mongo-express 的访问密码（旧密码立即失效），无需重新登录。') }}
               </n-popconfirm>
             </template>
           </div>
@@ -641,9 +659,9 @@ onUnmounted(() => {
     <tool-instance-modal
       v-model:show="installModalShow"
       :engines="['mongodb']"
-      title="安装 mongo-express"
+      :title="t('安装 mongo-express')"
       :intro="installIntroMongo(mongoCatalogVersion)"
-      ok-text="安装"
+      :ok-text="t('安装')"
       @select="(id: number) => doInstall('mongo_express', id)"
     />
 
@@ -651,9 +669,9 @@ onUnmounted(() => {
     <tool-instance-modal
       v-model:show="openModalShow"
       :engines="['mysql', 'mariadb']"
-      title="打开 phpMyAdmin"
-      intro="选择要管理的 MySQL/MariaDB 实例。打开后进入 phpMyAdmin，登录凭证 60 秒内有效、仅用一次，进去后再选具体的库。"
-      ok-text="打开"
+      :title="t('打开 phpMyAdmin')"
+      :intro="t('选择要管理的 MySQL/MariaDB 实例。打开后进入 phpMyAdmin，登录凭证 60 秒内有效、仅用一次，进去后再选具体的库。')"
+      :ok-text="t('打开')"
       @select="(id: number) => doOpen('phpmyadmin', id)"
     />
 
@@ -661,35 +679,35 @@ onUnmounted(() => {
     <n-modal
       :show="uninstallTarget !== null"
       preset="card"
-      title="卸载工具（高危操作）"
+      :title="t('卸载工具（高危操作）')"
       style="width: 560px"
       :mask-closable="false"
       @update:show="(v: boolean) => { if (!v) uninstallTarget = null }"
     >
-      <n-alert type="warning" title="功能影响" style="margin-bottom: 10px">
-        卸载后 {{ uninstallTarget?.displayName ?? '' }} 将无法打开；数据库页里的表/文档浏览不受影响。两个工具都卸载后，会自动关闭工具端口 {{ DBTOOL_LANDING_PORT }}。
+      <n-alert type="warning" :title="t('功能影响')" style="margin-bottom: 10px">
+        {{ t('卸载后 {name} 将无法打开；数据库页里的表/文档浏览不受影响。两个工具都卸载后，会自动关闭工具端口 {port}。', { name: uninstallTarget?.displayName ?? '', port: DBTOOL_LANDING_PORT }) }}
       </n-alert>
-      <n-alert type="info" title="数据保全" style="margin-bottom: 10px">
-        卸载只移除工具本身（程序、服务、相关配置），不会删除数据库里的数据。
+      <n-alert type="info" :title="t('数据保全')" style="margin-bottom: 10px">
+        {{ t('卸载只移除工具本身（程序、服务、相关配置），不会删除数据库里的数据。') }}
       </n-alert>
       <n-form label-placement="left" label-width="110">
-        <n-form-item label="确认输入">
+        <n-form-item :label="t('确认输入')">
           <n-input
             v-model:value="uninstallConfirmName"
-            :placeholder="`输入工具名 ${uninstallTarget?.displayName ?? ''} 确认`"
+            :placeholder="t('输入工具名 {name} 确认', { name: uninstallTarget?.displayName ?? '' })"
           />
         </n-form-item>
       </n-form>
       <template #footer>
         <div class="footer">
-          <n-button :disabled="uninstalling" @click="uninstallTarget = null">取消</n-button>
+          <n-button :disabled="uninstalling" @click="uninstallTarget = null">{{ t('取消') }}</n-button>
           <n-button
             type="error"
             :disabled="!uninstallConfirmOk"
             :loading="uninstalling"
             @click="onUninstall"
           >
-            确认卸载
+            {{ t('确认卸载') }}
           </n-button>
         </div>
       </template>

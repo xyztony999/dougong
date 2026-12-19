@@ -6,11 +6,13 @@
  * envStore 承载、页面 onUnmounted 清理）。两角色可看（ADR-018），无操作按钮；
  * 无「引导」列——包任务没有引导步骤，如实不渲染。任务终态不触发环境全景重拉。
  */
+import { computed } from 'vue'
 import type { EnvPackageTaskItem } from '@/types/env'
 import type { EnvTaskStatus, EnvType, PackageManager } from '@/types/enums'
 import { useEnvStore } from '@/stores/env'
 import { ENV_PACKAGE_TASK_ACTION, ENV_TASK_STATUS, ENV_TYPE, PACKAGE_MANAGER, dictItem } from '@/types/enums'
 import { formatDateTime } from '@/utils/format'
+import { t } from '@/i18n'
 import {
   packageEnvTypeOptions,
   packageManagerOptions,
@@ -20,7 +22,7 @@ import {
 } from '../taskColumns'
 
 const store = useEnvStore()
-const columns = packageTaskColumns((id) => void store.loadPackageTaskDetail(id))
+const columns = computed(() => packageTaskColumns((id) => void store.loadPackageTaskDetail(id)))
 
 function onFilterEnvType(v: string | null): void {
   store.setPackageTaskFilter(
@@ -56,7 +58,7 @@ function onFilterStatus(v: string | null): void {
         clearable
         :value="store.packageTaskFilter.envType"
         :options="packageEnvTypeOptions"
-        placeholder="环境（空=全部）"
+        :placeholder="t('环境（空=全部）')"
         @update:value="onFilterEnvType"
       />
       <n-select
@@ -64,7 +66,7 @@ function onFilterStatus(v: string | null): void {
         clearable
         :value="store.packageTaskFilter.manager"
         :options="packageManagerOptions"
-        placeholder="管理器（空=全部）"
+        :placeholder="t('管理器（空=全部）')"
         @update:value="onFilterManager"
       />
       <n-select
@@ -72,11 +74,11 @@ function onFilterStatus(v: string | null): void {
         clearable
         :value="store.packageTaskFilter.status"
         :options="statusOptions"
-        placeholder="状态（空=全部）"
+        :placeholder="t('状态（空=全部）')"
         @update:value="onFilterStatus"
       />
       <n-button size="small" :loading="store.packageTasksLoading" @click="store.loadPackageTasks(1)">
-        刷新
+        {{ t('刷新') }}
       </n-button>
     </div>
 
@@ -87,7 +89,7 @@ function onFilterStatus(v: string | null): void {
       :show-icon="true"
       style="margin-bottom: 10px"
     >
-      有任务进行中。点「ID」可看输出。
+      {{ t('有任务进行中。点「ID」可看输出。') }}
     </n-alert>
 
     <n-data-table
@@ -99,24 +101,24 @@ function onFilterStatus(v: string | null): void {
       :max-height="240"
     >
       <template #empty>
-        <n-empty description="暂无包操作任务" size="small" />
+        <n-empty :description="t('暂无包操作任务')" size="small" />
       </template>
     </n-data-table>
 
     <!-- 详情区 -->
-    <n-divider>任务详情</n-divider>
+    <n-divider>{{ t('任务详情') }}</n-divider>
     <template v-if="store.currentPackageTask !== null">
       <n-descriptions label-placement="left" :column="2" size="small" bordered>
-        <n-descriptions-item label="环境">
+        <n-descriptions-item :label="t('环境')">
           {{ dictItem(ENV_TYPE, store.currentPackageTask.envType).label }}
         </n-descriptions-item>
-        <n-descriptions-item label="管理器">
+        <n-descriptions-item :label="t('管理器')">
           {{ dictItem(PACKAGE_MANAGER, store.currentPackageTask.manager).label }}
         </n-descriptions-item>
-        <n-descriptions-item label="动作">
+        <n-descriptions-item :label="t('动作')">
           {{ dictItem(ENV_PACKAGE_TASK_ACTION, store.currentPackageTask.action).label }}
         </n-descriptions-item>
-        <n-descriptions-item label="状态">
+        <n-descriptions-item :label="t('状态')">
           <n-tag
             :type="dictItem(ENV_TASK_STATUS, store.currentPackageTask.status).tag"
             size="small"
@@ -125,20 +127,20 @@ function onFilterStatus(v: string | null): void {
             {{ dictItem(ENV_TASK_STATUS, store.currentPackageTask.status).label }}
           </n-tag>
         </n-descriptions-item>
-        <n-descriptions-item label="包名" :span="2">
+        <n-descriptions-item :label="t('包名')" :span="2">
           <span class="mono">{{ packageNamesText(store.currentPackageTask) }}</span>
         </n-descriptions-item>
-        <n-descriptions-item v-if="store.currentPackageTask.version !== null" label="目标版本" :span="2">
+        <n-descriptions-item v-if="store.currentPackageTask.version !== null" :label="t('目标版本')" :span="2">
           <span class="mono">{{ store.currentPackageTask.version }}</span>
         </n-descriptions-item>
-        <n-descriptions-item label="发起者">{{ store.currentPackageTask.requestedBy }}</n-descriptions-item>
-        <n-descriptions-item label="发起时间">
+        <n-descriptions-item :label="t('发起者')">{{ store.currentPackageTask.requestedBy }}</n-descriptions-item>
+        <n-descriptions-item :label="t('发起时间')">
           {{ formatDateTime(store.currentPackageTask.createdAt) }}
         </n-descriptions-item>
-        <n-descriptions-item label="开始时间">
+        <n-descriptions-item :label="t('开始时间')">
           {{ formatDateTime(store.currentPackageTask.startedAt) }}
         </n-descriptions-item>
-        <n-descriptions-item label="结束时间">
+        <n-descriptions-item :label="t('结束时间')">
           {{ formatDateTime(store.currentPackageTask.finishedAt) }}
         </n-descriptions-item>
       </n-descriptions>
@@ -149,19 +151,19 @@ function onFilterStatus(v: string | null): void {
       >
         {{ store.currentPackageTask.error }}
       </n-alert>
-      <div class="tail-head">运行日志（最近 200 行）</div>
-      <pre class="tail">{{ store.currentPackageTask.outputTail || '（暂无输出）' }}</pre>
+      <div class="tail-head">{{ t('运行日志（最近 200 行）') }}</div>
+      <pre class="tail">{{ store.currentPackageTask.outputTail || t('（暂无输出）') }}</pre>
       <div class="detail-actions">
         <n-button
           size="small"
           :loading="store.packageDetailLoading"
           @click="store.currentPackageTask && store.loadPackageTaskDetail(store.currentPackageTask.id)"
         >
-          刷新详情
+          {{ t('刷新详情') }}
         </n-button>
       </div>
     </template>
-    <n-empty v-else description="从上方任务列表点击「ID」查看" size="small" />
+    <n-empty v-else :description="t('从上方任务列表点击「ID」查看')" size="small" />
   </div>
 </template>
 

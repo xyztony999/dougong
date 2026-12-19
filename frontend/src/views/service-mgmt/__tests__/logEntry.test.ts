@@ -97,15 +97,16 @@ describe('③ Drawer 两页签与条件负空间（v1.2 用户裁决 1）', () =
   })
 
   it('属性区块（6.0 既有内容）抽为 UnitPropsBlock，两形态共用同一字段定义', () => {
-    expect(propsBlockSource).toContain('label="名称"')
-    expect(propsBlockSource).toContain('label="加载状态"')
+    expect(propsBlockSource).toContain(":label=\"t('名称')\"")
+    expect(propsBlockSource).toContain(":label=\"t('加载状态')\"")
     expect(propsBlockSource).toContain('dictItem(SERVICE_ENABLED_STATE, props.detail.enabledState)')
   })
 })
 
 describe('④ 控件条：档位 / 实时跟随 / 重新加载（均查看类，无确认类按钮）', () => {
   it('行数档位下拉取 LOG_TAIL_OPTIONS（200/500/1000）；变更走 store.setLogLines', () => {
-    expect(drawerSource).toContain('lineOptions = LOG_TAIL_OPTIONS.map')
+    expect(drawerSource).toContain('const lineOptions = computed')
+    expect(drawerSource).toContain('LOG_TAIL_OPTIONS.map')
     expect(drawerSource).toContain('store.setLogLines')
   })
 
@@ -121,7 +122,7 @@ describe('④ 控件条：档位 / 实时跟随 / 重新加载（均查看类，
   })
 
   it('1000 行档位提示单次响应较大（实现约定 ④：约 4 MiB；仅高档位显示）', () => {
-    expect(drawerTemplate).toMatch(/v-if="store\.logLines === 1000"[^>]*>\s*单次返回的内容较大/)
+    expect(drawerTemplate).toMatch(/v-if="store\.logLines === 1000"[^>]*>\s*\{\{ t\('单次返回的内容较大'\) \}\}/)
     expect(drawerTemplate).toContain('单次返回的内容较大')
   })
 
@@ -199,11 +200,11 @@ describe('⑦ 只读角色现状核对：操作列整列不渲染（保持既有
     const adminGuard = indexSource.indexOf('if (authStore.isAdmin) {')
     expect(adminGuard).toBeGreaterThan(0)
     expect(pushIdx).toBeGreaterThan(adminGuard) // 操作列 push 在 admin 守卫之内
-    expect(indexSource).toContain('title: \'操作\'')
+    expect(indexSource).toContain("title: t('操作')")
   })
 
   it('名称列链接为两角色通用详情入口（readonly 无操作列时唯一入口）', () => {
-    const nameCol = indexSource.slice(indexSource.indexOf("title: '名称'"), indexSource.indexOf("title: '类型'"))
+    const nameCol = indexSource.slice(indexSource.indexOf("title: t('名称')"), indexSource.indexOf("title: t('类型')"))
     expect(nameCol).toContain('store.openDrawer(row.name)')
     expect(indexSource).toContain('authStore.isAdmin ? 970 : 750') // readonly 无 fixed:right 操作列
   })

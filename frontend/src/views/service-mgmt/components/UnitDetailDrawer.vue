@@ -17,6 +17,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useThemeVars } from 'naive-ui'
 import { RefreshOutline } from '@vicons/ionicons5'
+import { t } from '@/i18n'
 import { useServiceStore } from '@/stores/service'
 import { LOG_TAIL_OPTIONS } from '@/types/service'
 import type { LogTailLines } from '@/types/service'
@@ -68,7 +69,9 @@ watch(canViewLogs, (v) => {
 
 /** ---- 控件条（6.1） ---- */
 
-const lineOptions = LOG_TAIL_OPTIONS.map((n) => ({ label: `${n} 行`, value: n }))
+const lineOptions = computed(() =>
+  LOG_TAIL_OPTIONS.map((n) => ({ label: t('{n} 行', { n }), value: n }))
+)
 
 /** 档位变更走 store.setLogLines：重新加载最近 N 行（读取位置重置、跟随状态保持） */
 function onLinesChange(v: number): void {
@@ -111,13 +114,13 @@ watch(
     <n-drawer-content closable>
       <template #header>
         <div class="drawer-header">
-          <span class="drawer-header__title">{{ store.drawerName ?? '服务属性' }}</span>
+          <span class="drawer-header__title">{{ store.drawerName ?? t('服务属性') }}</span>
           <n-button
             quaternary
             circle
             size="small"
             :loading="store.detailLoading"
-            title="刷新"
+            :title="t('刷新')"
             @click="store.refreshDetail()"
           >
             <template #icon>
@@ -131,12 +134,12 @@ watch(
       <n-alert
         v-if="store.detailError === 'unavailable'"
         type="error"
-        title="systemd 不可用，无法获取服务属性"
+        :title="t('systemd 不可用，无法获取服务属性')"
       />
       <!-- SVC_003：unit 已不存在 -->
       <n-empty
         v-else-if="store.detailError === 'notfound'"
-        description="该服务已不存在"
+        :description="t('该服务已不存在')"
         class="state-block"
       />
       <!-- 首次加载中 -->
@@ -147,17 +150,17 @@ watch(
       <template v-else-if="detail !== null">
         <!-- 「属性 / 日志」两页签（日志页签仅 canViewLogs=true 渲染，v1.2 D-12） -->
         <n-tabs v-if="canViewLogs" v-model:value="activeTab" type="line" size="small">
-          <n-tab-pane name="props" tab="属性" display-directive="show">
+          <n-tab-pane name="props" :tab="t('属性')" display-directive="show">
             <unit-props-block :detail="detail" />
           </n-tab-pane>
           <n-tab-pane name="logs" display-directive="show">
             <!-- 页签标题旁跟随状态：blue 小圆点 +「跟随中」，关闭即消失（6.1） -->
             <template #tab>
               <span class="tab-label">
-                日志
+                {{ t('日志') }}
                 <template v-if="store.logFollowing">
                   <span class="follow-dot" :style="{ background: themeVars.infoColor }" />
-                  <span class="follow-text">跟随中</span>
+                  <span class="follow-text">{{ t('跟随中') }}</span>
                 </template>
               </span>
             </template>
@@ -172,48 +175,48 @@ watch(
                 @update:value="onLinesChange"
               />
               <!-- 1000 行档位单次响应上限约 4 MiB（api 实现约定 ④）——选高档位时如实提示 -->
-              <span v-if="store.logLines === 1000" class="lines-hint">单次返回的内容较大</span>
+              <span v-if="store.logLines === 1000" class="lines-hint">{{ t('单次返回的内容较大') }}</span>
               <div class="follow-ctl">
                 <n-switch
                   :value="store.logFollowing"
                   size="small"
                   @update:value="store.setLogFollowing"
                 />
-                <span class="follow-label">实时跟随</span>
+                <span class="follow-label">{{ t('实时跟随') }}</span>
               </div>
               <n-button size="small" :loading="store.logLoading" @click="store.reloadLogs()">
-                重新加载
+                {{ t('重新加载') }}
               </n-button>
             </div>
 
             <!-- SVC_009：读取失败 → NAlert + 服务端原因（实现约定 ① 固定文案）+「重新加载」；
                  网络中断 → 保留已加载内容 +「重试」；AUTH_008 续取被拒 → 清空 + 权限说明；
                  SVC_003 → NEmpty「该服务已不存在」 -->
-            <n-alert v-if="store.logError === 'unavailable'" type="error" title="无法读取该服务的日志">
+            <n-alert v-if="store.logError === 'unavailable'" type="error" :title="t('无法读取该服务的日志')">
               <div class="alert-body">
-                <span>{{ store.logErrorReason ?? '读取日志时出现意外错误' }}</span>
-                <n-button size="tiny" @click="store.reloadLogs()">重新加载</n-button>
+                <span>{{ store.logErrorReason ?? t('读取日志时出现意外错误') }}</span>
+                <n-button size="tiny" @click="store.reloadLogs()">{{ t('重新加载') }}</n-button>
               </div>
             </n-alert>
-            <n-alert v-else-if="store.logError === 'network'" type="warning" title="连接中断">
+            <n-alert v-else-if="store.logError === 'network'" type="warning" :title="t('连接中断')">
               <div class="alert-body">
-                <span>网络连接已中断，已加载的日志内容保留。</span>
-                <n-button size="tiny" @click="store.reloadLogs()">重试</n-button>
+                <span>{{ t('网络连接已中断，已加载的日志内容保留。') }}</span>
+                <n-button size="tiny" @click="store.reloadLogs()">{{ t('重试') }}</n-button>
               </div>
             </n-alert>
             <n-alert
               v-else-if="store.logError === 'forbidden'"
               type="warning"
-              title="权限不足：应用的运行日志仅管理员可查看"
+              :title="t('权限不足：应用的运行日志仅管理员可查看')"
             >
               <div class="alert-body">
-                <span>当前账号已无查看该日志的权限。</span>
-                <n-button size="tiny" @click="store.closeDrawer()">关闭</n-button>
+                <span>{{ t('当前账号已无查看该日志的权限。') }}</span>
+                <n-button size="tiny" @click="store.closeDrawer()">{{ t('关闭') }}</n-button>
               </div>
             </n-alert>
             <n-empty
               v-else-if="store.logError === 'notfound'"
-              description="该服务已不存在"
+              :description="t('该服务已不存在')"
               class="log-state"
             />
             <template v-else>
@@ -222,7 +225,7 @@ watch(
               <!-- 空态：该服务暂无日志（常态非错误） -->
               <n-empty
                 v-else-if="store.logRows.length === 0"
-                description="该服务暂无日志"
+                :description="t('该服务暂无日志')"
                 class="log-state"
               />
               <div v-else class="log-wrap">
@@ -236,7 +239,7 @@ watch(
                       class="log-gap"
                       :style="{ color: themeVars.warningColor }"
                     >
-                      中间部分日志未显示
+                      {{ t('中间部分日志未显示') }}
                     </div>
                     <div v-else class="log-line">
                       <!-- 时间=本地时区 HH:mm:ss（悬浮显示完整时间）；读取位置标识本身不展示（FR-10 ①） -->
@@ -255,7 +258,7 @@ watch(
                   class="back-bottom"
                   @click="scrollLogToBottom"
                 >
-                  回到底部
+                  {{ t('回到底部') }}
                 </n-button>
               </div>
             </template>
@@ -266,7 +269,7 @@ watch(
              不发起日志请求（无入口；伪造请求由服务端守卫拒绝）；下方灰字说明原因 -->
         <template v-else>
           <unit-props-block :detail="detail" />
-          <div class="logs-admin-note">应用的运行日志仅管理员可查看</div>
+          <div class="logs-admin-note">{{ t('应用的运行日志仅管理员可查看') }}</div>
         </template>
       </template>
     </n-drawer-content>

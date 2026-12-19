@@ -39,10 +39,10 @@ describe('Card B-1 网卡明细（v1.1 C4）', () => {
 
   it('明细列只有「网卡 / 上行 / 下行」三列（列名即语义，无操作列）', () => {
     const cols = cardSource.slice(cardSource.indexOf('const nicColumns'), cardSource.indexOf('const loadTexts'))
-    expect(cols).toContain("title: '网卡'")
-    expect(cols).toContain("title: '上行'")
-    expect(cols).toContain("title: '下行'")
-    expect(cols.match(/title: '/g)?.length).toBe(3)
+    expect(cols).toContain("title: t('网卡')")
+    expect(cols).toContain("title: t('上行')")
+    expect(cols).toContain("title: t('下行')")
+    expect(cols.match(/title: t\('/g)?.length).toBe(3)
   })
 
   it('空值「—」：upBps/downBps null 经 formatBps 呈现（D-08 不虚构 0）', () => {

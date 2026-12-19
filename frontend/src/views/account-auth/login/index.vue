@@ -9,6 +9,7 @@ import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { extractLoginTicket, extractRemainingSeconds, extractRetryAfterSeconds } from '@/types/auth'
 import { rateLimitedScope } from '@/types/panel'
+import { t } from '@/i18n'
 import { withBase } from '@/utils/base'
 import { formatCountdown } from '@/utils/format'
 import { passkeySupported, prepareGetOptions, serializeAssertion } from '@/utils/webauthn'
@@ -46,27 +47,27 @@ const inTotpStage = computed(() => loginTicket.value !== null)
 const inPasskeyStage = computed(() => passkeyTicket.value !== null)
 const locked = computed(() => remainingLabel.value !== null)
 const submitText = computed(() => {
-  if (locked.value) return `账户已锁定（${remainingLabel.value}）`
-  return inTotpStage.value ? '验证动态码' : '登录'
+  if (locked.value) return t('账户已锁定（{time}）', { time: remainingLabel.value ?? '' })
+  return inTotpStage.value ? t('验证动态码') : t('登录')
 })
 
 const rules = computed<FormRules>(() => ({
-  username: { required: true, message: '请输入用户名', trigger: 'blur' },
+  username: { required: true, message: t('请输入用户名'), trigger: 'blur' },
   password:
     !inTotpStage.value && mode.value === 'password'
-      ? { required: true, message: '请输入密码', trigger: 'blur' }
+      ? { required: true, message: t('请输入密码'), trigger: 'blur' }
       : {},
   code: inTotpStage.value
     ? {
         required: true,
-        message: '请输入 6 位动态码',
+        message: t('请输入 6 位动态码'),
         trigger: ['blur', 'input'],
         pattern: /^\d{6}$/
       }
     : {},
   recovery:
     mode.value === 'recovery'
-      ? { required: true, message: '请输入恢复码', trigger: 'blur' }
+      ? { required: true, message: t('请输入恢复码'), trigger: 'blur' }
       : {}
 }))
 
@@ -109,8 +110,10 @@ let retryTimer: ReturnType<typeof setInterval> | null = null
 
 const rateLimited = computed(() => retrySeconds.value !== null)
 const rateLimitAlert = computed(() => {
-  if (retrySeconds.value !== null) return `尝试次数过多，请在 ${retrySeconds.value} 秒后重试`
-  if (retryHintFallback.value) return '尝试次数过多，请稍后再试'
+  if (retrySeconds.value !== null) {
+    return t('尝试次数过多，请在 {seconds} 秒后重试', { seconds: retrySeconds.value })
+  }
+  if (retryHintFallback.value) return t('尝试次数过多，请稍后再试')
   return null
 })
 
@@ -200,12 +203,12 @@ async function onSubmit(): Promise<void> {
     if (loginTicket.value === null) {
       const data = await login({ username: username.value, password: password.value })
       authStore.applySession(data)
-      message.success(`欢迎，${data.user.username}`)
+      message.success(t('欢迎，{username}', { username: data.user.username }))
       void router.replace('/')
     } else {
       const data = await totpVerify({ loginTicket: loginTicket.value, code: code.value })
       authStore.applySession(data)
-      message.success(`欢迎，${data.user.username}`)
+      message.success(t('欢迎，{username}', { username: data.user.username }))
       void router.replace('/')
     }
   } catch (e) {
@@ -217,24 +220,24 @@ async function onSubmit(): Promise<void> {
         if (ticket !== null) {
           if (needPasskey) {
             passkeyTicket.value = ticket
-            message.info('请用 passkey 完成验证')
+            message.info(t('请用 passkey 完成验证'))
           } else {
             loginTicket.value = ticket
-            message.info('请输入 TOTP 动态码')
+            message.info(t('请输入 TOTP 动态码'))
           }
         }
       } else if (e.is('AUTH_004')) {
         const seconds = extractRemainingSeconds(e.data)
         if (seconds !== null && seconds > 0) startLockCountdown(seconds)
-        message.error('账户已锁定，禁止登录')
+        message.error(t('账户已锁定，禁止登录'))
       } else if (e.is('AUTH_005')) {
-        message.error('用户名或密码错误')
+        message.error(t('用户名或密码错误'))
       } else if (e.is('AUTH_006')) {
-        message.error('动态码错误，请重输')
+        message.error(t('动态码错误，请重输'))
       } else if (e.is('AUTH_013')) {
         loginTicket.value = null
         code.value = ''
-        message.error('验证已失效，请重新登录')
+        message.error(t('验证已失效，请重新登录'))
       }
       // 其余错误码已由拦截器统一提示
     }
@@ -255,7 +258,7 @@ async function getAssertion(user: string): Promise<{ token: string; credential: 
   const cred = (await navigator.credentials.get({
     publicKey: prepareGetOptions(begin.options)
   })) as PublicKeyCredential | null
-  if (cred === null) throw new ApiError('AUTH_015', '未获取到 passkey', null)
+  if (cred === null) throw new ApiError('AUTH_015', t('未获取到 passkey'), null)
   return { token: begin.token, credential: serializeAssertion(cred) }
 }
 
@@ -263,7 +266,7 @@ async function getAssertion(user: string): Promise<{ token: string; credential: 
 async function onPasskeyLogin(): Promise<void> {
   if (locked.value || rateLimited.value || submitting.value) return
   if (username.value === '') {
-    message.info('请先输入用户名')
+    message.info(t('请先输入用户名'))
     usernameInput.value?.focus()
     return
   }
@@ -272,12 +275,12 @@ async function onPasskeyLogin(): Promise<void> {
     const { token, credential } = await getAssertion(username.value)
     const data = await webauthnLoginFinish({ username: username.value, token, credential })
     authStore.applySession(data)
-    message.success(`欢迎，${data.user.username}`)
+    message.success(t('欢迎，{username}', { username: data.user.username }))
     void router.replace('/')
   } catch (e) {
     if (e instanceof ApiError && handleRateLimited(e)) return
-    if (e instanceof ApiError && e.is('AUTH_015')) message.error('passkey 验证失败，请重试或用密码登录')
-    else if (e instanceof ApiError && e.is('AUTH_017')) message.error('该账户还没有注册 passkey，可改用密码登录')
+    if (e instanceof ApiError && e.is('AUTH_015')) message.error(t('passkey 验证失败，请重试或用密码登录'))
+    else if (e instanceof ApiError && e.is('AUTH_017')) message.error(t('该账户还没有注册 passkey，可改用密码登录'))
   } finally {
     submitting.value = false
   }
@@ -291,11 +294,11 @@ async function onPasskeyVerify(): Promise<void> {
     const { token, credential } = await getAssertion(username.value)
     const data = await passkeyVerify({ loginTicket: passkeyTicket.value, token, credential })
     authStore.applySession(data)
-    message.success(`欢迎，${data.user.username}`)
+    message.success(t('欢迎，{username}', { username: data.user.username }))
     void router.replace('/')
   } catch (e) {
     if (e instanceof ApiError && handleRateLimited(e)) return
-    if (e instanceof ApiError && e.is('AUTH_015')) message.error('passkey 验证失败，请重试')
+    if (e instanceof ApiError && e.is('AUTH_015')) message.error(t('passkey 验证失败，请重试'))
   } finally {
     submitting.value = false
   }
@@ -305,23 +308,23 @@ async function onPasskeyVerify(): Promise<void> {
 async function onRecoveryLogin(): Promise<void> {
   if (locked.value || rateLimited.value || submitting.value) return
   if (username.value === '') {
-    message.info('请先输入用户名')
+    message.info(t('请先输入用户名'))
     usernameInput.value?.focus()
     return
   }
   if (recoveryCode.value === '') {
-    message.info('请输入恢复码')
+    message.info(t('请输入恢复码'))
     return
   }
   submitting.value = true
   try {
     const data = await recoveryLogin({ username: username.value, code: recoveryCode.value })
     authStore.applySession(data)
-    message.success(`欢迎，${data.user.username}`)
+    message.success(t('欢迎，{username}', { username: data.user.username }))
     void router.replace('/')
   } catch (e) {
     if (e instanceof ApiError && handleRateLimited(e)) return
-    if (e instanceof ApiError && e.is('AUTH_016')) message.error('恢复码无效或已使用')
+    if (e instanceof ApiError && e.is('AUTH_016')) message.error(t('恢复码无效或已使用'))
   } finally {
     submitting.value = false
   }
@@ -330,8 +333,8 @@ async function onRecoveryLogin(): Promise<void> {
 
 <template>
   <div class="page">
-    <img class="login-logo" :src="logoSrc" alt="斗拱 Dougong" />
-    <n-card class="card" title="登录斗拱面板">
+    <img class="login-logo" :src="logoSrc" :alt="t('斗拱 Dougong')" />
+    <n-card class="card" :title="t('登录斗拱面板')">
       <!-- 访问频次超限（RATE_LIMITED scope=auth）：页面级倒计时，与账户锁定文案可区分（PageSpec 5.2） -->
       <n-alert v-if="rateLimitAlert !== null" type="warning" class="rate-alert">{{ rateLimitAlert }}</n-alert>
       <n-form
@@ -341,21 +344,21 @@ async function onRecoveryLogin(): Promise<void> {
         label-placement="top"
         @keyup.enter="onKeyEnter"
       >
-        <n-form-item label="用户名" path="username">
+        <n-form-item :label="t('用户名')" path="username">
           <n-input
             ref="usernameInput"
             v-model:value="username"
             :disabled="inTotpStage || inPasskeyStage"
-            placeholder="用户名"
+            :placeholder="t('用户名')"
           />
         </n-form-item>
 
         <!-- 二因素步骤（选定方式后的第二步）：只保留当前步骤的动作与「返回重新登录」 -->
         <template v-if="inTotpStage">
-          <n-form-item label="TOTP 动态码" path="code">
+          <n-form-item :label="t('TOTP 动态码')" path="code">
             <n-input
               v-model:value="code"
-              placeholder="6 位数字动态码"
+              :placeholder="t('6 位数字动态码')"
               maxlength="6"
               inputmode="numeric"
             />
@@ -371,7 +374,7 @@ async function onRecoveryLogin(): Promise<void> {
             {{ submitText }}
           </n-button>
           <div class="alt-actions">
-            <n-button text @click="resetSecondStage">返回重新登录</n-button>
+            <n-button text @click="resetSecondStage">{{ t('返回重新登录') }}</n-button>
           </div>
         </template>
         <template v-else-if="inPasskeyStage">
@@ -383,11 +386,11 @@ async function onRecoveryLogin(): Promise<void> {
             @click="onPasskeyVerify"
           >
             <n-icon :component="FingerPrintOutline" class="btn-icon" />
-            用 passkey 验证
+            {{ t('用 passkey 验证') }}
           </n-button>
-          <p class="method-hint">验证本机的指纹、面部或安全密钥</p>
+          <p class="method-hint">{{ t('验证本机的指纹、面部或安全密钥') }}</p>
           <div class="alt-actions">
-            <n-button text @click="resetSecondStage">返回重新登录</n-button>
+            <n-button text @click="resetSecondStage">{{ t('返回重新登录') }}</n-button>
           </div>
         </template>
 
@@ -401,13 +404,13 @@ async function onRecoveryLogin(): Promise<void> {
             class="mode-tabs"
             @update:value="switchMode"
           >
-            <n-tab-pane name="password" tab="密码">
-              <n-form-item label="密码" path="password" class="pane-first">
+            <n-tab-pane name="password" :tab="t('密码')">
+              <n-form-item :label="t('密码')" path="password" class="pane-first">
                 <n-input
                   v-model:value="password"
                   type="password"
                   show-password-on="click"
-                  placeholder="密码"
+                  :placeholder="t('密码')"
                 />
               </n-form-item>
               <n-button
@@ -431,18 +434,18 @@ async function onRecoveryLogin(): Promise<void> {
                 @click="onPasskeyLogin"
               >
                 <n-icon :component="FingerPrintOutline" class="btn-icon" />
-                使用 passkey 登录
+                {{ t('使用 passkey 登录') }}
               </n-button>
-              <p class="method-hint">验证本机的指纹、面部或安全密钥</p>
+              <p class="method-hint">{{ t('验证本机的指纹、面部或安全密钥') }}</p>
             </n-tab-pane>
           </n-tabs>
           <template v-else>
-            <n-form-item label="密码" path="password">
+            <n-form-item :label="t('密码')" path="password">
               <n-input
                 v-model:value="password"
                 type="password"
                 show-password-on="click"
-                placeholder="密码"
+                :placeholder="t('密码')"
               />
             </n-form-item>
             <n-button
@@ -457,13 +460,13 @@ async function onRecoveryLogin(): Promise<void> {
             </n-button>
           </template>
           <div class="recovery-entry">
-            <n-button text @click="switchMode('recovery')">登录遇到问题？用恢复码登录</n-button>
+            <n-button text @click="switchMode('recovery')">{{ t('登录遇到问题？用恢复码登录') }}</n-button>
           </div>
         </template>
         <!-- 恢复码登录（恢复手段）：passkey/动态码不可用时的兜底 -->
         <template v-else>
-          <n-form-item label="恢复码" path="recovery">
-            <n-input v-model:value="recoveryCode" placeholder="如 1A2B-3C4D-5E6F-7G8H" />
+          <n-form-item :label="t('恢复码')" path="recovery">
+            <n-input v-model:value="recoveryCode" :placeholder="t('如 1A2B-3C4D-5E6F-7G8H')" />
           </n-form-item>
           <n-button
             type="primary"
@@ -472,14 +475,14 @@ async function onRecoveryLogin(): Promise<void> {
             :disabled="locked || rateLimited"
             @click="onRecoveryLogin"
           >
-            登录
+            {{ t('登录') }}
           </n-button>
           <div class="recovery-entry">
-            <n-button text @click="switchMode('password')">返回密码登录</n-button>
+            <n-button text @click="switchMode('password')">{{ t('返回密码登录') }}</n-button>
           </div>
         </template>
       </n-form>
-      <p class="hint">本面板不提供注册与找回密码；重置请使用命令行或联系其他管理员。</p>
+      <p class="hint">{{ t('本面板不提供注册与找回密码；重置请使用命令行或联系其他管理员。') }}</p>
     </n-card>
   </div>
 </template>

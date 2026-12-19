@@ -14,6 +14,7 @@ import { ApiError } from '@/api/http'
 import { DNS_PROVIDER, dictItem } from '@/types/enums'
 import type { DnsProvider } from '@/types/enums'
 import type { DnsCredentialItem, DnsCredentialPayload } from '@/types/site'
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 
 const show = defineModel<boolean>('show', { default: false })
@@ -33,10 +34,12 @@ const form = ref<{ name: string; provider: DnsProvider; payload: DnsCredentialPa
   payload: {}
 })
 
-const providerOptions: SelectOption[] = (Object.keys(DNS_PROVIDER) as DnsProvider[]).map((v) => ({
-  label: DNS_PROVIDER[v].label,
-  value: v
-}))
+const providerOptions = computed<SelectOption[]>(() =>
+  (Object.keys(DNS_PROVIDER) as DnsProvider[]).map((v) => ({
+    label: DNS_PROVIDER[v].label,
+    value: v
+  }))
+)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -68,14 +71,14 @@ async function onCreate(): Promise<void> {
       provider: form.value.provider,
       credential: form.value.payload
     })
-    message.success('DNS 凭证已创建（加密存储，不再显示）')
+    message.success(t('DNS 凭证已创建（加密存储，不再显示）'))
     resetForm()
     await load()
     emit('changed')
   } catch (e) {
     if (e instanceof ApiError) {
       const field = (e.data as Record<string, unknown> | null)?.field
-      message.error(typeof field === 'string' ? field : '创建失败：凭证格式校验未通过')
+      message.error(typeof field === 'string' ? field : t('创建失败：凭证格式校验未通过'))
       return
     }
     throw e
@@ -89,20 +92,24 @@ async function onDelete(row: DnsCredentialItem): Promise<void> {
     const res = await dnsCredDelete(row.id)
     if (res.referencedCerts.length > 0) {
       dialog.warning({
-        title: '凭证已删除（存在引用证书）',
-        content:
-          `以下 ${res.referencedCerts.length} 张 DNS-01 证书的自动续期将失败（证书行保留不受影响）：\n` +
-          res.referencedCerts.map((c) => `· #${c.certId} ${c.primaryDomain}`).join('\n'),
-        positiveText: '知道了'
+        title: t('凭证已删除（存在引用证书）'),
+        content: t(
+          '以下 {n} 张 DNS-01 证书的自动续期将失败（证书行保留不受影响）：\n{list}',
+          {
+            n: res.referencedCerts.length,
+            list: res.referencedCerts.map((c) => `· #${c.certId} ${c.primaryDomain}`).join('\n')
+          }
+        ),
+        positiveText: t('知道了')
       })
     } else {
-      message.success('DNS 凭证已删除')
+      message.success(t('DNS 凭证已删除'))
     }
     await load()
     emit('changed')
   } catch (e) {
     if (e instanceof ApiError && e.is('CERT_009')) {
-      message.error('凭证不存在（可能已被删除），已刷新清单')
+      message.error(t('凭证不存在（可能已被删除），已刷新清单'))
       await load()
       return
     }
@@ -111,9 +118,9 @@ async function onDelete(row: DnsCredentialItem): Promise<void> {
 }
 
 const columns = computed<DataTableColumns<DnsCredentialItem>>(() => [
-  { title: '名称', key: 'name', width: 160, ellipsis: { tooltip: true } },
+  { title: t('名称'), key: 'name', width: 160, ellipsis: { tooltip: true } },
   {
-    title: '服务商',
+    title: t('服务商'),
     key: 'provider',
     width: 130,
     render: (row) =>
@@ -124,20 +131,20 @@ const columns = computed<DataTableColumns<DnsCredentialItem>>(() => [
       )
   },
   {
-    title: '引用证书',
+    title: t('引用证书'),
     key: 'referencedCertCount',
     width: 90,
     render: (row) =>
       row.referencedCertCount > 0
         ? h(NTooltip, null, {
-            trigger: () => h('span', { class: 'cred-refs' }, `${row.referencedCertCount} 张`),
-            default: () => '删除凭证后这些 DNS-01 证书的自动续期将失败（I-C01）'
+            trigger: () => h('span', { class: 'cred-refs' }, t('{n} 张', { n: row.referencedCertCount })),
+            default: () => t('删除凭证后这些 DNS-01 证书的自动续期将失败（I-C01）')
           })
         : '—'
   },
-  { title: '创建时间', key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
+  { title: t('创建时间'), key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
   {
-    title: '操作',
+    title: t('操作'),
     key: 'actions',
     width: 90,
     render: (row) =>
@@ -146,11 +153,13 @@ const columns = computed<DataTableColumns<DnsCredentialItem>>(() => [
         { onPositiveClick: () => void onDelete(row) },
         {
           trigger: () =>
-            h(NButton, { size: 'small', type: 'error', ghost: true }, { default: () => '删除' }),
+            h(NButton, { size: 'small', type: 'error', ghost: true }, { default: () => t('删除') }),
           default: () =>
             row.referencedCertCount > 0
-              ? `该凭证被 ${row.referencedCertCount} 张 DNS-01 证书引用，删除后其自动续期将失败；凭证内容不可恢复。确认删除？`
-              : '凭证内容不可恢复。确认删除？'
+              ? t('该凭证被 {n} 张 DNS-01 证书引用，删除后其自动续期将失败；凭证内容不可恢复。确认删除？', {
+                  n: row.referencedCertCount
+                })
+              : t('凭证内容不可恢复。确认删除？')
         }
       )
   }
@@ -161,16 +170,16 @@ const columns = computed<DataTableColumns<DnsCredentialItem>>(() => [
   <n-modal
     :show="show"
     preset="card"
-    title="DNS 凭证管理"
+:title="t('DNS 凭证管理')"
     style="width: 720px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
     <n-alert type="info" :show-icon="true" style="margin-bottom: 12px">
-      凭证将以加密形式存储且不再显示；有效性在申请证书时由服务商验证。服务商初始清单：Cloudflare / 阿里云 DNS / 腾讯云 DNSPod。
+      {{ t('凭证将以加密形式存储且不再显示；有效性在申请证书时由服务商验证。服务商初始清单：Cloudflare / 阿里云 DNS / 腾讯云 DNSPod。') }}
     </n-alert>
 
-    <n-card size="small" title="已有凭证" style="margin-bottom: 12px">
+    <n-card size="small" :title="t('已有凭证')" style="margin-bottom: 12px">
       <n-data-table
         :columns="columns"
         :data="items"
@@ -179,17 +188,17 @@ const columns = computed<DataTableColumns<DnsCredentialItem>>(() => [
         size="small"
       >
         <template #empty>
-          <n-empty description="暂无 DNS 凭证" size="small" />
+          <n-empty :description="t('暂无 DNS 凭证')" size="small" />
         </template>
       </n-data-table>
     </n-card>
 
-    <n-card size="small" title="新建凭证">
+    <n-card size="small" :title="t('新建凭证')">
       <n-form ref="formRef" :model="form" label-placement="left" label-width="88" inline>
-        <n-form-item label="名称" path="name" :rule="{ required: true, message: '请输入显示名（≤64）' }">
-          <n-input v-model:value="form.name" placeholder="如 cf-main" :maxlength="64" style="width: 160px" />
+        <n-form-item :label="t('名称')" path="name" :rule="{ required: true, message: t('请输入显示名（≤64）') }">
+          <n-input v-model:value="form.name" :placeholder="t('如 cf-main')" :maxlength="64" style="width: 160px" />
         </n-form-item>
-        <n-form-item label="服务商" path="provider" :rule="{ required: true }">
+        <n-form-item :label="t('服务商')" path="provider" :rule="{ required: true }">
           <n-select v-model:value="form.provider" :options="providerOptions" style="width: 150px" />
         </n-form-item>
       </n-form>
@@ -207,39 +216,39 @@ const columns = computed<DataTableColumns<DnsCredentialItem>>(() => [
         </template>
         <template v-else-if="form.provider === 'aliyun'">
           <n-form-item label="AccessKeyId" :required="true">
-            <n-input v-model:value="form.payload.accessKeyId" placeholder="阿里云 AccessKeyId" />
+            <n-input v-model:value="form.payload.accessKeyId" :placeholder="t('阿里云 AccessKeyId')" />
           </n-form-item>
           <n-form-item label="Secret" :required="true">
             <n-input
               v-model:value="form.payload.accessKeySecret"
               type="password"
               show-password-on="click"
-              placeholder="阿里云 AccessKeySecret"
+              :placeholder="t('阿里云 AccessKeySecret')"
             />
           </n-form-item>
         </template>
         <template v-else>
           <n-form-item label="SecretId" :required="true">
-            <n-input v-model:value="form.payload.secretId" placeholder="腾讯云 SecretId" />
+            <n-input v-model:value="form.payload.secretId" :placeholder="t('腾讯云 SecretId')" />
           </n-form-item>
           <n-form-item label="SecretKey" :required="true">
             <n-input
               v-model:value="form.payload.secretKey"
               type="password"
               show-password-on="click"
-              placeholder="腾讯云 SecretKey"
+              :placeholder="t('腾讯云 SecretKey')"
             />
           </n-form-item>
         </template>
         <n-form-item label=" " label-width="88">
-          <n-button type="primary" :loading="creating" @click="onCreate">创建凭证</n-button>
+          <n-button type="primary" :loading="creating" @click="onCreate">{{ t('创建凭证') }}</n-button>
         </n-form-item>
       </n-form>
     </n-card>
 
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">关闭</n-button>
+        <n-button @click="show = false">{{ t('关闭') }}</n-button>
       </div>
     </template>
   </n-modal>

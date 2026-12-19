@@ -13,10 +13,11 @@ import { useMessage } from 'naive-ui'
 import { NButton, NIcon } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { trashCleanupGet, trashCleanupUpdate, trashPurge, trashRestore } from '@/api/file'
 import { useAuthStore } from '@/stores/auth'
 import { useTrashStore } from '@/stores/trash'
-import { TRASH_ENTRY_TYPE, isConflictList, trashSourceText } from '@/types/file'
+import { isConflictList, trashSourceText } from '@/types/file'
 import type { TrashEntryType, TrashItem } from '@/types/file'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { fileActionError } from '../errors'
@@ -37,7 +38,7 @@ async function runRestore(item: TrashItem, onConflict: 'ask' | 'overwrite'): Pro
   store.setInFlight(item.id)
   try {
     const data = await trashRestore(item.id, onConflict)
-    message.success(`已还原至 ${data.originalPath}`)
+    message.success(t('已还原至 {path}', { path: data.originalPath }))
     await store.loadList()
   } catch (e) {
     if (e instanceof ApiError && e.is('FILE_005') && isConflictList(e.data)) {
@@ -91,7 +92,7 @@ async function onPurge(): Promise<void> {
   purging.value = true
   try {
     const data = await trashPurge()
-    message.success(`已清空 ${data.purgedCount} 条`)
+    message.success(t('已清空 {count} 条', { count: data.purgedCount }))
     purgeConfirmShow.value = false
     await store.loadList()
   } catch (e) {
@@ -109,14 +110,14 @@ async function onPurge(): Promise<void> {
 
 /** ---- 表格列（4A.2：原路径只读无动作；id 不渲染；类型两值内联域） ---- */
 
-function trashTypeLabel(t: TrashEntryType): string {
-  return TRASH_ENTRY_TYPE[t]
+function trashTypeLabel(entryType: TrashEntryType): string {
+  return entryType === 'file' ? t('文件') : t('目录')
 }
 
 const columns = computed<DataTableColumns<TrashItem>>(() => {
   const base: DataTableColumns<TrashItem> = [
     {
-      title: '原路径',
+      title: t('原路径'),
       key: 'originalPath',
       width: 360,
       fixed: 'left',
@@ -134,23 +135,23 @@ const columns = computed<DataTableColumns<TrashItem>>(() => {
       }
     },
     {
-      title: '类型',
+      title: t('类型'),
       key: 'entryType',
       width: 100,
       render: (row) => trashTypeLabel(row.entryType)
     },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'size',
       width: 120,
       align: 'right',
       render: (row) => formatBytes(row.size) // 删除入站时快照（目录为累计值，api 4.1.1）
     },
-    { title: '删除人', key: 'operatorName', width: 140 },
+    { title: t('删除人'), key: 'operatorName', width: 140 },
     {
       // 来源列（v1.2 D-19/PageSpec 4A.2：两角色可见——还原前辨认「这是删站点时留下的目录」；
       // file_manager 灰字「文件管理」、site_mgmt「站点管理 · {sourceRef}」、未登记编码原样显示）
-      title: '来源',
+      title: t('来源'),
       key: 'source',
       width: 170,
       render: (row) =>
@@ -158,11 +159,11 @@ const columns = computed<DataTableColumns<TrashItem>>(() => {
           ? h('span', { style: { opacity: '0.6' } }, trashSourceText(row.source, row.sourceRef))
           : trashSourceText(row.source, row.sourceRef)
     },
-    { title: '删除时间', key: 'deletedAt', width: 180, render: (row) => formatDateTime(row.deletedAt) }
+    { title: t('删除时间'), key: 'deletedAt', width: 180, render: (row) => formatDateTime(row.deletedAt) }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 120,
       fixed: 'right',
@@ -175,7 +176,7 @@ const columns = computed<DataTableColumns<TrashItem>>(() => {
             disabled: store.isInFlight(row.id),
             onClick: () => onRestore(row)
           },
-          { default: () => '还原' }
+          { default: () => t('还原') }
         )
     })
   }
@@ -189,11 +190,13 @@ function rowKey(row: TrashItem): number {
   return row.id
 }
 
-const totalText = computed(() => `共 ${store.total} 条`)
+const totalText = computed(() => t('共 {total} 条', { total: store.total }))
 
 const purgeAlertText = computed(
   () =>
-    `清空回收站为终局销毁：全部 ${store.total} 条条目将被永久删除，不可还原、不可恢复。确认清空？`
+    t('清空回收站为终局销毁：全部 {total} 条条目将被永久删除，不可还原、不可恢复。确认清空？', {
+      total: store.total
+    })
 )
 
 /** ---- 自动清理（默认关；两角色可看，仅管理员可改） ---- */
@@ -232,7 +235,7 @@ async function onSaveCleanup(): Promise<void> {
     const data = await trashCleanupUpdate(cleanupEnabled.value, cleanupDays.value ?? 0)
     cleanupEnabled.value = data.enabled
     cleanupDays.value = data.retainDays
-    message.success('已保存自动清理设置')
+    message.success(t('已保存自动清理设置'))
   } catch (e) {
     if (e instanceof ApiError) {
       const info = fileActionError(e)
@@ -259,16 +262,16 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
-    <n-card size="small" title="回收站">
+    <n-card size="small" :title="t('回收站')">
       <template #header-extra>
         <span class="meta">{{ totalText }}</span>
       </template>
       <div v-if="cleanupLoaded" class="cleanup">
         <span class="cleanup-text">{{ cleanupSummary }}</span>
         <template v-if="authStore.isAdmin">
-          <span class="cleanup-label">开启自动清理</span>
+          <span class="cleanup-label">{{ t('开启自动清理') }}</span>
           <n-switch v-model:value="cleanupEnabled" size="small" />
-          <span class="cleanup-label">保留天数</span>
+          <span class="cleanup-label">{{ t('保留天数') }}</span>
           <n-input-number
             v-model:value="cleanupDays"
             :min="1"
@@ -277,11 +280,11 @@ onUnmounted(() => {
             size="small"
             class="days"
           />
-          <n-button size="small" :loading="cleanupSaving" @click="onSaveCleanup">保存</n-button>
+          <n-button size="small" :loading="cleanupSaving" @click="onSaveCleanup">{{ t('保存') }}</n-button>
         </template>
       </div>
       <div class="toolbar">
-        <n-button size="small" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
+        <n-button size="small" :loading="store.listLoading" @click="store.loadList()">{{ t('刷新') }}</n-button>
         <n-button
           v-if="authStore.isAdmin"
           size="small"
@@ -290,7 +293,7 @@ onUnmounted(() => {
           :disabled="purgeDisabled"
           @click="purgeConfirmShow = true"
         >
-          清空
+          {{ t('清空') }}
         </n-button>
       </div>
       <!-- 孤儿对账剔除事实（data.warning，A-F11/PRD N2——服务端完整文案直接呈现，W1 修复） -->
@@ -306,7 +309,7 @@ onUnmounted(() => {
         :row-key="rowKey"
       >
         <template #empty>
-          <n-empty description="回收站为空" class="empty" />
+          <n-empty :description="t('回收站为空')" class="empty" />
         </template>
       </n-data-table>
     </n-card>
@@ -316,14 +319,14 @@ onUnmounted(() => {
       v-model:show="purgeConfirmShow"
       preset="dialog"
       type="error"
-      title="清空回收站"
-      positive-text="确认清空"
-      negative-text="取消"
+      :title="t('清空回收站')"
+      :positive-text="t('确认清空')"
+      :negative-text="t('取消')"
       :loading="purging"
       @positive-click="onPurge"
     >
       <div class="purge-body">{{ purgeAlertText }}</div>
-      <div class="purge-strong">此操作不可还原、不可恢复。</div>
+      <div class="purge-strong">{{ t('此操作不可还原、不可恢复。') }}</div>
     </n-modal>
 
     <!-- FILE_005 冲突决策（还原：覆盖全部/取消——无跳过，api D-07） -->

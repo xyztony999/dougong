@@ -17,6 +17,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { unitDetail as fetchUnitDetail, unitList, unitLogs } from '@/api/service'
 import { isServiceActiveState } from '@/types/enums'
 import type { ServiceActiveState } from '@/types/enums'
@@ -312,7 +313,7 @@ export const useServiceStore = defineStore('service', () => {
         total.value = 0
         generatedAt.value = null
       } else if (e instanceof ApiError && e.is('SVC_002')) {
-        listBizError.value = SVC_ERROR_TEXT['SVC_002'] ?? '参数非法'
+        listBizError.value = SVC_ERROR_TEXT['SVC_002'] ?? t('参数非法')
       }
       // 其余（网络等）已由 http 拦截器统一提示
     } finally {

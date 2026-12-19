@@ -6,6 +6,7 @@
  * 删除站点等场景可用 title 覆盖标题（PageSpec：删除形态标题「删除未完成…」）。
  */
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import type { SiteRollbackData } from '@/types/site'
 
 const props = defineProps<{
@@ -31,26 +32,26 @@ const show = computed<boolean>({
   <n-modal
     v-model:show="show"
     preset="card"
-    :title="title ?? '保存失败：nginx -t 校验未通过'"
+    :title="title ?? t('保存失败：nginx -t 校验未通过')"
     style="width: 620px"
   >
     <div v-if="data !== null" class="body">
       <n-alert type="warning" :show-icon="true">
-        配置已自动恢复到修改前。请根据以下错误修正内容后重新提交。
+        {{ t('配置已自动恢复到修改前。请根据以下错误修正内容后重新提交。') }}
       </n-alert>
-      <div class="section-title">nginx 校验错误行</div>
+      <div class="section-title">{{ t('nginx 校验错误行') }}</div>
       <ul class="error-list">
         <li v-for="(line, i) in data.errors" :key="i" class="error-line">{{ line }}</li>
-        <li v-if="data.errors.length === 0" class="error-line muted">（服务端未返回错误行明细）</li>
+        <li v-if="data.errors.length === 0" class="error-line muted">{{ t('（服务端未返回错误行明细）') }}</li>
       </ul>
       <template v-if="data.diff !== undefined && data.diff !== ''">
-        <div class="section-title">写回内容与原文件差异</div>
+        <div class="section-title">{{ t('写回内容与原文件差异') }}</div>
         <pre class="diff-block">{{ data.diff }}</pre>
       </template>
     </div>
     <template #footer>
       <div class="footer">
-        <n-button type="primary" @click="emit('close')">知道了</n-button>
+        <n-button type="primary" @click="emit('close')">{{ t('知道了') }}</n-button>
       </div>
     </template>
   </n-modal>

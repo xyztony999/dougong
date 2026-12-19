@@ -7,6 +7,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { initCheck, sessionCurrent } from '@/api/auth'
 import { ApiError } from '@/api/http'
+import { isLang, setLang, type Lang } from '@/i18n'
 import type { LoginResultData, SessionUser } from '@/types/auth'
 
 /** sessionCurrent 探测结果：ok=已登录；unauthenticated=AUTH_001；expired=AUTH_002；error=其他失败 */
@@ -19,6 +20,8 @@ export const useAuthStore = defineStore('auth', () => {
   const csrfToken = ref<string | null>(null)
   /** 初始化状态缓存（null=未探测；守卫首跳 initCheck 后缓存，PageSpec 第 7 节） */
   const initialized = ref<boolean | null>(null)
+  /** 面板级默认语言（/auth/init/check 的 lang；未登录页与无账号偏好时使用；D-P27） */
+  const panelDefaultLang = ref<Lang>('zh-CN')
 
   const isAdmin = computed(() => currentUser.value?.role === 'admin')
 
@@ -28,17 +31,25 @@ export const useAuthStore = defineStore('auth', () => {
     csrfToken.value = data.csrfToken
   }
 
-  /** 登出/会话失效：仅清内存态（Cookie 由服务端过期） */
+  /** 登出/会话失效：仅清内存态（Cookie 由服务端过期），语言回到面板默认（D-P27） */
   function reset(): void {
     currentUser.value = null
     csrfToken.value = null
+    setLang(panelDefaultLang.value)
   }
 
-  /** 路由守卫首跳：initCheck（api I-01/InitGuard），结果缓存 */
+  /** 路由守卫首跳：initCheck（api I-01/InitGuard），结果缓存；未登录页按 data.lang 渲染 */
   async function refreshInitState(): Promise<boolean> {
     const data = await initCheck()
     initialized.value = data.initialized
+    if (isLang(data.lang)) panelDefaultLang.value = data.lang
+    if (currentUser.value === null) setLang(panelDefaultLang.value)
     return data.initialized
+  }
+
+  /** 面板级默认语言更新（languageGet 的 default / 管理员保存 Card 6 后同步；登出回落用） */
+  function setPanelDefaultLang(lang: Lang): void {
+    if (isLang(lang)) panelDefaultLang.value = lang
   }
 
   /** sessionCurrent 探测（api 4.2.4；AUTH_001 非错误流） */
@@ -50,8 +61,14 @@ export const useAuthStore = defineStore('auth', () => {
       return 'ok'
     } catch (e) {
       if (e instanceof ApiError) {
-        if (e.code === 'AUTH_001') return 'unauthenticated'
-        if (e.code === 'AUTH_002') return 'expired'
+        if (e.code === 'AUTH_001') {
+          setLang(panelDefaultLang.value)
+          return 'unauthenticated'
+        }
+        if (e.code === 'AUTH_002') {
+          setLang(panelDefaultLang.value)
+          return 'expired'
+        }
       }
       return 'error'
     }
@@ -61,10 +78,12 @@ export const useAuthStore = defineStore('auth', () => {
     currentUser,
     csrfToken,
     initialized,
+    panelDefaultLang,
     isAdmin,
     applySession,
     reset,
     refreshInitState,
+    setPanelDefaultLang,
     probeCurrent
   }
 })

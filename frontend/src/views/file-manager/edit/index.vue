@@ -15,6 +15,7 @@ import type * as MonacoNs from 'monaco-editor'
 import { resolvedDark } from '@/appearance'
 import { entryContentSave } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useEditorStore } from '@/stores/editor'
 import type { EditorLoadError } from '@/stores/editor'
@@ -85,11 +86,11 @@ function editorTheme(): string {
 /** 拒绝进入的错误分流（PageSpec 第 5 节：FILE_006 warning / FILE_002、FILE_003 错误提示，均返回） */
 function onLoadError(kind: EditorLoadError): void {
   if (kind === 'not_editable') {
-    message.warning('该文件为二进制或超过 1MiB，请下载后本地编辑')
+    message.warning(t('该文件为二进制或超过 1MiB，请下载后本地编辑'))
   } else if (kind === 'out_of_scope') {
-    message.error('该路径不受管理（越界或命中排除目录）')
+    message.error(t('该路径不受管理（越界或命中排除目录）'))
   } else if (kind === 'not_found') {
-    message.error('条目不存在（可能已被删除）')
+    message.error(t('条目不存在（可能已被删除）'))
   }
   void router.back()
 }
@@ -100,7 +101,7 @@ async function onSave(): Promise<void> {
   saving.value = true
   try {
     const data = await entryContentSave(store.path, editor.getValue())
-    message.success('已保存')
+    message.success(t('已保存'))
     store.applySaved(data, editor.getValue())
   } catch (e) {
     if (e instanceof ApiError) {
@@ -142,10 +143,10 @@ onBeforeRouteLeave(() => {
   if (!store.dirty) return true
   return new Promise<boolean>((resolve) => {
     dialog.warning({
-      title: '未保存的更改',
-      content: '有未保存更改，确认离开？',
-      positiveText: '离开',
-      negativeText: '留下',
+      title: t('未保存的更改'),
+      content: t('有未保存更改，确认离开？'),
+      positiveText: t('离开'),
+      negativeText: t('留下'),
       onPositiveClick: () => resolve(true),
       onNegativeClick: () => resolve(false),
       onClose: () => resolve(false),
@@ -186,7 +187,7 @@ onMounted(async () => {
   try {
     monacoNs = await loadMonaco()
   } catch {
-    message.error('编辑器加载失败，请重试')
+    message.error(t('编辑器加载失败，请重试'))
     monacoLoading.value = false
     return
   }
@@ -233,10 +234,10 @@ onUnmounted(() => {
         <div class="file">
           <span class="path" :title="store.path">{{ store.path }}</span>
           <span class="meta">{{ metaText }}</span>
-          <n-tag v-if="store.dirty" type="warning" size="small" :bordered="false">未保存</n-tag>
+          <n-tag v-if="store.dirty" type="warning" size="small" :bordered="false">{{ t('未保存') }}</n-tag>
         </div>
         <div class="actions">
-          <n-button size="small" @click="backToList">返回列表</n-button>
+          <n-button size="small" @click="backToList">{{ t('返回列表') }}</n-button>
           <n-button
             size="small"
             type="primary"
@@ -244,7 +245,7 @@ onUnmounted(() => {
             :loading="saving"
             @click="onSave"
           >
-            保存（Ctrl/Cmd+S）
+            {{ t('保存（Ctrl/Cmd+S）') }}
           </n-button>
         </div>
       </div>

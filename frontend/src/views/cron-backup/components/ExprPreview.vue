@@ -7,6 +7,7 @@
  * description 可选：备份抽屉不传，只显示未来 5 次。
  */
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 import type { ExprValidateState } from '../expr-validate'
 
@@ -22,7 +23,7 @@ const props = withDefaults(
 )
 
 const previewText = computed(() =>
-  props.nextFires.map((iso) => formatDateTime(iso)).join('、')
+  props.nextFires.map((iso) => formatDateTime(iso)).join(t('、'))
 )
 
 const hasDescription = computed(() => props.description.trim() !== '')
@@ -31,14 +32,14 @@ const hasDescription = computed(() => props.description.trim() !== '')
 <template>
   <div class="expr-preview">
     <span v-if="props.state === 'idle'" class="hint">
-      输入表达式后自动校验（失焦/防抖 500ms），并预览未来 5 次执行时间
+      {{ t('输入表达式后自动校验（失焦/防抖 500ms），并预览未来 5 次执行时间') }}
     </span>
-    <span v-else-if="props.state === 'checking'" class="hint">校验中…</span>
+    <span v-else-if="props.state === 'checking'" class="hint">{{ t('校验中…') }}</span>
     <div v-else-if="props.state === 'valid'">
       <div v-if="hasDescription" class="hint">{{ props.description }}</div>
-      <div class="hint">未来 5 次：{{ previewText }}</div>
+      <div class="hint">{{ t('未来 5 次：{times}', { times: previewText }) }}</div>
     </div>
-    <span v-else class="error">{{ props.errorText ?? '表达式未通过校验' }}</span>
+    <span v-else class="error">{{ props.errorText ?? t('表达式未通过校验') }}</span>
   </div>
 </template>
 

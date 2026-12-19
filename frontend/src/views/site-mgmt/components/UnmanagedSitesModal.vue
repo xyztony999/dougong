@@ -15,6 +15,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSitesStore } from '@/stores/site'
 import type { UnmanagedSiteItem } from '@/types/site'
 import { formatDateTime } from '@/utils/format'
+import { t } from '@/i18n'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -35,11 +36,11 @@ async function onManage(item: UnmanagedSiteItem): Promise<void> {
     await siteManage(item.id)
     // 弹窗数据=store.unmanagedItems，重新拉取列表后该行随响应式更新消失
     await store.loadList()
-    message.success('已重新加入管理')
+    message.success(t('已重新加入管理'))
     emit('changed')
   } catch (e) {
     // siteManage 幂等（restored=false 亦为成功），失败如实呈现（拦截器只提示 AUTH 族）
-    message.error(e instanceof ApiError ? e.message : '操作失败，请重试')
+    message.error(e instanceof ApiError ? e.message : t('操作失败，请重试'))
   } finally {
     managingId.value = null
   }
@@ -48,14 +49,14 @@ async function onManage(item: UnmanagedSiteItem): Promise<void> {
 const columns = computed<DataTableColumns<UnmanagedSiteItem>>(() => {
   const base: DataTableColumns<UnmanagedSiteItem> = [
     {
-      title: '来源文件',
+      title: t('来源文件'),
       key: 'sourceFile',
       width: 260,
       ellipsis: { tooltip: true },
       render: (row) => row.sourceFile
     },
     {
-      title: '域名',
+      title: t('域名'),
       key: 'serverNames',
       width: 220,
       render: (row): VNode => {
@@ -65,7 +66,7 @@ const columns = computed<DataTableColumns<UnmanagedSiteItem>>(() => {
       }
     },
     {
-      title: '移出时间',
+      title: t('移出时间'),
       key: 'movedAt',
       width: 180,
       render: (row) => formatDateTime(row.movedAt)
@@ -73,7 +74,7 @@ const columns = computed<DataTableColumns<UnmanagedSiteItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 120,
       render: (row) => {
@@ -86,14 +87,17 @@ const columns = computed<DataTableColumns<UnmanagedSiteItem>>(() => {
             loading: managingId.value === row.id,
             disabled: managingId.value !== null && managingId.value !== row.id
           },
-          { default: () => '重新管理' }
+          { default: () => t('重新管理') }
         )
         return h(
           NPopconfirm,
           { onPositiveClick: () => void onManage(row) },
           {
             trigger: () => btn,
-            default: () => `将 ${row.serverNames.join(', ') || row.sourceFile} 重新加入面板管理？`
+            default: () =>
+              t('将 {site} 重新加入面板管理？', {
+                site: row.serverNames.join(', ') || row.sourceFile
+              })
           }
         )
       }
@@ -114,12 +118,12 @@ const tableData = computed(() => store.unmanagedItems)
   <n-modal
     v-model:show="show"
     preset="card"
-    title="已移出的站点"
+    :title="t('已移出的站点')"
     style="width: 720px"
     :mask-closable="true"
   >
     <div class="hint">
-      这些站点仍按原配置运行，只是不再由面板展示与修改。可随时重新加入管理。
+      {{ t('这些站点仍按原配置运行，只是不再由面板展示与修改。可随时重新加入管理。') }}
     </div>
     <n-data-table
       :columns="columns"
@@ -129,7 +133,7 @@ const tableData = computed(() => store.unmanagedItems)
       :loading="store.listLoading"
     >
       <template #empty>
-        <n-empty v-if="tableData.length === 0" description="没有已移出的站点" class="empty" />
+        <n-empty v-if="tableData.length === 0" :description="t('没有已移出的站点')" class="empty" />
       </template>
     </n-data-table>
   </n-modal>

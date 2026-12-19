@@ -17,6 +17,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
+import { t } from '@/i18n'
 import { dbtoolOpen } from '@/api/dbtool'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -59,16 +60,16 @@ const guide = ref<GuideState>(null)
 const guideTitle = computed(() => {
   const g = guide.value
   if (g === null) return ''
-  if (g.kind === 'not-installed') return `${g.tool.displayName} 未安装`
-  if (g.kind === 'not-running') return '工具服务未运行'
-  return '绑定实例不一致'
+  if (g.kind === 'not-installed') return t('{name} 未安装', { name: g.tool.displayName })
+  if (g.kind === 'not-running') return t('工具服务未运行')
+  return t('绑定实例不一致')
 })
 
 /** 绑定实例反查（dbStore 档案缓存 → identityKey；缺失兜底 #id 不虚构） */
 function boundIdentityOf(boundInstanceId: number): string {
   const inst = dbStore.findById(boundInstanceId)
-  if (inst === null) return `实例 #${boundInstanceId}`
-  return `${instanceIdentityText(inst)}（#${boundInstanceId}）`
+  if (inst === null) return t('实例 #{id}', { id: boundInstanceId })
+  return t('{identity}（#{id}）', { identity: instanceIdentityText(inst), id: boundInstanceId })
 }
 
 async function doOpen(tool: DbToolItem): Promise<void> {
@@ -77,7 +78,7 @@ async function doOpen(tool: DbToolItem): Promise<void> {
     // v1.7 步骤 7：登录信息待同步 → 打开前先出短暂提示（不阻断；同步在后端打开链路内
     // 完成，耗时由本按钮 loading 覆盖；null/false 不提示——JSON null≠undefined 显式判空）
     if (tool.credentialStale === true) {
-      message.info(DBTOOL_CREDENTIAL_STALE_HINT)
+      message.info(DBTOOL_CREDENTIAL_STALE_HINT())
     }
     const res = await dbtoolOpen(
       tool.toolType,
@@ -101,7 +102,7 @@ function handleDbtError(e: unknown, tool: DbToolItem): void {
     return
   }
   if (e.is('DBT_006')) {
-    message.error('实例不可用——请到数据库管理配置账号密码（实例清单「配置账号密码」）')
+    message.error(t('实例不可用——请到数据库管理配置账号密码（实例清单「配置账号密码」）'))
     return
   }
   const text = dbtErrorText(e.code, e.data)
@@ -117,7 +118,7 @@ async function onClick(): Promise<void> {
     await dbtoolStore.ensureLoaded()
     const tool = dbtoolStore.findByType(toolType)
     if (tool === null) {
-      message.error('工具目录缺失该条目——请到数据库工具页刷新')
+      message.error(t('工具目录缺失该条目——请到数据库工具页刷新'))
       return
     }
     if (!tool.installed) {
@@ -158,9 +159,9 @@ function gotoTools(): void {
   <n-tooltip v-if="authStore.isAdmin">
     <template #trigger>
       <!-- .stop：db-list 行点击进治理页，入口按钮不串扰（stopAnd 同语义） -->
-      <n-button size="small" :loading="busy" @click.stop="onClick">高级管理</n-button>
+      <n-button size="small" :loading="busy" @click.stop="onClick">{{ t('高级管理') }}</n-button>
     </template>
-    {{ DBTOOL_ACCESS_TOOLTIP }}
+    {{ DBTOOL_ACCESS_TOOLTIP() }}
   </n-tooltip>
 
   <!-- 引导弹窗（未装/未运行/绑定不一致） -->
@@ -174,42 +175,41 @@ function gotoTools(): void {
   >
     <template v-if="guide?.kind === 'not-installed'">
       <n-alert type="info" :show-icon="true" style="margin-bottom: 10px">
-        {{ guide.tool.displayName }} 未安装——安装后即可在面板里安全地管理数据库。
+        {{ t('{name} 未安装——安装后即可在面板里安全地管理数据库。', { name: guide.tool.displayName }) }}
       </n-alert>
       <template v-if="!guide.tool.depsReady">
-        <n-alert type="warning" title="缺少依赖" style="margin-bottom: 10px">
+        <n-alert type="warning" :title="t('缺少依赖')" style="margin-bottom: 10px">
           {{ depsMissingSummary(guide.tool.depsMissing) }}
-          <router-link to="/env" class="guide-link">到环境管理安装</router-link>
+          <router-link to="/env" class="guide-link">{{ t('到环境管理安装') }}</router-link>
         </n-alert>
       </template>
     </template>
     <template v-else-if="guide?.kind === 'not-running'">
       <n-alert type="warning" :show-icon="true">
-        {{ guide.tool.displayName }} 服务未运行（状态：{{ guide.tool.running === null ? '未知' : '已停止' }}）——请到数据库工具页查看安装/升级任务，或重新打开试试。
+        {{ t('{name} 服务未运行（状态：{status}）——请到数据库工具页查看安装/升级任务，或重新打开试试。', { name: guide.tool.displayName, status: guide.tool.running === null ? t('未知') : t('已停止') }) }}
       </n-alert>
     </template>
     <template v-else-if="guide?.kind === 'bound-mismatch'">
       <n-alert type="warning" :show-icon="true">
-        mongo-express 安装时绑定的是实例 {{ guide.boundIdentity }}，打开会进入该实例（不是当前这个）。
-        如需更换，请到数据库工具页卸载后重装并选择新实例。
+        {{ t('mongo-express 安装时绑定的是实例 {identity}，打开会进入该实例（不是当前这个）。 如需更换，请到数据库工具页卸载后重装并选择新实例。', { identity: guide.boundIdentity }) }}
       </n-alert>
     </template>
     <template #footer>
       <div class="footer">
-        <n-button @click="guide = null">取消</n-button>
+        <n-button @click="guide = null">{{ t('取消') }}</n-button>
         <template v-if="guide?.kind === 'not-installed'">
-          <n-button type="primary" @click="gotoTools">到工具管理安装</n-button>
+          <n-button type="primary" @click="gotoTools">{{ t('到工具管理安装') }}</n-button>
         </template>
         <template v-else-if="guide?.kind === 'not-running'">
-          <n-button @click="gotoTools">到工具管理查看</n-button>
+          <n-button @click="gotoTools">{{ t('到工具管理查看') }}</n-button>
           <n-button type="primary" :loading="busy" @click="guide && doOpen(guide.tool)">
-            重试打开
+            {{ t('重试打开') }}
           </n-button>
         </template>
         <template v-else-if="guide?.kind === 'bound-mismatch'">
-          <n-button @click="gotoTools">到工具管理重新部署</n-button>
+          <n-button @click="gotoTools">{{ t('到工具管理重新部署') }}</n-button>
           <n-button type="primary" :loading="busy" @click="guide && doOpen(guide.tool)">
-            仍要打开
+            {{ t('仍要打开') }}
           </n-button>
         </template>
       </div>

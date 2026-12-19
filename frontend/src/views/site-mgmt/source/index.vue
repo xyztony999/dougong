@@ -22,6 +22,7 @@ import { ApiError } from '@/api/http'
 import { useSitesStore } from '@/stores/site'
 import type { SiteRollbackData, SiteStaleData } from '@/types/site'
 import { fieldOfString, isSiteRollbackData, isSiteStaleData } from '@/types/site'
+import { t } from '@/i18n'
 import { formatBytes } from '@/utils/format'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from '../components/RollbackDiffModal.vue'
@@ -93,7 +94,7 @@ async function loadSource(): Promise<boolean> {
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.is('SITE_014')) {
-        message.warning('文件超过 1MiB 编辑上限，请下载后本地处理')
+        message.warning(t('文件超过 1MiB 编辑上限，请下载后本地处理'))
       } else {
         const info = siteActionError(e)
         if (info !== null) message.error(info.text)
@@ -116,13 +117,13 @@ async function onSave(): Promise<void> {
   const content = editor.getValue()
   // SITE_014 前端预校验优先（UTF-8 字节数 ≤ 1MiB）
   if (new TextEncoder().encode(content).length > SOURCE_SIZE_LIMIT) {
-    message.warning('内容超过 1MiB 上限（SITE_014），请精简后保存或下载后本地处理')
+    message.warning(t('内容超过 1MiB 上限（SITE_014），请精简后保存或下载后本地处理'))
     return
   }
   saving.value = true
   try {
     const data = await siteSourceSave(siteId.value, content, baseMtime.value)
-    message.success('已保存并重载生效')
+    message.success(t('已保存并重载生效'))
     baseMtime.value = data.baseMtime
     baselineContent.value = content
     stale.value = false
@@ -145,10 +146,10 @@ async function onSave(): Promise<void> {
       if (e.is('SITE_004')) {
         // 内容已保存（文件已落盘），nginx 重载失败为环境性原因（D-05）：内容保持已保存态，
         // 静默重取基线（mtime 已变，不重取将误报 SITE_010）
-        const output = fieldOfString(e.data, 'output') ?? '（无输出）'
+        const output = fieldOfString(e.data, 'output') ?? t('（无输出）')
         dialog.error({
-          title: '内容已保存，nginx 重载失败',
-          content: `${output}\n（请检查环境后手动重试重载）`
+          title: t('内容已保存，nginx 重载失败'),
+          content: t('{output}\n（请检查环境后手动重试重载）', { output })
         })
         await refreshBaselineOnly()
         return
@@ -176,17 +177,17 @@ async function refreshBaselineOnly(): Promise<void> {
 /** SITE_003 回滚弹窗关闭：文件为原内容——编辑器同步刷新为服务端原样 + 提示修正后重试 */
 async function onRollbackClosed(): Promise<void> {
   rollback.value = null
-  message.warning('保存已回滚，文件为修改前原内容；请修正后重试')
+  message.warning(t('保存已回滚，文件为修改前原内容；请修正后重试'))
   await loadSource()
 }
 
 /** SITE_010 冲突弹窗「重新加载」：强确认丢弃本地编辑 */
 function onConflictReload(): void {
   dialog.warning({
-    title: '重新加载（丢弃本地编辑）',
-    content: '重新加载将丢弃当前全部未保存修改，以服务端最新内容为准。确认继续？',
-    positiveText: '丢弃并重新加载',
-    negativeText: '取消',
+    title: t('重新加载（丢弃本地编辑）'),
+    content: t('重新加载将丢弃当前全部未保存修改，以服务端最新内容为准。确认继续？'),
+    positiveText: t('丢弃并重新加载'),
+    negativeText: t('取消'),
     onPositiveClick: () => {
       conflict.value = null
       void loadSource()
@@ -217,10 +218,10 @@ onBeforeRouteLeave(() => {
   if (!dirty.value) return true
   return new Promise<boolean>((resolve) => {
     dialog.warning({
-      title: '未保存的修改',
-      content: '未保存的修改将丢失，确认离开？',
-      positiveText: '离开',
-      negativeText: '留下',
+      title: t('未保存的修改'),
+      content: t('未保存的修改将丢失，确认离开？'),
+      positiveText: t('离开'),
+      negativeText: t('留下'),
       onPositiveClick: () => resolve(true),
       onNegativeClick: () => resolve(false),
       onClose: () => resolve(false),
@@ -251,7 +252,7 @@ onMounted(async () => {
   try {
     monacoNs = await loadMonaco()
   } catch {
-    message.error('编辑器加载失败，请重试')
+    message.error(t('编辑器加载失败，请重试'))
     return
   }
 
@@ -293,14 +294,14 @@ onUnmounted(() => {
           <span class="title">{{ siteLabel }}</span>
           <span class="meta" :title="sourceFile">{{ sourceFile }}</span>
           <span class="meta">{{ formatBytes(sourceSize) }}</span>
-          <n-tag v-if="stale" type="warning" size="small" :bordered="false">已被外部修改</n-tag>
-          <n-tag v-else type="success" size="small" :bordered="false">未被修改</n-tag>
-          <n-tag v-if="dirty" type="error" size="small" :bordered="false">未保存</n-tag>
+          <n-tag v-if="stale" type="warning" size="small" :bordered="false">{{ t('已被外部修改') }}</n-tag>
+          <n-tag v-else type="success" size="small" :bordered="false">{{ t('未被修改') }}</n-tag>
+          <n-tag v-if="dirty" type="error" size="small" :bordered="false">{{ t('未保存') }}</n-tag>
         </div>
         <div class="actions">
-          <n-button size="small" @click="backToList">返回列表</n-button>
+          <n-button size="small" @click="backToList">{{ t('返回列表') }}</n-button>
           <n-button size="small" type="primary" :loading="saving" :disabled="!dirty" @click="onSave">
-            保存（Ctrl/Cmd+S）
+            {{ t('保存（Ctrl/Cmd+S）') }}
           </n-button>
         </div>
       </div>
@@ -316,26 +317,26 @@ onUnmounted(() => {
     <n-modal
       :show="conflict !== null"
       preset="card"
-      title="配置已被外部修改"
+:title="t('配置已被外部修改')"
       style="width: 520px"
       :mask-closable="false"
       @update:show="(v: boolean) => { if (!v) conflict = null }"
     >
       <template v-if="conflict !== null">
         <n-alert type="warning" :show-icon="true">
-          文件在打开后被面板外渠道修改（shell / file-manager 通道，SITE_010）。
+          {{ t('文件在打开后被面板外渠道修改（shell / file-manager 通道，SITE_010）。') }}
         </n-alert>
         <div class="conflict-baseline">
-          当前基线 mtime：<span class="mono">{{ baseMtime }}</span>
+          {{ t('当前基线 mtime：') }}<span class="mono">{{ baseMtime }}</span>
         </div>
         <div class="conflict-baseline">
-          服务端最新 mtime：<span class="mono">{{ conflict.currentMtime }}</span>
+          {{ t('服务端最新 mtime：') }}<span class="mono">{{ conflict.currentMtime }}</span>
         </div>
       </template>
       <template #footer>
         <div class="footer">
-          <n-button @click="conflict = null">取消</n-button>
-          <n-button type="warning" @click="onConflictReload">重新加载（丢弃本地编辑）</n-button>
+          <n-button @click="conflict = null">{{ t('取消') }}</n-button>
+          <n-button type="warning" @click="onConflictReload">{{ t('重新加载（丢弃本地编辑）') }}</n-button>
         </div>
       </template>
     </n-modal>

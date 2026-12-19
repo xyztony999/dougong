@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { listAlerts } from '@/api/monitoring'
+import { t } from '@/i18n'
 import { useMonitorStore } from '@/stores/monitoring'
 import type { AlertsData, MonitorLayoutItem } from '@/types/monitoring'
 import AlertRulesModal from './components/AlertRulesModal.vue'
@@ -70,36 +71,36 @@ const hiddenModules = computed<Set<string>>(() => {
 <template>
   <div class="page">
     <div class="page-head">
-      <h3 class="page-title">监控概览</h3>
+      <h3 class="page-title">{{ t('监控概览') }}</h3>
       <!-- 数据滞后/连接中断顶角角标（orange；保留上次数据，恢复后自动消失——轮询不停） -->
       <div class="head-right">
         <div class="badges">
           <n-tag v-if="store.connectionLost" type="warning" size="small" :bordered="false">
-            连接中断
+            {{ t('连接中断') }}
           </n-tag>
           <n-tag v-else-if="store.stale" type="warning" size="small" :bordered="false">
-            数据滞后
+            {{ t('数据滞后') }}
           </n-tag>
           <n-tag v-if="store.layoutSaveError" type="warning" size="small" :bordered="false">
-            布局保存失败
+            {{ t('布局保存失败') }}
           </n-tag>
         </div>
-        <n-button size="small" quaternary @click="rulesOpen = true">告警规则</n-button>
-        <n-button size="small" quaternary @click="customizing = true">自定义</n-button>
+        <n-button size="small" quaternary @click="rulesOpen = true">{{ t('告警规则') }}</n-button>
+        <n-button size="small" quaternary @click="customizing = true">{{ t('自定义') }}</n-button>
       </div>
     </div>
 
-    <n-alert v-if="activeAlerts.length > 0" type="warning" class="banner" title="有告警">
+    <n-alert v-if="activeAlerts.length > 0" type="warning" class="banner" :title="t('有告警')">
       <div v-for="item in activeAlerts" :key="item.ruleId">{{ item.message }}</div>
     </n-alert>
 
     <!-- degraded 横幅（D-08：部分指标采集失败，缺失项暂不显示，不虚构数据） -->
     <n-alert v-if="store.latestSnapshot?.degraded === true" type="info" class="banner">
-      本轮部分指标采集失败，缺失项暂不显示，不影响其他指标
+      {{ t('本轮部分指标采集失败，缺失项暂不显示，不影响其他指标') }}
     </n-alert>
 
     <!-- MON_004 空态：启动后尚无成功采样（内联提示，轮询不停止） -->
-    <n-alert v-if="store.initializing" type="default" class="banner">监控数据初始化中</n-alert>
+    <n-alert v-if="store.initializing" type="default" class="banner">{{ t('监控数据初始化中') }}</n-alert>
 
     <!-- 第一屏：资源计数条（这台服务器上有什么；点击直达模块；入口可显隐） -->
     <ResourceBar :hidden-modules="hiddenModules" />

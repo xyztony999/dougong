@@ -8,10 +8,12 @@
  * - 新增错误码文案锚点（SITE_015~020）
  * v0.7.0 增量：详情抽屉「当前块」纯函数（D-17 块级切换——currentBlockOf / applyToggleResult）
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import type { SiteEnabled } from '@/types/enums'
 import type { SiteBlock, SiteCoverage, SiteDetail, SiteListItem, SiteToggleResult } from '@/types/site'
 import {
+  CERT_ERROR_TEXT,
   SITE_ERROR_TEXT,
   applyToggleResult,
   coverageAlert,
@@ -319,5 +321,85 @@ describe('启停写响应按块回写 applyToggleResult（v0.7.0 边界②）', 
     applyToggleResult(d, { siteId: '/etc/nginx/conf.d/a.conf#0', enabled: 'disabled' })
     expect(d.blocks[0].enabled).toBe('enabled')
     expect(d.enabled).toBe('enabled')
+  })
+})
+
+/** ---- i18n：types/site.ts 文案随当前语言切换（zh-CN 原样 / en-US 取字典，占位符插值） ---- */
+
+describe('site-mgmt 文案 i18n（translatedRecord / t 运行时取值）', () => {
+  afterEach(() => {
+    resetLang()
+  })
+
+  it('错误文案表经 translatedRecord 取值：zh-CN 原文，en-US 英文', () => {
+    expect(SITE_ERROR_TEXT.SITE_015).toBe('该站点未启用 HTTPS，无法开启安全响应头')
+    expect(CERT_ERROR_TEXT.CERT_001).toBe('证书不存在')
+    setLang('en-US')
+    expect(SITE_ERROR_TEXT.SITE_015).toBe(
+      'This site does not use HTTPS, so security headers cannot be enabled'
+    )
+    expect(SITE_ERROR_TEXT.SITE_020).toBe(
+      'nginx has not loaded any directory that can be used for site configuration'
+    )
+    expect(CERT_ERROR_TEXT.CERT_001).toBe('Certificate not found')
+    expect(CERT_ERROR_TEXT.CERT_010).toBe(
+      'Invalid domain input (provide either siteId or domains; wildcards must be in the form *.domain)'
+    )
+  })
+
+  it('纯函数：英文下标签与 toast 切换', () => {
+    setLang('en-US')
+    expect(loadedTag(false)).toEqual({ label: 'Not loaded by nginx', tag: 'warning' })
+    expect(loadedTag(null)).toEqual({ label: 'Loading status unknown', tag: 'default' })
+    expect(securityHeadersState({ enabled: true, panelManaged: true }).label).toBe('Enabled')
+    expect(securityHeadersState({ enabled: false, panelManaged: false }).label).toBe('Not enabled')
+    expect(securityHeadersToast(true, [], [], [])).toBe('Security headers enabled and active')
+    expect(securityHeadersToast(false, [], [], ['Strict-Transport-Security'])).toBe(
+      'No headers added by the panel were found; manually written headers were kept'
+    )
+  })
+
+  it('纯函数：英文下占位符插值（目录列表/原因/fallback 并句）', () => {
+    setLang('en-US')
+    const view = coverageAlert(
+      coverage({
+        status: 'partial',
+        reason: 'two include targets unreadable',
+        fallback: true,
+        writableDir: '/etc/nginx/vhost.d'
+      }),
+      [item()]
+    )
+    expect(view?.title).toBe('Incomplete nginx configuration read')
+    expect(view?.text).toBe(
+      'Could not fully read nginx include references; loading status may be inaccurate: two include targets unreadable; the new site used directory /etc/nginx/vhost.d in the default order; check whether nginx loads that directory'
+    )
+    expect(view?.advice).toBe(
+      'Check that the files referenced by include in /etc/nginx/nginx.conf are readable; new sites will be written to: /etc/nginx/vhost.d'
+    )
+    const lines = coverageSummaryLines(
+      coverage({
+        dirs: [{ dir: '/etc/nginx/conf.d', loaded: false, acceptsNew: true, exists: true, writable: true }]
+      })
+    )
+    expect(lines).toContain('Main config: /etc/nginx/nginx.conf')
+    expect(lines).toContain('/etc/nginx/conf.d (not loaded, accepts new site configuration)')
+    expect(lines).toContain('New sites will be written to: /etc/nginx/conf.d')
+    expect(otherLoadedDirsNotice(['/srv/app-conf'])?.text).toBe(
+      'nginx also loads site configuration directories outside the panel-managed scope: /srv/app-conf. Sites in these directories do not appear in the panel'
+    )
+  })
+
+  it('纯函数：英文下删除提示与根目录原因（内嵌原因缺失回落）', () => {
+    setLang('en-US')
+    expect(rootTrashFallbackText('cross_device')).toBe(
+      'The site directory and Trash are on different disks, so the directory cannot be moved to Trash'
+    )
+    expect(siteDeleteWarningNotice('root_trash_failed', null)).toBe(
+      'The site was deleted, but the site root directory could not be moved to Trash and remains in place. Reason: (no reason returned by the server). You can handle it manually under Files'
+    )
+    expect(siteDeleteWarningNotice('root_not_exists', null)).toBe(
+      'The site was deleted; the site root directory no longer exists and was not touched'
+    )
   })
 })

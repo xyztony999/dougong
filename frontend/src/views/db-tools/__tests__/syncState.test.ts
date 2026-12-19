@@ -78,11 +78,12 @@ describe('工具卡片同步状态标记（PageSpec admin/readonly 4.1 同步状
     expect(dbtoolTypesSource).toContain("if (item.entryPathStale === true)")
     expect(dbtoolTypesSource).toContain("if (item.landingLoaded === false)")
     expect(dbtoolTypesSource).toContain("if (item.credentialStale === true)")
-    expect(dbtoolTypesSource).toContain("export const DBTOOL_ENTRY_PATH_STALE_LABEL = '访问配置待同步'")
-    expect(dbtoolTypesSource).toContain(
-      "export const DBTOOL_LANDING_NOT_LOADED_LABEL = '工具配置未被 nginx 加载'"
-    )
-    expect(dbtoolTypesSource).toContain("export const DBTOOL_CREDENTIAL_STALE_LABEL = '连接信息待同步'")
+    expect(dbtoolTypesSource).toContain('export function DBTOOL_ENTRY_PATH_STALE_LABEL(): string')
+    expect(dbtoolTypesSource).toContain("t('访问配置待同步')")
+    expect(dbtoolTypesSource).toContain('export function DBTOOL_LANDING_NOT_LOADED_LABEL(): string')
+    expect(dbtoolTypesSource).toContain("t('工具配置未被 nginx 加载')")
+    expect(dbtoolTypesSource).toContain('export function DBTOOL_CREDENTIAL_STALE_LABEL(): string')
+    expect(dbtoolTypesSource).toContain("t('连接信息待同步')")
     // W-05 术语：新增文案不出现「凭据」
     expect(dbtoolTypesSource).not.toMatch(/待同步凭据|凭据待同步/)
   })

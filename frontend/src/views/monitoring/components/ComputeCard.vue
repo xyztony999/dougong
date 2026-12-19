@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import type { MetricsSnapshot } from '@/types/monitoring'
 import { formatBytes, formatLoad, formatPercent } from '@/utils/format'
 
@@ -34,7 +35,7 @@ const loadTexts = computed(() => ({
 </script>
 
 <template>
-  <n-card title="算力" size="small">
+  <n-card :title="t('算力')" size="small">
     <div class="block-stack">
       <!-- CPU：大数字 + 分核迷你条组 -->
       <section class="block">
@@ -44,7 +45,7 @@ const loadTexts = computed(() => ({
         </div>
         <div v-if="perCore.length > 0" class="cores">
           <div v-for="(p, i) in perCore" :key="i" class="core-row">
-            <span class="core-label">核 {{ i }}</span>
+            <span class="core-label">{{ t('核 {index}', { index: i }) }}</span>
             <n-progress
               type="line"
               :percentage="p"
@@ -60,7 +61,7 @@ const loadTexts = computed(() => ({
 
       <!-- 内存：环形进度 + 已用/总量 -->
       <section class="block">
-        <h4 class="block-title">内存</h4>
+        <h4 class="block-title">{{ t('内存') }}</h4>
         <div class="mem">
           <n-progress
             v-if="memPercent !== null"
@@ -72,15 +73,15 @@ const loadTexts = computed(() => ({
           </n-progress>
           <span v-else class="big">{{ PLACEHOLDER }}</span>
           <div class="mem-text">
-            <div>已用 {{ memUsedText }}</div>
-            <div>总量 {{ memTotalText }}</div>
+            <div>{{ t('已用 {value}', { value: memUsedText }) }}</div>
+            <div>{{ t('总量 {value}', { value: memTotalText }) }}</div>
           </div>
         </div>
       </section>
 
       <!-- 负载：1m/5m/15m 三数字 -->
       <section class="block">
-        <h4 class="block-title">负载</h4>
+        <h4 class="block-title">{{ t('负载') }}</h4>
         <div class="load-row">
           <div class="load-item">
             <span class="load-value">{{ loadTexts.l1 }}</span>

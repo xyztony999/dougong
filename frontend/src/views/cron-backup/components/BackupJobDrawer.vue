@@ -15,10 +15,12 @@
  * 保存前须由操作者移除或替换（服务端 CB_001 兜底）。原 v1.0「整体替换提示」NAlert 删除。
  * 启用状态编辑态只读展示（update 不含 enabled，D-16）——停用态说明文案引导回列表开关。
  *
- * 可备份引擎门槛（v0.7 D-18/I-12 前端镜像）：实例下拉仅列 engine∈mysql/mariadb/mongodb
- * （redis 不出现）；mongodb 且 connMode=socket 的实例选项禁用 + tooltip 提示改用 TCP；
- * MongoDB 库清单走 /db/mdb/list（未选库=整实例单归档）；服务端 CB_001 field=sourceItems
- * 的 message 以 message.error 呈现服务端原文（如「Redis 实例不支持作为备份源」）。
+ * 可备份引擎门槛（v0.7 D-18/I-12 前端镜像；v0.8.0 v2.3 +postgres）：实例下拉仅列
+ * engine∈mysql/mariadb/mongodb/postgres（redis 不出现）；mongodb / postgres 且
+ * connMode=socket 的实例选项禁用 + tooltip 提示改用 TCP；MongoDB 库清单走
+ * /db/mdb/list（未选库=整实例单归档），MySQL 族与 PostgreSQL 走 /db/database/list
+ * （未选库=整实例逐库备份）；服务端 CB_001 field=sourceItems 的 message 以
+ * message.error 呈现服务端原文（如「Redis 实例不支持作为备份源」）。
  */
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -28,6 +30,7 @@ import { NTag, NTooltip } from 'naive-ui'
 import { backupJobCreate, backupJobUpdate } from '@/api/cron'
 import { databaseList, instanceList, mongoDatabaseList } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { siteList } from '@/api/site'
 import { useCronStore } from '@/stores/cron'
 import { isFieldErrorList } from '@/types/auth'
@@ -35,7 +38,7 @@ import type { DbInstanceItem } from '@/types/database'
 import type { SiteListItem } from '@/types/site'
 import { CB_ERROR_TEXT, cronValidateErrors } from '@/types/cron'
 import type { BackupJobDetailData, BackupSourceItem, BackupTargetConfig } from '@/types/cron'
-import { engineDisplayLabel } from '@/utils/cronback'
+import { backupSocketUnsupported, backupableEngine, engineDisplayLabel } from '@/utils/cronback'
 import ExprPreview from './ExprPreview.vue'
 import { useExprValidate } from '../expr-validate'
 
@@ -47,8 +50,10 @@ type SourceRow =
 /** 保留份数 UI 初始值（服务端无默认值必填；水位语义 I-05） */
 const RETENTION_DEFAULT = 7
 
-/** socket 方式 MongoDB 选项禁用提示（PageSpec 5.3 原文；已裁决不支持备份，D0 §8.1） */
-const SOCKET_MONGO_HINT = '该实例为本机套接字连接方式，暂不支持备份，请改用 TCP 连接方式的实例'
+/** socket 方式 MongoDB / PostgreSQL 选项禁用提示（PageSpec 5.3 原文；两引擎同口径 D-18） */
+const socketBackupHint = computed(() =>
+  t('该实例为本机套接字连接方式，暂不支持备份，请改用 TCP 连接方式的实例')
+)
 
 const show = defineModel<boolean>('show', { default: false })
 const emit = defineEmits<{ changed: [] }>()
@@ -101,14 +106,14 @@ const missingInstanceOptions = ref<SelectOption[]>([])
 
 const siteOptions = computed<SelectOption[]>(() => [...siteOptionsBase.value, ...missingSiteOptions.value])
 
-/** 可备份引擎门槛（D-18 前端镜像）：仅列 mysql/mariadb/mongodb；socket 方式 MongoDB 禁用+tooltip */
+/** 可备份引擎门槛（D-18 前端镜像）：仅列 mysql/mariadb/mongodb/postgres；mongodb/postgres socket 禁用+tooltip */
 const instanceOptions = computed<SelectOption[]>(() => {
   const opts: SelectOption[] = instances.value
-    .filter((it) => it.engine === 'mysql' || it.engine === 'mariadb' || it.engine === 'mongodb')
+    .filter((it) => backupableEngine(it.engine))
     .map((it) => {
       const addr = it.connMode === 'tcp' ? `${it.host ?? ''}:${it.port ?? ''}` : (it.socketPath ?? '')
       const label = `${engineDisplayLabel(it.engine) ?? it.engine} ${addr}`
-      if (!(it.engine === 'mongodb' && it.connMode === 'socket')) {
+      if (!backupSocketUnsupported(it.engine, it.connMode)) {
         return { label, value: it.id }
       }
       return {
@@ -116,7 +121,7 @@ const instanceOptions = computed<SelectOption[]>(() => {
         value: it.id,
         disabled: true,
         render: (info: { node: VNode }) =>
-          h(NTooltip, null, { trigger: () => info.node, default: () => SOCKET_MONGO_HINT })
+          h(NTooltip, null, { trigger: () => info.node, default: () => socketBackupHint.value })
       }
     })
   return [...opts, ...missingInstanceOptions.value]
@@ -132,7 +137,7 @@ function mergeMissingOptions(): void {
     if (row.kind === 'site_dir') {
       for (const p of row.paths) {
         if (!siteValues.has(p)) {
-          missingSites.push({ label: `${p}（已不存在）`, value: p, disabled: true })
+          missingSites.push({ label: t('{path}（已不存在）', { path: p }), value: p, disabled: true })
           siteValues.add(p) // 同一路径只补一项
         }
       }
@@ -142,7 +147,7 @@ function mergeMissingOptions(): void {
       seenInstances.add(row.instanceId)
       if (!instances.value.some((it) => it.id === row.instanceId)) {
         missingInstances.push({
-          label: `实例 #${row.instanceId}（已不存在）`,
+          label: t('实例 #{id}（已不存在）', { id: row.instanceId }),
           value: row.instanceId,
           disabled: true
         })
@@ -170,7 +175,7 @@ async function loadLinkage(): Promise<void> {
   }
 }
 
-/** 实例选定后按引擎拉取库清单（api 1.2⑦：mysql 族 /db/database/list、mongodb /db/mdb/list；未选库=整实例） */
+/** 实例选定后按引擎拉取库清单（api 1.2⑦：mysql 族与 postgres /db/database/list、mongodb /db/mdb/list；未选库=整实例） */
 async function onInstanceChange(row: Extract<SourceRow, { kind: 'database' }>): Promise<void> {
   row.databases = []
   const id = row.instanceId
@@ -262,18 +267,22 @@ function buildTargetConfig(): BackupTargetConfig | null {
 /** 目标字段组结构性预校验（服务端 CB_001 终审，R-14） */
 const targetValid = computed(() => buildTargetConfig() !== null)
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   name: [
-    { required: true, message: '请输入任务名称', trigger: 'blur' },
-    { validator: (_r: unknown, v: string) => v.trim().length <= 64, message: '名称不超过 64 字符', trigger: 'blur' }
+    { required: true, message: t('请输入任务名称'), trigger: 'blur' },
+    {
+      validator: (_r: unknown, v: string) => v.trim().length <= 64,
+      message: t('名称不超过 64 字符'),
+      trigger: 'blur'
+    }
   ],
   retentionCount: {
     required: true,
     type: 'number',
-    message: '保留份数 1-100',
+    message: t('保留份数 1-100'),
     trigger: 'blur'
   }
-}
+}))
 
 /** 保存门控（预览为提交前置，PageSpec 5.3；源≥1 行 I-09；目标字段组齐备 I-10；
  * 编辑态 detail 未就绪前不可保存——防止以空表单覆盖原定义） */
@@ -415,10 +424,10 @@ async function onSave(): Promise<void> {
   try {
     if (editing.value === null) {
       await backupJobCreate(payload)
-      message.success('备份任务已创建')
+      message.success(t('备份任务已创建'))
     } else {
       await backupJobUpdate({ jobId: editing.value.id, ...payload }) // 不含 enabled（D-16）
-      message.success('备份任务已保存')
+      message.success(t('备份任务已保存'))
     }
     show.value = false
     emit('changed') // 重拉 backupJobList（含 nextFireAt/lastRun 派生刷新，第 2 节纪律）
@@ -439,7 +448,7 @@ function handleError(e: unknown): void {
   if (e.is('CB_002')) {
     const errors = cronValidateErrors(e.data)
     serverErrors.value.scheduleCron =
-      errors.length > 0 ? errors.join('；') : CB_ERROR_TEXT['CB_002']
+      errors.length > 0 ? errors.join(t('；')) : CB_ERROR_TEXT['CB_002']
     return
   }
   if (e.is('CB_001')) {
@@ -452,7 +461,7 @@ function handleError(e: unknown): void {
     // 逐条原文呈现（如「Redis 实例不支持作为备份源」），不加字段名前缀（PageSpec v1.1）
     const rest = fields.filter((f) => f.field !== 'name' && f.field !== 'scheduleCron')
     if (rest.length > 0) {
-      message.error(rest.map((f) => f.message).join('；'))
+      message.error(rest.map((f) => f.message).join(t('；')))
     } else if (fields.length === 0) {
       message.error(CB_ERROR_TEXT['CB_001'])
     }
@@ -472,33 +481,33 @@ function handleError(e: unknown): void {
 <template>
   <n-drawer v-model:show="show" :width="720" placement="right">
     <n-drawer-content
-      :title="editing === null ? '新建备份任务' : '编辑备份任务'"
+      :title="editing === null ? t('新建备份任务') : t('编辑备份任务')"
       closable
     >
       <n-spin :show="store.backupDetailLoading">
         <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-          <n-form-item label="名称" path="name" :feedback="serverErrors.name ?? undefined">
+          <n-form-item :label="t('名称')" path="name" :feedback="serverErrors.name ?? undefined">
             <n-input
               v-model:value="form.name"
-              placeholder="≤64 字符；唯一性由服务端校验（编辑态排除自身）"
+              :placeholder="t('≤64 字符；唯一性由服务端校验（编辑态排除自身）')"
               clearable
             />
           </n-form-item>
 
           <!-- 编辑态启用状态只读展示（v1.1：抽屉内不可修改，update 不含 enabled D-16） -->
-          <n-form-item v-if="editing !== null && editingEnabled !== null" label="启用状态">
+          <n-form-item v-if="editing !== null && editingEnabled !== null" :label="t('启用状态')">
             <div class="enabled-line">
               <n-tag :type="editingEnabled ? 'success' : 'default'" size="small" :bordered="false">
-                {{ editingEnabled ? '已启用' : '已停用' }}
+                {{ editingEnabled ? t('已启用') : t('已停用') }}
               </n-tag>
               <span v-if="!editingEnabled" class="hint">
-                该任务已停用，不会按时自动备份；保存不会改变启停状态。可在任务列表的状态开关重新启用。
+                {{ t('该任务已停用，不会按时自动备份；保存不会改变启停状态。可在任务列表的状态开关重新启用。') }}
               </span>
             </div>
           </n-form-item>
 
           <!-- 备份源动态行组（I-09 至少 1 行；两类行混合） -->
-          <n-form-item label="备份源" :show-feedback="false">
+          <n-form-item :label="t('备份源')" :show-feedback="false">
             <div class="source-block">
               <template v-for="(row, i) in sourceRows" :key="i">
                 <div v-if="row.kind === 'site_dir'" class="source-row">
@@ -509,11 +518,11 @@ function handleError(e: unknown): void {
                     filterable
                     :options="siteOptions"
                     :loading="linkageLoading"
-                    placeholder="站点目录（可多选，取站点根路径）"
+                    :placeholder="t('站点目录（可多选，取站点根路径）')"
                     class="source-select"
                   />
                   <n-button size="small" quaternary type="error" @click="removeRow(i)">
-                    移除
+                    {{ t('移除') }}
                   </n-button>
                 </div>
                 <div v-else class="source-row db-row">
@@ -523,7 +532,7 @@ function handleError(e: unknown): void {
                     filterable
                     :options="instanceOptions"
                     :loading="linkageLoading"
-                    placeholder="数据库实例"
+                    :placeholder="t('数据库实例')"
                     class="source-select db-instance"
                     @update:value="() => { void onInstanceChange(row) }"
                   />
@@ -535,43 +544,42 @@ function handleError(e: unknown): void {
                     :options="row.instanceId !== null ? (dbOptionsByInstance[row.instanceId] ?? []) : []"
                     :loading="row.instanceId !== null && dbLoadingByInstance[row.instanceId] === true"
                     :disabled="row.instanceId === null"
-                    placeholder="库（未选=整实例）"
+                    :placeholder="t('库（未选=整实例）')"
                     class="source-select"
                   />
-                  <n-button size="small" quaternary type="error" @click="removeRow(i)">移除</n-button>
+                  <n-button size="small" quaternary type="error" @click="removeRow(i)">{{ t('移除') }}</n-button>
                 </div>
               </template>
               <div class="source-add-row">
-                <n-button size="small" dashed @click="addSiteRow()">+ 站点目录</n-button>
-                <n-button size="small" dashed @click="addDatabaseRow()">+ 数据库</n-button>
+                <n-button size="small" dashed @click="addSiteRow()">{{ t('+ 站点目录') }}</n-button>
+                <n-button size="small" dashed @click="addDatabaseRow()">{{ t('+ 数据库') }}</n-button>
               </div>
               <div class="hint">
-                站点目录保存后为路径快照，站点变更不自动跟随；数据库项引用实例（未选库=整实例：MySQL
-                族逐库备份，MongoDB 整实例单归档；socket 方式连接的 MongoDB 实例暂不支持备份）。
+                {{ t('站点目录保存后为路径快照，站点变更不自动跟随；数据库项引用实例（未选库=整实例：MySQL 族与 PostgreSQL 逐库备份，MongoDB 整实例单归档；socket 方式连接的 MongoDB 与 PostgreSQL 实例暂不支持备份）。') }}
               </div>
             </div>
           </n-form-item>
 
           <!-- 目标类型条件显隐字段组（I-10；rsync 无凭据字段 D-06） -->
-          <n-form-item label="目标类型" path="targetType">
+          <n-form-item :label="t('目标类型')" path="targetType">
             <n-radio-group v-model:value="form.targetType">
-              <n-radio value="local">本地目录</n-radio>
-              <n-radio value="rsync">rsync 远程</n-radio>
-              <n-radio value="s3">对象存储</n-radio>
+              <n-radio value="local">{{ t('本地目录') }}</n-radio>
+              <n-radio value="rsync">{{ t('rsync 远程') }}</n-radio>
+              <n-radio value="s3">{{ t('对象存储') }}</n-radio>
             </n-radio-group>
           </n-form-item>
           <template v-if="form.targetType === 'local'">
-            <n-form-item label="本地目录（绝对路径）" path="localPath">
+            <n-form-item :label="t('本地目录（绝对路径）')" path="localPath">
               <n-input
                 v-model:value="form.localPath"
                 class="mono-input"
-                placeholder="如 /var/backups/dugong（须为面板数据目录之外的绝对路径）"
+                :placeholder="t('如 /var/backups/dugong（须为面板数据目录之外的绝对路径）')"
                 clearable
               />
             </n-form-item>
           </template>
           <template v-else-if="form.targetType === 's3'">
-            <n-form-item label="服务地址">
+            <n-form-item :label="t('服务地址')">
               <n-input
                 v-model:value="form.s3Endpoint"
                 class="mono-input"
@@ -579,35 +587,35 @@ function handleError(e: unknown): void {
                 clearable
               />
             </n-form-item>
-            <n-form-item label="存储桶">
-              <n-input v-model:value="form.s3Bucket" placeholder="例如 demo-bucket" clearable />
+            <n-form-item :label="t('存储桶')">
+              <n-input v-model:value="form.s3Bucket" :placeholder="t('例如 demo-bucket')" clearable />
             </n-form-item>
-            <n-form-item label="地域">
-              <n-input v-model:value="form.s3Region" placeholder="例如 oss-cn-hangzhou" clearable />
+            <n-form-item :label="t('地域')">
+              <n-input v-model:value="form.s3Region" :placeholder="t('例如 oss-cn-hangzhou')" clearable />
             </n-form-item>
-            <n-form-item label="访问密钥 ID">
+            <n-form-item :label="t('访问密钥 ID')">
               <n-input v-model:value="form.s3AccessKey" class="mono-input" clearable />
             </n-form-item>
-            <n-form-item label="访问密钥 Secret">
+            <n-form-item :label="t('访问密钥 Secret')">
               <n-input
                 v-model:value="form.s3Secret"
                 type="password"
                 show-password-on="click"
-                :placeholder="form.s3SecretSet ? '已保存，留空则不修改' : '只在保存时提交，之后不再显示'"
+                :placeholder="form.s3SecretSet ? t('已保存，留空则不修改') : t('只在保存时提交，之后不再显示')"
               />
             </n-form-item>
             <div class="hint">
-              目录按路径、大小和修改时间增量上传到新的一代；数据库每次全量导出。密钥加密保存，不会回显。兼容阿里云 OSS 的 S3 接口。
+              {{ t('目录按路径、大小和修改时间增量上传到新的一代；数据库每次全量导出。密钥加密保存，不会回显。兼容阿里云 OSS 的 S3 接口。') }}
             </div>
           </template>
           <template v-else>
-            <n-form-item label="主机 host" path="rsyncHost">
-              <n-input v-model:value="form.rsyncHost" placeholder="rsync 目标主机" clearable />
+            <n-form-item :label="t('主机 host')" path="rsyncHost">
+              <n-input v-model:value="form.rsyncHost" :placeholder="t('rsync 目标主机')" clearable />
             </n-form-item>
-            <n-form-item label="用户 user" path="rsyncUser">
-              <n-input v-model:value="form.rsyncUser" placeholder="ssh 登录用户" clearable />
+            <n-form-item :label="t('用户 user')" path="rsyncUser">
+              <n-input v-model:value="form.rsyncUser" :placeholder="t('ssh 登录用户')" clearable />
             </n-form-item>
-            <n-form-item label="端口 port（可空默认 22）" path="rsyncPort">
+            <n-form-item :label="t('端口 port（可空默认 22）')" path="rsyncPort">
               <n-input-number
                 v-model:value="form.rsyncPort"
                 :min="1"
@@ -617,24 +625,24 @@ function handleError(e: unknown): void {
                 clearable
               />
             </n-form-item>
-            <n-form-item label="远程路径 path" path="rsyncPath">
-              <n-input v-model:value="form.rsyncPath" class="mono-input" placeholder="如 /backups/dugong" clearable />
+            <n-form-item :label="t('远程路径 path')" path="rsyncPath">
+              <n-input v-model:value="form.rsyncPath" class="mono-input" :placeholder="t('如 /backups/dugong')" clearable />
             </n-form-item>
           </template>
 
-          <n-form-item label="保留份数（1-100）" path="retentionCount">
+          <n-form-item :label="t('保留份数（1-100）')" path="retentionCount">
             <n-input-number v-model:value="form.retentionCount" :min="1" :max="100" class="port-input" />
           </n-form-item>
 
           <n-form-item
-            label="调度表达式"
+            :label="t('调度表达式')"
             path="scheduleCron"
             :feedback="serverErrors.scheduleCron ?? undefined"
           >
             <n-input
               v-model:value="form.scheduleCron"
               class="mono-input"
-              placeholder="五段式（分 时 日 月 周）"
+              :placeholder="t('五段式（分 时 日 月 周）')"
               clearable
             />
           </n-form-item>
@@ -645,15 +653,15 @@ function handleError(e: unknown): void {
           />
         </n-form>
         <div v-if="form.targetType === 'rsync'" class="hint footer-hint">
-          远程目标经 ssh 免密连接，面板不保存任何账号密码。
+          {{ t('远程目标经 ssh 免密连接，面板不保存任何账号密码。') }}
         </div>
       </n-spin>
 
       <template #footer>
         <div class="drawer-footer">
-          <n-button :disabled="submitting" @click="show = false">取消</n-button>
+          <n-button :disabled="submitting" @click="show = false">{{ t('取消') }}</n-button>
           <n-button type="primary" :disabled="!canSave" :loading="submitting" @click="onSave()">
-            保存
+            {{ t('保存') }}
           </n-button>
         </div>
       </template>

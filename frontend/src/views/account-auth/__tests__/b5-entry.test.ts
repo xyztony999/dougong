@@ -92,7 +92,7 @@ describe('② 会话来源悬浮（B5②，api D-12）', () => {
 
   it('渲染环：来源列 NTooltip 悬浮 userAgent 原文；null/空串仅显示地址（不渲染悬浮）', () => {
     expect(sessionListSource).toContain('NTooltip')
-    const render = sessionListSource.slice(sessionListSource.indexOf("title: '来源'"), sessionListSource.indexOf("title: '标记'"))
+    const render = sessionListSource.slice(sessionListSource.indexOf("title: t('来源')"), sessionListSource.indexOf("title: t('标记')"))
     expect(render).toContain("row.userAgent === null || row.userAgent === ''")
     expect(render).toContain('default: () => row.userAgent')
   })
@@ -100,7 +100,7 @@ describe('② 会话来源悬浮（B5②，api D-12）', () => {
   it('readonly 同视图：来源列在 base 列定义（admin 判断之前），两角色一致可见', () => {
     const baseIdx = sessionListSource.indexOf('const base: DataTableColumns<SessionListItem>')
     const adminIdx = sessionListSource.indexOf('if (authStore.isAdmin) {')
-    const srcIdx = sessionListSource.indexOf("title: '来源'")
+    const srcIdx = sessionListSource.indexOf("title: t('来源')")
     expect(baseIdx).toBeGreaterThanOrEqual(0)
     expect(srcIdx).toBeGreaterThan(baseIdx)
     expect(srcIdx).toBeLessThan(adminIdx)
@@ -122,7 +122,7 @@ describe('③ TOTP 绑定时间（B5③，api D-12）', () => {
   it('展示环：已启用时绑定时间本地时区展示；null 不显示（不虚构）', () => {
     expect(profileSource).toContain('v-if="totpConfirmedAt !== null"')
     expect(profileSource).toContain('绑定时间：')
-    expect(profileSource).toContain('{{ formatDateTime(totpConfirmedAt) }}')
+    expect(profileSource).toContain("t('绑定时间：{time}', { time: formatDateTime(totpConfirmedAt) })")
   })
 
   it('联动：绑定成功后重新拉取取得绑定时间；解绑后清空', () => {
@@ -140,13 +140,16 @@ describe('④ 审计动作码字典（W-01：tooltip 同源 + 筛选 filterable+
   })
 
   it('列 tooltip：字典内码渲染 NTooltip 释义；表外码原样显示动作码、不出 tooltip、不虚构', () => {
-    const col = auditListSource.slice(auditListSource.indexOf("title: '动作'"), auditListSource.indexOf("title: '对象'"))
+    const col = auditListSource.slice(auditListSource.indexOf("title: t('动作')"), auditListSource.indexOf("title: t('对象')"))
     expect(col).toContain('if (label === undefined) return h(\'span\', { class: \'mono\' }, row.action)')
     expect(col).toContain('default: () => label')
   })
 
   it('筛选项：字典全量作建议项（label=释义、value=码），NSelect filterable + tag', () => {
-    const select = auditListSource.slice(auditListSource.indexOf('label="动作"'), auditListSource.indexOf('label="对象类型"'))
+    const select = auditListSource.slice(
+      auditListSource.indexOf(":label=\"t('动作')\""),
+      auditListSource.indexOf(":label=\"t('对象类型')\"")
+    )
     expect(select).toMatch(/:filter="matchActionOption"/)
     expect(select).toMatch(/filterable/)
     expect(select).toMatch(/\n\s+tag\b/)

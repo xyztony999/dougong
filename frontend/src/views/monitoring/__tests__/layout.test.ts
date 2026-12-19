@@ -49,11 +49,11 @@ describe('监控概览 v1.3：三栏拆卡 + 概览自定义', () => {
   })
 
   it('③ 三栏拆卡：算力/存储与网络两张卡就位，网卡明细随迁 StorageNetworkCard', () => {
-    expect(computeSource).toContain('title="算力"')
+    expect(computeSource).toContain(":title=\"t('算力')\"")
     expect(computeSource).toContain('CPU')
     expect(computeSource).toContain('内存')
     expect(computeSource).toContain('负载')
-    expect(storageSource).toContain('title="存储与网络"')
+    expect(storageSource).toContain(":title=\"t('存储与网络')\"")
     expect(storageSource).toContain('磁盘容量')
     expect(storageSource).toContain('网卡明细')
     // 网卡明细的三态降级与 rowKey 随卡迁移（原 SnapshotCard 断言保持语义）
@@ -66,8 +66,8 @@ describe('监控概览 v1.3：三栏拆卡 + 概览自定义', () => {
     expect(customizerSource).toContain('draggable="true"')
     expect(customizerSource).toContain('@dragstart="onDragStart(i, $event)"')
     expect(customizerSource).toContain('@drop="onDrop(i)"')
-    expect(customizerSource).toContain('aria-label="上移"')
-    expect(customizerSource).toContain('aria-label="下移"')
+    expect(customizerSource).toContain(":aria-label=\"t('上移')\"")
+    expect(customizerSource).toContain(":aria-label=\"t('下移')\"")
     expect(customizerSource).toContain('store.applyLayout')
     expect(customizerSource).toContain('统计条模块入口')
     expect(customizerSource).toContain('width: 480px')

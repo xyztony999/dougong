@@ -14,45 +14,60 @@ import {
 } from '@/types/enums'
 import { formatDateTime } from '@/utils/format'
 import { packageNamesBrief } from './packageMeta'
+import { t } from '@/i18n'
 
 export const envTypeOptions: SelectOption[] = (Object.keys(ENV_TYPE) as EnvType[]).map((v) => ({
-  label: ENV_TYPE[v].label,
+  get label() {
+    return ENV_TYPE[v].label
+  },
   value: v
 }))
 
 export const statusOptions: SelectOption[] = (Object.keys(ENV_TASK_STATUS) as EnvTaskStatus[]).map(
   (v) => ({
-    label: ENV_TASK_STATUS[v].label,
+    get label() {
+      return ENV_TASK_STATUS[v].label
+    },
     value: v
   })
 )
 
 /** 「包任务」筛选的环境选项：只有提供包与扩展管理的三类环境（PageSpec 4.3.3） */
 export const packageEnvTypeOptions: SelectOption[] = (['php_fpm', 'python', 'node'] as const).map(
-  (v) => ({ label: ENV_TYPE[v].label, value: v })
+  (v) => ({
+    get label() {
+      return ENV_TYPE[v].label
+    },
+    value: v
+  })
 )
 
 export const packageManagerOptions: SelectOption[] = (
   Object.keys(PACKAGE_MANAGER) as PackageManager[]
-).map((v) => ({ label: PACKAGE_MANAGER[v].label, value: v }))
+).map((v) => ({
+  get label() {
+    return PACKAGE_MANAGER[v].label
+  },
+  value: v
+}))
 
 export function envTaskColumns(onDetail: (id: number) => void): DataTableColumns<EnvTaskItem> {
   return [
     { title: 'ID', key: 'id', width: 70 },
     {
-      title: '环境',
+      title: t('环境'),
       key: 'envType',
       width: 110,
       render: (row) => dictItem(ENV_TYPE, row.envType).label
     },
     {
-      title: '动作',
+      title: t('动作'),
       key: 'action',
       width: 90,
       render: (row) => dictItem(ENV_TASK_ACTION, row.action).label
     },
     {
-      title: '状态',
+      title: t('状态'),
       key: 'status',
       width: 110,
       render: (row) =>
@@ -63,7 +78,7 @@ export function envTaskColumns(onDetail: (id: number) => void): DataTableColumns
         )
     },
     {
-      title: '引导',
+      title: t('引导'),
       key: 'bootstrapStatus',
       width: 90,
       render: (row) => {
@@ -74,18 +89,18 @@ export function envTaskColumns(onDetail: (id: number) => void): DataTableColumns
         return h(NTooltip, { trigger: 'hover' }, { trigger: () => tag, default: () => row.bootstrapNote })
       }
     },
-    { title: '发起者', key: 'requestedBy', width: 100 },
-    { title: '发起时间', key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
-    { title: '结束时间', key: 'finishedAt', width: 170, render: (row) => formatDateTime(row.finishedAt) },
+    { title: t('发起者'), key: 'requestedBy', width: 100 },
+    { title: t('发起时间'), key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
+    { title: t('结束时间'), key: 'finishedAt', width: 170, render: (row) => formatDateTime(row.finishedAt) },
     {
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 80,
       render: (row) =>
         h(
           NButton,
           { size: 'small', text: true, type: 'primary', onClick: () => onDetail(row.id) },
-          { default: () => '详情' }
+          { default: () => t('详情') }
         )
     }
   ]
@@ -104,7 +119,7 @@ const MONO = { fontFamily: 'var(--dg-font-mono)' }
  *  包任务没有引导步骤；failed 行的状态 Tag 悬浮显示失败原因 */
 export function packageTaskColumns(onDetail: (id: number) => void): DataTableColumns<EnvPackageTaskItem> {
   return [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
       title: 'ID',
       key: 'id',
@@ -117,19 +132,19 @@ export function packageTaskColumns(onDetail: (id: number) => void): DataTableCol
         )
     },
     {
-      title: '环境',
+      title: t('环境'),
       key: 'envType',
       width: 100,
       render: (row) => dictItem(ENV_TYPE, row.envType).label
     },
     {
-      title: '管理器',
+      title: t('管理器'),
       key: 'manager',
       width: 100,
       render: (row) => dictItem(PACKAGE_MANAGER, row.manager).label
     },
     {
-      title: '包名',
+      title: t('包名'),
       key: 'packageNames',
       width: 180,
       render: (row) => {
@@ -138,18 +153,18 @@ export function packageTaskColumns(onDetail: (id: number) => void): DataTableCol
         return h(
           NTooltip,
           { trigger: 'hover' },
-          { trigger: () => text, default: () => row.packageNames.join('、') }
+          { trigger: () => text, default: () => row.packageNames.join(t('、')) }
         )
       }
     },
     {
-      title: '动作',
+      title: t('动作'),
       key: 'action',
       width: 90,
       render: (row) => dictItem(ENV_PACKAGE_TASK_ACTION, row.action).label
     },
     {
-      title: '状态',
+      title: t('状态'),
       key: 'status',
       width: 110,
       render: (row) => {
@@ -159,8 +174,8 @@ export function packageTaskColumns(onDetail: (id: number) => void): DataTableCol
         return h(NTooltip, { trigger: 'hover' }, { trigger: () => tag, default: () => row.error ?? '' })
       }
     },
-    { title: '发起者', key: 'requestedBy', width: 100 },
-    { title: '发起时间', key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
-    { title: '结束时间', key: 'finishedAt', width: 170, render: (row) => formatDateTime(row.finishedAt) }
+    { title: t('发起者'), key: 'requestedBy', width: 100 },
+    { title: t('发起时间'), key: 'createdAt', width: 170, render: (row) => formatDateTime(row.createdAt) },
+    { title: t('结束时间'), key: 'finishedAt', width: 170, render: (row) => formatDateTime(row.finishedAt) }
   ]
 }

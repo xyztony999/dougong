@@ -12,6 +12,7 @@ import { useMessage } from 'naive-ui'
 import { ApiError } from '@/api/http'
 import { useDockerStore } from '@/stores/docker'
 import { DK_ERROR_TEXT } from '@/types/docker'
+import { t } from '@/i18n'
 import LogFollowCard from './LogFollowCard.vue'
 
 const store = useDockerStore()
@@ -47,18 +48,18 @@ function onUpdateShow(v: boolean): void {
 <template>
   <n-drawer :show="show" :width="720" @update:show="onUpdateShow">
     <n-drawer-content
-      :title="`Compose 项目 ${target?.project ?? ''}`"
+      :title="t('Compose 项目 {project}', { project: target?.project ?? '' })"
       closable
     >
       <!-- 页头灰字 label 透传（R-13：与 daemon/CLI 互认，原值不翻译） -->
       <div class="meta">
-        工作目录：{{ target?.workingDir ?? '—' }} · 配置文件：{{ target?.configFile ?? '—' }}
+        {{ t('工作目录：{dir} · 配置文件：{file}', { dir: target?.workingDir ?? '—', file: target?.configFile ?? '—' }) }}
       </div>
       <!-- locatable=false：DK_015 语义降级提示 + 容器级兜底引导（PageSpec 5.2） -->
       <n-alert v-if="locatableFailed" type="warning" class="locate-alert">
-        工作目录或配置文件缺失，无法获取项目日志（可到容器页逐个查看）
+        {{ t('工作目录或配置文件缺失，无法获取项目日志（可到容器页逐个查看）') }}
       </n-alert>
-      <n-card size="small" title="日志" class="drawer-card">
+      <n-card size="small" :title="t('日志')" class="drawer-card">
         <log-follow-card :disabled="locatableFailed" />
       </n-card>
     </n-drawer-content>

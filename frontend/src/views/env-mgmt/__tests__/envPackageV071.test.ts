@@ -188,7 +188,7 @@ describe('③ 页签接入（profile.packageSupported 门控）', () => {
   it('「包与扩展」仅在 packageSupported === true 时渲染；首次进入才挂载、切走保留', () => {
     expect(detailSource).toContain("ref<'service' | 'settings' | 'files' | 'versions' | 'packages'>('service')")
     expect(detailSource).toMatch(
-      /<n-tab-pane\s+v-if="profile\?\.packageSupported === true"\s+name="packages"\s+tab="包与扩展"\s+display-directive="show:lazy"/
+      /<n-tab-pane\s+v-if="profile\?\.packageSupported === true"\s+name="packages"\s+:tab="t\('包与扩展'\)"\s+display-directive="show:lazy"/
     )
     expect(detailSource).toContain('<env-package-pane')
   })
@@ -233,13 +233,13 @@ describe('④ 安装弹窗（触发只开弹窗，确认才执行）', () => {
 describe('⑤ 升级 / 卸载（气泡确认才执行；命中警示走弹窗）', () => {
   it('升级：触发按钮无执行点，气泡确认（onPositiveClick）才调 doUpgrade → envPackageUpgrade', () => {
     expect(paneSource).toContain('{ onPositiveClick: () => void doUpgrade(row) }')
-    expect(paneSource).toContain('`将把 ${row.name} 升级到最新版本。`')
+    expect(paneSource).toContain("t('将把 {name} 升级到最新版本。', { name: row.name })")
     expect(setupFn(paneSource, 'async function doUpgrade(')).toContain('await envPackageUpgrade(')
   })
 
   it('卸载：未命中警示走气泡「将卸载 X。」；命中警示（服务端下发 warning）的按钮只打开弹窗', () => {
     expect(paneSource).toContain('{ onPositiveClick: () => void doUninstall([row.name]) }')
-    expect(paneSource).toContain('`将卸载 ${row.name}。`')
+    expect(paneSource).toContain("t('将卸载 {name}。', { name: row.name })")
     expect(paneSource).toContain('row.warning !== null')
     expect(paneSource).toContain('onClick: () => openUninstall([row.name])')
     const open = setupFn(paneSource, 'function openUninstall(')
@@ -261,7 +261,7 @@ describe('⑥ 批量卸载（上限 20）', () => {
     expect(PKG_BATCH_UNINSTALL_MAX).toBe(20)
     expect(paneTemplate).toContain(':disabled="overBatchMax || writeLocked"')
     expect(paneTemplate).toContain('@click="requestBatchUninstall"')
-    expect(paneTemplate).toContain('一次最多卸载 {{ PKG_BATCH_UNINSTALL_MAX }} 个包，请减少勾选')
+    expect(paneTemplate).toContain("{{ t('一次最多卸载 {max} 个包，请减少勾选', { max: PKG_BATCH_UNINSTALL_MAX }) }}")
     const req = setupFn(paneSource, 'function requestBatchUninstall(')
     expect(req).toContain('if (overBatchMax.value || writeLocked.value) return')
     expect(req).not.toContain('envPackageUninstall(')
@@ -285,7 +285,7 @@ describe('⑦ 只读角色（ADR-018 负空间）', () => {
     const guard = cols.indexOf('if (authStore.isAdmin) {')
     expect(guard).toBeGreaterThan(-1)
     expect(cols.indexOf("{ type: 'selection' }")).toBeGreaterThan(guard)
-    expect(cols.indexOf("title: '操作'")).toBeGreaterThan(guard)
+    expect(cols.indexOf("title: t('操作')")).toBeGreaterThan(guard)
   })
 
   it('「安装包」「卸载所选」条、未检出管理器的「安装」、PHP「重启服务」均 admin 专属渲染', () => {
@@ -336,7 +336,7 @@ describe('⑧ 在途任务（单一轮询、终态刷新边界）', () => {
     const resume = setupFn(paneSource, 'async function resumeInFlight(')
     expect(resume).toContain('await envPackageTaskList({ envType: props.envType, manager: mgr, pageSize: 20 })')
     expect(resume).toContain("data.items.find((t) => isTaskInFlight(t.status))")
-    expect(paneTemplate).toContain(':loading="listLoading" @click="enter">刷新</n-button>')
+    expect(paneTemplate).toContain(':loading="listLoading" @click="enter">{{ t(\'刷新\') }}</n-button>')
   })
 
   it('页面卸载清理：停包任务轮询并清详情（列表页与设置页都承载任务 Drawer）', () => {
@@ -442,7 +442,7 @@ describe('⑮ 视觉约定（沿用控制室主题轮与全仓惯例）', () => 
 
 describe('⑪ 指定版本（按需联网查询）', () => {
   it('「查看可用版本」才发起查询；包名不过白名单时按钮禁用', () => {
-    expect(paneTemplate).toContain(':disabled="!nameLocked && !nameValid" @click="loadVersions">查看可用版本</n-button>')
+    expect(paneTemplate).toContain(':disabled="!nameLocked && !nameValid" @click="loadVersions">{{ t(\'查看可用版本\') }}</n-button>')
     expect(setupFn(paneSource, 'async function loadVersions(')).toContain('await envPackageVersions(')
     // 清单与页签挂载都不预取版本
     expect(setupFn(paneSource, 'async function loadList(')).not.toContain('envPackageVersions(')
@@ -450,19 +450,19 @@ describe('⑪ 指定版本（按需联网查询）', () => {
   })
 
   it('查询失败 → 弹窗内「查不到可用版本」+ 原因 + 重试，不弹全局错误、不影响不指定版本直接安装', () => {
-    expect(setupFn(paneSource, 'async function loadVersions(')).toContain("versionsError.value = e instanceof ApiError ? reasonOf(e.data, '请稍后重试') : '请稍后重试'")
-    expect(paneTemplate).toContain('title="查不到可用版本"')
-    const seg = paneTemplate.slice(paneTemplate.indexOf('title="查不到可用版本"'))
-    expect(seg.slice(0, 400)).toContain('@click="loadVersions">重试</n-button>')
+    expect(setupFn(paneSource, 'async function loadVersions(')).toContain("versionsError.value = e instanceof ApiError ? reasonOf(e.data, t('请稍后重试')) : t('请稍后重试')")
+    expect(paneTemplate).toContain(':title="t(\'查不到可用版本\')"')
+    const seg = paneTemplate.slice(paneTemplate.indexOf(':title="t(\'查不到可用版本\')"'))
+    expect(seg.slice(0, 400)).toContain('@click="loadVersions">{{ t(\'重试\') }}</n-button>')
   })
 
   it('切换版本：必须选一个非当前版本才能确认；更旧版本弹窗内提示；标注取服务端 relation', () => {
     const can = setupFn(paneSource, 'const canConfirm = computed(')
     expect(can).toContain("installMode.value.kind === 'switch' && (installVersion.value === null || installVersion.value === currentVersion.value)")
     expect(paneSource).toContain("if (mode.kind === 'switch') void loadVersions()")
-    expect(paneTemplate).toContain("v-if=\"selectedVersion?.relation === 'older'\" class=\"field-warn\">注意：这一版比当前版本旧")
+    expect(paneTemplate).toContain("v-if=\"selectedVersion?.relation === 'older'\" class=\"field-warn\">{{ t('注意：这一版比当前版本旧') }}")
     expect(paneSource).toContain('const tag = versionRelationLabel(v.relation)')
-    expect(paneSource).toContain('`确认安装 ${installVersion.value}`')
+    expect(paneSource).toContain("t('确认安装 {version}', { version: installVersion.value })")
   })
 
   it('改包名后此前的版本查询结果作废（重新查询，不沿用别的包的版本）', () => {
@@ -475,7 +475,7 @@ describe('⑫ 错误分流（说人话）', () => {
   it('ENV_003 按 taskScope 区分「环境任务 / 包操作任务」并引导查看对应类型的任务', () => {
     const fn = setupFn(paneSource, 'function handleWriteError(')
     expect(fn).toContain("const scope = (e.data as Record<string, unknown> | null)?.taskScope")
-    expect(fn).toContain("'该环境已有包操作任务进行中' : '该环境已有环境任务进行中'")
+    expect(fn).toContain("t('该环境已有包操作任务进行中') : t('该环境已有环境任务进行中')")
     expect(fn).toContain("emit('view-task', taskId, kind)")
     // 设置页与列表页的环境级操作同样按作用域分流
     for (const [name, src] of [
@@ -483,18 +483,18 @@ describe('⑫ 错误分流（说人话）', () => {
       ['index', indexSource]
     ] as const) {
       expect(src, name).toContain("const kind = data?.taskScope === 'package' ? 'package' : 'env'")
-      expect(src, name).toContain("'该环境已有包操作任务进行中' : '该环境已有环境任务进行中'")
+      expect(src, name).toContain("t('该环境已有包操作任务进行中') : t('该环境已有环境任务进行中')")
       expect(src, name).not.toContain("message.error('该环境已有任务进行中')")
     }
   })
 
   it('ENV_011 / ENV_009 / ENV_004 / ENV_012 各自落位', () => {
     const fn = setupFn(paneSource, 'function handleWriteError(')
-    expect(fn).toContain("message.error('该包管理器已有任务进行中')")
+    expect(fn).toContain("message.error(t('该包管理器已有任务进行中'))")
     expect(fn).toContain("e.is('ENV_009') || e.is('ENV_001')")
-    expect(fn).toContain('`包管理器不可用：${reasonOf(e.data, \'未检出命令\')}`')
-    expect(fn).toContain("message.error('环境未安装')")
-    expect(fn).toContain("`包未安装：${name}`")
+    expect(fn).toContain("message.error(t('包管理器不可用：{reason}', { reason: reasonOf(e.data, t('未检出命令')) }))")
+    expect(fn).toContain("message.error(t('环境未安装'))")
+    expect(fn).toContain("t('包未安装：{name}', { name })")
     // 包未安装 → 提示并刷新清单
     const env12 = fn.slice(fn.indexOf("e.is('ENV_012')"))
     expect(env12.slice(0, 400)).toContain('void loadList()')
@@ -502,10 +502,10 @@ describe('⑫ 错误分流（说人话）', () => {
 
   it('ENV_009 → 页签内警示条 + 原因 + 写入口禁用；ENV_010 → 加载失败态 + 重试', () => {
     const load = setupFn(paneSource, 'async function loadList(')
-    expect(load).toContain("managerUnavailable.value = reasonOf(e.data, '包管理器不可用')")
-    expect(paneTemplate).toContain('v-else-if="managerUnavailable !== null" type="warning" class="pkg-alert" title="包管理器不可用"')
+    expect(load).toContain("managerUnavailable.value = reasonOf(e.data, t('包管理器不可用'))")
+    expect(paneTemplate).toContain('v-else-if="managerUnavailable !== null" type="warning" class="pkg-alert" :title="t(\'包管理器不可用\')"')
     expect(paneTemplate).toContain('{{ managerUnavailable }}')
-    expect(paneTemplate).toContain('v-else-if="listError !== null" status="error" title="包清单加载失败" :description="listError"')
+    expect(paneTemplate).toContain('v-else-if="listError !== null" status="error" :title="t(\'包清单加载失败\')" :description="listError"')
   })
 
   it('AUTH_012 字段级提示落在弹窗对应控件下方（不再重复弹提示）', () => {
@@ -520,8 +520,8 @@ describe('⑫ 错误分流（说人话）', () => {
 describe('⑬ 任务 Drawer（环境任务 / 包任务）', () => {
   it('顶部类型切换；默认「环境任务」，父组件经 v-model:kind 定位', () => {
     expect(drawerSource).toContain("const kind = defineModel<'env' | 'package'>('kind', { default: 'env' })")
-    expect(drawerTemplate).toContain('<n-tab-pane name="env" tab="环境任务">')
-    expect(drawerTemplate).toContain('<n-tab-pane name="package" tab="包任务">')
+    expect(drawerTemplate).toContain('<n-tab-pane name="env" :tab="t(\'环境任务\')">')
+    expect(drawerTemplate).toContain('<n-tab-pane name="package" :tab="t(\'包任务\')">')
     expect(drawerTemplate).toContain('<env-package-task-panel />')
     expect(drawerSource).toContain(`@update:value="onKindChange"`)
     expect(setupFn(drawerSource, 'function onKindChange(')).toContain('void store.loadPackageTasks(1)')
@@ -534,14 +534,14 @@ describe('⑬ 任务 Drawer（环境任务 / 包任务）', () => {
   })
 
   it('「包任务历史」入口直接定位到包任务', () => {
-    expect(paneTemplate).toContain('@click="emit(\'open-history\')">包任务历史</n-button>')
+    expect(paneTemplate).toContain('@click="emit(\'open-history\')">{{ t(\'包任务历史\') }}</n-button>')
     expect(detailSource).toContain(`@open-history="openTaskDrawer('package')"`)
     expect(setupFn(detailSource, 'function openTaskDrawer(')).toContain("const load = kind === 'package' ? store.loadPackageTasks(1) : store.loadTasks(1)")
   })
 
   it('包任务列表：序号 + ID 链接、管理器/包名列、无「引导」列；包名简写与目标版本后缀', () => {
     const cols = bodyOf(columnsSource, 'packageTaskColumns')
-    expect(cols).toContain("{ title: '序号', key: 'index', width: 60")
+    expect(cols).toContain("{ title: t('序号'), key: 'index', width: 60")
     expect(cols).toContain("title: 'ID'")
     expect(cols).toContain("dictItem(PACKAGE_MANAGER, row.manager).label")
     expect(cols).toContain("dictItem(ENV_PACKAGE_TASK_ACTION, row.action).label")

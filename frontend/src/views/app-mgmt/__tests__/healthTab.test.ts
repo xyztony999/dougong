@@ -64,16 +64,16 @@ describe('① api 层（v1.6 路径订正 + health 端点）', () => {
 
 describe('② 列表「健康」列（C6：两角色可见，只读同数据）', () => {
   it('健康列位于「自启」列之后、「依赖」列之前（PageSpec 列序）', () => {
-    const autoIdx = paneSource.indexOf("title: '开机自启'")
-    const healthIdx = paneSource.indexOf("title: '健康'")
-    const depsIdx = paneSource.indexOf("title: '依赖'")
+    const autoIdx = paneSource.indexOf("title: t('开机自启')")
+    const healthIdx = paneSource.indexOf("title: t('健康')")
+    const depsIdx = paneSource.indexOf("title: t('依赖')")
     expect(autoIdx).toBeGreaterThan(-1)
     expect(healthIdx).toBeGreaterThan(autoIdx)
     expect(healthIdx).toBeLessThan(depsIdx)
   })
 
   it('列渲染不按 isAdmin 守卫（readonly 同等可见）；配色与文案走 dict（不硬编码）', () => {
-    const col = paneSource.slice(paneSource.indexOf("title: '健康'"), paneSource.indexOf("title: '依赖'"))
+    const col = paneSource.slice(paneSource.indexOf("title: t('健康')"), paneSource.indexOf("title: t('依赖')"))
     expect(col).toContain('healthTagType(r.health.status)')
     expect(col).toContain('APP_HEALTH_STATUS')
     // isAdmin 只作为 tooltip 的角色参数出现（未配置时指路文案不同），不做渲染守卫
@@ -82,7 +82,7 @@ describe('② 列表「健康」列（C6：两角色可见，只读同数据）'
   })
 
   it('tooltip 内容源 healthTooltip（最近检查/耗时/原因/间隔；未配置按角色指路）', () => {
-    const col = paneSource.slice(paneSource.indexOf("title: '健康'"), paneSource.indexOf("title: '依赖'"))
+    const col = paneSource.slice(paneSource.indexOf("title: t('健康')"), paneSource.indexOf("title: t('依赖')"))
     expect(col).toContain('healthTooltip(r.health, isAdmin.value)')
     expect(metaSource).toContain('未配置健康检查——到运维抽屉「健康检查」页签设置')
     expect(metaSource).toContain('未配置健康检查，如需配置请联系管理员')
@@ -100,13 +100,13 @@ describe('③ 运维抽屉「健康检查」页签（admin 专属；readonly 负
   it('页签含当前状态区与配置表单三字段（健康地址/检查间隔/期望状态码）', () => {
     expect(paneTemplate).toContain('尚未配置健康检查。填写下方表单后点「保存并检查」。')
     expect(paneTemplate).toContain('http://127.0.0.1:8000/health')
-    expect(paneTemplate).toContain('label="检查间隔（秒）"')
-    expect(paneTemplate).toContain('label="期望状态码"')
+    expect(paneTemplate).toContain(":label=\"t('检查间隔（秒）')\"")
+    expect(paneTemplate).toContain(":label=\"t('期望状态码')\"")
     expect(paneTemplate).toContain('应用自己提供的健康检查地址，只能填本机地址（端口不限）')
   })
 
   it('异常时状态区说明「面板只做检查，不会自动重启应用」（⚠️A14 只检查不处置）', () => {
-    expect(paneTemplate).toContain('HEALTH_UNHEALTHY_NOTE')
+    expect(paneTemplate).toContain('healthUnhealthyNote()')
     expect(metaSource).toContain('面板只做检查，不会自动重启应用')
   })
 })
@@ -125,7 +125,7 @@ describe('④ 「保存并检查」（预校验→保存→响应直更→列表
     const fn = paneSource.slice(paneSource.indexOf('async function submitHealth'))
     expect(fn).toContain('healthView.value = out.health')
     expect(fn).toContain('await refresh()')
-    expect(fn).toMatch(/已保存，当前状态：/)
+    expect(fn).toContain('已保存，当前状态：{status}')
   })
 
   it('APP_017 按 data.field 定位内联显示 data.reason（其余走 errText 通道）', () => {
@@ -146,7 +146,7 @@ describe('④ 「保存并检查」（预校验→保存→响应直更→列表
 
 describe('⑤ 「关闭健康检查」（二次确认，确认类按钮不自带执行）', () => {
   it('NPopconfirm 包裹触发按钮，确认（positive-click）才执行 disableHealth', () => {
-    const idx = paneTemplate.indexOf('关闭健康检查</NButton>')
+    const idx = paneTemplate.indexOf("t('关闭健康检查')")
     expect(idx).toBeGreaterThan(-1)
     const seg = paneTemplate.slice(Math.max(0, idx - 700), idx + 300)
     expect(seg).toContain('<NPopconfirm')
@@ -162,7 +162,7 @@ describe('⑤ 「关闭健康检查」（二次确认，确认类按钮不自带
   })
 
   it('「关闭健康检查」仅已配置（healthEnabled）时渲染', () => {
-    const idx = paneTemplate.indexOf('关闭健康检查</NButton>')
+    const idx = paneTemplate.indexOf("t('关闭健康检查')")
     const seg = paneTemplate.slice(Math.max(0, idx - 700), idx)
     expect(seg).toContain('v-if="healthEnabled"')
   })

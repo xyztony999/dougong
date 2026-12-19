@@ -4,7 +4,8 @@
  * 非 ApiError / SVC_007 两形态（fail-shaped 与形态不符）/ SVC_006 / SVC_003 /
  * SVC_008 / SVC_001·004·005 参数非法兜底 / 未知码静默。
  */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 
 // http.ts 模块级 createDiscreteApi 依赖 DOM——以最小 ApiError 假体替换（仅用 instanceof + is()，file.test.ts 先例）
 vi.mock('@/api/http', () => {
@@ -27,6 +28,10 @@ vi.mock('@/api/http', () => {
 import { ApiError } from '@/api/http'
 import { isFailResult, routeActionError } from '@/views/service-mgmt/actionError'
 import type { ServiceUnitFailResult } from '@/types/service'
+
+afterEach(() => {
+  resetLang()
+})
 
 describe('routeActionError · 八分支分流', () => {
   it('非 ApiError（网络外的普通异常/undefined）→ silent', () => {
@@ -86,6 +91,22 @@ describe('routeActionError · 八分支分流', () => {
 
   it('未知码（如 AUTH_008，拦截器已提示）→ silent 不重复提示', () => {
     expect(routeActionError(new ApiError('AUTH_008', 'forbidden', null))).toEqual({ kind: 'silent' })
+  })
+
+  it('en-US：SVC_006/SVC_003/参数非法兜底文案随语言切换', () => {
+    setLang('en-US')
+    expect(routeActionError(new ApiError('SVC_006', 'timeout', null))).toEqual({
+      kind: 'warn',
+      text: 'The operation is still running. Refresh the list later to check the result'
+    })
+    expect(routeActionError(new ApiError('SVC_003', 'gone', null))).toEqual({
+      kind: 'warn-reload',
+      text: 'This service no longer exists (it may have been uninstalled)'
+    })
+    expect(routeActionError(new ApiError('SVC_002', 'bad param', null))).toEqual({
+      kind: 'error',
+      text: 'Invalid parameters'
+    })
   })
 })
 

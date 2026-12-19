@@ -15,6 +15,7 @@ import type { VNode } from 'vue'
 import { certDeployToPanel } from '@/api/panel'
 import { certList } from '@/api/site'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { CERT_STATUS, dictItem } from '@/types/enums'
 import {
   PANEL_CERT_INSTALL_TOAST,
@@ -75,12 +76,12 @@ async function onInstall(row: CertItem): Promise<void> {
   activeRow.value = row
   try {
     await certDeployToPanel({ certId: row.id })
-    message.success(PANEL_CERT_INSTALL_TOAST)
+    message.success(t(PANEL_CERT_INSTALL_TOAST))
     show.value = false
     emit('done')
   } catch (e) {
     if (e instanceof ApiError && e.is('CERT_001')) {
-      message.error('证书不存在，请刷新后重试')
+      message.error(t('证书不存在，请刷新后重试'))
       await load()
       return
     }
@@ -97,10 +98,10 @@ async function onInstall(row: CertItem): Promise<void> {
 
 const columns = computed<DataTableColumns<CertItem>>(() => [
   {
-    title: '证书',
+    title: t('证书'),
     key: 'primaryDomain',
     render: (row): VNode => {
-      const text = `${row.primaryDomain}（${certDomainsText(row.domains)}）`
+      const text = t('{domain}（{domains}）', { domain: row.primaryDomain, domains: certDomainsText(row.domains) })
       return h(NTooltip, null, {
         trigger: () => h('span', { class: 'cert-name' }, row.primaryDomain),
         default: () => text
@@ -108,7 +109,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => [
     }
   },
   {
-    title: '状态',
+    title: t('状态'),
     key: 'status',
     width: 96,
     render: (row) =>
@@ -119,13 +120,13 @@ const columns = computed<DataTableColumns<CertItem>>(() => [
       )
   },
   {
-    title: '有效期至',
+    title: t('有效期至'),
     key: 'notAfter',
     width: 150,
     render: (row) => formatDateTime(row.notAfter ?? null)
   },
   {
-    title: '操作',
+    title: t('操作'),
     key: 'actions',
     width: 92,
     render: (row) => {
@@ -139,20 +140,20 @@ const columns = computed<DataTableColumns<CertItem>>(() => [
           disabled: state.disabled || installing.value,
           loading: installing.value && activeRow.value?.id === row.id
         },
-        { default: () => '安装' }
+        { default: () => t('安装') }
       )
       const trigger =
         state.tooltip !== null
           ? h(NTooltip, null, {
               trigger: () => h('span', { class: 'btn-holder' }, [btn]),
-              default: () => state.tooltip
+              default: () => state.tooltip ?? ''
             })
           : btn
       // 确认类按钮不自带执行：点「安装」只弹确认框，确认后才发一个写请求
       return h(
         NPopconfirm,
         { onPositiveClick: () => void onInstall(row) },
-        { trigger: () => trigger, default: () => PANEL_INSTALL_ROW_CONFIRM_TEXT }
+        { trigger: () => trigger, default: () => t(PANEL_INSTALL_ROW_CONFIRM_TEXT) }
       )
     }
   }
@@ -163,16 +164,16 @@ const columns = computed<DataTableColumns<CertItem>>(() => [
   <n-modal
     :show="show"
     preset="card"
-    title="安装已有证书"
+    :title="t('安装已有证书')"
     style="width: 600px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
     <n-alert v-if="unboundHint" type="info" :closable="false" class="hint-alert">
-      {{ PANEL_INSTALL_NO_BIND_HINT }}
+      {{ t(PANEL_INSTALL_NO_BIND_HINT) }}
     </n-alert>
     <p v-else class="hint">
-      面板已绑定域名 {{ bindDomain }}。只有覆盖该域名且状态为有效或即将到期的证书可以安装。
+      {{ t('面板已绑定域名 {domain}。只有覆盖该域名且状态为有效或即将到期的证书可以安装。', { domain: bindDomain ?? '' }) }}
     </p>
     <n-data-table
       :columns="columns"
@@ -182,12 +183,12 @@ const columns = computed<DataTableColumns<CertItem>>(() => [
       size="small"
     >
       <template #empty>
-        <n-empty description="没有可安装的证书（仅有效或即将到期的证书可安装）" class="empty" />
+        <n-empty :description="t('没有可安装的证书（仅有效或即将到期的证书可安装）')" class="empty" />
       </template>
     </n-data-table>
     <template #footer>
       <div class="footer">
-        <n-button :disabled="installing" @click="show = false">关闭</n-button>
+        <n-button :disabled="installing" @click="show = false">{{ t('关闭') }}</n-button>
       </div>
     </template>
   </n-modal>

@@ -31,6 +31,7 @@ import {
   rootTrashFallbackText,
   siteDeleteWarningNotice
 } from '@/types/site'
+import { t } from '@/i18n'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
@@ -145,17 +146,19 @@ async function submitDelete(): Promise<void> {
     close()
     emit('done')
     // 结果呈现（PageSpec 4.1）：toast + 常驻 warnings 提示（不静默）+ 回收站/文件管理引导
-    let toast = '站点已删除'
-    if (data.releasedCerts.length > 0) toast += `，已解除 ${data.releasedCerts.length} 张证书的部署关系`
+    let toast = t('站点已删除')
+    if (data.releasedCerts.length > 0)
+      toast += t('，已解除 {n} 张证书的部署关系', { n: data.releasedCerts.length })
     if (data.rootTrashed) {
-      toast += '，网站根目录已移入回收站'
+      toast += t('，网站根目录已移入回收站')
       message.success(toast)
       dialog.success({
-        title: '网站根目录已移入回收站',
-        content:
-          '可在文件管理的回收站中找到并还原（来源显示为「站点管理 · ' +
-          `${primaryDomain.value}」）。若该目录不在文件管理的管理范围内，还原前需要先在那里调整管理范围。`,
-        positiveText: '前往文件管理的回收站',
+        title: t('网站根目录已移入回收站'),
+        content: t(
+          '可在文件管理的回收站中找到并还原（来源显示为「站点管理 · {domain}」）。若该目录不在文件管理的管理范围内，还原前需要先在那里调整管理范围。',
+          { domain: primaryDomain.value }
+        ),
+        positiveText: t('前往文件管理的回收站'),
         onPositiveClick: () => {
           void router.push('/files/trash')
         }
@@ -169,17 +172,19 @@ async function submitDelete(): Promise<void> {
       const trashFailed = data.warnings.some((w) => w.kind === 'root_trash_failed')
       if (trashFailed) {
         dialog.warning({
-          title: '网站根目录仍在原位置',
-          content:
-            '站点已删除，但网站根目录未能移入回收站。可到文件管理中手动处理该目录。',
-          positiveText: '前往文件管理',
+          title: t('网站根目录仍在原位置'),
+          content: t('站点已删除，但网站根目录未能移入回收站。可到文件管理中手动处理该目录。'),
+          positiveText: t('前往文件管理'),
           onPositiveClick: () => {
             void router.push('/files')
           }
         })
       }
     }
-    message.info(`删除前的配置文件备份在 ${data.backupFile}`, { duration: 8000, closable: true })
+    message.info(t('删除前的配置文件备份在 {path}', { path: data.backupFile }), {
+      duration: 8000,
+      closable: true
+    })
   } catch (e) {
     if (!(e instanceof ApiError)) return
     if (e.is('SITE_003')) {
@@ -191,16 +196,16 @@ async function submitDelete(): Promise<void> {
     if (e.is('SITE_004')) {
       // 配置已删除且不回滚、根目录未处理：弹窗保持，确认禁用（清空输入），提供手动重载入口
       reloadFailed.value = true
-      reloadFailedOutput.value = fieldOfString(e.data, 'output') ?? '（无输出）'
+      reloadFailedOutput.value = fieldOfString(e.data, 'output') ?? t('（无输出）')
       confirmInput.value = ''
-      message.warning('配置文件已删除，但 nginx 重载失败：网站根目录未移入回收站，仍在原位置', {
+      message.warning(t('配置文件已删除，但 nginx 重载失败：网站根目录未移入回收站，仍在原位置'), {
         duration: 0,
         closable: true
       })
       return
     }
     if (e.is('SITE_002')) {
-      message.error('站点不存在（可能已被删除），请刷新列表')
+      message.error(t('站点不存在（可能已被删除），请刷新列表'))
       close()
       emit('done')
       return
@@ -235,7 +240,7 @@ async function reloadNginx(): Promise<void> {
   try {
     await nginxReload()
     reloadFailed.value = false
-    message.success('nginx 已重载；网站根目录仍在原位置，可到文件管理中处理该目录')
+    message.success(t('nginx 已重载；网站根目录仍在原位置，可到文件管理中处理该目录'))
     emit('done')
   } catch (err) {
     if (err instanceof ApiError && err.is('SITE_004')) {
@@ -259,11 +264,11 @@ async function submitUnmanage(): Promise<void> {
     await siteUnmanage(siteId)
     close()
     emit('done')
-    message.success('已移出管理，可随时在「已移出的站点」中恢复')
+    message.success(t('已移出管理，可随时在「已移出的站点」中恢复'))
   } catch (e) {
     if (!(e instanceof ApiError)) return
     if (e.is('SITE_002')) {
-      message.error('站点不存在（可能已被删除），请刷新列表')
+      message.error(t('站点不存在（可能已被删除），请刷新列表'))
       close()
       emit('done')
       return
@@ -289,8 +294,8 @@ async function submitUnmanage(): Promise<void> {
     preset="card"
     :title="
       action === 'unmanage'
-        ? `移出管理 ${primaryDomain}`
-        : `删除站点 ${primaryDomain}`
+        ? t('移出管理 {domain}', { domain: primaryDomain })
+        : t('删除站点 {domain}', { domain: primaryDomain })
     "
     style="width: 560px"
     :mask-closable="false"
@@ -298,30 +303,39 @@ async function submitUnmanage(): Promise<void> {
   >
     <n-spin v-if="previewLoading && preview === null" class="preview-spin" size="small" />
     <div v-else-if="previewFailed" class="preview-failed">
-      <n-alert type="warning" :show-icon="true">获取预检信息失败，请重试。</n-alert>
+      <n-alert type="warning" :show-icon="true">{{ t('获取预检信息失败，请重试。') }}</n-alert>
       <div class="actions-row">
-        <n-button size="small" @click="loadPreview">重试</n-button>
+        <n-button size="small" @click="loadPreview">{{ t('重试') }}</n-button>
       </div>
     </div>
     <template v-else-if="preview !== null && action === 'delete'">
       <!-- 警示一 -->
       <n-alert type="warning" :show-icon="true">
-        将删除配置文件 <span class="mono">{{ preview.sourceFile }}</span> 并重载 nginx，站点
-        {{ primaryDomain }} 将立即无法访问。证书的部署关系会一并解除，证书本身保留。
+        {{ t('将删除配置文件') }}
+        <span class="mono">{{ preview.sourceFile }}</span>
+        {{
+          t(
+            '并重载 nginx，站点 {domain} 将立即无法访问。证书的部署关系会一并解除，证书本身保留。',
+            { domain: primaryDomain }
+          )
+        }}
         <template v-if="preview.deployedCerts.length > 0">
-          （将解除 {{ preview.deployedCerts.length }} 张面板证书的部署关系）
+          {{ t('（将解除 {n} 张面板证书的部署关系）', { n: preview.deployedCerts.length }) }}
         </template>
       </n-alert>
 
       <!-- 不可删除情形：配置文件内还有其他站点（预检即呈现，确认禁用） -->
       <template v-if="preview.fileShared">
         <n-alert type="error" :show-icon="true" class="section">
-          该配置文件内还包含其他站点：{{ preview.otherSites.map((s) => s.serverNames.join(', ')).join('、') }}
-          ，不能整文件删除。
+          {{
+            t('该配置文件内还包含其他站点：{sites} ，不能整文件删除。', {
+              sites: preview.otherSites.map((s) => s.serverNames.join(', ')).join(t('、'))
+            })
+          }}
         </n-alert>
         <div class="actions-row">
           <n-button size="small" type="warning" @click="emit('go-source', preview.siteId)">
-            去源码编辑拆分
+            {{ t('去源码编辑拆分') }}
           </n-button>
         </div>
       </template>
@@ -330,13 +344,12 @@ async function submitUnmanage(): Promise<void> {
         <!-- SITE_004 后置面板：配置已删、重载失败 -->
         <template v-if="reloadFailed">
           <n-alert type="error" :show-icon="true" class="section">
-            配置文件已删除，但 nginx 重载失败：网站根目录未移入回收站，仍在原位置。请先重载
-            nginx，再到文件管理中处理该目录。
+            {{ t('配置文件已删除，但 nginx 重载失败：网站根目录未移入回收站，仍在原位置。请先重载 nginx，再到文件管理中处理该目录。') }}
             <pre class="mono output">{{ reloadFailedOutput }}</pre>
           </n-alert>
           <div class="actions-row">
             <n-button size="small" type="primary" :loading="reloading" @click="reloadNginx">
-              重载 nginx
+              {{ t('重载 nginx') }}
             </n-button>
           </div>
         </template>
@@ -346,24 +359,23 @@ async function submitUnmanage(): Promise<void> {
           <div class="root-switch">
             <n-switch v-model:value="trashRoot" size="small" :disabled="goTrashDisabled" />
             <span>
-              同时把网站根目录
-              <span class="mono">{{ preview.root ?? '（无）' }}</span>
-              移入回收站
+              {{ t('同时把网站根目录') }}
+              <span class="mono">{{ preview.root ?? t('（无）') }}</span>
+              {{ t('移入回收站') }}
             </span>
           </div>
           <div v-if="goTrashDisabled" class="root-reason">{{ rootTrashDisabledReason }}</div>
           <div v-else class="root-hint">
-            网站根目录（含全部内容）将移入文件管理的回收站，之后可在文件管理的回收站中还原；
-            若网站根目录不在文件管理的管理范围内，还原前需要先在那里调整管理范围。
+            {{ t('网站根目录（含全部内容）将移入文件管理的回收站，之后可在文件管理的回收站中还原； 若网站根目录不在文件管理的管理范围内，还原前需要先在那里调整管理范围。') }}
           </div>
         </div>
       </template>
 
       <!-- 操作锁定：输入主域名解锁（SITE_004 后清空输入=确认禁用直到重新输入） -->
-      <n-form-item label="确认操作" class="confirm-row">
+      <n-form-item :label="t('确认操作')" class="confirm-row">
         <n-input
           v-model:value="confirmInput"
-          :placeholder="`输入 ${primaryDomain} 以确认`"
+          :placeholder="t('输入 {domain} 以确认', { domain: primaryDomain })"
           @keydown.enter.prevent
         />
       </n-form-item>
@@ -371,17 +383,22 @@ async function submitUnmanage(): Promise<void> {
 
     <template v-else-if="preview !== null && action === 'unmanage'">
       <n-alert type="info" :show-icon="true">
-        移出后，这个站点不再出现在面板里，但它的配置文件、证书和运行状态都不会变化，nginx
-        也不会重新加载。你可以随时把它重新加回来。
+        {{ t('移出后，这个站点不再出现在面板里，但它的配置文件、证书和运行状态都不会变化，nginx 也不会重新加载。你可以随时把它重新加回来。') }}
       </n-alert>
       <!-- 不可移出情形：仍部署着面板证书（预检即呈现，确认禁用） -->
       <template v-if="preview.unmanageBlocked">
         <n-alert type="warning" :show-icon="true" class="section">
-          该站点仍在使用面板签发的证书：{{ preview.deployedCerts.map((c) => c.primaryDomain).join('、') }}。
-          移出后这些证书会失去引用保护，可能被误删导致站点 HTTPS 中断，请先解除部署。
+          {{
+            t(
+              '该站点仍在使用面板签发的证书：{domains}。 移出后这些证书会失去引用保护，可能被误删导致站点 HTTPS 中断，请先解除部署。',
+              {
+                domains: preview.deployedCerts.map((c) => c.primaryDomain).join(t('、'))
+              }
+            )
+          }}
         </n-alert>
         <div class="actions-row">
-          <n-button size="small" type="warning" @click="emit('go-certificates')">去证书页</n-button>
+          <n-button size="small" type="warning" @click="emit('go-certificates')">{{ t('去证书页') }}</n-button>
         </div>
       </template>
       <div class="mono muted file-line">{{ preview.sourceFile }}</div>
@@ -389,7 +406,7 @@ async function submitUnmanage(): Promise<void> {
 
     <template #footer>
       <div class="footer">
-        <n-button @click="close">取消</n-button>
+        <n-button @click="close">{{ t('取消') }}</n-button>
         <n-button
           v-if="action === 'delete'"
           type="error"
@@ -397,7 +414,7 @@ async function submitUnmanage(): Promise<void> {
           :disabled="!deleteUnlocked || preview?.fileShared === true || reloadFailed || submitting"
           @click="submitDelete"
         >
-          确认删除
+          {{ t('确认删除') }}
         </n-button>
         <n-button
           v-else-if="action === 'unmanage'"
@@ -406,16 +423,16 @@ async function submitUnmanage(): Promise<void> {
           :disabled="preview?.unmanageBlocked === true || submitting"
           @click="submitUnmanage"
         >
-          确认移出
+          {{ t('确认移出') }}
         </n-button>
-        <n-button v-else :disabled="true">确认</n-button>
+        <n-button v-else :disabled="true">{{ t('确认') }}</n-button>
       </div>
     </template>
 
     <!-- SITE_003 回滚 diff 弹窗（删除未完成，配置已恢复到删除前；根目录未触动） -->
     <rollback-diff-modal
       :data="rollback"
-      title="删除未完成：nginx -t 校验未通过"
+      :title="t('删除未完成：nginx -t 校验未通过')"
       @close="rollback = null"
     />
   </n-modal>

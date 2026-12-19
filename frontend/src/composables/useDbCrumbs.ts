@@ -12,6 +12,7 @@ import { computed, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { useDbStore } from '@/stores/database'
+import { t } from '@/i18n'
 import { DB_ENGINE } from '@/types/enums'
 import type { DbInstanceItem } from '@/types/database'
 
@@ -66,17 +67,20 @@ function identityOf(
 export function buildDbCrumbs(input: DbCrumbInput): DbCrumb[] {
   const { routeName, instanceId, instance } = input
   if (routeName === 'db-list') {
-    return [{ label: '数据库', path: null }]
+    return [{ label: t('数据库'), path: null }]
   }
   const segment = DB_MANAGE_ROUTES[routeName] ?? DB_BROWSE_ROUTES[routeName]
   if (segment === undefined) return []
 
-  const root: DbCrumb = { label: '数据库', path: '/databases' }
+  const root: DbCrumb = { label: t('数据库'), path: '/databases' }
   const engineLabel =
     instance !== null ? DB_ENGINE[instance.engine].label : SEGMENT_ENGINE_LABEL[segment]
   const managePath = `/databases/${segment}/${instanceId}`
   const manageCrumb: DbCrumb = {
-    label: `${engineLabel} 管理·${identityOf(instance, instanceId)}`,
+    label: t('{engine} 管理·{identity}', {
+      engine: engineLabel,
+      identity: identityOf(instance, instanceId)
+    }),
     path: null
   }
 

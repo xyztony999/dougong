@@ -33,6 +33,7 @@ import {
   loadedTag,
   otherLoadedDirsNotice
 } from '@/types/site'
+import { t } from '@/i18n'
 import { formatTime } from '@/utils/format'
 import { siteActionError } from './errors'
 import RollbackDiffModal from './components/RollbackDiffModal.vue'
@@ -49,10 +50,12 @@ const dialog = useDialog()
 
 /** ---- 查询条件（api site/list 唯一真实参数 enabled——不虚构关键字搜索） ---- */
 
-const enabledOptions: SelectOption[] = (Object.keys(SITE_ENABLED) as SiteEnabled[]).map((v) => ({
-  label: SITE_ENABLED[v].label,
-  value: v
-}))
+const enabledOptions = computed<SelectOption[]>(() =>
+  (Object.keys(SITE_ENABLED) as SiteEnabled[]).map((v) => ({
+    label: SITE_ENABLED[v].label,
+    value: v
+  }))
+)
 
 const enabledFilter = computed<SiteEnabled | null>({
   get: () => store.enabledFilter,
@@ -132,7 +135,7 @@ const reloading = ref(false)
 function handleWriteError(e: unknown): void {
   if (!(e instanceof ApiError)) return
   if (e.is('SITE_002')) {
-    message.error('站点不存在（可能已被面板外改动）')
+    message.error(t('站点不存在（可能已被面板外改动）'))
     void store.loadList()
     return
   }
@@ -147,7 +150,7 @@ function handleWriteError(e: unknown): void {
   if (info.output !== undefined) {
     dialog.error({
       title: info.text,
-      content: `${info.output}\n（配置已保留，请检查环境后重试）`
+      content: t('{output}\n（配置已保留，请检查环境后重试）', { output: info.output })
     })
   } else {
     message.error(info.text)
@@ -164,7 +167,7 @@ async function onToggle(row: SiteListItem, target: boolean): Promise<void> {
       else await siteDisable(b.siteId)
     }
     message.success(
-      target ? '站点已启用并生效' : '站点已停用（配置与证书引用已保留，停用≠删除）'
+      target ? t('站点已启用并生效') : t('站点已停用（配置与证书引用已保留，停用≠删除）')
     )
     void store.loadList() // 投影实况对齐（D-01）
   } catch (e) {
@@ -178,13 +181,16 @@ async function onReloadNginx(): Promise<void> {
   reloading.value = true
   try {
     await nginxReload()
-    message.success('nginx 已平滑重载')
+    message.success(t('nginx 已平滑重载'))
   } catch (e) {
     if (e instanceof ApiError && e.is('SITE_004')) {
-      const output = fieldOfString(e.data, 'output') ?? '（无输出）'
+      const output = fieldOfString(e.data, 'output') ?? t('（无输出）')
       dialog.error({
-        title: '重载失败：配置已保留',
-        content: `${output}\n（nginx -t 已通过，重载失败多为环境性原因，请检查环境后重试）`
+        title: t('重载失败：配置已保留'),
+        content: t(
+        '{output}\n（nginx -t 已通过，重载失败多为环境性原因，请检查环境后重试）',
+        { output }
+      )
       })
       return
     }
@@ -202,7 +208,7 @@ function certCell(row: SiteListItem): VNode {
   const certStatus = row.certStatus
   const inner: VNode =
     certRef === null
-      ? h(NTag, { size: 'small', bordered: false }, { default: () => '无引用' })
+      ? h(NTag, { size: 'small', bordered: false }, { default: () => t('无引用') })
       : certStatus !== undefined && row.certId !== undefined
         ? h(
             NTag,
@@ -212,7 +218,7 @@ function certCell(row: SiteListItem): VNode {
         : h(
             NTag,
             { type: 'warning', size: 'small', bordered: false },
-            { default: () => '未托管' }
+            { default: () => t('未托管') }
           )
   if (certRef !== null) {
     return h(NTooltip, null, {
@@ -231,14 +237,15 @@ function originCell(row: SiteListItem): VNode {
   ]
   if (row.origin === 'panel' && row.legacy) {
     tags.push(
-      h(NTag, { size: 'small', bordered: true }, { default: () => '旧版建站' })
+      h(NTag, { size: 'small', bordered: true }, { default: () => t('旧版建站') })
     )
   }
   const tips: string[] = []
   if (row.origin === 'panel' && row.legacy) {
-    tips.push('该站点由早期版本的面板创建，配置文件中没有面板标记')
+    tips.push(t('该站点由早期版本的面板创建，配置文件中没有面板标记'))
   }
-  if (row.siteType !== null) tips.push(`站点类型：${dictItem(SITE_TYPE, row.siteType).label}`)
+  if (row.siteType !== null)
+    tips.push(t('站点类型：{type}', { type: dictItem(SITE_TYPE, row.siteType).label }))
   if (tips.length === 0) return h('span', { class: 'origin-tags' }, tags)
   return h(NTooltip, null, {
     trigger: () => h('span', { class: 'origin-tags' }, tags),
@@ -255,29 +262,29 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
       type: 'expand',
       renderExpand: (row) =>
         h('div', { class: 'block-list' }, [
-          h('div', { class: 'block-list-hint' }, '点击某一块可在详情中查看并操作该块'),
+          h('div', { class: 'block-list-hint' }, t('点击某一块可在详情中查看并操作该块')),
           ...row.blocks.map((b) =>
             h(
               'div',
               {
                 class: 'block-row block-row--clickable',
                 role: 'button',
-                title: '查看这一块',
+                title: t('查看这一块'),
                 onClick: () => openDetailBySiteId(b.siteId)
               },
               [
                 h('span', { class: 'block-mono' }, b.siteId),
-                h('span', null, `监听 ${b.listen.join(' / ')}`),
-                h('span', null, b.enabled === 'enabled' ? '启用' : '停用'),
-                h('span', null, b.certRef ?? '无证书引用')
+                h('span', null, t('监听 {listen}', { listen: b.listen.join(' / ') })),
+                h('span', null, b.enabled === 'enabled' ? t('启用') : t('停用')),
+                h('span', null, b.certRef ?? t('无证书引用'))
               ]
             )
           )
         ])
     },
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '主域名',
+      title: t('主域名'),
       key: 'serverNames',
       width: 220,
       fixed: 'left',
@@ -300,7 +307,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
       }
     },
     {
-      title: '全部域名',
+      title: t('全部域名'),
       key: 'allNames',
       width: 200,
       render: (row) => {
@@ -310,29 +317,29 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
       }
     },
     {
-      title: '监听',
+      title: t('监听'),
       key: 'listen',
       width: 140,
       /** v1.2 聚合合并呈现（D-17：如「80 / 443 ssl」；块级明细经行展开） */
       render: (row) => row.listen.join(' / ')
     },
     {
-      title: '根目录',
+      title: t('根目录'),
       key: 'root',
       width: 180,
       ellipsis: { tooltip: true },
       render: (row) => row.root
     },
-    { title: '证书', key: 'cert', width: 120, render: (row) => certCell(row) },
+    { title: t('证书'), key: 'cert', width: 120, render: (row) => certCell(row) },
     {
-      title: '反向代理上游',
+      title: t('反向代理上游'),
       key: 'upstream',
       width: 180,
       ellipsis: { tooltip: true },
       render: (row) => row.proxy?.upstream ?? '—'
     },
     {
-      title: '启停',
+      title: t('启停'),
       key: 'enabled',
       width: 90,
       render: (row) =>
@@ -343,13 +350,13 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
         )
     },
     {
-      title: '来源',
+      title: t('来源'),
       key: 'origin',
       width: 130,
       render: (row) => originCell(row)
     },
     {
-      title: '来源文件',
+      title: t('来源文件'),
       key: 'sourceFile',
       width: 200,
       ellipsis: { tooltip: true },
@@ -358,7 +365,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 260,
       fixed: 'right',
@@ -375,9 +382,9 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
                     h(
                       NButton,
                       { size: 'small', type: 'warning', ghost: true },
-                      { default: () => '停用' }
+                      { default: () => t('停用') }
                     ),
-                  default: () => '确认停用？保留配置与证书引用，停用≠删除。'
+                  default: () => t('确认停用？保留配置与证书引用，停用≠删除。')
                 }
               )
             : h(
@@ -385,8 +392,8 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
                 { onPositiveClick: () => void onToggle(row, true) },
                 {
                   trigger: () =>
-                    h(NButton, { size: 'small', type: 'primary', ghost: true }, { default: () => '启用' }),
-                  default: () => '确认启用该站点？将还原 server 块并重载生效。'
+                    h(NButton, { size: 'small', type: 'primary', ghost: true }, { default: () => t('启用') }),
+                  default: () => t('确认启用该站点？将还原 server 块并重载生效。')
                 }
               )
         )
@@ -397,18 +404,18 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
               size: 'small',
               onClick: () => void router.push(`/sites/${encodeURIComponent(row.blocks[0]?.siteId ?? '')}/source`)
             },
-            { default: () => '源码编辑' }
+            { default: () => t('源码编辑') }
           )
         )
         buttons.push(
-          h(NButton, { size: 'small', onClick: () => openDetail(row, true) }, { default: () => '日志' })
+          h(NButton, { size: 'small', onClick: () => openDetail(row, true) }, { default: () => t('日志') })
         )
         // v1.4 终点动作折叠进「更多 ▾」：按站点来源只渲染一项（panel→删除站点 /
         // existing→移出管理）；点击仅打开对应弹窗（入口不自带执行，D-25/D-26）
         const terminalOption =
           row.origin === 'panel'
-            ? { key: 'delete', label: '删除站点' }
-            : { key: 'unmanage', label: '移出管理' }
+            ? { key: 'delete', label: t('删除站点') }
+            : { key: 'unmanage', label: t('移出管理') }
         buttons.push(
           h(
             NDropdown,
@@ -421,7 +428,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
             },
             {
               default: () =>
-                h(NButton, { size: 'small' }, { default: () => '更多' })
+                h(NButton, { size: 'small' }, { default: () => t('更多') })
             }
           )
         )
@@ -444,7 +451,7 @@ const createShow = ref(false)
 
 /** nginx 可用性空态文案：SITE_012 data.reason 如实呈现（不虚构列表） */
 const nginxUnavailableReason = computed(() =>
-  !store.nginxAvailable ? 'nginx 未检出或无法执行 nginx -t。' : ''
+  !store.nginxAvailable ? t('nginx 未检出或无法执行 nginx -t。') : ''
 )
 
 onMounted(() => {
@@ -456,11 +463,11 @@ onMounted(() => {
   <div class="page">
     <!-- 空态引导卡（SITE_012 语义；隐藏工具栏与筛选区，R-15 发现哲学） -->
     <n-card v-if="store.loaded && !store.nginxAvailable" size="small">
-      <n-empty description="未检出 nginx，无可接管站点" class="empty">
+      <n-empty :description="t('未检出 nginx，无可接管站点')" class="empty">
         <template #extra>
           <div class="empty-hint">
             {{ nginxUnavailableReason }}
-            在本机安装并启动 nginx 后，重新进入本页会自动识别已有站点。
+            {{ t('在本机安装并启动 nginx 后，重新进入本页会自动识别已有站点。') }}
           </div>
           <!-- v1.4：已移出的站点入口照常可见（清单属查看类，检测/登记不依赖 nginx 二进制） -->
           <n-button
@@ -470,7 +477,7 @@ onMounted(() => {
             class="empty-unmanaged"
             @click="unmanagedShow = true"
           >
-            已移出的站点 ({{ store.unmanagedItems.length }})
+            {{ t('已移出的站点 ({n})', { n: store.unmanagedItems.length }) }}
           </n-button>
         </template>
       </n-empty>
@@ -505,46 +512,48 @@ onMounted(() => {
             clearable
             :options="enabledOptions"
             class="ctrl-enabled"
-            placeholder="启停状态（空=全部）"
+            :placeholder="t('启停状态（空=全部）')"
           />
-          <n-button type="primary" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
+          <n-button type="primary" :loading="store.listLoading" @click="store.loadList()">{{ t('刷新') }}</n-button>
           <div class="spacer"></div>
           <n-tooltip v-if="authStore.isAdmin && createBlocked" placement="bottom">
             <template #trigger>
               <!-- disabled 按钮不冒发鼠标事件，tooltip 触发器外包一层 span -->
               <span class="blocked-wrap">
-                <n-button type="primary" :disabled="createBlocked">新建站点</n-button>
+                <n-button type="primary" :disabled="createBlocked">{{ t('新建站点') }}</n-button>
               </span>
             </template>
-            nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点
+            {{ t('nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点') }}
           </n-tooltip>
           <n-button v-else-if="authStore.isAdmin" type="primary" @click="createShow = true">
-            新建站点
+            {{ t('新建站点') }}
           </n-button>
           <n-popconfirm v-if="authStore.isAdmin" @positive-click="onReloadNginx">
             <template #trigger>
-              <n-button :loading="reloading">重载 nginx</n-button>
+              <n-button :loading="reloading">{{ t('重载 nginx') }}</n-button>
             </template>
-            将平滑重载 nginx 使配置生效。
+            {{ t('将平滑重载 nginx 使配置生效。') }}
           </n-popconfirm>
         </div>
       </n-card>
 
       <!-- duplicates[]：同域名多文件重复定义提醒（D-03，接管不破坏） -->
       <n-card v-if="store.duplicates.length > 0" size="small">
-        <n-alert type="warning" title="检测到同域名多文件重复定义" :show-icon="true">
+        <n-alert type="warning" :title="t('检测到同域名多文件重复定义')" :show-icon="true">
           <div v-for="(dup, i) in store.duplicates" :key="i" class="dup-row">
-            {{ dup.serverNames.join(', ') }}（{{ dup.listen.join(', ') }}）：
-            <span class="cell-mono">{{ dup.files.join('、') }}</span>
-            —— 面板修改时只写入优先级最高的文件（sites-enabled &gt; conf.d &gt; vhost.d），重复定义未被修改。
+            {{ t('{domains}（{listen}）：', { domains: dup.serverNames.join(', '), listen: dup.listen.join(', ') }) }}
+            <span class="cell-mono">{{ dup.files.join(t('、')) }}</span>
+            {{ t('—— 面板修改时只写入优先级最高的文件（sites-enabled > conf.d > vhost.d），重复定义未被修改。') }}
           </div>
         </n-alert>
       </n-card>
 
-      <n-card size="small" title="站点列表">
+      <n-card size="small" :title="t('站点列表')">
         <template #header-extra>
           <div class="status-area">
-            <span class="meta"> 共 {{ store.items.length }} 个站点 · 扫描于 {{ formatTime(store.generatedAt) }} </span>
+            <span class="meta">
+              {{ t('共 {n} 个站点 · 扫描于 {time}', { n: store.items.length, time: formatTime(store.generatedAt) }) }}
+            </span>
             <!-- 检测状态 tag（两角色；tooltip 呈现 coverage 摘要） -->
             <n-tooltip v-if="coverageDict !== null" placement="bottom-end">
               <template #trigger>
@@ -563,7 +572,7 @@ onMounted(() => {
               type="primary"
               @click="unmanagedShow = true"
             >
-              已移出的站点 ({{ store.unmanagedItems.length }})
+              {{ t('已移出的站点 ({n})', { n: store.unmanagedItems.length }) }}
             </n-button>
           </div>
         </template>
@@ -575,7 +584,7 @@ onMounted(() => {
           :row-key="rowKey"
         >
           <template #empty>
-            <n-empty v-if="store.loaded && store.items.length === 0" description="未匹配到站点" class="empty" />
+            <n-empty v-if="store.loaded && store.items.length === 0" :description="t('未匹配到站点')" class="empty" />
           </template>
         </n-data-table>
       </n-card>

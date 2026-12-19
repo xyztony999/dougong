@@ -35,6 +35,7 @@ import {
 import type { DockerContainerItem, DockerTerminalCheckData } from '@/types/docker'
 import { idleRemainingSeconds, terminalErrorText } from '@/types/terminal'
 import SessionPane from '@/views/terminal/components/SessionPane.vue'
+import { t } from '@/i18n'
 
 type AlertType = 'default' | 'info' | 'success' | 'warning' | 'error'
 
@@ -59,7 +60,7 @@ const check = ref<DockerTerminalCheckData | null>(null)
 const tabId = ref<string | null>(null)
 const failText = ref<string | null>(null)
 
-const titleText = computed(() => `容器终端 · ${props.name}`)
+const titleText = computed(() => t('容器终端 · {name}', { name: props.name }))
 
 const tab = computed(() =>
   tabId.value === null ? null : (store.tabs.find((t) => t.id === tabId.value) ?? null)
@@ -93,7 +94,7 @@ async function startSession(): Promise<void> {
   const id = store.createSession('container_exec', '', {
     wsPath: DOCKER_CONTAINER_TERMINAL_WS_PATH,
     query: { containerId: props.containerId },
-    title: `容器终端 · ${data.name}`
+    title: t('容器终端 · {name}', { name: data.name })
   })
   if (seq !== startSeq || !show.value) {
     store.removeTab(id) // 竞态兜底：会话建立后窗口已被关闭/换目标——立即回收
@@ -118,7 +119,7 @@ function handleCheckError(e: unknown): void {
     return
   }
   if (e.is('DK_004')) {
-    message.warning('只有运行中的容器才能打开终端')
+    message.warning(t('只有运行中的容器才能打开终端'))
     void dockerStore.loadContainers()
     closeWindow()
     return
@@ -129,7 +130,12 @@ function handleCheckError(e: unknown): void {
     return
   }
   if (e.is('DK_034')) {
-    message.error(`${DK_ERROR_TEXT['DK_034']}：${dockerErrorReason(e.data) ?? '未知原因'}`)
+    message.error(
+      t('{message}：{reason}', {
+        message: DK_ERROR_TEXT['DK_034'],
+        reason: dockerErrorReason(e.data) ?? t('未知原因')
+      })
+    )
     closeWindow()
     return
   }
@@ -139,7 +145,7 @@ function handleCheckError(e: unknown): void {
     return
   }
   if (e.is('TERM_006')) {
-    message.error('审计服务暂不可用，终端未连接')
+    message.error(t('审计服务暂不可用，终端未连接'))
     closeWindow()
     return
   }
@@ -173,7 +179,7 @@ watch(
     if (phase.value !== 'session' || tabId.value === null) return
     if (store.tabs.some((t) => t.id === tabId.value)) return
     if (failure.code === 'AUTH_001' || failure.code === 'AUTH_002') {
-      message.error(failure.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录')
+      message.error(failure.code === 'AUTH_002' ? t('登录已过期，请重新登录') : t('请先登录'))
       authStore.reset()
       void router.replace('/login')
       closeWindow()
@@ -274,19 +280,19 @@ onUnmounted(() => {
 /** ---- 状态条（PageSpec 5.9：shell · 容器默认用户 · 会话前 8 位 · 限额 + 并发提示） ---- */
 
 const statusText = computed(() => {
-  if (phase.value === 'checking') return '正在检查容器状态…'
-  if (phase.value === 'failed') return '终端未连接'
-  const t = tab.value
-  if (t === null) return ''
-  if (t.status === 'connecting') return '正在建立会话…'
-  if (t.status === 'closed') return '会话已断开'
-  const shell = t.target?.shell ?? check.value?.shell ?? ''
-  const runUser = t.runUser ?? check.value?.runUser ?? ''
-  const parts = [`${shell} · 以容器默认用户 ${runUser} 运行`]
-  if (t.sessionId !== null) parts.push(`会话 ${t.sessionId.slice(0, 8)}`)
-  if (t.limits !== null) {
-    parts.push(`空闲上限 ${formatLimitZh(t.limits.idleTimeoutSeconds)}`)
-    parts.push(`最长 ${formatLimitZh(t.limits.hardLimitSeconds)}`)
+  if (phase.value === 'checking') return t('正在检查容器状态…')
+  if (phase.value === 'failed') return t('终端未连接')
+  const cur = tab.value
+  if (cur === null) return ''
+  if (cur.status === 'connecting') return t('正在建立会话…')
+  if (cur.status === 'closed') return t('会话已断开')
+  const shell = cur.target?.shell ?? check.value?.shell ?? ''
+  const runUser = cur.runUser ?? check.value?.runUser ?? ''
+  const parts = [t('{shell} · 以容器默认用户 {user} 运行', { shell, user: runUser })]
+  if (cur.sessionId !== null) parts.push(t('会话 {id}', { id: cur.sessionId.slice(0, 8) }))
+  if (cur.limits !== null) {
+    parts.push(t('空闲上限 {limit}', { limit: formatLimitZh(cur.limits.idleTimeoutSeconds) }))
+    parts.push(t('最长 {limit}', { limit: formatLimitZh(cur.limits.hardLimitSeconds) }))
   }
   return parts.join(' · ')
 })
@@ -296,14 +302,17 @@ const concurrentHint = computed<string | null>(() => {
   const c = check.value?.concurrent
   if (c === undefined || c === null) return null
   if (c.current < 1) return null
-  return `你当前已打开 ${c.current} 个终端（含主机终端，上限 ${c.limit} 个）`
+  return t('你当前已打开 {current} 个终端（含主机终端，上限 {limit} 个）', {
+    current: c.current,
+    limit: c.limit
+  })
 })
 
 /** 限额中文呈现（ready 帧 limits 权威值；1800→30 分钟 / 28800→8 小时） */
 function formatLimitZh(seconds: number): string {
-  if (seconds % 3600 === 0) return `${seconds / 3600} 小时`
-  if (seconds % 60 === 0) return `${seconds / 60} 分钟`
-  return `${seconds} 秒`
+  if (seconds % 3600 === 0) return t('{n} 小时', { n: seconds / 3600 })
+  if (seconds % 60 === 0) return t('{minutes} 分钟', { minutes: seconds / 60 })
+  return t('{total} 秒', { total: seconds })
 }
 
 /** ---- 空闲临期预告 tick（与终端页同口径：存在预告才起 1s 定时，卸载清理） ---- */
@@ -358,9 +367,9 @@ const idleRemaining = computed<number | null>(() => {
       />
       <div v-else class="ct-holding">
         <n-spin v-if="phase === 'checking'" size="small" />
-        <span v-if="phase === 'checking'" class="ct-holding-text">正在检查容器状态…</span>
+        <span v-if="phase === 'checking'" class="ct-holding-text">{{ t('正在检查容器状态…') }}</span>
         <n-button v-if="phase === 'failed'" size="small" type="primary" @click="reconnect">
-          重新连接
+          {{ t('重新连接') }}
         </n-button>
       </div>
     </div>
@@ -369,15 +378,15 @@ const idleRemaining = computed<number | null>(() => {
     </n-alert>
     <div v-if="showReconnect || isPanelSessionInvalid" class="ct-close-actions">
       <n-button v-if="showReconnect" size="small" type="primary" @click="reconnect">
-        重新连接
+        {{ t('重新连接') }}
       </n-button>
       <n-button v-else-if="isPanelSessionInvalid" size="small" type="primary" @click="relogin">
-        重新登录
+        {{ t('重新登录') }}
       </n-button>
     </div>
     <template #footer>
       <div class="ct-footer">
-        <n-button @click="closeWindow">关闭</n-button>
+        <n-button @click="closeWindow">{{ t('关闭') }}</n-button>
       </div>
     </template>
   </n-modal>

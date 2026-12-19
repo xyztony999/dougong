@@ -46,6 +46,7 @@ import {
   securityHeadersState,
   securityHeadersToast
 } from '@/types/site'
+import { t } from '@/i18n'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
@@ -125,11 +126,11 @@ async function onToggle(target: boolean): Promise<void> {
     message.success(
       data.enabled === 'enabled'
         ? multi
-          ? '已启用所选 server 块并生效'
-          : '站点已启用并生效'
+          ? t('已启用所选 server 块并生效')
+          : t('站点已启用并生效')
         : multi
-          ? '已停用所选 server 块（配置与证书引用已保留，停用≠删除）'
-          : '站点已停用（配置与证书引用已保留，停用≠删除）'
+          ? t('已停用所选 server 块（配置与证书引用已保留，停用≠删除）')
+          : t('站点已停用（配置与证书引用已保留，停用≠删除）')
     )
     emit('list-changed')
   } catch (e) {
@@ -154,7 +155,7 @@ function handleWriteError(e: unknown): void {
   if (info.output !== undefined) {
     dialog.error({
       title: info.text,
-      content: `${info.output}\n（配置已保留，请检查环境后重试）`
+      content: t('{output}\n（配置已保留，请检查环境后重试）', { output: info.output })
     })
   } else {
     message.error(info.text)
@@ -174,12 +175,12 @@ const infoForm = ref<{ serverNames: string[]; listen: string; root: string }>({
 
 const DOMAIN_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
 
-const infoRules: FormRules = {
+const infoRules = computed<FormRules>(() => ({
   serverNames: [
     {
       validator: (_rule, value: string[]) =>
         value.length > 0 && value.every((d) => DOMAIN_RE.test(d)),
-      message: '至少 1 个合法域名（不允许空值、空格或通配符，SITE_007）',
+      message: t('至少 1 个合法域名（不允许空值、空格或通配符，SITE_007）'),
       trigger: ['blur', 'change']
     }
   ],
@@ -191,12 +192,12 @@ const infoRules: FormRules = {
           .map((s) => s.trim())
           .filter((s) => s !== '')
           .every((p) => /^\d+$/.test(p) && Number(p) >= 1 && Number(p) <= 65535),
-      message: '监听端口非法：逗号分隔，每项 1~65535（SITE_006）',
+      message: t('监听端口非法：逗号分隔，每项 1~65535（SITE_006）'),
       trigger: ['blur', 'input']
     }
   ],
-  root: [{ required: true, message: '根目录必填', trigger: ['blur', 'input'] }]
-}
+  root: [{ required: true, message: t('根目录必填'), trigger: ['blur', 'input'] }]
+}))
 
 function startEditInfo(): void {
   if (detail.value === null) return
@@ -220,7 +221,7 @@ async function submitInfoEdit(): Promise<void> {
       listen: f.listen.split(',').map((s) => s.trim()).filter((s) => s !== ''),
       root: f.root
     })
-    message.success('站点信息已保存并生效')
+    message.success(t('站点信息已保存并生效'))
     editingInfo.value = false
     emit('list-changed')
     await loadDetail()
@@ -244,15 +245,15 @@ const proxyForm = ref<{ upstream: string; hostHeader: string; websocket: boolean
 
 const UPSTREAM_RE = /^https?:\/\/[^\s/]+(?::\d{1,5})?(?:[/?#]\S*)?$/
 
-const proxyRules: FormRules = {
+const proxyRules = computed<FormRules>(() => ({
   upstream: [
     {
       validator: (_rule, value: string) => UPSTREAM_RE.test(value),
-      message: '上游地址须为 http(s)://host[:port] 形态（SITE_008）',
+      message: t('上游地址须为 http(s)://host[:port] 形态（SITE_008）'),
       trigger: ['blur', 'input']
     }
   ]
-}
+}))
 
 function startEditProxy(): void {
   if (detail.value?.proxy == null) return
@@ -277,7 +278,7 @@ async function submitProxyEdit(): Promise<void> {
       websocket: f.websocket
     })
     // M3 验收主场景反馈（PageSpec 第 8 节 #11：目标站点已生效、其余站点无变化 R-16）
-    message.success('反向代理配置已保存：目标站点已生效，其他站点不受影响')
+    message.success(t('反向代理配置已保存：目标站点已生效，其他站点不受影响'))
     editingProxy.value = false
     emit('list-changed')
     await loadDetail()
@@ -350,6 +351,9 @@ const locationColumns: DataTableColumns<{ path: string; proxyPass?: string; fast
 /** ---- 日志 Card（两角色可看；readonly Drawer 唯一可操作区=刷新，D0 口径） ---- */
 
 const LOG_LINES_OPTIONS = [100, 500, 1000]
+const logLineOptions = computed(() =>
+  LOG_LINES_OPTIONS.map((n) => ({ label: t('{n} 行', { n }), value: n }))
+)
 const logType = ref<SiteLogType>('access')
 const logLinesCount = ref(100)
 const logData = ref<LogTailData | null>(null)
@@ -406,12 +410,12 @@ const toggleConfirmText = computed(() => {
   const on = currentBlock.value?.enabled === 'enabled'
   if (!isMultiBlock.value) {
     return on
-      ? '确认停用该站点？将整体注释 server 块并重载 nginx；保留配置与证书引用，停用≠删除。'
-      : '确认启用该站点？将还原 server 块并重载 nginx。'
+      ? t('确认停用该站点？将整体注释 server 块并重载 nginx；保留配置与证书引用，停用≠删除。')
+      : t('确认启用该站点？将还原 server 块并重载 nginx。')
   }
   return on
-    ? '确认停用当前选中的 server 块？将注释该块并重载 nginx；保留配置与证书引用，停用≠删除。'
-    : '确认启用当前选中的 server 块？将还原该块并重载 nginx。'
+    ? t('确认停用当前选中的 server 块？将注释该块并重载 nginx；保留配置与证书引用，停用≠删除。')
+    : t('确认启用当前选中的 server 块？将还原该块并重载 nginx。')
 })
 
 /** 点击清单行切换当前块：只重发 detail 与日志（GET 读操作，不写任何配置——边界①） */
@@ -460,7 +464,7 @@ watch([show, () => props.siteId], ([open]) => {
       <template #header>
         <div class="drawer-header">
           <span class="drawer-header__title" :title="currentSiteId">
-            {{ detail?.serverNames.join(', ') ?? '站点详情' }}
+            {{ detail?.serverNames.join(', ') ?? t('站点详情') }}
           </span>
           <!-- v1.4 来源 tag（两角色；旧版建站并列标注） -->
           <template v-if="detail !== null">
@@ -468,7 +472,7 @@ watch([show, () => props.siteId], ([open]) => {
               {{ dictItem(SITE_ORIGIN, detail.origin).label }}
             </n-tag>
             <n-tag v-if="detail.origin === 'panel' && detail.legacy" size="small" :bordered="true">
-              旧版建站
+              {{ t('旧版建站') }}
             </n-tag>
           </template>
           <!-- admin：开关呈现「当前所选块」的启停（确认弹层 + 响应值回写该块）；readonly 只读 tag -->
@@ -501,7 +505,7 @@ watch([show, () => props.siteId], ([open]) => {
         <!-- 站点不存在（SITE_002：面板外改动实况） -->
         <n-empty
           v-if="detailNotFound"
-          description="站点不存在（可能已被面板外改动），请刷新列表"
+          :description="t('站点不存在（可能已被面板外改动），请刷新列表')"
           class="state-block"
         />
         <n-spin v-else-if="detailLoading && detail === null" class="state-block" />
@@ -510,7 +514,12 @@ watch([show, () => props.siteId], ([open]) => {
                行呈现 blocks[] 的 siteId/监听/启停/证书引用，当前块高亮；点击切换=重发 detail 读操作） -->
           <div v-if="detail.blocks.length > 1" class="block-picker">
             <div class="block-picker__head">
-              共 {{ detail.blocks.length }} 个 server 块，当前显示：第 {{ currentBlockIndex }} 块（点击行可切换）
+              {{
+                t('共 {total} 个 server 块，当前显示：第 {index} 块（点击行可切换）', {
+                  total: detail.blocks.length,
+                  index: currentBlockIndex
+                })
+              }}
             </div>
             <div
               v-for="(b, i) in detail.blocks"
@@ -522,12 +531,12 @@ watch([show, () => props.siteId], ([open]) => {
               }"
               role="button"
               :aria-disabled="writeBusy"
-              :title="writeBusy ? '操作进行中，稍后再切换' : '点击查看这一块'"
+              :title="writeBusy ? t('操作进行中，稍后再切换') : t('点击查看这一块')"
               @click="selectBlock(b.siteId)"
             >
-              <span class="block-picker__index">第 {{ i + 1 }} 块</span>
+              <span class="block-picker__index">{{ t('第 {n} 块', { n: i + 1 }) }}</span>
               <span class="mono">{{ b.siteId }}</span>
-              <span class="block-picker__listen">监听 {{ b.listen.join(' / ') }}</span>
+              <span class="block-picker__listen">{{ t('监听 {listen}', { listen: b.listen.join(' / ') }) }}</span>
               <n-tag
                 :type="dictItem(SITE_ENABLED, b.enabled).tag"
                 size="tiny"
@@ -535,33 +544,33 @@ watch([show, () => props.siteId], ([open]) => {
               >
                 {{ dictItem(SITE_ENABLED, b.enabled).label }}
               </n-tag>
-              <span class="block-picker__cert">{{ b.certRef ?? '无证书引用' }}</span>
+              <span class="block-picker__cert">{{ b.certRef ?? t('无证书引用') }}</span>
               <n-tag v-if="b.siteId === currentSiteId" type="primary" size="tiny" :bordered="false">
-                当前
+                {{ t('当前') }}
               </n-tag>
             </div>
           </div>
 
           <!-- Card 1：基本信息 -->
-          <n-card size="small" title="基本信息">
+          <n-card size="small" :title="t('基本信息')">
             <template #header-extra>
               <n-button
                 v-if="authStore.isAdmin && !editingInfo"
                 size="tiny"
                 @click="startEditInfo"
               >
-                编辑
+                {{ t('编辑') }}
               </n-button>
             </template>
             <n-descriptions v-if="!editingInfo" :column="1" label-placement="left" bordered size="small">
-              <n-descriptions-item label="域名">
+              <n-descriptions-item :label="t('域名')">
                 {{ detail.serverNames.join(', ') }}
               </n-descriptions-item>
-              <n-descriptions-item label="监听">
+              <n-descriptions-item :label="t('监听')">
                 {{ detail.listen.join(', ') }}
               </n-descriptions-item>
-              <n-descriptions-item label="根目录">{{ detail.root }}</n-descriptions-item>
-              <n-descriptions-item label="来源文件">
+              <n-descriptions-item :label="t('根目录')">{{ detail.root }}</n-descriptions-item>
+              <n-descriptions-item :label="t('来源文件')">
                 <span class="mono">{{ detail.sourceFile }}</span>
               </n-descriptions-item>
             </n-descriptions>
@@ -573,36 +582,36 @@ watch([show, () => props.siteId], ([open]) => {
               label-placement="top"
               size="small"
             >
-              <n-form-item label="域名（首个为主域名）" path="serverNames">
+              <n-form-item :label="t('域名（首个为主域名）')" path="serverNames">
                 <n-dynamic-tags v-model:value="infoForm.serverNames" />
               </n-form-item>
-              <n-form-item label="监听（多值逗号分隔）" path="listen">
-                <n-input v-model:value="infoForm.listen" placeholder="如 80,443 ssl" />
+              <n-form-item :label="t('监听（多值逗号分隔）')" path="listen">
+                <n-input v-model:value="infoForm.listen" :placeholder="t('如 80,443 ssl')" />
               </n-form-item>
-              <n-form-item label="根目录" path="root">
+              <n-form-item :label="t('根目录')" path="root">
                 <n-input v-model:value="infoForm.root" />
               </n-form-item>
               <div class="form-actions">
-                <n-button size="small" @click="editingInfo = false">取消</n-button>
+                <n-button size="small" @click="editingInfo = false">{{ t('取消') }}</n-button>
                 <n-button size="small" type="primary" :loading="infoSaving" @click="submitInfoEdit">
-                  保存并生效
+                  {{ t('保存并生效') }}
                 </n-button>
               </div>
             </n-form>
           </n-card>
 
           <!-- Card 2：反向代理（非反代站点整 Card「—」） -->
-          <n-card size="small" title="反向代理">
+          <n-card size="small" :title="t('反向代理')">
             <template #header-extra>
               <n-button
                 v-if="authStore.isAdmin && detail.proxy !== null && !editingProxy"
                 size="tiny"
                 @click="startEditProxy"
               >
-                编辑
+                {{ t('编辑') }}
               </n-button>
             </template>
-            <span v-if="detail.proxy === null" class="muted">—（该站点非反向代理类型）</span>
+            <span v-if="detail.proxy === null" class="muted">{{ t('—（该站点非反向代理类型）') }}</span>
             <n-descriptions
               v-else-if="!editingProxy"
               :column="1"
@@ -610,14 +619,14 @@ watch([show, () => props.siteId], ([open]) => {
               bordered
               size="small"
             >
-              <n-descriptions-item label="上游地址">
+              <n-descriptions-item :label="t('上游地址')">
                 <span class="mono">{{ detail.proxy.upstream }}</span>
               </n-descriptions-item>
-              <n-descriptions-item label="Host 头">
-                {{ detail.proxy.hostHeader !== '' ? detail.proxy.hostHeader : '—（沿用原 Host）' }}
+              <n-descriptions-item :label="t('Host 头')">
+                {{ detail.proxy.hostHeader !== '' ? detail.proxy.hostHeader : t('—（沿用原 Host）') }}
               </n-descriptions-item>
-              <n-descriptions-item label="WebSocket 转发">
-                {{ detail.proxy.websocket ? '开启' : '关闭' }}
+              <n-descriptions-item :label="t('WebSocket 转发')">
+                {{ detail.proxy.websocket ? t('开启', undefined, 'state') : t('关闭', undefined, 'state') }}
               </n-descriptions-item>
             </n-descriptions>
             <n-form
@@ -628,40 +637,40 @@ watch([show, () => props.siteId], ([open]) => {
               label-placement="top"
               size="small"
             >
-              <n-form-item label="上游地址" path="upstream">
+              <n-form-item :label="t('上游地址')" path="upstream">
                 <n-input v-model:value="proxyForm.upstream" placeholder="http://127.0.0.1:8080" />
               </n-form-item>
-              <n-form-item label="Host 头（可空）" path="hostHeader">
-                <n-input v-model:value="proxyForm.hostHeader" placeholder="默认沿用原 Host" />
+              <n-form-item :label="t('Host 头（可空）')" path="hostHeader">
+                <n-input v-model:value="proxyForm.hostHeader" :placeholder="t('默认沿用原 Host')" />
               </n-form-item>
-              <n-form-item label="WebSocket 转发" path="websocket">
+              <n-form-item :label="t('WebSocket 转发')" path="websocket">
                 <n-switch v-model:value="proxyForm.websocket" size="small" />
               </n-form-item>
               <div class="form-actions">
-                <n-button size="small" @click="editingProxy = false">取消</n-button>
+                <n-button size="small" @click="editingProxy = false">{{ t('取消') }}</n-button>
                 <n-button size="small" type="primary" :loading="proxySaving" @click="submitProxyEdit">
-                  保存并生效
+                  {{ t('保存并生效') }}
                 </n-button>
               </div>
             </n-form>
           </n-card>
 
           <!-- Card 3：证书（呈现当前所选块的证书引用——块级状态，非组内最优聚合值） -->
-          <n-card size="small" title="证书">
+          <n-card size="small" :title="t('证书')">
             <template #header-extra>
-              <n-button size="tiny" @click="goCertificates"> 去证书页部署/管理 </n-button>
+              <n-button size="tiny" @click="goCertificates"> {{ t('去证书页部署/管理') }} </n-button>
             </template>
             <n-descriptions :column="1" label-placement="left" bordered size="small">
-              <n-descriptions-item label="证书引用">
+              <n-descriptions-item :label="t('证书引用')">
                 <span
                   v-if="currentBlock !== null && currentBlock.certRef !== null"
                   class="mono"
                 >
                   {{ currentBlock.certRef }}
                 </span>
-                <span v-else class="muted">无引用</span>
+                <span v-else class="muted">{{ t('无引用') }}</span>
               </n-descriptions-item>
-              <n-descriptions-item label="托管证书">
+              <n-descriptions-item :label="t('托管证书')">
                 <template
                   v-if="
                     currentBlock !== null &&
@@ -682,7 +691,7 @@ watch([show, () => props.siteId], ([open]) => {
                   v-else-if="currentBlock !== null && currentBlock.certRef !== null"
                   class="muted"
                 >
-                  未托管
+                  {{ t('未托管') }}
                 </span>
                 <span v-else class="muted">—</span>
               </n-descriptions-item>
@@ -693,22 +702,22 @@ watch([show, () => props.siteId], ([open]) => {
               :show-icon="true"
               class="card-alert"
             >
-              该引用未纳入面板管理，可在证书页识别后部署。
+              {{ t('该引用未纳入面板管理，可在证书页识别后部署。') }}
             </n-alert>
           </n-card>
 
           <!-- Card 4：安全响应头（v1.4 D-27；admin 开关，readonly 只读 tag） -->
-          <n-card size="small" title="安全响应头">
+          <n-card size="small" :title="t('安全响应头')">
             <div class="sh-row">
               <n-tooltip v-if="shState !== null && shState.manual" placement="top">
                 <template #trigger>
-                  <n-tag type="success" size="small" :bordered="false">已开启（手工配置）</n-tag>
+                  <n-tag type="success" size="small" :bordered="false">{{ t('已开启（手工配置）') }}</n-tag>
                 </template>
-                已存在手工编写的 HSTS 响应头，面板未改动它。
+                {{ t('已存在手工编写的 HSTS 响应头，面板未改动它。') }}
               </n-tooltip>
               <n-tag
                 v-else-if="shState !== null"
-                :type="shState.label === '已开启' ? 'success' : 'default'"
+                :type="detail.securityHeaders.enabled ? 'success' : 'default'"
                 size="small"
                 :bordered="false"
               >
@@ -726,23 +735,24 @@ watch([show, () => props.siteId], ([open]) => {
                   </template>
                   {{
                     detail.securityHeaders.enabled
-                      ? '将移除面板添加的安全响应头并重载 nginx；手工编写的同名响应头会保留。'
-                      : '将向该站点添加安全响应头并重载 nginx。'
+                      ? t('将移除面板添加的安全响应头并重载 nginx；手工编写的同名响应头会保留。')
+                      : t('将向该站点添加安全响应头并重载 nginx。')
                   }}
                 </n-popconfirm>
               </template>
             </div>
             <div class="sh-hint">
-              开启后将为该站点添加 4 项安全响应头（强制 HTTPS 访问 / 禁止类型嗅探 / 防嵌入页面 /
-              来源策略）。若某路径规则（location）内自行声明了 add_header，该路径的响应不继承站点级响应头。
+              {{
+                t('开启后将为该站点添加 4 项安全响应头（强制 HTTPS 访问 / 禁止类型嗅探 / 防嵌入页面 / 来源策略）。若某路径规则（location）内自行声明了 add_header，该路径的响应不继承站点级响应头。')
+              }}
             </div>
             <n-alert v-if="shNotHttps" type="warning" :show-icon="true" class="card-alert">
-              该站点未启用 HTTPS，无法开启安全响应头。
+              {{ t('该站点未启用 HTTPS，无法开启安全响应头。') }}
             </n-alert>
           </n-card>
 
           <!-- Card 5：location 清单（只读） -->
-          <n-card size="small" title="location 清单">
+          <n-card size="small" :title="t('location 清单')">
             <n-data-table
               v-if="detail.locations.length > 0"
               :columns="locationColumns"
@@ -750,50 +760,50 @@ watch([show, () => props.siteId], ([open]) => {
               size="small"
               :bordered="false"
             />
-            <span v-else class="muted">—（无 location 块）</span>
+            <span v-else class="muted">{{ t('—（无 location 块）') }}</span>
           </n-card>
 
           <!-- Card 6：Raw 块（只读原文；R-07 写回原样保留） -->
-          <n-card size="small" title="Raw 未识别指令块">
+          <n-card size="small" :title="t('Raw 未识别指令块')">
             <template #header-extra>
-              <n-button v-if="authStore.isAdmin" size="tiny" @click="goSource">源码编辑</n-button>
+              <n-button v-if="authStore.isAdmin" size="tiny" @click="goSource">{{ t('源码编辑') }}</n-button>
             </template>
             <template v-if="detail.rawBlocks.length > 0">
-              <div class="raw-hint">以下指令块在保存时按原文本原样保留。</div>
+              <div class="raw-hint">{{ t('以下指令块在保存时按原文本原样保留。') }}</div>
               <div v-for="block in detail.rawBlocks" :key="block.line" class="raw-block">
                 <span class="raw-line-no">L{{ block.line }}</span>
                 <pre class="raw-text">{{ block.text }}</pre>
               </div>
             </template>
-            <span v-else class="muted">—（无未识别指令块）</span>
+            <span v-else class="muted">{{ t('—（无未识别指令块）') }}</span>
           </n-card>
 
           <!-- Card 7：日志（两角色可看；行数选择 + 刷新） -->
-          <n-card size="small" title="日志">
+          <n-card size="small" :title="t('日志')">
             <!-- 滚动定位锚点（operList「日志」便捷入口；零高度不影响布局） -->
             <span ref="logAnchorRef" class="log-anchor"></span>
             <div class="log-controls">
               <n-tabs v-model:value="logType" type="segment" size="small" @update:value="onLogTypeChange">
-                <n-tab name="access">访问日志</n-tab>
-                <n-tab name="error">错误日志</n-tab>
+                <n-tab name="access">{{ t('访问日志') }}</n-tab>
+                <n-tab name="error">{{ t('错误日志') }}</n-tab>
               </n-tabs>
               <div class="log-actions">
                 <n-select
                   v-model:value="logLinesCount"
                   size="small"
                   class="log-lines"
-                  :options="LOG_LINES_OPTIONS.map((n) => ({ label: `${n} 行`, value: n }))"
+                  :options="logLineOptions"
                   @update:value="onLogLinesChange"
                 />
-                <n-button size="small" :loading="logLoading" @click="loadLog()">刷新</n-button>
+                <n-button size="small" :loading="logLoading" @click="loadLog()">{{ t('刷新') }}</n-button>
               </div>
             </div>
             <n-alert v-if="logData !== null && logData.truncated" type="info" :show-icon="true" class="card-alert">
-              日志较长，仅展示最近 {{ logLinesCount }} 行。
+              {{ t('日志较长，仅展示最近 {n} 行。', { n: logLinesCount }) }}
             </n-alert>
             <n-empty
               v-if="logMissing"
-              description="日志文件不存在或不可读（该站点未配置日志路径，且 nginx 默认路径不可用）"
+              :description="t('日志文件不存在或不可读（该站点未配置日志路径，且 nginx 默认路径不可用）')"
               class="state-block small"
             />
             <n-spin v-else-if="logLoading && logData === null" class="state-block small" />
@@ -802,10 +812,10 @@ watch([show, () => props.siteId], ([open]) => {
                 <span v-if="line.ts !== undefined" class="log-ts">{{ line.ts }}</span>
                 <span class="log-text">{{ line.text }}</span>
               </div>
-              <div v-if="logData.lines.length === 0" class="muted log-empty">（空日志）</div>
+              <div v-if="logData.lines.length === 0" class="muted log-empty">{{ t('（空日志）') }}</div>
             </div>
             <div v-if="logData !== null && logData.logPath !== ''" class="log-path mono">
-              路径：{{ logData.logPath }}
+              {{ t('路径：{path}', { path: logData.logPath }) }}
             </div>
           </n-card>
         </template>
@@ -816,9 +826,9 @@ watch([show, () => props.siteId], ([open]) => {
       <template #footer>
         <div v-if="authStore.isAdmin && detail !== null" class="drawer-footer">
           <n-button v-if="detail.origin === 'panel'" type="error" ghost size="small" @click="emitRemove">
-            删除站点
+            {{ t('删除站点') }}
           </n-button>
-          <n-button v-else size="small" @click="emitRemove">移出管理</n-button>
+          <n-button v-else size="small" @click="emitRemove">{{ t('移出管理') }}</n-button>
         </div>
       </template>
     </n-drawer-content>

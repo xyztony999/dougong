@@ -13,8 +13,9 @@ import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { entryChmod } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { ChmodFailureItem, EntryChmodData, FileEntry } from '@/types/file'
-import { CHMOD_RECURSIVE_LIMIT_TEXT, chmodResultSummary, scopeReason } from '@/types/file'
+import { chmodRecursiveLimitText, chmodResultSummary, scopeReason } from '@/types/file'
 import { fileActionError } from '../errors'
 
 const show = defineModel<boolean>('show', { default: false })
@@ -48,14 +49,16 @@ const recursive = ref(false)
 /** 勾选后的说明文字（PageSpec 4.4.4 字段行） */
 const recursiveHint = computed(() => {
   if (!recursive.value || props.entry === null) return ''
-  return `将把权限 ${octalText.value} 同时应用到该目录内的全部文件和子目录（目录内的符号链接不改动）`
+  return t('将把权限 {mode} 同时应用到该目录内的全部文件和子目录（目录内的符号链接不改动）', {
+    mode: octalText.value
+  })
 })
 
 /** 递归强确认弹窗（勾选后「保存」先弹；仅「确认执行」发起请求） */
 const confirmShow = ref(false)
 
-const ROW_LABELS = ['所有者', '组', '其他'] as const
-const COL_LABELS = ['读', '写', '执行'] as const
+const ROW_LABELS = computed(() => [t('所有者'), t('组'), t('其他')])
+const COL_LABELS = computed(() => [t('读'), t('写'), t('执行')])
 
 /** mode 八进制（如 `0644`）→ 勾选矩阵（取末三位数字逐位拆 rwx） */
 function parseMode(mode: string): Matrix {
@@ -114,7 +117,7 @@ async function submit(recursiveFlag: boolean): Promise<void> {
       if (e.is('FILE_011')) {
         // 递归清点超上限（零修改）：data.reason 优先，兜底固定文案（PageSpec 4.4.4/第 1 节）
         const reason = scopeReason(e.data)
-        message.error(reason !== null ? reason : CHMOD_RECURSIVE_LIMIT_TEXT)
+        message.error(reason !== null ? reason : chmodRecursiveLimitText())
         return
       }
       const info = fileActionError(e)
@@ -133,7 +136,7 @@ async function submit(recursiveFlag: boolean): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="权限"
+    :title="t('权限')"
     style="width: 460px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
@@ -146,16 +149,16 @@ async function submit(recursiveFlag: boolean): Promise<void> {
       <span class="row-label">{{ ROW_LABELS[ri] }}</span>
       <n-checkbox v-for="ci in 3" :key="ci" v-model:checked="row[ci - 1]" />
     </div>
-    <div class="octal">八进制值：<code>{{ octalText }}</code></div>
+    <div class="octal">{{ t('八进制值：') }}<code>{{ octalText }}</code></div>
     <!-- v1.2 递归选项：仅目录渲染（文件行不出现；每次打开重置默认不勾选） -->
     <div v-if="entry !== null && entry.entryType === 'directory'" class="recursive">
-      <n-checkbox v-model:checked="recursive">应用到目录内全部内容</n-checkbox>
+      <n-checkbox v-model:checked="recursive">{{ t('应用到目录内全部内容') }}</n-checkbox>
       <div v-if="recursiveHint !== ''" class="recursive-hint">{{ recursiveHint }}</div>
     </div>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">保存</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('保存') }}</n-button>
       </div>
     </template>
   </n-modal>
@@ -165,16 +168,16 @@ async function submit(recursiveFlag: boolean): Promise<void> {
     :show="confirmShow"
     preset="dialog"
     type="warning"
-    title="应用到目录内全部内容"
-    positive-text="确认执行"
-    negative-text="取消"
+    :title="t('应用到目录内全部内容')"
+    :positive-text="t('确认执行')"
+    :negative-text="t('取消')"
     :loading="saving"
     @positive-click="onConfirmRecursive"
     @negative-click="confirmShow = false"
     @update:show="(v: boolean) => (confirmShow = v)"
   >
     <div class="confirm-body">
-      将把权限 {{ octalText }} 应用到 {{ entry?.path }} 及其内部的全部文件和子目录。此操作会影响目录下的所有内容，且无法一键撤销。确认继续？
+      {{ t('将把权限 {mode} 应用到 {path} 及其内部的全部文件和子目录。此操作会影响目录下的所有内容，且无法一键撤销。确认继续？', { mode: octalText, path: entry?.path ?? '' }) }}
     </div>
   </n-modal>
 </template>

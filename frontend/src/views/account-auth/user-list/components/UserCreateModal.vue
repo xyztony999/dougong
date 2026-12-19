@@ -5,6 +5,7 @@ import type { FormInst, FormRules } from 'naive-ui'
 import { CheckmarkOutline } from '@vicons/ionicons5'
 import { userCheck, userCreate } from '@/api/auth'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { PANEL_ROLE } from '@/types/enums'
 import type { PanelRole } from '@/types/enums'
 import type { UserCreateReq } from '@/types/auth'
@@ -51,22 +52,24 @@ interface CreateForm {
 
 const form = ref<CreateForm>({ username: '', password: '', role: 'readonly' })
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   username: [
-    { required: true, message: '请输入用户名', trigger: ['blur', 'input'] },
-    { pattern: USERNAME_PATTERN, message: '仅限字母/数字/下划线/点/连字符，长度 1-32', trigger: ['blur', 'input'] }
+    { required: true, message: t('请输入用户名'), trigger: ['blur', 'input'] },
+    { pattern: USERNAME_PATTERN, message: t('仅限字母/数字/下划线/点/连字符，长度 1-32'), trigger: ['blur', 'input'] }
   ],
   password: [
-    { required: true, message: '请输入初始密码', trigger: 'blur' },
-    { min: 8, message: '密码长度至少 8 位（A10）', trigger: 'blur' }
+    { required: true, message: t('请输入初始密码'), trigger: 'blur' },
+    { min: 8, message: t('密码长度至少 8 位（A10）'), trigger: 'blur' }
   ],
-  role: { required: true, message: '请选择角色', trigger: 'blur' }
-}
-
-const roleOptions = (Object.keys(PANEL_ROLE) as PanelRole[]).map((value) => ({
-  label: PANEL_ROLE[value].label,
-  value
+  role: { required: true, message: t('请选择角色'), trigger: 'blur' }
 }))
+
+const roleOptions = computed(() =>
+  (Object.keys(PANEL_ROLE) as PanelRole[]).map((value) => ({
+    label: PANEL_ROLE[value].label,
+    value
+  }))
+)
 
 /** 用户修改用户名后清掉查重结论与行内提示，重新失焦再查（PageSpec 4.1「反馈·已占用」） */
 watch(
@@ -101,7 +104,7 @@ async function runCheck(checked: string): Promise<void> {
     checkState.value = conclusion
     lastChecked.value = checked
     if (conclusion === 'taken') {
-      usernameFeedback.value = '用户名已被使用'
+      usernameFeedback.value = t('用户名已被使用')
       usernameStatus.value = 'error'
     } else {
       usernameFeedback.value = null
@@ -142,7 +145,7 @@ async function onSubmit(): Promise<void> {
   try {
     const req: UserCreateReq = { ...form.value }
     const data = await userCreate(req)
-    message.success(`用户 ${data.username} 已创建`)
+    message.success(t('用户 {username} 已创建', { username: data.username }))
     show.value = false
     resetForm()
     emit('created')
@@ -150,12 +153,12 @@ async function onSubmit(): Promise<void> {
     if (e instanceof ApiError) {
       if (e.is('AUTH_011')) {
         // 提交兜底：查重通过后仍可能撞名（探测与提交之间有竞态窗口），服务端判定为权威
-        usernameFeedback.value = '用户名已存在'
+        usernameFeedback.value = t('用户名已存在')
         usernameStatus.value = 'error'
         checkState.value = 'idle'
       } else if (e.is('AUTH_012')) {
         const fields = fieldErrorsToText(e.data)
-        message.error(`参数校验失败${fields !== null ? `：${fields}` : ''}`)
+        message.error(fields !== null ? t('参数校验失败：{fields}', { fields }) : t('参数校验失败'))
       }
       // 其余码已由拦截器提示
     }
@@ -170,19 +173,19 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="新增用户"
+    :title="t('新增用户')"
     style="width: 460px"
     :mask-closable="false"
     @update:show="onClose"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
       <n-form-item
-        label="用户名"
+        :label="t('用户名')"
         path="username"
         :feedback="usernameFeedback ?? undefined"
         :validation-status="usernameStatus"
       >
-        <n-input v-model:value="form.username" placeholder="登录用户名" @blur="onUsernameBlur">
+        <n-input v-model:value="form.username" :placeholder="t('登录用户名')" @blur="onUsernameBlur">
           <template #suffix>
             <n-spin v-if="checkState === 'checking'" :size="14" />
             <n-icon
@@ -194,21 +197,21 @@ async function onSubmit(): Promise<void> {
           </template>
         </n-input>
       </n-form-item>
-      <n-form-item label="初始密码" path="password">
+      <n-form-item :label="t('初始密码')" path="password">
         <n-input
           v-model:value="form.password"
           type="password"
           show-password-on="click"
-          placeholder="至少 8 位"
+          :placeholder="t('至少 8 位')"
         />
       </n-form-item>
-      <n-form-item label="角色" path="role">
+      <n-form-item :label="t('角色')" path="role">
         <n-select v-model:value="form.role" :options="roleOptions" />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
         <n-button
           type="primary"
           :loading="saving"
@@ -216,7 +219,7 @@ async function onSubmit(): Promise<void> {
           @mousedown="markSubmitIntent"
           @click="onSubmit"
         >
-          确定
+          {{ t('确定') }}
         </n-button>
       </div>
     </template>

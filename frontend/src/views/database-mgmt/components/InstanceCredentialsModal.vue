@@ -15,6 +15,7 @@
 import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
+import { t } from '@/i18n'
 import { instanceCredentials } from '@/api/database'
 import { ApiError } from '@/api/http'
 import { DB_CONN_MODE } from '@/types/enums'
@@ -83,39 +84,41 @@ watch(show, (v) => {
   formRef.value?.restoreValidation()
 })
 
-const connModeOptions: SelectOption[] = (Object.keys(DB_CONN_MODE) as DbConnMode[]).map((v) => ({
-  label: DB_CONN_MODE[v].label,
-  value: v
-}))
+const connModeOptions = computed<SelectOption[]>(() =>
+  (Object.keys(DB_CONN_MODE) as DbConnMode[]).map((v) => ({
+    label: DB_CONN_MODE[v].label,
+    value: v
+  }))
+)
 
 const isSocket = computed(() => form.value.connMode === 'socket')
 
 /** I-08：socket 路径为绝对路径形态 */
 const rules = computed<FormRules>(() => ({
-  connMode: [{ required: true, message: '请选择连接方式', trigger: ['blur', 'change'] }],
+  connMode: [{ required: true, message: t('请选择连接方式'), trigger: ['blur', 'change'] }],
   socketPath: isSocket.value
     ? [
         {
           validator: (_rule, value: string) => value.startsWith('/'),
-          message: 'socket 路径须为绝对路径（以 / 开头）',
+          message: t('socket 路径须为绝对路径（以 / 开头）'),
           trigger: ['blur', 'input']
         }
       ]
     : [],
   host: isSocket.value
     ? []
-    : [{ required: true, message: '请输入主机', trigger: ['blur', 'input'] }],
+    : [{ required: true, message: t('请输入主机'), trigger: ['blur', 'input'] }],
   port: isSocket.value
     ? []
     : [
         {
           validator: (_rule, value: number | null) => value !== null && value >= 1 && value <= 65535,
-          message: '端口范围 1~65535',
+          message: t('端口范围 1~65535'),
           trigger: ['blur', 'change']
         }
       ],
-  username: [{ required: true, message: '请输入用户名', trigger: ['blur', 'input'] }],
-  password: [{ required: true, message: '请输入密码', trigger: ['blur', 'input'] }]
+  username: [{ required: true, message: t('请输入用户名'), trigger: ['blur', 'input'] }],
+  password: [{ required: true, message: t('请输入密码'), trigger: ['blur', 'input'] }]
 }))
 
 async function onSubmit(): Promise<void> {
@@ -136,7 +139,7 @@ async function onSubmit(): Promise<void> {
       username: form.value.username,
       password: form.value.password
     })
-    message.success('账号密码已验证并保存')
+    message.success(t('账号密码已验证并保存'))
     // v1.6 工具联动提示（PageSpec 5.1，api v2.5 D-29）：按引擎追加告知句（redis 不追加；
     // 后台通知为服务端行为——保存接口返回前已同步执行，前端无额外调用）
     const linkageHint = toolLinkageHintFor(props.instance.engine, 'creds')
@@ -147,23 +150,24 @@ async function onSubmit(): Promise<void> {
     // DBM_005/006：不落库语义 → 内联提示、弹窗保持打开（PageSpec 5.1）
     if (e instanceof ApiError) {
       if (e.is('DBM_005')) {
-        inlineError.value = '认证被拒（未保存）：服务器拒绝了该账户的登录'
+        inlineError.value = t('认证被拒（未保存）：服务器拒绝了该账户的登录')
         inlineReason.value = reasonOf(e.data)
         inlineTips.value = dbmAuthRejectedTips(props.instance.engine)
         return
       }
       if (e.is('DBM_006')) {
-        inlineError.value = '连接失败（未保存）：网络或 socket 不可达'
+        inlineError.value = t('连接失败（未保存）：网络或 socket 不可达')
         inlineReason.value = reasonOf(e.data)
         return
       }
       if (e.is('DBM_021')) {
-        inlineError.value =
+        inlineError.value = t(
           '数据库命令行工具不可用：宿主机未安装 mysql/redis-cli 客户端（实例本身可能正常；安装对应客户端后重试）'
+        )
         return
       }
       if (e.is('DBM_020')) {
-        inlineError.value = '该连接目标已存在其他实例档案'
+        inlineError.value = t('该连接目标已存在其他实例档案')
         return
       }
       // 其余错误已由拦截器提示（网络/AUTH 族）
@@ -178,7 +182,7 @@ async function onSubmit(): Promise<void> {
   <n-modal
     v-model:show="show"
     preset="card"
-    title="配置实例账号密码"
+    :title="t('配置实例账号密码')"
     style="width: 480px"
     :mask-closable="false"
   >
@@ -189,17 +193,17 @@ async function onSubmit(): Promise<void> {
       :rules="rules"
       label-placement="top"
     >
-      <n-form-item label="连接方式" path="connMode">
+      <n-form-item :label="t('连接方式')" path="connMode">
         <n-select v-model:value="form.connMode" :options="connModeOptions" />
       </n-form-item>
-      <n-form-item v-if="isSocket" label="socket 路径" path="socketPath">
+      <n-form-item v-if="isSocket" :label="t('socket 路径')" path="socketPath">
         <n-input v-model:value="form.socketPath" placeholder="/var/run/mysqld/mysqld.sock" />
       </n-form-item>
       <template v-else>
-        <n-form-item label="主机" path="host">
+        <n-form-item :label="t('主机')" path="host">
           <n-input v-model:value="form.host" placeholder="localhost" />
         </n-form-item>
-        <n-form-item label="端口" path="port">
+        <n-form-item :label="t('端口')" path="port">
           <n-input-number
             v-model:value="form.port"
             :min="1"
@@ -208,22 +212,22 @@ async function onSubmit(): Promise<void> {
           />
         </n-form-item>
       </template>
-      <n-form-item label="用户名" path="username">
-        <n-input v-model:value="form.username" placeholder="连接账户名" />
+      <n-form-item :label="t('用户名')" path="username">
+        <n-input v-model:value="form.username" :placeholder="t('连接账户名')" />
       </n-form-item>
-      <n-form-item label="密码" path="password">
+      <n-form-item :label="t('密码')" path="password">
         <n-input
           v-model:value="form.password"
           type="password"
           show-password-on="click"
-          placeholder="密码验证后加密保存，不再显示"
+          :placeholder="t('密码验证后加密保存，不再显示')"
         />
       </n-form-item>
       <!-- DBM_005/006/020/021 内联错误（不落库语义，弹窗保持打开）；
            v0.1.7：DBM_005/006 追加服务器原文 + DBM_005 可操作排查指引 -->
       <n-alert v-if="inlineError !== null" type="error" :show-icon="false">
         <div>{{ inlineError }}</div>
-        <div v-if="inlineReason !== null" class="inline-reason">服务器原文：{{ inlineReason }}</div>
+        <div v-if="inlineReason !== null" class="inline-reason">{{ t('服务器原文：{reason}', { reason: inlineReason }) }}</div>
         <ul v-if="inlineTips.length > 0" class="inline-tips">
           <li v-for="tip in inlineTips" :key="tip">{{ tip }}</li>
         </ul>
@@ -231,8 +235,8 @@ async function onSubmit(): Promise<void> {
     </n-form>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="saving" @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">验证并保存</n-button>
+        <n-button :disabled="saving" @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('验证并保存') }}</n-button>
       </div>
     </template>
   </n-modal>

@@ -6,6 +6,7 @@
  */
 import { ref, watch } from 'vue'
 import type { FormInst, FormRules } from 'naive-ui'
+import { t } from '@/i18n'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -38,12 +39,12 @@ watch(show, (v) => {
 })
 
 const rules: FormRules = {
-  newPassword: [{ required: true, message: '请输入新密码', trigger: ['blur', 'input'] }],
+  newPassword: [{ required: true, message: t('请输入新密码'), trigger: ['blur', 'input'] }],
   confirm: [
-    { required: true, message: '请再次输入新密码', trigger: ['blur', 'input'] },
+    { required: true, message: t('请再次输入新密码'), trigger: ['blur', 'input'] },
     {
       validator: (_rule, value: string) => value === form.value.newPassword,
-      message: '两次输入的密码不一致',
+      message: t('两次输入的密码不一致'),
       trigger: ['blur', 'input']
     }
   ]
@@ -65,28 +66,28 @@ async function onSubmit(): Promise<void> {
     :mask-closable="false"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="新密码" path="newPassword">
+      <n-form-item :label="t('新密码')" path="newPassword">
         <n-input
           v-model:value="form.newPassword"
           type="password"
           show-password-on="click"
-          placeholder="密码保存后不再显示"
+          :placeholder="t('密码保存后不再显示')"
         />
       </n-form-item>
-      <n-form-item label="确认新密码" path="confirm">
+      <n-form-item :label="t('确认新密码')" path="confirm">
         <n-input
           v-model:value="form.confirm"
           type="password"
           show-password-on="click"
-          placeholder="再次输入新密码"
+          :placeholder="t('再次输入新密码')"
         />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="props.submitting" @click="show = false">取消</n-button>
+        <n-button :disabled="props.submitting" @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :loading="props.submitting" @click="onSubmit">
-          确认修改
+          {{ t('确认修改') }}
         </n-button>
       </div>
     </template>

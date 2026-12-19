@@ -1,26 +1,45 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
-import { NGlobalStyle, darkTheme, dateZhCN, zhCN } from 'naive-ui'
+import { computed, onMounted, onUnmounted, watch, watchEffect } from 'vue'
+import { useRoute } from 'vue-router'
+import { NGlobalStyle, darkTheme, dateEnUS, dateZhCN, enUS, zhCN } from 'naive-ui'
 import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
-import { resolvedDark } from '@/appearance'
-import { DG_CSS_VARS, DG_FONT_VARS, darkThemeOverrides, lightThemeOverrides } from '@/theme'
+import { DEFAULT_PALETTE, paletteChoice, resolveDark, resolvedDark, systemDark } from '@/appearance'
+import { DG_CSS_VARS, DG_FONT_VARS, getThemeOverrides } from '@/theme'
+import { currentLang, t } from '@/i18n'
+
+const route = useRoute()
+
+// 未登录页面（登录页 / 初始化向导，路由 meta.guestOnly）固定用预装默认主题 indigo +
+// 跟随系统（visual-theme-reskin v2.0 §2「未登录页面」）——不沿用本机上次登录留下的
+// 浏览器外观选择，也不读账号偏好；登录后的页面才按账号偏好 / 本机兜底选择。
+const guestPage = computed(() => route.meta.guestOnly === true)
+const effectivePalette = computed(() => (guestPage.value ? DEFAULT_PALETTE : paletteChoice.value))
+const effectiveDark = computed(() =>
+  guestPage.value ? resolveDark('system', systemDark.value) : resolvedDark.value
+)
 
 // 暗色为一等公民。跟随系统时仍听 prefers-color-scheme（appearance.ts）；
 // 用户锁定浅色或深色后，整页和编辑器都走锁定结果。
-const theme = computed<GlobalTheme | null>(() => (resolvedDark.value ? darkTheme : null))
+const theme = computed<GlobalTheme | null>(() => (effectiveDark.value ? darkTheme : null))
 
-// 控制室主题（theme.ts，v0.7.1 视觉轮）：令牌唯一事实源的两个出口——
-// Naive themeOverrides（下方 computed）+ --dg-* CSS 变量（写到 documentElement，
-// 视图层一律 var(--dg-*)）。
-const themeOverrides = computed(() => (resolvedDark.value ? darkThemeOverrides : lightThemeOverrides))
+// 三主题（theme.ts，visual-theme-reskin v2.0）：令牌唯一事实源的两个出口——
+// Naive themeOverrides 按 (palette, 明暗) 取其一 + --dg-* CSS 变量写到 documentElement，
+// 视图层一律 var(--dg-*)。
+const themeOverrides = computed(() =>
+  getThemeOverrides(effectivePalette.value, effectiveDark.value ? 'dark' : 'light')
+)
+
+// Naive UI 组件内置文案（分页 / 空表 / 日期等）随界面语言切换
+const locale = computed(() => (currentLang.value === 'en-US' ? enUS : zhCN))
+const dateLocale = computed(() => (currentLang.value === 'en-US' ? dateEnUS : dateZhCN))
 
 watch(
-  resolvedDark,
-  (dark) => {
+  [effectiveDark, effectivePalette],
+  ([dark, palette]) => {
     if (typeof document === 'undefined') return
-    // 颜色令牌按明暗二选一；字体令牌不分明暗，一并写到根元素
-    const vars = dark ? DG_CSS_VARS.dark : DG_CSS_VARS.light
+    // 颜色令牌按 (配色主题, 明暗) 选 6 套之一；字体令牌不分明暗，一并写到根元素
+    const vars = DG_CSS_VARS[palette][dark ? 'dark' : 'light']
     for (const [name, value] of Object.entries({ ...vars, ...DG_FONT_VARS })) {
       document.documentElement.style.setProperty(name, value)
     }
@@ -29,6 +48,14 @@ watch(
   },
   { immediate: true }
 )
+
+// document.title 同步：路由 meta.title（中文原文）按当前界面语言翻译后写入
+watchEffect(() => {
+  if (typeof document === 'undefined') return
+  const appName = t('斗拱面板')
+  const raw = typeof route.meta.title === 'string' && route.meta.title !== '' ? route.meta.title : ''
+  document.title = raw === '' || raw === '斗拱面板' ? appName : `${t(raw)} - ${appName}`
+})
 
 /**
  * 加载图标的形状接管（fix 轮 2026-12-10）：naive 的默认加载图标用 SVG SMIL 画
@@ -94,8 +121,8 @@ onUnmounted(() => {
   <n-config-provider
     :theme="theme"
     :theme-overrides="themeOverrides"
-    :locale="zhCN"
-    :date-locale="dateZhCN"
+    :locale="locale"
+    :date-locale="dateLocale"
   >
     <!-- 全局样式同步：body 背景/文字色随主题（否则独立页 body 保持浏览器白色，出现深色卡片嵌白页） -->
     <NGlobalStyle />

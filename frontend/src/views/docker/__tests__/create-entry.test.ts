@@ -22,7 +22,7 @@ describe('容器管理创建入口可达性（入口缺失回归锁定）', () =
   it.each(CREATE_ENTRIES)('$label：按钮 → open 函数 → show 置真 → 弹窗 全链连通', ({ label, open, show, modalTitle }) => {
     // 1) 工具栏触发按钮存在，且 admin 专属（readonly 负空间：不渲染非禁用）
     const buttonPattern = new RegExp(
-      `v-if="authStore\\.isAdmin"[^>]*@click="${open}\\(\\)"[^>]*>\\s*${label}`
+      `v-if="authStore\\.isAdmin"[^>]*@click="${open}\\(\\)"[^>]*>\\s*\\{\\{ t\\('${label}'\\) \\}\\}`
     )
     expect(viewSource, `工具栏缺少「${label}」按钮或未绑定 ${open}()`).toMatch(buttonPattern)
     // 2) open 函数定义存在且确实把弹窗置真（v0.3.0 断点：show*Create 从未 = true）
@@ -31,7 +31,7 @@ describe('容器管理创建入口可达性（入口缺失回归锁定）', () =
       `${show}.value = true`
     )
     // 3) 弹窗本体存在且绑定同一 show 变量
-    expect(viewSource, `缺少标题为「${modalTitle}」的弹窗`).toContain(`title="${modalTitle}"`)
+    expect(viewSource, `缺少标题为「${modalTitle}」的弹窗`).toContain(`:title="t('${modalTitle}')"`)
     expect(viewSource, `弹窗未绑定 ${show}`).toContain(`v-model:show="${show}"`)
   })
 
@@ -46,7 +46,7 @@ describe('容器管理创建入口可达性（入口缺失回归锁定）', () =
 
   it('容器创建表单覆盖拍板参数集（镜像/名称/端口多组/环境变量多组/挂载多组/重启策略/网络选择）', () => {
     for (const field of ['容器名', '镜像', '端口映射', '环境变量', '挂载', '重启策略', '网络']) {
-      expect(viewSource, `容器创建表单缺少「${field}」字段`).toContain(`label="${field}"`)
+      expect(viewSource, `容器创建表单缺少「${field}」字段`).toContain(`:label="t('${field}')"`)
     }
     // 多组 = 动态增删行
     for (const addLabel of ['添加端口映射', '添加环境变量', '添加挂载']) {

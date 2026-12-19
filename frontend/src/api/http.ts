@@ -14,6 +14,7 @@
 import type { Envelope } from '@/types/api'
 import { AUTH_ERROR_TEXT, fieldErrorsToText } from '@/types/auth'
 import { PANEL_ERROR_TEXT, rateLimitedHint, rateLimitedScope } from '@/types/panel'
+import { t } from '@/i18n'
 import { withBase } from '@/utils/base'
 import { normalizeCode } from '@/utils/errcode'
 import { notifyError } from '@/utils/notify'
@@ -83,7 +84,7 @@ const INTERCEPTOR_TOAST_CODES: ReadonlySet<string> = new Set([
 function handleGlobalError(err: ApiError, silentAuth: boolean): void {
   if (err.code === 'AUTH_001' || err.code === 'AUTH_002') {
     if (!silentAuth) {
-      notifyError(err.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录')
+      notifyError(t(err.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录'))
       authFailureHandler?.()
     }
     return
@@ -108,7 +109,11 @@ function handleGlobalError(err: ApiError, silentAuth: boolean): void {
   }
   if (err.code === 'AUTH_012') {
     const fields = fieldErrorsToText(err.data)
-    notifyError(`参数校验失败${fields !== null ? `：${fields}` : ''}`)
+    notifyError(
+      fields !== null
+        ? t('参数校验失败：{fields}', { fields })
+        : t('参数校验失败')
+    )
     return
   }
   if (err.code === 'NETWORK_ERROR' || err.code === 'BAD_RESPONSE' || err.code === 'NOT_FOUND') {
@@ -138,7 +143,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       credentials: 'same-origin'
     })
   } catch {
-    const err = new ApiError('NETWORK_ERROR', '网络请求失败，请检查面板服务是否可达', null)
+    const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
     handleGlobalError(err, options.silentAuth === true)
     throw err
   }
@@ -150,7 +155,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 async function unwrapEnvelope<T>(res: Response, silentAuth: boolean): Promise<T> {
   // EntryPathGuard 语义（panel-core D-P03）：未携带/错携带安全入口 → 标准 404 无业务码包裹
   if (res.status === 404) {
-    const err = new ApiError('NOT_FOUND', '请求的资源不存在（404）', null)
+    const err = new ApiError('NOT_FOUND', t('请求的资源不存在（404）'), null)
     handleGlobalError(err, silentAuth)
     throw err
   }
@@ -159,7 +164,7 @@ async function unwrapEnvelope<T>(res: Response, silentAuth: boolean): Promise<T>
   try {
     env = (await res.json()) as Envelope<unknown>
   } catch {
-    const err = new ApiError('BAD_RESPONSE', `响应解析失败（HTTP ${res.status}）`, null)
+    const err = new ApiError('BAD_RESPONSE', t('响应解析失败（HTTP {status}）', { status: res.status }), null)
     handleGlobalError(err, silentAuth)
     throw err
   }
@@ -197,7 +202,7 @@ export async function postForm<T>(
       credentials: 'same-origin'
     })
   } catch {
-    const err = new ApiError('NETWORK_ERROR', '网络请求失败，请检查面板服务是否可达', null)
+    const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
     handleGlobalError(err, options.silentAuth === true)
     throw err
   }
@@ -222,7 +227,7 @@ export async function downloadFile(
       credentials: 'same-origin'
     })
   } catch {
-    const err = new ApiError('NETWORK_ERROR', '网络请求失败，请检查面板服务是否可达', null)
+    const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
     handleGlobalError(err, false)
     throw err
   }
@@ -256,7 +261,7 @@ export async function postDownload(
       credentials: 'same-origin'
     })
   } catch {
-    const err = new ApiError('NETWORK_ERROR', '网络请求失败，请检查面板服务是否可达', null)
+    const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
     handleGlobalError(err, options.silentAuth === true)
     throw err
   }
@@ -279,13 +284,13 @@ export async function requestText(path: string, query?: object): Promise<string>
       credentials: 'same-origin'
     })
   } catch {
-    const err = new ApiError('NETWORK_ERROR', '网络请求失败，请检查面板服务是否可达', null)
+    const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
     handleGlobalError(err, false)
     throw err
   }
 
   if (res.status === 404) {
-    const err = new ApiError('NOT_FOUND', '请求的资源不存在（404）', null)
+    const err = new ApiError('NOT_FOUND', t('请求的资源不存在（404）'), null)
     handleGlobalError(err, false)
     throw err
   }
@@ -294,12 +299,12 @@ export async function requestText(path: string, query?: object): Promise<string>
     // JSON 形态 = 包络错误体通道（非 0 code → ApiError + 全局分流）
     await unwrapEnvelope<string>(res, false)
     // code=0 却返回 JSON：tail 契约为纯文本，视为坏响应
-    const err = new ApiError('BAD_RESPONSE', '日志响应异常（期待纯文本）', null)
+    const err = new ApiError('BAD_RESPONSE', t('日志响应异常（期待纯文本）'), null)
     handleGlobalError(err, false)
     throw err
   }
   if (!res.ok) {
-    const err = new ApiError('BAD_RESPONSE', `日志获取失败（HTTP ${res.status}）`, null)
+    const err = new ApiError('BAD_RESPONSE', t('日志获取失败（HTTP {status}）', { status: res.status }), null)
     handleGlobalError(err, false)
     throw err
   }
@@ -316,12 +321,12 @@ async function unwrapStream(
     // 开流前校验/执行失败：JSON 错误体（错误必发生在开流之前）
     await unwrapEnvelope<never>(res, silentAuth)
     // unwrapEnvelope 对非 0 code 恒 throw；走到此处说明 code=0 却返回 JSON，视为坏响应
-    const err = new ApiError('BAD_RESPONSE', '下载响应异常（期待文件流）', null)
+    const err = new ApiError('BAD_RESPONSE', t('下载响应异常（期待文件流）'), null)
     handleGlobalError(err, silentAuth)
     throw err
   }
   if (!res.ok) {
-    const err = new ApiError('BAD_RESPONSE', `下载失败（HTTP ${res.status}）`, null)
+    const err = new ApiError('BAD_RESPONSE', t('下载失败（HTTP {status}）', { status: res.status }), null)
     handleGlobalError(err, silentAuth)
     throw err
   }

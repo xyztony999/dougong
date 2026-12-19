@@ -9,15 +9,15 @@
          @font-face 与加载分层见 src/assets/fonts/fonts.css。 -->
     <link rel="preload" href="./src/assets/fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./src/assets/fonts/noto-sans-sc-ui.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- 主题脚本执行前的页面底色：与 theme.ts 的 --dg-surface-0 同值（这里用不了 CSS 变量），
-         暗色模式下加载期间不再先白一下。 -->
+    <!-- 主题脚本执行前的页面底色：与 theme.ts 默认主题 indigo 的 --dg-surface-0 同值（这里用不了
+         CSS 变量），暗色模式下加载期间不再先白一下。 -->
     <style>
       html {
-        background: #f2f4f6;
+        background: #f1f4f8;
       }
       @media (prefers-color-scheme: dark) {
         html {
-          background: #14181d;
+          background: #0f1520;
         }
       }
     </style>

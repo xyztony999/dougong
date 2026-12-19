@@ -11,16 +11,11 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppTerminal from '@/components/AppTerminal.vue'
+import { t } from '@/i18n'
 import { useTerminalStore } from '@/stores/terminal'
 import { TERMINAL_END_REASON, dictItem } from '@/types/enums'
 import type { TerminalEndReason } from '@/types/enums'
-import {
-  PASTE_CONFIRM_HINT,
-  formatIdleRemaining,
-  needsPasteConfirm,
-  pasteConfirmText,
-  pasteMetrics
-} from '@/types/terminal'
+import { needsPasteConfirm, pasteConfirmHint, pasteMetrics } from '@/types/terminal'
 
 type AlertType = 'default' | 'info' | 'success' | 'warning' | 'error'
 
@@ -75,7 +70,7 @@ const isPanelSessionInvalid = computed(() => endInfo.value?.reason === 'panel_se
 /** output 帧 + 背压标记直写（D-04：truncated → 终端内黄色提示行） */
 function writeOutput(bytes: Uint8Array, truncated: boolean): void {
   if (truncated) {
-    term.value?.write('\r\n\u001b[33m⚠ 输出缓冲溢出，部分历史输出已被丢弃\u001b[0m\r\n')
+    term.value?.write(`\r\n\u001b[33m${t('⚠ 输出缓冲溢出，部分历史输出已被丢弃')}\u001b[0m\r\n`)
   }
   term.value?.write(bytes)
 }
@@ -122,10 +117,25 @@ watch(
 
 /** ---- 空闲临期预告条（v1.2 D-10；倒计时由页面 tick 驱动，经 props.idleRemaining 传入） ---- */
 
+/** 剩余时间文案（≥60s「m 分 s 秒」、<60s「s 秒」；中文渲染与原 formatIdleRemaining 逐字一致） */
+function idleRemainingText(seconds: number): string {
+  const s = Math.max(0, seconds)
+  if (s >= 60) {
+    const m = Math.floor(s / 60)
+    const rest = s % 60
+    return rest === 0
+      ? t('{minutes} 分', { minutes: m })
+      : t('{minutes} 分 {seconds} 秒', { minutes: m, seconds: rest })
+  }
+  return t('{seconds} 秒', { seconds: s })
+}
+
 const idleText = computed(() => {
   if (props.idleRemaining === null) return ''
-  if (props.idleRemaining <= 0) return '即将断开…'
-  return `因 30 分钟无操作，这个终端将在 ${formatIdleRemaining(props.idleRemaining)} 后断开。按任意键或点击「继续使用」可继续。`
+  if (props.idleRemaining <= 0) return t('即将断开…')
+  return t('因 30 分钟无操作，这个终端将在 {remaining} 后断开。按任意键或点击「继续使用」可继续。', {
+    remaining: idleRemainingText(props.idleRemaining)
+  })
 })
 
 /** 「继续使用」：发一帧 resize（无尺寸变化也发送——服务端视作活跃并清零预告标记，api I-03/I-08）→
@@ -142,9 +152,19 @@ const pendingPaste = ref<string | null>(null)
 const pasteMuteChecked = ref(false)
 
 /** 弹窗正文（行数/字符数 + 逐行执行提示；单行超长只显示字符数，PageSpec 4.4） */
-const pasteBodyText = computed(() =>
-  pendingPaste.value === null ? '' : pasteConfirmText(pasteMetrics(pendingPaste.value))
-)
+const pasteBodyText = computed(() => {
+  if (pendingPaste.value === null) return ''
+  const metrics = pasteMetrics(pendingPaste.value)
+  if (metrics.lines <= 1) {
+    return t('即将向终端粘贴 {chars} 个字符的内容。多行文本会被逐行执行，请确认内容无误。', {
+      chars: metrics.chars
+    })
+  }
+  return t('即将向终端粘贴 {lines} 行、{chars} 个字符的内容。多行文本会被逐行执行，请确认内容无误。', {
+    lines: metrics.lines,
+    chars: metrics.chars
+  })
+})
 
 /** 每次弹窗打开，「本次会话不再提示」复位为不勾选（PageSpec 4.4 默认不勾选） */
 watch(pendingPaste, (v) => {
@@ -223,7 +243,7 @@ function closeTab(): void {
     >
       <div class="idle-row">
         <span class="idle-text">{{ idleText }}</span>
-        <n-button size="small" type="primary" class="idle-btn" @click="keepAlive">继续使用</n-button>
+        <n-button size="small" type="primary" class="idle-btn" @click="keepAlive">{{ t('继续使用') }}</n-button>
       </div>
     </n-alert>
     <div ref="termArea" class="term-area">
@@ -239,7 +259,7 @@ function closeTab(): void {
         type="primary"
         @click="reconnect"
       >
-        重新连接
+        {{ t('重新连接') }}
       </n-button>
       <n-button
         v-else-if="isPanelSessionInvalid"
@@ -247,10 +267,10 @@ function closeTab(): void {
         type="primary"
         @click="relogin"
       >
-        重新登录
+        {{ t('重新登录') }}
       </n-button>
       <n-button v-if="!isPanelSessionInvalid" size="small" quaternary @click="closeTab">
-        关闭标签
+        {{ t('关闭标签') }}
       </n-button>
     </div>
 
@@ -259,18 +279,18 @@ function closeTab(): void {
     <n-modal
       :show="pendingPaste !== null"
       preset="card"
-      title="确认粘贴"
+      :title="t('确认粘贴')"
       style="width: 460px"
       :mask-closable="false"
       @update:show="(v: boolean) => { if (!v) cancelPaste() }"
     >
       <div class="paste-body">{{ pasteBodyText }}</div>
-      <div class="paste-hint">{{ PASTE_CONFIRM_HINT }}</div>
-      <n-checkbox v-model:checked="pasteMuteChecked" class="paste-mute">本次会话不再提示</n-checkbox>
+      <div class="paste-hint">{{ pasteConfirmHint() }}</div>
+      <n-checkbox v-model:checked="pasteMuteChecked" class="paste-mute">{{ t('本次会话不再提示') }}</n-checkbox>
       <template #footer>
         <div class="paste-footer">
-          <n-button @click="cancelPaste">取消</n-button>
-          <n-button @click="continuePaste">继续粘贴</n-button>
+          <n-button @click="cancelPaste">{{ t('取消') }}</n-button>
+          <n-button @click="continuePaste">{{ t('继续粘贴') }}</n-button>
         </div>
       </template>
     </n-modal>

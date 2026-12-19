@@ -32,6 +32,7 @@ import type {
 } from '@/types/env'
 import type { EnvType, PackageManager } from '@/types/enums'
 import { formatTime } from '@/utils/format'
+import { t } from '@/i18n'
 import {
   PKG_BATCH_UNINSTALL_MAX,
   canProxyInstall,
@@ -134,11 +135,11 @@ async function loadList(): Promise<void> {
     listData.value = null
     checkedNames.value = []
     if (e instanceof ApiError && (e.is('ENV_009') || e.is('ENV_001'))) {
-      managerUnavailable.value = reasonOf(e.data, '包管理器不可用')
+      managerUnavailable.value = reasonOf(e.data, t('包管理器不可用'))
     } else if (e instanceof ApiError && e.is('ENV_004')) {
       envGone.value = true
     } else {
-      listError.value = e instanceof ApiError ? reasonOf(e.data, e.message) : '包清单查询失败'
+      listError.value = e instanceof ApiError ? reasonOf(e.data, e.message) : t('包清单查询失败')
     }
   } finally {
     listLoading.value = false
@@ -246,18 +247,20 @@ const emptyText = computed(() => {
     // v1.10：PHP 的空清单专门解释——「已加载扩展」是 php -m 的内置组件（不能单独
     // 卸载），清单是可管理的扩展包，一台没装过扩展包的机器这里就是空的
     if (props.envType === 'php_fpm' && (listData.value.loadedExtensions?.length ?? 0) > 0) {
-      return '还没有安装任何 PHP 扩展包。上面的「已加载扩展」是 PHP 自带组件，不能单独卸载；要装新扩展点「安装包」，填 php-redis 这类扩展包名'
+      return t(
+        '还没有安装任何 PHP 扩展包。上面的「已加载扩展」是 PHP 自带组件，不能单独卸载；要装新扩展点「安装包」，填 php-redis 这类扩展包名'
+      )
     }
-    return listData.value.note ?? '没有已安装的包'
+    return listData.value.note ?? t('没有已安装的包')
   }
-  return '没有匹配的包'
+  return t('没有匹配的包')
 })
 
 const columns = computed<DataTableColumns<EnvPackageEntry>>(() => {
   const cols: DataTableColumns<EnvPackageEntry> = [
-    { title: '包名', key: 'name', render: (row) => h('span', { style: MONO }, row.name) },
+    { title: t('包名'), key: 'name', render: (row) => h('span', { style: MONO }, row.name) },
     {
-      title: '版本',
+      title: t('版本'),
       key: 'version',
       render: (row) => h('span', { style: MONO }, row.version === '' ? '—' : row.version)
     }
@@ -266,7 +269,7 @@ const columns = computed<DataTableColumns<EnvPackageEntry>>(() => {
   if (authStore.isAdmin) {
     cols.unshift({ type: 'selection' })
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 230,
       render: (row) =>
@@ -277,14 +280,14 @@ const columns = computed<DataTableColumns<EnvPackageEntry>>(() => {
             { onPositiveClick: () => void doUpgrade(row) },
             {
               trigger: () =>
-                h(NButton, { size: 'tiny', disabled: writeLocked.value }, { default: () => '升级' }),
-              default: () => `将把 ${row.name} 升级到最新版本。`
+                h(NButton, { size: 'tiny', disabled: writeLocked.value }, { default: () => t('升级') }),
+              default: () => t('将把 {name} 升级到最新版本。', { name: row.name })
             }
           ),
           h(
             NButton,
             { size: 'tiny', disabled: writeLocked.value, onClick: () => openInstall({ kind: 'switch', name: row.name }) },
-            { default: () => '其他版本' }
+            { default: () => t('其他版本') }
           ),
           // 命中面板依赖包（服务端下发 warning）→ 卸载改走弹窗加重警示
           row.warning !== null
@@ -297,7 +300,7 @@ const columns = computed<DataTableColumns<EnvPackageEntry>>(() => {
                   disabled: writeLocked.value,
                   onClick: () => openUninstall([row.name])
                 },
-                { default: () => '卸载' }
+                { default: () => t('卸载') }
               )
             : h(
                 NPopconfirm,
@@ -307,9 +310,9 @@ const columns = computed<DataTableColumns<EnvPackageEntry>>(() => {
                     h(
                       NButton,
                       { size: 'tiny', type: 'error', ghost: true, disabled: writeLocked.value },
-                      { default: () => '卸载' }
+                      { default: () => t('卸载') }
                     ),
-                  default: () => `将卸载 ${row.name}。`
+                  default: () => t('将卸载 {name}。', { name: row.name })
                 }
               )
         ])
@@ -363,12 +366,12 @@ const canConfirm = computed(() => {
 })
 const installTitle = computed(() => {
   const mode = installMode.value
-  if (mode.kind === 'proxy') return `安装 ${mode.name}`
-  if (mode.kind === 'switch') return '切换版本'
-  return '安装包'
+  if (mode.kind === 'proxy') return t('安装 {name}', { name: mode.name })
+  if (mode.kind === 'switch') return t('切换版本')
+  return t('安装包')
 })
 const confirmText = computed(() =>
-  installVersion.value === null ? '确认安装' : `确认安装 ${installVersion.value}`
+  installVersion.value === null ? t('确认安装') : t('确认安装 {version}', { version: installVersion.value })
 )
 /** PEP 668 注记：仅 python 且清单响应 externallyManaged=true（如实呈现，null/false 不显示） */
 const showPep668 = computed(
@@ -382,14 +385,14 @@ const versionOptions = computed(() => {
   const stable = vs.filter((v) => !v.prerelease).map(mk)
   const pre = vs.filter((v) => v.prerelease).map(mk)
   const opts: Array<Record<string, unknown>> = []
-  if (stable.length > 0) opts.push({ type: 'group', label: '稳定版', key: 'stable', children: stable })
-  if (pre.length > 0) opts.push({ type: 'group', label: '测试版（预发布）', key: 'prerelease', children: pre })
+  if (stable.length > 0) opts.push({ type: 'group', label: t('稳定版'), key: 'stable', children: stable })
+  if (pre.length > 0) opts.push({ type: 'group', label: t('测试版（预发布）'), key: 'prerelease', children: pre })
   return opts
 })
 
 function versionOptionLabel(v: EnvPackageVersionItem): string {
   const tag = versionRelationLabel(v.relation)
-  return tag === '' ? v.version : `${v.version}（${tag}）`
+  return tag === '' ? v.version : t('{version}（{tag}）', { version: v.version, tag })
 }
 
 function resetVersionState(): void {
@@ -434,7 +437,7 @@ async function loadVersions(): Promise<void> {
   } catch (e) {
     versionsData.value = null
     installVersion.value = null
-    versionsError.value = e instanceof ApiError ? reasonOf(e.data, '请稍后重试') : '请稍后重试'
+    versionsError.value = e instanceof ApiError ? reasonOf(e.data, t('请稍后重试')) : t('请稍后重试')
   } finally {
     versionsLoading.value = false
   }
@@ -451,7 +454,7 @@ async function onConfirmInstall(): Promise<void> {
       manager: mgr,
       version: installVersion.value ?? undefined
     })
-    message.success(res.action === 'upgrade' ? '切换版本任务已创建' : '安装任务已创建')
+    message.success(res.action === 'upgrade' ? t('切换版本任务已创建') : t('安装任务已创建'))
     installShow.value = false
     settled.value = null
     void store.loadPackageTaskDetail(res.taskId)
@@ -469,7 +472,7 @@ async function doUpgrade(row: EnvPackageEntry): Promise<void> {
   if (mgr === null || writeLocked.value) return
   try {
     const res = await envPackageUpgrade(props.envType, row.name, mgr)
-    message.success('升级任务已创建')
+    message.success(t('升级任务已创建'))
     settled.value = null
     void store.loadPackageTaskDetail(res.taskId)
   } catch (e) {
@@ -509,7 +512,7 @@ async function doUninstall(names: string[]): Promise<void> {
   writing.value = true
   try {
     const res = await envPackageUninstall(props.envType, names, mgr)
-    message.success('卸载任务已创建')
+    message.success(t('卸载任务已创建'))
     uninstallTargets.value = null
     checkedNames.value = []
     settled.value = null
@@ -526,7 +529,7 @@ async function doUninstall(names: string[]): Promise<void> {
 function handleWriteError(e: unknown): void {
   if (!(e instanceof ApiError)) return
   if (e.is('ENV_011')) {
-    message.error('该包管理器已有任务进行中')
+    message.error(t('该包管理器已有任务进行中'))
     const taskId = taskIdOf(e.data)
     if (taskId !== null) emit('view-task', taskId, 'package')
     return
@@ -534,24 +537,26 @@ function handleWriteError(e: unknown): void {
   if (e.is('ENV_003')) {
     const scope = (e.data as Record<string, unknown> | null)?.taskScope
     const kind = scope === 'package' ? 'package' : 'env'
-    message.error(kind === 'package' ? '该环境已有包操作任务进行中' : '该环境已有环境任务进行中')
+    message.error(
+      kind === 'package' ? t('该环境已有包操作任务进行中') : t('该环境已有环境任务进行中')
+    )
     const taskId = taskIdOf(e.data)
     if (taskId !== null) emit('view-task', taskId, kind)
     return
   }
   if (e.is('ENV_009') || e.is('ENV_001')) {
-    message.error(`包管理器不可用：${reasonOf(e.data, '未检出命令')}`)
+    message.error(t('包管理器不可用：{reason}', { reason: reasonOf(e.data, t('未检出命令')) }))
     void loadList()
     return
   }
   if (e.is('ENV_004')) {
-    message.error('环境未安装')
+    message.error(t('环境未安装'))
     envGone.value = true
     return
   }
   if (e.is('ENV_012')) {
     const name = (e.data as Record<string, unknown> | null)?.packageName
-    message.error(typeof name === 'string' ? `包未安装：${name}` : '包未安装')
+    message.error(typeof name === 'string' ? t('包未安装：{name}', { name }) : t('包未安装'))
     void loadList()
     return
   }
@@ -573,21 +578,21 @@ function handleWriteError(e: unknown): void {
   <div class="pkg">
     <!-- 未安装：页签保留，内容区提示先安装（入口不渲染，同「服务」页签口径） -->
     <n-alert v-if="showNotInstalled" type="info" :closable="false">
-      安装后可在这里管理包与扩展。
+      {{ t('安装后可在这里管理包与扩展。') }}
     </n-alert>
 
     <!-- 包管理器不可用：页签内警示条 + 原因；写入口禁用 -->
-    <n-alert v-else-if="managerUnavailable !== null" type="warning" class="pkg-alert" title="包管理器不可用">
+    <n-alert v-else-if="managerUnavailable !== null" type="warning" class="pkg-alert" :title="t('包管理器不可用')">
       {{ managerUnavailable }}
       <div class="alert-actions">
-        <n-button size="small" :loading="listLoading" @click="enter">重试</n-button>
+        <n-button size="small" :loading="listLoading" @click="enter">{{ t('重试') }}</n-button>
       </div>
     </n-alert>
 
     <!-- 清单加载失败 -->
-    <n-result v-else-if="listError !== null" status="error" title="包清单加载失败" :description="listError">
+    <n-result v-else-if="listError !== null" status="error" :title="t('包清单加载失败')" :description="listError">
       <template #footer>
-        <n-button type="primary" :loading="listLoading" @click="enter">重试</n-button>
+        <n-button type="primary" :loading="listLoading" @click="enter">{{ t('重试') }}</n-button>
       </template>
     </n-result>
 
@@ -614,7 +619,7 @@ function handleWriteError(e: unknown): void {
             :disabled="writeLocked"
             @click="openInstall({ kind: 'proxy', name: m.manager === 'pnpm' ? 'pnpm' : 'bun' })"
           >
-            安装
+            {{ t('安装') }}
           </n-button>
         </span>
       </div>
@@ -628,13 +633,13 @@ function handleWriteError(e: unknown): void {
           :disabled="writeLocked"
           @click="openInstall({ kind: 'install' })"
         >
-          安装包
+          {{ t('安装包') }}
         </n-button>
         <!-- 刷新=清单+接管在途任务（轮询因请求失败自停后，手动刷新兜底恢复） -->
-        <n-button size="small" :loading="listLoading" @click="enter">刷新</n-button>
-        <n-input v-model:value="filterText" size="small" clearable placeholder="筛选包名" class="filter" />
-        <span v-if="listData !== null" class="queried">查询于 {{ formatTime(listData.generatedAt) }}</span>
-        <n-button text type="primary" size="small" @click="emit('open-history')">包任务历史</n-button>
+        <n-button size="small" :loading="listLoading" @click="enter">{{ t('刷新') }}</n-button>
+        <n-input v-model:value="filterText" size="small" clearable :placeholder="t('筛选包名')" class="filter" />
+        <span v-if="listData !== null" class="queried">{{ t('查询于 {time}', { time: formatTime(listData.generatedAt) }) }}</span>
+        <n-button text type="primary" size="small" @click="emit('open-history')">{{ t('包任务历史') }}</n-button>
       </div>
 
       <!-- 在途任务横幅：接管轮询，终态即转结果提示 -->
@@ -642,10 +647,10 @@ function handleWriteError(e: unknown): void {
         <div class="alert-line">
           <span>{{ inFlightBannerText(inFlightTask.action, inFlightTask.packageNames, inFlightTask.version) }}</span>
           <n-button text type="primary" size="small" @click="showOutput = !showOutput">
-            {{ showOutput ? '收起输出' : '查看输出' }}
+            {{ showOutput ? t('收起输出') : t('查看输出') }}
           </n-button>
         </div>
-        <pre v-if="showOutput" class="output">{{ inFlightTask.outputTail || '（暂无输出）' }}</pre>
+        <pre v-if="showOutput" class="output">{{ inFlightTask.outputTail || t('（暂无输出）') }}</pre>
       </n-alert>
 
       <!-- 结果态：失败原因 / PHP 扩展生效提示（不自动重启）常驻；其余成功只弹提示条 -->
@@ -661,15 +666,15 @@ function handleWriteError(e: unknown): void {
             {{ settled.status === 'succeeded' ? packageTaskDoneText(settled) : packageTaskFailedText(settled) }}
           </span>
         </template>
-        <div v-if="settled.status !== 'succeeded'" class="alert-reason">{{ settled.error || '服务端未返回原因' }}</div>
+        <div v-if="settled.status !== 'succeeded'" class="alert-reason">{{ settled.error || t('服务端未返回原因') }}</div>
         <template v-else-if="envType === 'php_fpm'">
           <div>{{ phpExtEffectText(serviceRunning) }}</div>
           <div v-if="serviceRunning === true && authStore.isAdmin" class="alert-actions">
             <n-popconfirm @positive-click="emit('restart-service')">
               <template #trigger>
-                <n-button size="small" type="primary" :loading="restarting">重启服务</n-button>
+                <n-button size="small" type="primary" :loading="restarting">{{ t('重启服务') }}</n-button>
               </template>
-              确认重启 PHP-FPM？服务将短暂中断。
+              {{ t('确认重启 PHP-FPM？服务将短暂中断。') }}
             </n-popconfirm>
           </div>
         </template>
@@ -677,11 +682,11 @@ function handleWriteError(e: unknown): void {
 
       <!-- php -m 参考区（仅 php_fpm；php CLI 缺席时 null 不渲染、不报错） -->
       <n-collapse v-if="envType === 'php_fpm' && listData?.loadedExtensions != null" class="ext-ref">
-        <n-collapse-item title="已加载扩展（php -m）" name="ext">
+        <n-collapse-item :title="t('已加载扩展（php -m）')" name="ext">
           <div class="ext-chips">
             <span v-for="x in listData.loadedExtensions ?? []" :key="x" class="chip mono">{{ x }}</span>
           </div>
-          <div class="hint">已加载扩展含内置组件，内置扩展不能单独卸载；安装扩展请填扩展包名（如 php-redis）</div>
+          <div class="hint">{{ t('已加载扩展含内置组件，内置扩展不能单独卸载；安装扩展请填扩展包名（如 php-redis）') }}</div>
         </n-collapse-item>
       </n-collapse>
 
@@ -712,9 +717,9 @@ function handleWriteError(e: unknown): void {
           :disabled="overBatchMax || writeLocked"
           @click="requestBatchUninstall"
         >
-          卸载所选（{{ selectedNames.length }}）
+          {{ t('卸载所选（{n}）', { n: selectedNames.length }) }}
         </n-button>
-        <span v-if="overBatchMax" class="hint">一次最多卸载 {{ PKG_BATCH_UNINSTALL_MAX }} 个包，请减少勾选</span>
+        <span v-if="overBatchMax" class="hint">{{ t('一次最多卸载 {max} 个包，请减少勾选', { max: PKG_BATCH_UNINSTALL_MAX }) }}</span>
       </div>
     </template>
 
@@ -728,10 +733,10 @@ function handleWriteError(e: unknown): void {
     >
       <div class="form-note">{{ formManager !== null ? installNoteText(formManager) : '' }}</div>
       <n-alert v-if="showPep668" type="info" :closable="false" class="form-note">
-        该系统的 Python 受发行版保护，面板将以系统级方式安装（--break-system-packages）
+        {{ t('该系统的 Python 受发行版保护，面板将以系统级方式安装（--break-system-packages）') }}
       </n-alert>
       <div class="field">
-        <div class="field-label">包名</div>
+        <div class="field-label">{{ t('包名') }}</div>
         <n-input
           v-model:value="installName"
           :disabled="nameLocked"
@@ -744,34 +749,34 @@ function handleWriteError(e: unknown): void {
         </div>
       </div>
       <div class="field">
-        <div class="field-label">版本<span v-if="installMode.kind !== 'switch'" class="field-optional">（可选）</span></div>
+        <div class="field-label">{{ t('版本') }}<span v-if="installMode.kind !== 'switch'" class="field-optional">{{ t('（可选）') }}</span></div>
         <template v-if="!versionsArea">
-          <n-button size="small" :disabled="!nameLocked && !nameValid" @click="loadVersions">查看可用版本</n-button>
-          <div class="hint">{{ installMode.kind === 'switch' ? '' : '不选则安装最新版' }}</div>
+          <n-button size="small" :disabled="!nameLocked && !nameValid" @click="loadVersions">{{ t('查看可用版本') }}</n-button>
+          <div class="hint">{{ installMode.kind === 'switch' ? '' : t('不选则安装最新版') }}</div>
         </template>
         <n-spin v-else-if="versionsLoading" size="small" class="form-spin" />
-        <n-alert v-else-if="versionsError !== null" type="warning" :closable="false" title="查不到可用版本">
+        <n-alert v-else-if="versionsError !== null" type="warning" :closable="false" :title="t('查不到可用版本')">
           <div class="alert-line">
             <span>{{ versionsError }}</span>
-            <n-button text type="primary" size="small" @click="loadVersions">重试</n-button>
+            <n-button text type="primary" size="small" @click="loadVersions">{{ t('重试') }}</n-button>
           </div>
         </n-alert>
         <template v-else-if="versionsData !== null">
           <n-select
             v-model:value="installVersion"
             :options="versionOptions"
-            placeholder="选择版本"
+            :placeholder="t('选择版本')"
             :status="versionFieldError !== '' ? 'error' : undefined"
           />
           <div v-if="versionsData.note !== null" class="hint">{{ versionsData.note }}</div>
-          <div v-if="selectedVersion?.relation === 'older'" class="field-warn">注意：这一版比当前版本旧</div>
-          <n-button text size="tiny" class="requeried" @click="loadVersions">重新查询</n-button>
+          <div v-if="selectedVersion?.relation === 'older'" class="field-warn">{{ t('注意：这一版比当前版本旧') }}</div>
+          <n-button text size="tiny" class="requeried" @click="loadVersions">{{ t('重新查询') }}</n-button>
         </template>
         <div v-if="versionFieldError !== ''" class="field-error">{{ versionFieldError }}</div>
       </div>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="installShow = false">取消</n-button>
+          <n-button @click="installShow = false">{{ t('取消') }}</n-button>
           <n-button type="primary" :loading="writing" :disabled="!canConfirm" @click="onConfirmInstall">
             {{ confirmText }}
           </n-button>
@@ -783,7 +788,7 @@ function handleWriteError(e: unknown): void {
     <n-modal
       v-model:show="uninstallShow"
       preset="card"
-      title="卸载包"
+      :title="t('卸载包')"
       style="width: 520px"
       :mask-closable="false"
     >
@@ -803,17 +808,17 @@ function handleWriteError(e: unknown): void {
         <div>{{ w.warning }}</div>
       </n-alert>
       <div v-if="(uninstallTargets ?? []).length > 1" class="hint">
-        逐个卸载；中途失败会停下，已卸载的包不会恢复。
+        {{ t('逐个卸载；中途失败会停下，已卸载的包不会恢复。') }}
       </div>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="uninstallShow = false">取消</n-button>
+          <n-button @click="uninstallShow = false">{{ t('取消') }}</n-button>
           <n-button
             type="error"
             :loading="writing"
             @click="uninstallTargets !== null && doUninstall(uninstallTargets)"
           >
-            确认卸载{{ (uninstallTargets ?? []).length > 1 ? `（${(uninstallTargets ?? []).length}）` : '' }}
+            {{ (uninstallTargets ?? []).length > 1 ? t('确认卸载（{n}）', { n: (uninstallTargets ?? []).length }) : t('确认卸载') }}
           </n-button>
         </n-space>
       </template>

@@ -6,6 +6,7 @@
 import { onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { recoveryCount, recoveryGenerate } from '@/api/auth'
+import { t } from '@/i18n'
 import { copyText } from '@/utils/clipboard'
 
 const message = useMessage()
@@ -40,7 +41,7 @@ async function onGenerate(): Promise<void> {
 
 async function onCopy(): Promise<void> {
   const ok = await copyText(shownCodes.value.join('\n'))
-  message[ok ? 'success' : 'error'](ok ? '已复制' : '复制失败，请手动保存')
+  message[ok ? 'success' : 'error'](ok ? t('已复制') : t('复制失败，请手动保存'))
 }
 
 onMounted(() => {
@@ -49,33 +50,33 @@ onMounted(() => {
 </script>
 
 <template>
-  <n-card title="恢复码">
+  <n-card :title="t('恢复码')">
     <div class="recovery-row">
       <template v-if="remaining === null">
-        <n-tag size="small" :bordered="false">检测中</n-tag>
+        <n-tag size="small" :bordered="false">{{ t('检测中') }}</n-tag>
       </template>
       <template v-else>
         <n-tag :type="remaining > 0 ? 'success' : 'warning'" size="small" :bordered="false">
-          剩余 {{ remaining }} 个
+          {{ t('剩余 {count} 个', { count: remaining }) }}
         </n-tag>
       </template>
       <n-popconfirm @positive-click="onGenerate">
-        重新生成会使现有未用恢复码全部作废，确认？
+        {{ t('重新生成会使现有未用恢复码全部作废，确认？') }}
         <template #trigger>
-          <n-button size="small" :loading="generating">{{ remaining && remaining > 0 ? '重新生成' : '生成恢复码' }}</n-button>
+          <n-button size="small" :loading="generating">{{ remaining && remaining > 0 ? t('重新生成') : t('生成恢复码') }}</n-button>
         </template>
       </n-popconfirm>
     </div>
-    <p class="hint">passkey 或动态码丢失时，可用一个恢复码登录。每个码只能用一次；请妥善保存，关闭后无法再次查看。</p>
+    <p class="hint">{{ t('passkey 或动态码丢失时，可用一个恢复码登录。每个码只能用一次；请妥善保存，关闭后无法再次查看。') }}</p>
 
-    <n-modal v-model:show="showCodes" preset="card" title="请保存恢复码" style="width: 420px" :mask-closable="false">
+    <n-modal v-model:show="showCodes" preset="card" :title="t('请保存恢复码')" style="width: 420px" :mask-closable="false">
       <div class="codes">
         <div v-for="c in shownCodes" :key="c" class="code mono">{{ c }}</div>
       </div>
       <template #footer>
         <div class="actions">
-          <n-button @click="onCopy">复制全部</n-button>
-          <n-button type="primary" @click="showCodes = false">我已保存</n-button>
+          <n-button @click="onCopy">{{ t('复制全部') }}</n-button>
+          <n-button type="primary" @click="showCodes = false">{{ t('我已保存') }}</n-button>
         </div>
       </template>
     </n-modal>

@@ -7,7 +7,8 @@
  * + v0.7 待同步状态三字段（entryPathStale/credentialStale/landingLoaded additive 可空）
  * 与高级入口 credentialStale 短提示文案锚点（database-mgmt PageSpec 6.8 步骤 7）。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import { DB_TOOL_TASK_ACTION, DB_TOOL_TASK_STATUS, DB_TOOL_TYPE } from '../enums'
 import type { DbToolItem } from '../dbtool'
 import {
@@ -251,10 +252,10 @@ describe('v1.2 常量锚点（api v1.3 D-13/D-19 同值）', () => {
     expect(DBTOOL_PATH_PREFIX.mongo_express).toBe('/dbtool/mongo-express/')
   })
   it('页头说明条含自动端口 18090 每请求会话校验+绑域名仅域名语义（PageSpec 4.1 v1.2）', () => {
-    expect(DBTOOL_PAGE_INTRO).toContain('18090')
-    expect(DBTOOL_PAGE_INTRO).toContain('登录面板后才能打开')
-    expect(DBTOOL_PAGE_INTRO).toContain('绑定域名后改走域名')
-    expect(DBTOOL_PAGE_INTRO).toContain('表和文档浏览不受影响')
+    expect(DBTOOL_PAGE_INTRO()).toContain('18090')
+    expect(DBTOOL_PAGE_INTRO()).toContain('登录面板后才能打开')
+    expect(DBTOOL_PAGE_INTRO()).toContain('绑定域名后改走域名')
+    expect(DBTOOL_PAGE_INTRO()).toContain('表和文档浏览不受影响')
   })
 })
 
@@ -388,11 +389,11 @@ describe('失败原因引导 dbtFailureGuide（v1.2，api D-22 reason 细分，P
 
 describe('v0.7 tool/list 待同步状态三字段与高级入口提示（api-db-tools v1.7/v1.9 additive；database-mgmt PageSpec 6.8 步骤 7）', () => {
   it('DBTOOL_CREDENTIAL_STALE_HINT 中性口径逐字（Gate 1 I-02 订正：不指明原因——true 含密码已改/旧档案待补登记/实例未配置登录信息）', () => {
-    expect(DBTOOL_CREDENTIAL_STALE_HINT).toBe(
+    expect(DBTOOL_CREDENTIAL_STALE_HINT()).toBe(
       '工具保存的登录信息与实例当前不一致，正在自动同步，请稍候'
     )
-    expect(DBTOOL_CREDENTIAL_STALE_HINT).not.toContain('凭据')
-    expect(DBTOOL_CREDENTIAL_STALE_HINT).not.toContain('已修改')
+    expect(DBTOOL_CREDENTIAL_STALE_HINT()).not.toContain('凭据')
+    expect(DBTOOL_CREDENTIAL_STALE_HINT()).not.toContain('已修改')
   })
 
   it('三字段夹具透传（boolean|null 三态：true/false/null；JSON null≠undefined 显式判空）', () => {
@@ -485,5 +486,73 @@ describe('v1.5 工具卡片同步状态标记 syncStateTags（PageSpec admin/rea
         })
       )
     ).toEqual([])
+  })
+})
+
+describe('i18n：db-tools 类型层文案随语言切换', () => {
+  afterEach(() => {
+    resetLang()
+  })
+
+  it('zh-CN 保持原文；en-US 下错误表、标签、提示与同步状态文案同步切换', () => {
+    expect(DBT_ERROR_TEXT.DBT_003).toBe('该工具有任务正在进行')
+    expect(depMissingText({ kind: 'env', name: 'php_fpm' })).toBe('PHP-FPM 环境未安装')
+    expect(depsMissingSummary([{ kind: 'env', name: 'php_fpm' }, { kind: 'extension', name: 'zip' }])).toBe(
+      'PHP-FPM 环境未安装、PHP 扩展 zip 未安装'
+    )
+    expect(installedStateTag(true, '5.2.2')).toEqual({ label: '已安装 · 5.2.2', tag: 'success' })
+    expect(runningStateTag(null).label).toBe('运行状态未知')
+    expect(openToastText({ toolType: 'phpmyadmin', url: '/', tokenExpiresAt: 'x' })).toBe(
+      '已打开（登录凭证 60 秒内有效）'
+    )
+    expect(landingTag(toolItem())).toEqual({ label: '独立访问端口 18090', tag: 'info' })
+    expect(DBTOOL_PAGE_INTRO()).toContain('18090')
+    expect(DBTOOL_CREDENTIAL_STALE_HINT()).toBe(
+      '工具保存的登录信息与实例当前不一致，正在自动同步，请稍候'
+    )
+
+    setLang('en-US')
+    expect(DBT_ERROR_TEXT.DBT_003).toBe('A task is already running for this tool')
+    expect(depMissingText({ kind: 'env', name: 'php_fpm' })).toBe('PHP-FPM environment is not installed')
+    expect(depMissingText({ kind: 'extension', name: 'mysqli' })).toBe(
+      'PHP extension mysqli is not installed'
+    )
+    expect(depsMissingSummary([{ kind: 'env', name: 'php_fpm' }, { kind: 'extension', name: 'zip' }])).toBe(
+      'PHP-FPM environment is not installed, PHP extension zip is not installed'
+    )
+    expect(installedStateTag(true, '5.2.2')).toEqual({ label: 'Installed · 5.2.2', tag: 'success' })
+    expect(installedStateTag(false, null)).toEqual({ label: 'Not installed', tag: 'default' })
+    expect(runningStateTag(true).label).toBe('Running')
+    expect(runningStateTag(null).label).toBe('Running state unknown')
+    expect(depsReadyTag(true).label).toBe('Environment ready')
+    expect(openToastText({ toolType: 'phpmyadmin', url: '/', tokenExpiresAt: 'x' })).toBe(
+      'Opened (login credential valid for 60 seconds)'
+    )
+    expect(openToastText({ toolType: 'mongo_express', url: '/', tokenExpiresAt: null })).toBe('Opened')
+    expect(landingTag(toolItem())).toEqual({ label: 'Dedicated port 18090', tag: 'info' })
+    expect(landingTag(toolItem({ landingTlsPort: 2087 }))).toEqual({
+      label: 'Dedicated port 2087 (HTTPS)',
+      tag: 'info'
+    })
+    expect(landingHint(toolItem())).toBe(
+      'Open port 18090 in the firewall or cloud security group. Once a domain is bound, the tool is reachable only through the domain.'
+    )
+    expect(
+      installReadyAlertText(
+        { action: 'install', status: 'succeeded', toolType: 'phpmyadmin' },
+        toolItem(),
+        '192.168.1.10'
+      )
+    ).toBe(
+      'The tool is installed. Open port 18090 in the firewall or cloud security group, then visit http://192.168.1.10:18090/dbtool/phpmyadmin/ (after binding a domain, use http://<domain>:18090/...).'
+    )
+    expect(dbtErrorText('DBT_012', { reason: '落点冲突：多候选 server 块' })).toBe(
+      'Installation or password reset failed: 落点冲突：多候选 server 块. Adjust the domain configuration in Sites and try again.'
+    )
+    expect(DBTOOL_PAGE_INTRO()).toContain('Install phpMyAdmin and mongo-express')
+    expect(DBTOOL_CREDENTIAL_STALE_HINT()).toContain('Syncing automatically')
+    expect(syncStateTags(toolItem({ entryPathStale: true }))[0]?.label).toBe(
+      'Access config pending sync'
+    )
   })
 })

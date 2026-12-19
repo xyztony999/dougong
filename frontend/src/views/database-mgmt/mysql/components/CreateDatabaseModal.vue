@@ -9,6 +9,7 @@ import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { databaseCharsets, databaseCreate } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { DatabaseCreateResult } from '@/types/database'
 import { dbmErrorText } from '@/types/database'
 
@@ -66,14 +67,14 @@ const charsetOptions = computed<SelectOption[]>(() =>
 
 const rules = computed<FormRules>(() => ({
   name: [
-    { required: true, message: '请输入库名', trigger: ['blur'] },
+    { required: true, message: t('请输入库名'), trigger: ['blur'] },
     {
       validator: (_rule, value: string) => DB_NAME_RE.test(value),
-      message: '库名须为标识符（字母/数字/_/$，非纯数字，≤64 字符）',
+      message: t('库名须为标识符（字母/数字/_/$，非纯数字，≤64 字符）'),
       trigger: ['blur']
     }
   ],
-  charset: [{ required: true, message: '请选择字符集', trigger: ['blur', 'change'] }]
+  charset: [{ required: true, message: t('请选择字符集'), trigger: ['blur', 'change'] }]
 }))
 
 async function onSubmit(): Promise<void> {
@@ -86,7 +87,7 @@ async function onSubmit(): Promise<void> {
       name: form.value.name,
       charset: form.value.charset
     })
-    message.success(`数据库 ${result.name} 已创建（字符集 ${result.charset}）`)
+    message.success(t('数据库 {name} 已创建（字符集 {charset}）', { name: result.name, charset: result.charset }))
     emit('created', result)
     show.value = false
   } catch (e) {
@@ -104,27 +105,27 @@ async function onSubmit(): Promise<void> {
   <n-modal
     v-model:show="show"
     preset="card"
-    title="新建数据库"
+    :title="t('新建数据库')"
     style="width: 440px"
     :mask-closable="false"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="库名" path="name">
-        <n-input v-model:value="form.name" placeholder="如 app_prod" />
+      <n-form-item :label="t('库名')" path="name">
+        <n-input v-model:value="form.name" :placeholder="t('如 app_prod')" />
       </n-form-item>
-      <n-form-item label="字符集" path="charset">
+      <n-form-item :label="t('字符集')" path="charset">
         <n-select
           v-model:value="form.charset"
           :options="charsetOptions"
           :loading="charsetsLoading"
-          placeholder="实例当前字符集"
+          :placeholder="t('实例当前字符集')"
         />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="saving" @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">创建</n-button>
+        <n-button :disabled="saving" @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('创建') }}</n-button>
       </div>
     </template>
   </n-modal>

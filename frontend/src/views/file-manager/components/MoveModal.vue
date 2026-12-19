@@ -9,6 +9,7 @@ import { ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { entryMove } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useFileStore } from '@/stores/file'
 import type { ConflictStrategy, FileEntry } from '@/types/file'
 import { isConflictList } from '@/types/file'
@@ -46,8 +47,8 @@ async function run(sourcePath: string, targetDir: string, onConflict: ConflictSt
     const data = await entryMove(sourcePath, targetDir, onConflict)
     message.success(
       data.skippedCount > 0
-        ? `已移动（跳过 ${data.skippedCount} 项同名）`
-        : '已移动'
+        ? t('已移动（跳过 {count} 项同名）', { count: data.skippedCount })
+        : t('已移动')
     )
     show.value = false
     emit('moved')
@@ -89,24 +90,24 @@ function onSubmit(): void {
   <n-modal
     :show="show"
     preset="card"
-    title="移动到…"
+    :title="t('移动到…')"
     style="width: 520px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
-    <div v-if="entry !== null" class="source">移动对象：{{ entry.name }}</div>
+    <div v-if="entry !== null" class="source">{{ t('移动对象：{name}', { name: entry.name }) }}</div>
     <dir-browser />
-    <div class="target">目标目录：<code>{{ store.pickerPath === '' ? '受管根' : store.pickerPath }}</code></div>
+    <div class="target">{{ t('目标目录：') }}<code>{{ store.pickerPath === '' ? t('受管根') : store.pickerPath }}</code></div>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
         <n-button
           type="primary"
           :loading="saving"
           :disabled="store.pickerLoading || store.pickerPath === ''"
           @click="onSubmit"
         >
-          选择此目录
+          {{ t('选择此目录') }}
         </n-button>
       </div>
     </template>

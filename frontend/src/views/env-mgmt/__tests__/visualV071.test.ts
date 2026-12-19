@@ -52,13 +52,13 @@ describe('① detail.vue 详情头（规格 4.2：修过亮）', () => {
       detailSource.indexOf('<div v-if="authStore.isAdmin" class="hero-actions">')
     )
     expect(metaSeg).toContain('<span class="dot" :class="item.serviceRunning ? \'on\' : \'off\'"></span>')
-    expect(metaSeg).toContain('自启{{ item.serviceEnabled ? \'开\' : \'关\' }}')
+    expect(metaSeg).toContain("{{ item.serviceEnabled ? t('自启开') : t('自公关') }}")
     expect(detailSource).toContain('class="hero-actions"')
   })
 
   it('「版本」页签升级提示=warn 语义 chip（版本号等宽）+ 一行说明', () => {
     expect(detailSource).toContain('<span class="chip warn mono">')
-    expect(detailSource).toContain('有新版本可升{{ versionsMeta.latest ? `：${versionsMeta.latest}` : \'\' }}')
+    expect(detailSource).toContain("{{ versionsMeta.latest ? t('有新版本可升：{version}', { version: versionsMeta.latest }) : t('有新版本可升') }}")
     expect(detailSource).toContain('检测基于本机包索引，升级会先刷新索引')
     const warnChip = cssRule(detailSource, '.chip.warn')
     expect(warnChip).toContain('color-mix(in srgb, var(--dg-warn) 12%, transparent)')
@@ -138,7 +138,7 @@ describe('② index.vue 清单卡（规格 4.1：修重叠）', () => {
     const status = cssRule(indexSource, '.tile-status')
     expect(status).toContain('flex: none')
     expect(indexSource).toContain('<span class="dot" :class="dotClass(item)"></span>')
-    expect(indexSource).toContain("{{ item.serviceRunning ? '运行中' : '已停止' }}")
+    expect(indexSource).toContain("{{ item.serviceRunning ? t('运行中') : t('已停止') }}")
     // 描述 2 行截断
     const desc = cssRule(indexSource, '.env-desc')
     expect(desc).toContain('-webkit-line-clamp: 2')
@@ -147,7 +147,7 @@ describe('② index.vue 清单卡（规格 4.1：修重叠）', () => {
 
   it('任务进行中：状态点换 warn + 「任务进行中」chip（规格 4.1）', () => {
     expect(indexSource).toContain("if (item.runningTaskId !== null) return 'task'")
-    expect(indexSource).toContain('<span v-if="item.runningTaskId !== null" class="chip warn">任务进行中</span>')
+    expect(indexSource).toContain("<span v-if=\"item.runningTaskId !== null\" class=\"chip warn\">{{ t('任务进行中') }}</span>")
     expect(cssRule(indexSource, '.dot.task')).toContain('background: var(--dg-warn)')
   })
 })

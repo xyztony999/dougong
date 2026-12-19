@@ -22,6 +22,7 @@ import {
 } from '@/types/panel'
 import { formatDateTime } from '@/utils/format'
 import AppPanelCertInstallModal from '@/components/AppPanelCertInstallModal.vue'
+import { t } from '@/i18n'
 
 const emit = defineEmits<{
   /** 卡内写动作成功（宿主刷新证书清单——面板安装关系影响行级「已安装到面板」标识） */
@@ -71,8 +72,10 @@ const expiringSoon = computed(() => {
 const requesting = ref(false)
 const requestWaitHint = computed(() =>
   bindDomain.value !== null
-    ? `正在为新域名 ${bindDomain.value} 签发证书（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面`
-    : '正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面'
+    ? t('正在为新域名 {domain} 签发证书（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面', {
+        domain: bindDomain.value
+      })
+    : t('正在签发（经 nginx 验证域名，最长约 2 分钟），请勿关闭页面')
 )
 
 async function onRequest(): Promise<void> {
@@ -81,7 +84,7 @@ async function onRequest(): Promise<void> {
   try {
     await certRequest()
     // 域名不符时为替换式重签（api v3.4 F2：不受「已有有效证书」拦截）
-    message.success('证书已签发并替换，面板 HTTPS 使用新域名的证书')
+    message.success(t('证书已签发并替换，面板 HTTPS 使用新域名的证书'))
     await refreshPanel()
     emit('changed')
   } catch {
@@ -99,14 +102,14 @@ async function onInstallDone(): Promise<void> {
 }
 
 const detaching = ref(false)
-const detachConfirm = panelCertDetachConfirmText('下方证书记录不受影响。')
+const detachConfirm = computed(() => panelCertDetachConfirmText(t('下方证书记录不受影响。')))
 
 async function onDetach(): Promise<void> {
   if (detaching.value) return
   detaching.value = true
   try {
     await certDetach()
-    message.success(PANEL_CERT_DETACH_TOAST)
+    message.success(t(PANEL_CERT_DETACH_TOAST))
     await refreshPanel()
     emit('changed')
   } catch {
@@ -132,35 +135,35 @@ onMounted(() => {
   <n-card size="small">
     <template #header>
       <div class="head">
-        <span class="title">面板访问证书</span>
+        <span class="title">{{ t('面板访问证书') }}</span>
         <n-tag v-if="httpsModeTag !== null" :type="httpsModeTag.tag" size="small" :bordered="false">
           {{ httpsModeTag.label }}
         </n-tag>
         <n-tooltip v-if="restartPending" trigger="hover">
           <template #trigger>
-            <n-tag type="warning" size="small" :bordered="false">待重启</n-tag>
+            <n-tag type="warning" size="small" :bordered="false">{{ t('待重启') }}</n-tag>
           </template>
           {{ restartTooltip }}
         </n-tooltip>
       </div>
     </template>
 
-    <div v-if="cert === null && !certLoading" class="empty">面板尚未配置证书</div>
+    <div v-if="cert === null && !certLoading" class="empty">{{ t('面板尚未配置证书') }}</div>
     <n-descriptions v-else :column="2" label-placement="left" bordered size="small">
-      <n-descriptions-item label="来源">
+      <n-descriptions-item :label="t('来源')">
         {{ cert !== null ? PANEL_CERT_SOURCE_TEXT[cert.source] : '—' }}
       </n-descriptions-item>
-      <n-descriptions-item label="与当前绑定域名是否相符">
-        <n-tag v-if="mismatch" type="error" size="small" :bordered="false">不符</n-tag>
-        <n-tag v-else type="success" size="small" :bordered="false">相符</n-tag>
+      <n-descriptions-item :label="t('与当前绑定域名是否相符')">
+        <n-tag v-if="mismatch" type="error" size="small" :bordered="false">{{ t('不符') }}</n-tag>
+        <n-tag v-else type="success" size="small" :bordered="false">{{ t('相符') }}</n-tag>
       </n-descriptions-item>
-      <n-descriptions-item label="覆盖域名">
+      <n-descriptions-item :label="t('覆盖域名')">
         <span class="mono">{{ domainsText }}</span>
       </n-descriptions-item>
-      <n-descriptions-item label="有效期至">
+      <n-descriptions-item :label="t('有效期至')">
         <span :class="{ expiring: expiringSoon }">{{ validityText }}</span>
         <n-tag v-if="expiringSoon" type="warning" size="small" :bordered="false" class="ml">
-          30 天内到期
+          {{ t('30 天内到期') }}
         </n-tag>
       </n-descriptions-item>
     </n-descriptions>
@@ -177,15 +180,15 @@ onMounted(() => {
         :loading="requesting"
         @click="onRequest"
       >
-        为当前域名申请
+        {{ t('为当前域名申请') }}
       </n-button>
       <n-button :disabled="requesting || detaching" @click="installShow = true">
-        安装已有证书
+        {{ t('安装已有证书') }}
       </n-button>
       <n-popconfirm v-if="cert !== null" @positive-click="onDetach">
         <template #trigger>
           <n-button type="error" ghost :loading="detaching" :disabled="requesting">
-            从面板解除
+            {{ t('从面板解除') }}
           </n-button>
         </template>
         {{ detachConfirm }}

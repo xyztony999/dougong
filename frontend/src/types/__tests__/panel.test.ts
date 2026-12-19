@@ -12,13 +12,16 @@
  *   panelInstallRowState（安装预禁同款规则，Gate 1 W-07）/ panelCertDeployDeniedText
  *   （PANEL_015 固定两态单句）/ panelCertDetachConfirmText。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import {
   SESSION_TIMEOUT_MAX,
   SESSION_TIMEOUT_MIN,
   SESSION_UNIT_DAY,
   SESSION_UNIT_HOUR,
   SESSION_UNIT_MINUTE,
+  SESSION_UNIT_OPTIONS,
+  PANEL_ERROR_TEXT,
   PANEL_CERT_DETACH_TOAST,
   PANEL_CERT_INSTALL_TOAST,
   PANEL_CERT_SOURCE_TEXT,
@@ -44,6 +47,10 @@ import {
   sessionSeconds,
   trustedProxyTags
 } from '../panel'
+
+afterEach(() => {
+  resetLang()
+})
 
 describe('certIssuerText', () => {
   it('空值显示破折号', () => {
@@ -385,6 +392,128 @@ describe('panelCertDetachConfirmText（解除强确认，前缀共用 + 场景�
     )
     expect(panelCertDetachConfirmText('下方证书记录不受影响。')).toBe(
       '解除后面板 HTTPS 将关闭（不换用自签证书）；下方证书记录不受影响。重启面板服务前，面板仍按启动时的方式提供服务'
+    )
+  })
+})
+
+describe('types/panel.ts i18n（en-US 随语言切换）', () => {
+  it('PANEL_ERROR_TEXT：错误码映射取英文（已有 core 词条沿用）', () => {
+    setLang('en-US')
+    expect(PANEL_ERROR_TEXT.PANEL_001).toBe(
+      'A valid listen address is required when the listen scope is custom.'
+    )
+    expect(PANEL_ERROR_TEXT.PANEL_002).toBe(
+      'Failed to parse the certificate, or it does not match the private key. Check the PEM content.'
+    )
+    expect(PANEL_ERROR_TEXT.PANEL_003).toBe('Import a certificate and private key first')
+    expect(PANEL_ERROR_TEXT.PANEL_004).toBe('Update check is off.')
+    expect(PANEL_ERROR_TEXT.PANEL_005).toBe(
+      'The release source is unreachable. You can retry manually later.'
+    )
+    expect(PANEL_ERROR_TEXT.PANEL_006).toBe('The selected language is not supported yet.')
+    expect(PANEL_ERROR_TEXT.PANEL_007).toBe('Bind a domain before requesting a certificate.')
+    expect(PANEL_ERROR_TEXT.PANEL_008).toBe(
+      'nginx is unavailable or port 80 is not listening (HTTP-01 validation cannot complete).'
+    )
+  })
+
+  it('SESSION_UNIT_OPTIONS 与 formatSessionTimeout：单位与时长取英文', () => {
+    setLang('en-US')
+    expect(SESSION_UNIT_OPTIONS.map((u) => u.label)).toEqual(['Minutes', 'Hours', 'Days'])
+    expect(formatSessionTimeout(86400)).toBe('1 day')
+    expect(formatSessionTimeout(604800)).toBe('7 days')
+    expect(formatSessionTimeout(3600)).toBe('1 hour')
+    expect(formatSessionTimeout(43200)).toBe('12 hours')
+    expect(formatSessionTimeout(60)).toBe('1 minute')
+    expect(formatSessionTimeout(600)).toBe('10 minutes')
+    expect(formatSessionTimeout(1)).toBe('1 second')
+    expect(formatSessionTimeout(45)).toBe('45 seconds')
+    expect(formatSessionTimeout(0)).toBe('0 seconds')
+    expect(formatSessionTimeout(3661)).toBe('61 min 1 sec')
+    expect(formatSessionTimeout(90)).toBe('1 min 30 sec')
+  })
+
+  it('checkSessionDraft / sessionSaveToast / sessionSaveErrorText 取英文', () => {
+    setLang('en-US')
+    expect(checkSessionDraft(null, 7200).absoluteHint).toBe('Enter a duration first')
+    expect(checkSessionDraft(3600.5, 600).absoluteHint).toBe('Must be a positive integer')
+    expect(checkSessionDraft(SESSION_TIMEOUT_MIN - 1, SESSION_TIMEOUT_MIN - 1).absoluteHint).toBe(
+      'Must be between 1 minute and 30 days'
+    )
+    expect(checkSessionDraft(3600, 7200).idleHint).toBe(
+      'Idle timeout cannot exceed the absolute timeout'
+    )
+    expect(sessionSaveToast(null)).toEqual({ kind: 'info', text: 'Session timeout unchanged' })
+    expect(sessionSaveToast({ absoluteTimeout: 604800, idleTimeout: 7200 })).toEqual({
+      kind: 'success',
+      text: 'Saved. Restart the service to apply (recorded in the audit log)'
+    })
+    expect(sessionSaveErrorText({ code: 'PANEL_013', data: {} })).toContain('Session timeout is set by service environment variables')
+    expect(sessionSaveErrorText({ code: 'PANEL_014', data: { reason: 'disk full' } })).toBe(
+      'Failed to write the config file: disk full'
+    )
+    expect(sessionSaveErrorText({ code: 'PANEL_014', data: null })).toBe(
+      'Failed to write the config file. Try again later'
+    )
+  })
+
+  it('trustedProxyTags / rateLimitedHint 取英文', () => {
+    setLang('en-US')
+    expect(trustedProxyTags(['127.0.0.1', '::1', '10.0.0.0/8'])).toEqual([
+      'Loopback address (default)',
+      '10.0.0.0/8'
+    ])
+    expect(rateLimitedHint({ retryAfterSeconds: 12 })).toBe(
+      'Too many requests. Try again in 12 seconds.'
+    )
+    expect(rateLimitedHint({ retryAfterSeconds: 0 })).toBe('Too many requests. Try again later.')
+  })
+
+  it('PANEL_CERT_SOURCE_TEXT / 证书文案函数取英文', () => {
+    setLang('en-US')
+    expect(PANEL_CERT_SOURCE_TEXT.self_signed).toBe('Self-signed')
+    expect(PANEL_CERT_SOURCE_TEXT.imported).toBe('Manual import')
+    expect(PANEL_CERT_SOURCE_TEXT.acme).toBe('ACME certificate')
+    expect(certMismatchAlertText(['old.example.com'], 'new.example.com')).toBe(
+      'The current certificate belongs to the old domain old.example.com, not the bound domain new.example.com. Browsers may warn that the certificate does not match the domain. Request a separate certificate for the new domain.'
+    )
+    expect(certMismatchTagText(['old.example.com'], 'new.example.com')).toBe(
+      'This certificate belongs to old.example.com, not the currently bound new.example.com. Request a new certificate for the new domain.'
+    )
+    expect(httpsBootServiceText('off')).toBe('plain HTTP')
+    expect(httpsBootServiceText('acme')).toBe('HTTPS')
+    expect(httpsRestartBannerText('off')).toBe(
+      'HTTPS mode changes take effect after the panel service restarts. The panel is still serving over plain HTTP, as at startup.'
+    )
+    expect(httpsRestartBannerText('acme')).toBe(
+      'HTTPS mode changes take effect after the panel service restarts. The panel is still serving over HTTPS, as at startup.'
+    )
+  })
+
+  it('panelInstallRowState / panelCertDeployDeniedText / panelCertDetachConfirmText 取英文', () => {
+    setLang('en-US')
+    expect(
+      panelInstallRowState({ installedOnPanel: true, domains: ['a.com'] }, 'a.com')
+    ).toEqual({
+      disabled: true,
+      tooltip: 'This certificate is already installed on the panel'
+    })
+    expect(
+      panelInstallRowState({ installedOnPanel: false, domains: ['b.com'] }, 'a.com')
+    ).toEqual({
+      disabled: true,
+      tooltip: 'This certificate does not cover the currently bound domain'
+    })
+    expect(panelCertDeployDeniedText({ domains: ['old.com'] }, 'new.com')).toBe(
+      'This certificate does not cover the currently bound domain'
+    )
+    expect(panelCertDeployDeniedText({ domains: ['a.com'] }, 'a.com')).toBe(
+      'The certificate has not been issued successfully or has expired'
+    )
+    expect(
+      panelCertDetachConfirmText('Certificate records under Sites are not affected.')
+    ).toBe(
+      'After detaching, panel HTTPS will be turned off (no self-signed fallback). Certificate records under Sites are not affected. Until the panel service restarts, it keeps serving the way it did at startup.'
     )
   })
 })

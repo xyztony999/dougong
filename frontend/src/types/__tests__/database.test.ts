@@ -13,11 +13,13 @@
  * v0.7 增量（api v2.5/PageSpec v1.6，D0 报告 B7）：⑧toolLinkageHintFor 三写点成功提示
  * 的引擎分叉（redis 不追加、DBM_019 分支由调用方保证不触达）。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import { DB_ENGINE, MONGO_ROLE } from '../enums'
 import {
   buildChangedRowValues,
   clampBrowsePageSize,
+  CONN_STATE_TOOLTIP,
   DBM_ERROR_TEXT,
   dbmAuthRejectedTips,
   dbmErrorText,
@@ -26,6 +28,7 @@ import {
   docWithIdFirst,
   formatDocId,
   isMongoSystemDatabase,
+  MYSQL_STATUS_FIELD_TEXT,
   parseDocumentJson,
   reasonOf,
   rescanToastText,
@@ -352,7 +355,52 @@ describe('v0.7 toolLinkageHintFor（PageSpec v1.6 5.1/5.5，api v2.5 D-29：登�
     expect(toolLinkageHintFor('redis', 'password')).toBeNull()
     expect(toolLinkageHintFor('postgres', 'creds')).toBeNull()
     expect(toolLinkageHintFor('postgres', 'password')).toBeNull()
-    expect(DBTOOL_LINKAGE_HINT_CREDS).not.toContain('凭据')
-    expect(DBTOOL_LINKAGE_HINT_PASSWORD).not.toContain('凭据')
+    expect(DBTOOL_LINKAGE_HINT_CREDS()).not.toContain('凭据')
+    expect(DBTOOL_LINKAGE_HINT_PASSWORD()).not.toContain('凭据')
+  })
+})
+
+describe('i18n：数据库类型层文案随语言切换', () => {
+  afterEach(() => {
+    resetLang()
+  })
+
+  it('zh-CN 保持原文；en-US 下错误表、字段标签、提示常量与纯函数同步切换', () => {
+    expect(DBM_ERROR_TEXT.DBM_001).toBe('instanceId 非法')
+    expect(MYSQL_STATUS_FIELD_TEXT.max_connections).toBe('最大连接数')
+    expect(CONN_STATE_TOOLTIP()).toContain('绿色=可达')
+    expect(dbmErrorText('DBM_005', { reason: 'Access denied' })).toBe(
+      '认证被拒：账户、host 或密码未通过服务器验证：Access denied'
+    )
+    expect(validateCollectionName('')).toBe('请输入集合名')
+    expect(rescanToastText({ discovered: 0, updated: 1, merged: 2 })).toBe(
+      '重新探测完成：新增 0 个实例，更新 1 个状态，清理 2 个冗余 Socket 档案'
+    )
+    expect(DBTOOL_LINKAGE_HINT_CREDS()).toBe('已部署的数据库工具下次打开时将自动使用新的登录信息')
+
+    setLang('en-US')
+    expect(DBM_ERROR_TEXT.DBM_001).toBe('Invalid instanceId')
+    expect(MYSQL_STATUS_FIELD_TEXT.max_connections).toBe('Max connections')
+    expect(CONN_STATE_TOOLTIP()).toContain('Green = reachable')
+    expect(dbmErrorText('DBM_005', { reason: 'Access denied' })).toBe(
+      'Authentication rejected: the account, host, or password was not accepted by the server: Access denied'
+    )
+    expect(validateCollectionName('')).toBe('Enter a collection name')
+    expect(validateCollectionName('$x')).toBe(
+      'Collection name cannot start with $ (reserved by the engine)'
+    )
+    expect(parseDocumentJson('[]')).toEqual({
+      ok: false,
+      error: 'The document must be a JSON object (in {…} form)'
+    })
+    expect(rescanToastText({ discovered: 0, updated: 1, merged: 0 })).toBe(
+      'Rescan complete: 0 new instances, 1 status updates.'
+    )
+    expect(rescanToastText({ discovered: 0, updated: 1, merged: 2 })).toBe(
+      'Rescan complete: 0 new instances, 1 status updates, 2 redundant Socket records cleaned up.'
+    )
+    expect(DBTOOL_LINKAGE_HINT_CREDS()).toBe(
+      'Deployed DB tools will automatically use the new login credentials the next time they are opened.'
+    )
   })
 })

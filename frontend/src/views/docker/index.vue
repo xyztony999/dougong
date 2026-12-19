@@ -55,6 +55,7 @@ import type {
   DockerVolumeItem
 } from '@/types/docker'
 import { formatBytes, formatDateTime } from '@/utils/format'
+import { t } from '@/i18n'
 import ComposeLogsDrawer from './components/ComposeLogsDrawer.vue'
 import ContainerDetailDrawer from './components/ContainerDetailDrawer.vue'
 import ContainerTerminalModal from './components/ContainerTerminalModal.vue'
@@ -96,8 +97,10 @@ const statusGeneratedAtText = computed(() => formatDateTime(store.daemon?.genera
 /** 引导态文案（4.0：detail 区分未装/不可达；合成分辨时无 detail 走通用文案） */
 const guideText = computed(() =>
   unavailableDetail.value !== ''
-    ? `未检测到可用的 Docker daemon（${unavailableDetail.value}）。请安装 Docker 后刷新重试。`
-    : '未检测到可用的 Docker daemon。请安装 Docker 后刷新重试。'
+    ? t('未检测到可用的 Docker daemon（{detail}）。请安装 Docker 后刷新重试。', {
+        detail: unavailableDetail.value
+      })
+    : t('未检测到可用的 Docker daemon。请安装 Docker 后刷新重试。')
 )
 
 /** 页头刷新：重拉 daemonStatus + 当前 Tab 清单（loading 防抖在 store；引导态保留刷新=安装后重试入口） */
@@ -113,8 +116,11 @@ async function refreshAll(): Promise<void> {
 
 /** ---- Tab 1 容器工具条（4.1 参数变更即触发 containerList） ---- */
 
-const stateOptions: SelectOption[] = (Object.keys(CONTAINER_STATUS) as ContainerStatus[]).map(
-  (v) => ({ label: CONTAINER_STATUS[v].label, value: v })
+const stateOptions = computed<SelectOption[]>(() =>
+  (Object.keys(CONTAINER_STATUS) as ContainerStatus[]).map((v) => ({
+    label: CONTAINER_STATUS[v].label,
+    value: v
+  }))
 )
 
 const stateFilter = ref<ContainerStatus[]>([...store.listParams.state])
@@ -179,7 +185,7 @@ async function execContainerAction(row: DockerContainerItem, action: ContainerAc
   store.setInFlight(key) // 该行全部操作按钮 loading/禁用（防重复提交，PageSpec 4.2）
   try {
     await CONTAINER_ACTION_API[action]({ containerId: row.containerId })
-    message.success(`${containerActionLabel(action)}指令已执行`)
+    message.success(t('{action}指令已执行', { action: containerActionLabel(action) }))
     await store.loadContainers()
     store.markComposeStale() // compose 项目容器实况随容器操作变化（第 2 节纪律）
   } catch (e) {
@@ -199,8 +205,13 @@ function handleContainerActionError(e: unknown): void {
   if (e.is('DK_004')) {
     // data={currentState, action, allowedActions}——服务端权威动作面（I-04/D-04）
     if (isActionMismatchInfo(e.data)) {
-      const allowed = e.data.allowedActions.map(containerActionLabel).join('、')
-      message.warning(`容器当前状态（${e.data.currentState}）不允许该操作，可用：${allowed}`)
+      const allowed = e.data.allowedActions.map(containerActionLabel).join(t('、'))
+      message.warning(
+        t('容器当前状态（{state}）不允许该操作，可用：{allowed}', {
+          state: e.data.currentState,
+          allowed
+        })
+      )
     } else {
       message.error(DK_ERROR_TEXT['DK_004'])
     }
@@ -217,7 +228,12 @@ function handleCommonWriteError(e: ApiError): void {
     return
   }
   if (e.is('DK_017')) {
-    message.error(`${DK_ERROR_TEXT['DK_017']}：${dockerErrorReason(e.data) ?? '未知原因'}`)
+    message.error(
+      t('{message}：{reason}', {
+        message: DK_ERROR_TEXT['DK_017'],
+        reason: dockerErrorReason(e.data) ?? t('未知原因')
+      })
+    )
     return
   }
   const text = DK_ERROR_TEXT[e.code]
@@ -241,7 +257,7 @@ async function execComposeAction(row: DockerComposeItem, verb: ComposeVerb): Pro
   store.setInFlight(key) // 同项目按钮互斥禁用（DK_018 服务端兜底，前端同项目互斥）
   try {
     await COMPOSE_ACTION_API[verb]({ project: row.project })
-    message.success(`${COMPOSE_ACTION_TEXT[verb]} 指令已执行`)
+    message.success(t('{action} 指令已执行', { action: COMPOSE_ACTION_TEXT[verb] }))
     await store.loadCompose()
     await store.loadContainers() // 项目容器集合与状态已变（第 2 节纪律）
   } catch (e) {
@@ -262,15 +278,24 @@ function handleComposeActionError(e: unknown): void {
     // data={workingDir, configFile, missing}——呈现 label 记录路径 + 容器级兜底（第 1 节）
     if (isComposeLocateFailedInfo(e.data)) {
       message.warning(
-        `${DK_ERROR_TEXT['DK_015']}（工作目录：${e.data.workingDir ?? '未知'}，配置文件：${e.data.configFile ?? '未知'}）——可在容器页逐个操作`
+        t('{message}（工作目录：{dir}，配置文件：{file}）——可在容器页逐个操作', {
+          message: DK_ERROR_TEXT['DK_015'],
+          dir: e.data.workingDir ?? t('未知'),
+          file: e.data.configFile ?? t('未知')
+        })
       )
     } else {
-      message.warning(`${DK_ERROR_TEXT['DK_015']}——可在容器页逐个操作`)
+      message.warning(t('{message}——可在容器页逐个操作', { message: DK_ERROR_TEXT['DK_015'] }))
     }
     return
   }
   if (e.is('DK_016')) {
-    message.error(`${DK_ERROR_TEXT['DK_016']}：${dockerErrorReason(e.data) ?? '未知原因'}`)
+    message.error(
+      t('{message}：{reason}', {
+        message: DK_ERROR_TEXT['DK_016'],
+        reason: dockerErrorReason(e.data) ?? t('未知原因')
+      })
+    )
     return
   }
   if (e.is('DK_018')) {
@@ -289,8 +314,10 @@ async function execComposeDelete(row: DockerComposeItem): Promise<void> {
     const out = await composeDelete(row.project)
     message.success(
       out.deletedDir
-        ? `项目 ${row.project} 已删除（容器已移除，目录已删除）`
-        : `项目 ${row.project} 的容器已停止并移除；项目目录不在面板管理范围内，未删除`
+        ? t('项目 {project} 已删除（容器已移除，目录已删除）', { project: row.project })
+        : t('项目 {project} 的容器已停止并移除；项目目录不在面板管理范围内，未删除', {
+            project: row.project
+          })
     )
     await store.loadCompose()
     await store.loadContainers() // 项目容器集合已变（第 2 节纪律）
@@ -309,7 +336,7 @@ function handleComposeDeleteError(e: unknown): void {
     return
   }
   if (e.is('DK_015')) {
-    message.warning(`${DK_ERROR_TEXT['DK_015']}——可在容器页逐个操作`)
+    message.warning(t('{message}——可在容器页逐个操作', { message: DK_ERROR_TEXT['DK_015'] }))
     return
   }
   if (e.is('DK_018')) {
@@ -317,7 +344,12 @@ function handleComposeDeleteError(e: unknown): void {
     return
   }
   if (e.is('DK_032')) {
-    message.error(`${DK_ERROR_TEXT['DK_032']}：${dockerErrorReason(e.data) ?? '未知原因'}`)
+    message.error(
+      t('{message}：{reason}', {
+        message: DK_ERROR_TEXT['DK_032'],
+        reason: dockerErrorReason(e.data) ?? t('未知原因')
+      })
+    )
     return
   }
   handleCommonWriteError(e)
@@ -330,7 +362,7 @@ async function execImageDelete(row: DockerImageItem): Promise<void> {
   store.setInFlight(key)
   try {
     await imageDelete({ imageId: row.imageId })
-    message.success('镜像已删除')
+    message.success(t('镜像已删除'))
     await store.loadImages()
     store.markContainersStale()
   } catch (e) {
@@ -345,7 +377,7 @@ async function execVolumeDelete(row: DockerVolumeItem): Promise<void> {
   store.setInFlight(key)
   try {
     await volumeDelete({ volumeName: row.volumeName })
-    message.success('卷已删除')
+    message.success(t('卷已删除'))
     await store.loadVolumes()
     store.markContainersStale()
   } catch (e) {
@@ -360,7 +392,7 @@ async function execNetworkDelete(row: DockerNetworkItem): Promise<void> {
   store.setInFlight(key)
   try {
     await networkDelete({ networkId: row.networkId })
-    message.success('网络已删除')
+    message.success(t('网络已删除'))
     await store.loadNetworks()
     store.markContainersStale()
   } catch (e) {
@@ -386,7 +418,11 @@ function handleResourceDeleteError(
   }
   if (e.is(inUseCode)) {
     const reason = dockerErrorReason(e.data)
-    message.warning(reason !== null ? `${DK_ERROR_TEXT[inUseCode]}：${reason}` : DK_ERROR_TEXT[inUseCode])
+    message.warning(
+      reason !== null
+        ? t('{message}：{reason}', { message: DK_ERROR_TEXT[inUseCode], reason })
+        : DK_ERROR_TEXT[inUseCode]
+    )
     return
   }
   if (predefinedCode !== undefined && e.is(predefinedCode)) {
@@ -419,14 +455,14 @@ async function onBuild(): Promise<void> {
   buildError.value = ''
   buildLog.value = ''
   if (buildDir.value.trim() === '') {
-    buildError.value = '请填写含 Dockerfile 的目录'
+    buildError.value = t('请填写含 Dockerfile 的目录')
     return
   }
   buildRunning.value = true
   try {
     const data = await imageBuild({ dir: buildDir.value.trim(), tag: buildTag.value.trim() || undefined })
     buildLog.value = data.log
-    message.success(data.tag !== '' ? `镜像已构建：${data.tag}` : '镜像已构建')
+    message.success(data.tag !== '' ? t('镜像已构建：{tag}', { tag: data.tag }) : t('镜像已构建'))
     await store.loadImages()
   } catch (e) {
     if (e instanceof ApiError) {
@@ -435,7 +471,7 @@ async function onBuild(): Promise<void> {
       buildError.value = typeof data?.reason === 'string' && data.reason !== '' ? data.reason : e.message
       return
     }
-    buildError.value = '构建失败'
+    buildError.value = t('构建失败')
   } finally {
     buildRunning.value = false
   }
@@ -446,7 +482,7 @@ async function onPullSubmit(ref: string): Promise<void> {
   store.pullInFlight = true
   try {
     await imagePull({ ref })
-    message.success(`镜像已拉取：${ref}`)
+    message.success(t('镜像已拉取：{ref}', { ref }))
     store.closePullDialog()
     await store.loadImages()
     store.markContainersStale()
@@ -454,7 +490,12 @@ async function onPullSubmit(ref: string): Promise<void> {
     if (e instanceof ApiError) {
       if (e.is('DK_013')) {
         // 拉取失败：error + data.reason（Dialog 保持打开供修正重试，PageSpec 5.4）
-        message.error(`${DK_ERROR_TEXT['DK_013']}：${dockerErrorReason(e.data) ?? '未知原因'}`)
+        message.error(
+          t('{message}：{reason}', {
+            message: DK_ERROR_TEXT['DK_013'],
+            reason: dockerErrorReason(e.data) ?? t('未知原因')
+          })
+        )
         return
       }
       if (e.is('DK_012')) {
@@ -496,20 +537,26 @@ function renderContainerActions(row: DockerContainerItem): VNode {
       h(
         NButton,
         { size: 'small', onClick: () => openContainerTerminal(row) },
-        { default: () => '终端' }
+        { default: () => t('终端') }
       )
     )
   }
   const actionDefs: ReadonlyArray<{ action: ContainerAction; confirm: string | null; danger?: boolean }> = [
     { action: 'start', confirm: null },
-    { action: 'stop', confirm: `确认停止容器 ${row.name}？` },
-    { action: 'restart', confirm: `确认重启容器 ${row.name}？` },
-    { action: 'pause', confirm: `确认暂停容器 ${row.name}？暂停后进程冻结、资源保留。` },
+    { action: 'stop', confirm: t('确认停止容器 {name}？', { name: row.name }) },
+    { action: 'restart', confirm: t('确认重启容器 {name}？', { name: row.name }) },
+    {
+      action: 'pause',
+      confirm: t('确认暂停容器 {name}？暂停后进程冻结、资源保留。', { name: row.name })
+    },
     { action: 'unpause', confirm: null },
     {
       action: 'delete',
       // 加强文案（含镜像信息；运行中按钮不渲染即不可达——先停止路径自然引导）
-      confirm: `确认删除容器 ${row.name}（镜像 ${row.image}）？该操作不可恢复。`,
+      confirm: t('确认删除容器 {name}（镜像 {image}）？该操作不可恢复。', {
+        name: row.name,
+        image: row.image
+      }),
       danger: true
     }
   ]
@@ -529,15 +576,15 @@ function renderContainerActions(row: DockerContainerItem): VNode {
     )
   }
   // 过渡态 supportedActions=[] → 仅灰字「执行中」（4.2）
-  if (buttons.length === 0) return h('span', { class: 'muted' }, '执行中')
+  if (buttons.length === 0) return h('span', { class: 'muted' }, t('执行中'))
   return h('div', { class: 'row-actions' }, buttons)
 }
 
 const containerColumns = computed<DataTableColumns<DockerContainerItem>>(() => {
   const base: DataTableColumns<DockerContainerItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '名称',
+      title: t('名称'),
       key: 'name',
       width: 200,
       render: (row) =>
@@ -548,9 +595,9 @@ const containerColumns = computed<DataTableColumns<DockerContainerItem>>(() => {
           { default: () => row.name }
         )
     },
-    { title: '镜像', key: 'image', width: 220, render: (row) => h('span', { class: 'mono' }, row.image) },
+    { title: t('镜像'), key: 'image', width: 220, render: (row) => h('span', { class: 'mono' }, row.image) },
     {
-      title: '状态',
+      title: t('状态'),
       key: 'state',
       width: 110,
       render: (row) => {
@@ -560,23 +607,23 @@ const containerColumns = computed<DataTableColumns<DockerContainerItem>>(() => {
         // 过渡态透传原值 Tag blue + Tooltip（4.1 颜色方案；操作入口由 supportedActions=[] 禁用）
         return withTooltip(
           h(NTag, { type: 'info', size: 'small', bordered: false }, { default: () => row.state }),
-          '操作进行中，完成后自动回落'
+          t('操作进行中，完成后自动回落')
         )
       }
     },
     {
-      title: 'Compose 项目',
+      title: t('Compose 项目'),
       key: 'composeProject',
       width: 160,
       render: (row) =>
         row.composeProject === null
-          ? withTooltip(h('span', { class: 'muted' }, '—'), '独立容器')
+          ? withTooltip(h('span', { class: 'muted' }, '—'), t('独立容器'))
           : h('span', null, row.composeProject)
     }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 340, // v1.3：300→340（运行中容器最多五按钮：终端/停止/重启/暂停/删除）
       fixed: 'right',
@@ -592,14 +639,19 @@ const containerScrollX = computed(() => (authStore.isAdmin ? 1090 : 750))
 /** Compose 操作列：locatable 驱动（false 全禁用 + Tooltip 兜底口径）+ 项目级在途互斥 */
 function renderComposeActions(row: DockerComposeItem): VNode {
   const inFlight = store.isInFlight(`compose:${row.project}`)
-  const locateTip = '工作目录或配置文件缺失，无法执行项目级操作；可在容器页逐个操作'
+  const locateTip = t('工作目录或配置文件缺失，无法执行项目级操作；可在容器页逐个操作')
   const verbDefs: ReadonlyArray<{ verb: ComposeVerb; confirm: string; danger?: boolean }> = [
-    { verb: 'up', confirm: '确认执行 up？将按配置文件创建/启动项目全部服务。' },
-    { verb: 'restart', confirm: `确认重启项目 ${row.project} 全部服务？` },
+    { verb: 'up', confirm: t('确认执行 up？将按配置文件创建/启动项目全部服务。') },
+    {
+      verb: 'restart',
+      confirm: t('确认重启项目 {project} 全部服务？', { project: row.project })
+    },
     {
       verb: 'down',
       // 加强文案：down 影响面=项目全容器（4.3）
-      confirm: `确认执行 down？将停止并移除项目 ${row.project} 的全部容器。`,
+      confirm: t('确认执行 down？将停止并移除项目 {project} 的全部容器。', {
+        project: row.project
+      }),
       danger: true
     }
   ]
@@ -652,7 +704,7 @@ function renderComposeActions(row: DockerComposeItem): VNode {
       ghost: true,
       disabled: inFlight
     },
-    { default: () => '删除项目' }
+    { default: () => t('删除项目') }
   )
   nodes.push(
     h(
@@ -662,8 +714,13 @@ function renderComposeActions(row: DockerComposeItem): VNode {
         trigger: () => deleteBtn,
         default: () =>
           row.panelManaged
-            ? `确认删除项目 ${row.project}？将停止并移除项目全部容器，并删除项目目录 ${row.workingDir ?? ''}，不可恢复。`
-            : `确认删除项目 ${row.project}？将停止并移除项目全部容器。项目目录不在面板管理范围内，不会删除。`
+            ? t('确认删除项目 {project}？将停止并移除项目全部容器，并删除项目目录 {dir}，不可恢复。', {
+                project: row.project,
+                dir: row.workingDir ?? ''
+              })
+            : t('确认删除项目 {project}？将停止并移除项目全部容器。项目目录不在面板管理范围内，不会删除。', {
+                project: row.project
+              })
       }
     )
   )
@@ -672,9 +729,9 @@ function renderComposeActions(row: DockerComposeItem): VNode {
 
 const composeColumns = computed<DataTableColumns<DockerComposeItem>>(() => {
   const base: DataTableColumns<DockerComposeItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '项目名',
+      title: t('项目名'),
       key: 'project',
       width: 180,
       render: (row) =>
@@ -686,46 +743,48 @@ const composeColumns = computed<DataTableColumns<DockerComposeItem>>(() => {
         )
     },
     {
-      title: '工作目录',
+      title: t('工作目录'),
       key: 'workingDir',
       width: 260,
       render: (row) => h('span', { class: 'mono' }, row.workingDir ?? '—') // label 透传（R-13）
     },
     {
-      title: '配置文件',
+      title: t('配置文件'),
       key: 'configFile',
       width: 200,
       render: (row) => h('span', { class: 'mono' }, row.configFile ?? '—')
     },
     {
-      title: '容器',
+      title: t('容器'),
       key: 'containers',
       width: 200,
       render: (row) =>
         // 零容器=项目未运行（面板项目 down/stop 后仍可见，ADR-033）；不呈现「0 个容器」这种空计数
         row.containers.length === 0
-          ? h(NTag, { type: 'default', size: 'small', bordered: false }, { default: () => '未运行' })
+          ? h(NTag, { type: 'default', size: 'small', bordered: false }, { default: () => t('未运行') })
           : withTooltip(
-              h('span', null, `${row.containers.length} 个容器`),
-              row.containers.map((c) => `${c.name}（${c.state}）`).join('\n')
+              h('span', null, t('{n} 个容器', { n: row.containers.length })),
+              row.containers
+                .map((c) => t('{name}（{state}）', { name: c.name, state: c.state }))
+                .join('\n')
             )
     },
     {
-      title: '定位',
+      title: t('定位'),
       key: 'locatable',
       width: 110,
       render: (row) =>
         row.locatable
-          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '可操作' })
+          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => t('可操作') })
           : withTooltip(
-              h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => '定位失败' }),
-              '工作目录或配置文件缺失'
+              h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => t('定位失败') }),
+              t('工作目录或配置文件缺失')
             )
     }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 360,
       fixed: 'right',
@@ -739,10 +798,10 @@ const composeScrollX = computed(() => (authStore.isAdmin ? 1370 : 1010))
 
 const imageColumns = computed<DataTableColumns<DockerImageItem>>(() => {
   const base: DataTableColumns<DockerImageItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '镜像', key: 'ref', width: 300, render: (row) => h('span', { class: 'mono' }, row.ref) },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('镜像'), key: 'ref', width: 300, render: (row) => h('span', { class: 'mono' }, row.ref) },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'sizeBytes',
       width: 120,
       align: 'right',
@@ -751,7 +810,7 @@ const imageColumns = computed<DataTableColumns<DockerImageItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -771,9 +830,9 @@ const imageColumns = computed<DataTableColumns<DockerImageItem>>(() => {
                   loading: inFlight,
                   disabled: inFlight
                 },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
-            default: () => `确认删除镜像 ${row.ref}？被容器引用时将被拒绝。`
+            default: () => t('确认删除镜像 {ref}？被容器引用时将被拒绝。', { ref: row.ref })
           }
         )
       }
@@ -786,16 +845,16 @@ const imageScrollX = computed(() => (authStore.isAdmin ? 580 : 480))
 
 const volumeColumns = computed<DataTableColumns<DockerVolumeItem>>(() => {
   const base: DataTableColumns<DockerVolumeItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '卷名',
+      title: t('卷名'),
       key: 'volumeName',
       width: 260,
       render: (row) => h('span', { class: 'mono' }, row.volumeName)
     },
-    { title: '挂载点', key: 'mountpoint', width: 300, render: (row) => row.mountpoint },
+    { title: t('挂载点'), key: 'mountpoint', width: 300, render: (row) => row.mountpoint },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'sizeBytes',
       width: 120,
       align: 'right',
@@ -804,7 +863,7 @@ const volumeColumns = computed<DataTableColumns<DockerVolumeItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -824,11 +883,13 @@ const volumeColumns = computed<DataTableColumns<DockerVolumeItem>>(() => {
                   loading: inFlight,
                   disabled: inFlight
                 },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
             // 加强文案：数据销毁不可恢复（PRD FR-13）
             default: () =>
-              `确认删除卷 ${row.volumeName}？卷内数据将随删除永久销毁、不可恢复。`
+              t('确认删除卷 {name}？卷内数据将随删除永久销毁、不可恢复。', {
+                name: row.volumeName
+              })
           }
         )
       }
@@ -841,11 +902,11 @@ const volumeScrollX = computed(() => (authStore.isAdmin ? 840 : 740))
 
 const networkColumns = computed<DataTableColumns<DockerNetworkItem>>(() => {
   const base: DataTableColumns<DockerNetworkItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '名称', key: 'name', width: 220, render: (row) => row.name },
-    { title: '驱动', key: 'driver', width: 140, render: (row) => row.driver }, // 开放集合原值透传
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('名称'), key: 'name', width: 220, render: (row) => row.name },
+    { title: t('驱动'), key: 'driver', width: 140, render: (row) => row.driver }, // 开放集合原值透传
     {
-      title: '子网',
+      title: t('子网'),
       key: 'subnet',
       width: 200,
       render: (row) => (!row.subnet ? h('span', { class: 'muted' }, '—') : row.subnet)
@@ -853,7 +914,7 @@ const networkColumns = computed<DataTableColumns<DockerNetworkItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -873,9 +934,9 @@ const networkColumns = computed<DataTableColumns<DockerNetworkItem>>(() => {
                   loading: inFlight,
                   disabled: inFlight
                 },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
-            default: () => `确认删除网络 ${row.name}？`
+            default: () => t('确认删除网络 {name}？', { name: row.name })
           }
         )
       }
@@ -951,12 +1012,12 @@ const vcServerError = ref<string | null>(null)
 const ncServerError = ref<string | null>(null)
 const pjServerError = ref<string | null>(null)
 
-const restartPolicyOptions: SelectOption[] = [
-  { label: '除非手动停止', value: 'unless-stopped' },
-  { label: '总是重启', value: 'always' },
-  { label: '失败时重启', value: 'on-failure' },
-  { label: '不重启', value: 'no' }
-]
+const restartPolicyOptions = computed<SelectOption[]>(() => [
+  { label: t('除非手动停止'), value: 'unless-stopped' },
+  { label: t('总是重启'), value: 'always' },
+  { label: t('失败时重启'), value: 'on-failure' },
+  { label: t('不重启'), value: 'no' }
+])
 /** 容器创建弹窗网络下拉（清单取自网络 Tab 同源投影；留空=默认 bridge） */
 const networkOptions = computed<SelectOption[]>(() =>
   store.networkItems.map((n) => ({ label: n.name, value: n.name }))
@@ -965,7 +1026,7 @@ const networkOptions = computed<SelectOption[]>(() =>
 function createErrorText(e: ApiError): string {
   const text = DK_ERROR_TEXT[e.code] ?? e.code
   const reason = dockerErrorReason(e.data)
-  return reason !== null ? `${text}：${reason}` : text
+  return reason !== null ? t('{message}：{reason}', { message: text, reason }) : text
 }
 
 function openContainerCreate(): void {
@@ -1010,7 +1071,7 @@ async function doContainerCreate(): Promise<void> {
       restartPolicy: ccForm.restartPolicy,
       network: ccForm.network || undefined
     })
-    message.success(`容器已创建并启动：${data.name}`)
+    message.success(t('容器已创建并启动：{name}', { name: data.name }))
     showContainerCreate.value = false
     resetCcForm()
     await refreshAll()
@@ -1037,7 +1098,7 @@ async function doVolumeCreate(): Promise<void> {
   vcInFlight.value = true
   try {
     const data = await volumeCreate(vcForm.name, vcForm.driver || undefined)
-    message.success(`卷已创建：${data.name}`)
+    message.success(t('卷已创建：{name}', { name: data.name }))
     showVolumeCreate.value = false
     vcForm.name = ''
     await refreshAll()
@@ -1063,7 +1124,7 @@ async function doNetworkCreate(): Promise<void> {
   ncInFlight.value = true
   try {
     const data = await networkCreate(ncForm.name, ncForm.driver || undefined, ncForm.subnet || undefined, ncForm.gateway || undefined)
-    message.success(`网络已创建：${data.name}`)
+    message.success(t('网络已创建：{name}', { name: data.name }))
     showNetworkCreate.value = false
     ncForm.name = ''
     ncForm.subnet = ''
@@ -1091,7 +1152,11 @@ async function doComposeCreate(): Promise<void> {
   pjInFlight.value = true
   try {
     const data = await composeCreate(pjForm.projectName, pjForm.composeYaml, pjForm.autoUp)
-    message.success(data.started ? `Compose 项目已创建并启动：${data.projectName}` : `Compose 项目已创建：${data.projectName}（未启动，可在列表中启动）`)
+    message.success(
+      data.started
+        ? t('Compose 项目已创建并启动：{project}', { project: data.projectName })
+        : t('Compose 项目已创建：{project}（未启动，可在列表中启动）', { project: data.projectName })
+    )
     showComposeCreate.value = false
     pjForm.projectName = ''
     pjForm.composeYaml = ''
@@ -1118,26 +1183,26 @@ async function doComposeCreate(): Promise<void> {
 <template>
   <div class="page">
     <!-- 4.0 页头：daemon 接管状态 Card（恒为第一区块；引导态下保留刷新=安装后重试入口） -->
-    <n-card size="small" title="Docker 接管状态">
+    <n-card size="small" :title="t('Docker 接管状态')">
       <template #header-extra>
-        <n-button size="small" :loading="store.statusLoading" @click="refreshAll()">刷新</n-button>
+        <n-button size="small" :loading="store.statusLoading" @click="refreshAll()">{{ t('刷新') }}</n-button>
       </template>
       <n-spin v-if="store.statusLoading && store.daemon === null" size="small" class="header-state" />
-      <n-alert v-else-if="store.statusFailed" type="error" title="接管状态获取失败">
-        <n-button size="small" @click="refreshAll()">重试</n-button>
+      <n-alert v-else-if="store.statusFailed" type="error" :title="t('接管状态获取失败')">
+        <n-button size="small" @click="refreshAll()">{{ t('重试') }}</n-button>
       </n-alert>
       <template v-else-if="store.daemon !== null && daemonDict !== null">
         <div class="status-row">
-          <span class="status-label">接管状态</span>
+          <span class="status-label">{{ t('接管状态') }}</span>
           <n-tag :type="daemonDict.tag" size="small" :bordered="false">{{ daemonDict.label }}</n-tag>
-          <span class="status-label">版本</span>
+          <span class="status-label">{{ t('版本') }}</span>
           <span class="meta-inline">{{ versionText }}</span>
           <template v-if="unavailableDetail !== ''">
-            <span class="status-label">不可用原因</span>
+            <span class="status-label">{{ t('不可用原因') }}</span>
             <span class="meta-inline">{{ unavailableDetail }}</span>
           </template>
         </div>
-        <div class="meta">数据生成于 {{ statusGeneratedAtText }}</div>
+        <div class="meta">{{ t('数据生成于 {time}', { time: statusGeneratedAtText }) }}</div>
       </template>
     </n-card>
 
@@ -1150,7 +1215,7 @@ async function doComposeCreate(): Promise<void> {
     <n-card v-else-if="store.daemon !== null" size="small">
       <n-tabs v-model:value="activeTab" type="line">
         <!-- Tab 1 容器（4.1 工具条 + 表单；v1.1 起含「创建容器」入口） -->
-        <n-tab-pane name="containers" tab="容器">
+        <n-tab-pane name="containers" :tab="t('容器')">
           <div class="controls-row">
             <n-select
               v-model:value="stateFilter"
@@ -1158,19 +1223,19 @@ async function doComposeCreate(): Promise<void> {
               clearable
               :options="stateOptions"
               class="ctrl-filter"
-              placeholder="状态（空=全部）"
+              :placeholder="t('状态（空=全部）')"
             />
             <n-input
               v-model:value="composeProjectFilter"
               clearable
               class="ctrl-input"
-              placeholder="Compose 项目（精确匹配）"
+              :placeholder="t('Compose 项目（精确匹配）')"
             />
-            <n-button v-if="authStore.isAdmin" type="primary" @click="openContainerCreate()">创建容器</n-button>
-            <n-button :loading="store.containerLoading" @click="store.loadContainers()">刷新</n-button>
+            <n-button v-if="authStore.isAdmin" type="primary" @click="openContainerCreate()">{{ t('创建容器') }}</n-button>
+            <n-button :loading="store.containerLoading" @click="store.loadContainers()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ containerGeneratedAtText }} · 共 {{ store.containerTotal }} 个容器
+            {{ t('数据生成于 {time} · 共 {n} 个容器', { time: containerGeneratedAtText, n: store.containerTotal }) }}
           </div>
           <n-data-table
             :columns="containerColumns"
@@ -1180,14 +1245,14 @@ async function doComposeCreate(): Promise<void> {
             :row-key="containerRowKey"
           >
             <template #empty>
-              <n-empty description="当前无容器" class="empty" />
+              <n-empty :description="t('当前无容器')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 2 应用（v1.2 ADR-033 S-62：面板生成的容器化应用；清单两角色可看，
              创建/启停/建站/删除 admin 专属——组件内按角色渲染负空间） -->
-        <n-tab-pane name="apps" tab="应用">
+        <n-tab-pane name="apps" :tab="t('应用')">
           <AppsTab />
         </n-tab-pane>
 
@@ -1195,15 +1260,15 @@ async function doComposeCreate(): Promise<void> {
              v1.2 起零容器项目呈现「未运行」且可再次启动、可删除） -->
         <n-tab-pane name="compose" tab="Compose">
           <div class="controls-row">
-            <n-button v-if="authStore.isAdmin" type="primary" @click="openComposeCreate()">新建项目</n-button>
-            <n-button :loading="store.composeLoading" @click="store.loadCompose()">刷新</n-button>
+            <n-button v-if="authStore.isAdmin" type="primary" @click="openComposeCreate()">{{ t('新建项目') }}</n-button>
+            <n-button :loading="store.composeLoading" @click="store.loadCompose()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ composeGeneratedAtText }} · 共 {{ store.composeTotal }} 个项目
+            {{ t('数据生成于 {time} · 共 {n} 个项目', { time: composeGeneratedAtText, n: store.composeTotal }) }}
           </div>
           <!-- readonly 处置线索（无写入口，不虚构操作路径） -->
           <div v-if="!authStore.isAdmin" class="meta">
-            如需处置，请联系管理员或经服务器本地操作
+            {{ t('如需处置，请联系管理员或经服务器本地操作') }}
           </div>
           <n-data-table
             :columns="composeColumns"
@@ -1213,13 +1278,13 @@ async function doComposeCreate(): Promise<void> {
             :row-key="composeRowKey"
           >
             <template #empty>
-              <n-empty description="当前无项目" class="empty" />
+              <n-empty :description="t('当前无项目')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 3 镜像（4.4：拉取按钮 admin 专属——readonly 不渲染非禁用，负空间） -->
-        <n-tab-pane name="images" tab="镜像">
+        <n-tab-pane name="images" :tab="t('镜像')">
           <div class="controls-row">
             <n-button
               v-if="authStore.isAdmin"
@@ -1227,15 +1292,15 @@ async function doComposeCreate(): Promise<void> {
               :disabled="store.pullInFlight"
               @click="store.openPullDialog()"
             >
-              拉取镜像
+              {{ t('拉取镜像') }}
             </n-button>
             <n-button v-if="authStore.isAdmin" :disabled="buildRunning" @click="openBuild()">
-              构建镜像
+              {{ t('构建镜像') }}
             </n-button>
-            <n-button :loading="store.imageLoading" @click="store.loadImages()">刷新</n-button>
+            <n-button :loading="store.imageLoading" @click="store.loadImages()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ imageGeneratedAtText }} · 共 {{ store.imageTotal }} 个镜像
+            {{ t('数据生成于 {time} · 共 {n} 个镜像', { time: imageGeneratedAtText, n: store.imageTotal }) }}
           </div>
           <n-data-table
             :columns="imageColumns"
@@ -1245,19 +1310,19 @@ async function doComposeCreate(): Promise<void> {
             :row-key="imageRowKey"
           >
             <template #empty>
-              <n-empty description="当前无镜像" class="empty" />
+              <n-empty :description="t('当前无镜像')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 4 卷（4.5：数据销毁确认随操作列，readonly 整列不渲染） -->
-        <n-tab-pane name="volumes" tab="卷">
+        <n-tab-pane name="volumes" :tab="t('卷')">
           <div class="controls-row">
-            <n-button v-if="authStore.isAdmin" type="primary" @click="openVolumeCreate()">创建卷</n-button>
-            <n-button :loading="store.volumeLoading" @click="store.loadVolumes()">刷新</n-button>
+            <n-button v-if="authStore.isAdmin" type="primary" @click="openVolumeCreate()">{{ t('创建卷') }}</n-button>
+            <n-button :loading="store.volumeLoading" @click="store.loadVolumes()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ volumeGeneratedAtText }} · 共 {{ store.volumeTotal }} 个卷
+            {{ t('数据生成于 {time} · 共 {n} 个卷', { time: volumeGeneratedAtText, n: store.volumeTotal }) }}
           </div>
           <n-data-table
             :columns="volumeColumns"
@@ -1267,19 +1332,19 @@ async function doComposeCreate(): Promise<void> {
             :row-key="volumeRowKey"
           >
             <template #empty>
-              <n-empty description="当前无卷" class="empty" />
+              <n-empty :description="t('当前无卷')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 5 网络（4.6：预定义网络如实呈现，删除以服务端权威拒绝为准） -->
-        <n-tab-pane name="networks" tab="网络">
+        <n-tab-pane name="networks" :tab="t('网络')">
           <div class="controls-row">
-            <n-button v-if="authStore.isAdmin" type="primary" @click="openNetworkCreate()">创建网络</n-button>
-            <n-button :loading="store.networkLoading" @click="store.loadNetworks()">刷新</n-button>
+            <n-button v-if="authStore.isAdmin" type="primary" @click="openNetworkCreate()">{{ t('创建网络') }}</n-button>
+            <n-button :loading="store.networkLoading" @click="store.loadNetworks()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ networkGeneratedAtText }} · 共 {{ store.networkTotal }} 个网络
+            {{ t('数据生成于 {time} · 共 {n} 个网络', { time: networkGeneratedAtText, n: store.networkTotal }) }}
           </div>
           <n-data-table
             :columns="networkColumns"
@@ -1289,7 +1354,7 @@ async function doComposeCreate(): Promise<void> {
             :row-key="networkRowKey"
           >
             <template #empty>
-              <n-empty description="当前无网络" class="empty" />
+              <n-empty :description="t('当前无网络')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
@@ -1301,17 +1366,17 @@ async function doComposeCreate(): Promise<void> {
     <!-- Compose 日志 Drawer（5.2：单日志 Card + label 透传 + locatable 降级） -->
     <compose-logs-drawer />
     <!-- 拉取镜像 Dialog（5.4，admin 专属；readonly 不渲染整组件——无入口即无表单形态） -->
-    <n-modal v-if="authStore.isAdmin" v-model:show="buildShow" preset="card" title="构建镜像" style="width: 640px">
-      <p class="meta">选择含 Dockerfile 的目录。可选标签。只在本机构建，不推送到仓库。</p>
+    <n-modal v-if="authStore.isAdmin" v-model:show="buildShow" preset="card" :title="t('构建镜像')" style="width: 640px">
+      <p class="meta">{{ t('选择含 Dockerfile 的目录。可选标签。只在本机构建，不推送到仓库。') }}</p>
       <n-alert v-if="buildError !== ''" type="error" :bordered="false" class="create-error">{{ buildError }}</n-alert>
       <n-form label-placement="left" label-width="72">
-        <n-form-item label="目录"><n-input v-model:value="buildDir" placeholder="绝对路径，目录里要有 Dockerfile" /></n-form-item>
-        <n-form-item label="标签"><n-input v-model:value="buildTag" placeholder="可选，例如 app:1.0" /></n-form-item>
+        <n-form-item :label="t('目录')"><n-input v-model:value="buildDir" :placeholder="t('绝对路径，目录里要有 Dockerfile')" /></n-form-item>
+        <n-form-item :label="t('标签')"><n-input v-model:value="buildTag" :placeholder="t('可选，例如 app:1.0')" /></n-form-item>
       </n-form>
       <pre v-if="buildLog !== ''" class="build-log">{{ buildLog }}</pre>
       <template #footer>
-        <n-button :disabled="buildRunning" @click="buildShow = false">关闭</n-button>
-        <n-button type="primary" :loading="buildRunning" @click="onBuild()">开始构建</n-button>
+        <n-button :disabled="buildRunning" @click="buildShow = false">{{ t('关闭') }}</n-button>
+        <n-button type="primary" :loading="buildRunning" @click="onBuild()">{{ t('开始构建') }}</n-button>
       </template>
     </n-modal>
     <pull-image-modal
@@ -1331,88 +1396,88 @@ async function doComposeCreate(): Promise<void> {
     />
 
     <!-- v1.1 创建类 Dialog ×4（admin 专属，readonly 不渲染沿 ADR-018 负空间；字段错误/执行失败保留弹窗修正重试） -->
-    <n-modal v-if="authStore.isAdmin" v-model:show="showContainerCreate" preset="card" title="创建容器" style="width: 640px">
-      <n-alert v-if="ccServerError !== null" type="error" title="创建失败" :bordered="false" class="create-error">{{ ccServerError }}</n-alert>
+    <n-modal v-if="authStore.isAdmin" v-model:show="showContainerCreate" preset="card" :title="t('创建容器')" style="width: 640px">
+      <n-alert v-if="ccServerError !== null" type="error" :title="t('创建失败')" :bordered="false" class="create-error">{{ ccServerError }}</n-alert>
       <n-form label-placement="left" label-width="90">
-        <n-form-item label="容器名"><n-input v-model:value="ccForm.name" placeholder="字母或数字开头，可含 . _ -，如 my-app" /></n-form-item>
-        <n-form-item label="镜像"><n-input v-model:value="ccForm.image" placeholder="nginx:latest（本地不存在会自动拉取）" /></n-form-item>
-        <n-form-item label="端口映射">
+        <n-form-item :label="t('容器名')"><n-input v-model:value="ccForm.name" :placeholder="t('字母或数字开头，可含 . _ -，如 my-app')" /></n-form-item>
+        <n-form-item :label="t('镜像')"><n-input v-model:value="ccForm.image" :placeholder="t('nginx:latest（本地不存在会自动拉取）')" /></n-form-item>
+        <n-form-item :label="t('端口映射')">
           <div class="row-list">
             <div v-for="(p, i) in ccForm.ports" :key="i" class="kv-row">
-              <n-input v-model:value="p.hostPort" placeholder="主机端口" />
+              <n-input v-model:value="p.hostPort" :placeholder="t('主机端口')" />
               <span class="kv-sep">:</span>
-              <n-input v-model:value="p.containerPort" placeholder="容器端口" />
-              <n-button size="small" quaternary :disabled="ccForm.ports.length === 1" @click="ccForm.ports.splice(i, 1)">删除</n-button>
+              <n-input v-model:value="p.containerPort" :placeholder="t('容器端口')" />
+              <n-button size="small" quaternary :disabled="ccForm.ports.length === 1" @click="ccForm.ports.splice(i, 1)">{{ t('删除') }}</n-button>
             </div>
-            <n-button size="small" dashed class="row-add" @click="ccForm.ports.push({ hostPort: '', containerPort: '' })">添加端口映射</n-button>
+            <n-button size="small" dashed class="row-add" @click="ccForm.ports.push({ hostPort: '', containerPort: '' })">{{ t('添加端口映射') }}</n-button>
           </div>
         </n-form-item>
-        <n-form-item label="环境变量">
+        <n-form-item :label="t('环境变量')">
           <div class="row-list">
             <div v-for="(v, i) in ccForm.envs" :key="i" class="kv-row">
               <n-input v-model:value="v.key" placeholder="KEY" />
               <span class="kv-sep">=</span>
               <n-input v-model:value="v.value" placeholder="value" />
-              <n-button size="small" quaternary :disabled="ccForm.envs.length === 1" @click="ccForm.envs.splice(i, 1)">删除</n-button>
+              <n-button size="small" quaternary :disabled="ccForm.envs.length === 1" @click="ccForm.envs.splice(i, 1)">{{ t('删除') }}</n-button>
             </div>
-            <n-button size="small" dashed class="row-add" @click="ccForm.envs.push({ key: '', value: '' })">添加环境变量</n-button>
+            <n-button size="small" dashed class="row-add" @click="ccForm.envs.push({ key: '', value: '' })">{{ t('添加环境变量') }}</n-button>
           </div>
         </n-form-item>
-        <n-form-item label="挂载">
+        <n-form-item :label="t('挂载')">
           <div class="row-list">
             <div v-for="(m, i) in ccForm.mounts" :key="i" class="kv-row">
-              <n-input v-model:value="m.source" placeholder="宿主机路径或卷名" />
+              <n-input v-model:value="m.source" :placeholder="t('宿主机路径或卷名')" />
               <span class="kv-sep">:</span>
-              <n-input v-model:value="m.target" placeholder="容器内路径" />
-              <n-button size="small" quaternary :disabled="ccForm.mounts.length === 1" @click="ccForm.mounts.splice(i, 1)">删除</n-button>
+              <n-input v-model:value="m.target" :placeholder="t('容器内路径')" />
+              <n-button size="small" quaternary :disabled="ccForm.mounts.length === 1" @click="ccForm.mounts.splice(i, 1)">{{ t('删除') }}</n-button>
             </div>
-            <n-button size="small" dashed class="row-add" @click="ccForm.mounts.push({ source: '', target: '' })">添加挂载</n-button>
+            <n-button size="small" dashed class="row-add" @click="ccForm.mounts.push({ source: '', target: '' })">{{ t('添加挂载') }}</n-button>
           </div>
         </n-form-item>
-        <n-form-item label="重启策略"><n-select v-model:value="ccForm.restartPolicy" :options="restartPolicyOptions" /></n-form-item>
-        <n-form-item label="网络"><n-select v-model:value="ccForm.network" :options="networkOptions" clearable placeholder="留空使用默认 bridge" /></n-form-item>
+        <n-form-item :label="t('重启策略')"><n-select v-model:value="ccForm.restartPolicy" :options="restartPolicyOptions" /></n-form-item>
+        <n-form-item :label="t('网络')"><n-select v-model:value="ccForm.network" :options="networkOptions" clearable :placeholder="t('留空使用默认 bridge')" /></n-form-item>
       </n-form>
       <template #footer>
-        <n-button type="primary" :loading="ccInFlight" @click="doContainerCreate()">创建并启动</n-button>
+        <n-button type="primary" :loading="ccInFlight" @click="doContainerCreate()">{{ t('创建并启动') }}</n-button>
       </template>
     </n-modal>
 
-    <n-modal v-if="authStore.isAdmin" v-model:show="showVolumeCreate" preset="card" title="创建卷" style="width: 420px">
-      <n-alert v-if="vcServerError !== null" type="error" title="创建失败" :bordered="false" class="create-error">{{ vcServerError }}</n-alert>
+    <n-modal v-if="authStore.isAdmin" v-model:show="showVolumeCreate" preset="card" :title="t('创建卷')" style="width: 420px">
+      <n-alert v-if="vcServerError !== null" type="error" :title="t('创建失败')" :bordered="false" class="create-error">{{ vcServerError }}</n-alert>
       <n-form label-placement="left" label-width="70">
-        <n-form-item label="卷名"><n-input v-model:value="vcForm.name" placeholder="如 site-data" /></n-form-item>
-        <n-form-item label="驱动"><n-input v-model:value="vcForm.driver" placeholder="local" /></n-form-item>
+        <n-form-item :label="t('卷名')"><n-input v-model:value="vcForm.name" :placeholder="t('如 site-data')" /></n-form-item>
+        <n-form-item :label="t('驱动')"><n-input v-model:value="vcForm.driver" placeholder="local" /></n-form-item>
       </n-form>
       <template #footer>
-        <n-button type="primary" :loading="vcInFlight" @click="doVolumeCreate()">创建</n-button>
+        <n-button type="primary" :loading="vcInFlight" @click="doVolumeCreate()">{{ t('创建') }}</n-button>
       </template>
     </n-modal>
 
-    <n-modal v-if="authStore.isAdmin" v-model:show="showNetworkCreate" preset="card" title="创建网络" style="width: 460px">
-      <n-alert v-if="ncServerError !== null" type="error" title="创建失败" :bordered="false" class="create-error">{{ ncServerError }}</n-alert>
+    <n-modal v-if="authStore.isAdmin" v-model:show="showNetworkCreate" preset="card" :title="t('创建网络')" style="width: 460px">
+      <n-alert v-if="ncServerError !== null" type="error" :title="t('创建失败')" :bordered="false" class="create-error">{{ ncServerError }}</n-alert>
       <n-form label-placement="left" label-width="70">
-        <n-form-item label="网络名"><n-input v-model:value="ncForm.name" placeholder="如 app-net" /></n-form-item>
-        <n-form-item label="驱动"><n-input v-model:value="ncForm.driver" placeholder="bridge" /></n-form-item>
-        <n-form-item label="子网"><n-input v-model:value="ncForm.subnet" placeholder="172.18.0.0/16（可选）" /></n-form-item>
-        <n-form-item label="网关"><n-input v-model:value="ncForm.gateway" placeholder="172.18.0.1（可选）" /></n-form-item>
+        <n-form-item :label="t('网络名')"><n-input v-model:value="ncForm.name" :placeholder="t('如 app-net')" /></n-form-item>
+        <n-form-item :label="t('驱动')"><n-input v-model:value="ncForm.driver" placeholder="bridge" /></n-form-item>
+        <n-form-item :label="t('子网')"><n-input v-model:value="ncForm.subnet" :placeholder="t('172.18.0.0/16（可选）')" /></n-form-item>
+        <n-form-item :label="t('网关')"><n-input v-model:value="ncForm.gateway" :placeholder="t('172.18.0.1（可选）')" /></n-form-item>
       </n-form>
       <template #footer>
-        <n-button type="primary" :loading="ncInFlight" @click="doNetworkCreate()">创建</n-button>
+        <n-button type="primary" :loading="ncInFlight" @click="doNetworkCreate()">{{ t('创建') }}</n-button>
       </template>
     </n-modal>
 
-    <n-modal v-if="authStore.isAdmin" v-model:show="showComposeCreate" preset="card" title="新建 Compose 项目" style="width: 640px">
-      <n-alert v-if="pjServerError !== null" type="error" title="创建失败" :bordered="false" class="create-error">{{ pjServerError }}</n-alert>
+    <n-modal v-if="authStore.isAdmin" v-model:show="showComposeCreate" preset="card" :title="t('新建 Compose 项目')" style="width: 640px">
+      <n-alert v-if="pjServerError !== null" type="error" :title="t('创建失败')" :bordered="false" class="create-error">{{ pjServerError }}</n-alert>
       <n-form label-placement="left" label-width="90">
-        <n-form-item label="项目名"><n-input v-model:value="pjForm.projectName" placeholder="小写字母/数字/连字符" /></n-form-item>
-        <n-form-item label="compose.yml"><n-input v-model:value="pjForm.composeYaml" type="textarea" :rows="14" placeholder="粘贴 compose.yml 内容（服务端校验，报错带行号）" /></n-form-item>
-        <n-form-item label="启动">
+        <n-form-item :label="t('项目名')"><n-input v-model:value="pjForm.projectName" :placeholder="t('小写字母/数字/连字符')" /></n-form-item>
+        <n-form-item label="compose.yml"><n-input v-model:value="pjForm.composeYaml" type="textarea" :rows="14" :placeholder="t('粘贴 compose.yml 内容（服务端校验，报错带行号）')" /></n-form-item>
+        <n-form-item :label="t('启动')">
           <n-switch v-model:value="pjForm.autoUp" />
-          <span class="switch-label">创建后自动启动</span>
+          <span class="switch-label">{{ t('创建后自动启动') }}</span>
         </n-form-item>
       </n-form>
       <template #footer>
-        <n-button type="primary" :loading="pjInFlight" @click="doComposeCreate()">{{ pjForm.autoUp ? '创建并启动' : '创建' }}</n-button>
+        <n-button type="primary" :loading="pjInFlight" @click="doComposeCreate()">{{ pjForm.autoUp ? t('创建并启动') : t('创建') }}</n-button>
       </template>
     </n-modal>
   </div>

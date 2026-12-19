@@ -8,6 +8,7 @@ import { ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { entryUnarchive } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useFileStore } from '@/stores/file'
 import type { ConflictStrategy, FileEntry } from '@/types/file'
 import { isConflictList } from '@/types/file'
@@ -52,7 +53,7 @@ async function run(archivePath: string, targetDir: string, onConflict: ConflictS
   saving.value = true
   try {
     const data = await entryUnarchive(archivePath, targetDir, onConflict)
-    message.success(`已解压 ${data.extractedCount} 项至 ${data.targetDir}`)
+    message.success(t('已解压 {count} 项至 {dir}', { count: data.extractedCount, dir: data.targetDir }))
     show.value = false
     emit('done')
   } catch (e) {
@@ -92,32 +93,32 @@ function onSubmit(): void {
   <n-modal
     :show="show"
     preset="card"
-    title="解压"
+    :title="t('解压')"
     style="width: 520px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
-    <div v-if="entry !== null" class="source">归档文件：{{ entry.name }}</div>
+    <div v-if="entry !== null" class="source">{{ t('归档文件：{name}', { name: entry.name }) }}</div>
     <dir-browser />
-    <div class="target">目标目录：<code>{{ store.pickerPath === '' ? '受管根' : store.pickerPath }}</code></div>
+    <div class="target">{{ t('目标目录：') }}<code>{{ store.pickerPath === '' ? t('受管根') : store.pickerPath }}</code></div>
     <div class="strategy">
-      <span class="label">冲突策略</span>
+      <span class="label">{{ t('冲突策略') }}</span>
       <n-radio-group v-model:value="strategy">
-        <n-radio value="ask">逐项询问（默认）</n-radio>
-        <n-radio value="overwrite">覆盖</n-radio>
-        <n-radio value="skip">跳过</n-radio>
+        <n-radio value="ask">{{ t('逐项询问（默认）') }}</n-radio>
+        <n-radio value="overwrite">{{ t('覆盖') }}</n-radio>
+        <n-radio value="skip">{{ t('跳过') }}</n-radio>
       </n-radio-group>
     </div>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
         <n-button
           type="primary"
           :loading="saving"
           :disabled="store.pickerLoading || store.pickerPath === ''"
           @click="onSubmit"
         >
-          解压
+          {{ t('解压') }}
         </n-button>
       </div>
     </template>

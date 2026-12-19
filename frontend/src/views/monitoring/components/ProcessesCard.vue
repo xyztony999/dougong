@@ -3,6 +3,7 @@ import { computed, h, ref } from 'vue'
 import { NButton, NPopconfirm, useMessage, type DataTableColumns } from 'naive-ui'
 import { ApiError } from '@/api/http'
 import { signalProcess } from '@/api/monitoring'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import type { ProcessItem, ProcessSignalName } from '@/types/monitoring'
 import { formatBytes, formatPercent } from '@/utils/format'
@@ -22,26 +23,26 @@ const authStore = useAuthStore()
 const message = useMessage()
 const pendingPid = ref<number | null>(null)
 
-const ROW_OPTIONS = [
-  { label: '10 行', value: 10 },
-  { label: '25 行', value: 25 },
-  { label: '50 行', value: 50 }
-]
+const ROW_OPTIONS = computed(() => [
+  { label: t('10 行'), value: 10 },
+  { label: t('25 行'), value: 25 },
+  { label: t('50 行'), value: 50 }
+])
 const rowCount = ref(10)
 
 const rows = computed<ProcessItem[]>(() => (props.processes ?? []).slice(0, rowCount.value))
 
 function processLabel(row: ProcessItem): string {
   const name = row.name.trim()
-  return name !== '' ? name : '未命名'
+  return name !== '' ? name : t('未命名')
 }
 
 function confirmText(row: ProcessItem, signal: ProcessSignalName): string {
-  const label = `${processLabel(row)}（PID ${row.pid}）`
+  const label = t('{name}（PID {pid}）', { name: processLabel(row), pid: row.pid })
   if (signal === 'kill') {
-    return `强制结束进程 ${label}？进程会立刻退出，未保存的数据会丢失。`
+    return t('强制结束进程 {label}？进程会立刻退出，未保存的数据会丢失。', { label })
   }
-  return `结束进程 ${label}？进程会收到终止信号，可以自己收尾后退出。`
+  return t('结束进程 {label}？进程会收到终止信号，可以自己收尾后退出。', { label })
 }
 
 async function onSignal(row: ProcessItem, signal: ProcessSignalName): Promise<void> {
@@ -49,9 +50,9 @@ async function onSignal(row: ProcessItem, signal: ProcessSignalName): Promise<vo
   pendingPid.value = row.pid
   try {
     await signalProcess({ pid: row.pid, signal })
-    message.success(signal === 'kill' ? '已强制结束进程' : '已发送结束信号')
+    message.success(signal === 'kill' ? t('已强制结束进程') : t('已发送结束信号'))
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : '结束进程失败')
+    message.error(err instanceof ApiError ? err.message : t('结束进程失败'))
   } finally {
     pendingPid.value = null
   }
@@ -61,7 +62,7 @@ const columns = computed<DataTableColumns<ProcessItem>>(() => {
   const busy = pendingPid.value !== null
   const cols: DataTableColumns<ProcessItem> = [
     { title: 'PID', key: 'pid', width: 90 },
-    { title: '进程名', key: 'name', ellipsis: { tooltip: true } },
+    { title: t('进程名'), key: 'name', ellipsis: { tooltip: true } },
     {
       title: 'CPU %',
       key: 'cpuPercent',
@@ -70,7 +71,7 @@ const columns = computed<DataTableColumns<ProcessItem>>(() => {
       render: (row) => formatPercent(row.cpuPercent)
     },
     {
-      title: '内存',
+      title: t('内存'),
       key: 'memBytes',
       width: 96,
       align: 'right',
@@ -79,7 +80,7 @@ const columns = computed<DataTableColumns<ProcessItem>>(() => {
   ]
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 168,
       render: (row) =>
@@ -92,7 +93,7 @@ const columns = computed<DataTableColumns<ProcessItem>>(() => {
                 h(
                   NButton,
                   { size: 'tiny', disabled: busy },
-                  { default: () => '结束' }
+                  { default: () => t('结束') }
                 ),
               default: () => confirmText(row, 'term')
             }
@@ -105,7 +106,7 @@ const columns = computed<DataTableColumns<ProcessItem>>(() => {
                 h(
                   NButton,
                   { size: 'tiny', type: 'error', quaternary: true, disabled: busy },
-                  { default: () => '强制结束' }
+                  { default: () => t('强制结束') }
                 ),
               default: () => confirmText(row, 'kill')
             }
@@ -121,7 +122,7 @@ const columns = computed<DataTableColumns<ProcessItem>>(() => {
   <n-card size="small">
     <template #header>
       <div class="head">
-        <span>TOP 进程</span>
+        <span>{{ t('TOP 进程') }}</span>
         <n-select
           v-model:value="rowCount"
           class="rows-select"

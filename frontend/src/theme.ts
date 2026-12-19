@@ -1,14 +1,17 @@
 /**
- * 控制室主题（v0.7.1 视觉轮，2026-12-09）——设计唯一事实源。
- * 同一套令牌表（visual-theme-control-room-2026-12-09.md §2）驱动两个出口：
- *   1. Naive UI themeOverrides（暗=主设计、亮=镜像）；
- *   2. DG_CSS_VARS（同名 --dg-* CSS 变量表，light/dark 两套）——根组件按当前主题
- *      写到 documentElement，视图层一律 var(--dg-*)，禁止写死 hex/rgba 语义色。
- * 设计立场（规格 §1）：状态优先（run/warn/stop 语义三族+idle）；单一重彩（朱红
- * accent-nav 只出现在侧栏当前项胶囊与键盘焦点环）；数字等宽；暗色一等公民、亮色
- * 为镜像；无装饰性填色（禁止品牌色渐变铺底——环境详情头过亮事故根因）。
- * 形状阶梯/运动曲线沿用 Material 借鉴轮（6/8px 圆角、MD 曲线）；字体见下方 FONT_FAMILY
- * （字体轮，规格 §2.1）；卡片圆角收束 10px（规格 §2）。
+ * 三主题设计令牌（v0.8.0 换肤，visual-theme-reskin-2026-12-19.md v2.0 §2–§5）——唯一事实源。
+ * 三套配色主题（Palette）× 暗/亮两套模式 = 6 套 TokenSet，逐值取自规格 §3–§5：
+ *   - wood   木构 · 暖调（暗 #17130F 底 / 亮暖纸底）
+ *   - indigo 靛蓝 · 冷调（预装默认；暗 #0F1520 底 / 亮冷白底）
+ *   - bright 明亮 · 青绿（暗 #12161B 镜像 / 亮 #F5F6F8 底）
+ * 同一份 TokenSet 驱动两个出口（程序化生成，永不漂移）：
+ *   1. Naive UI themeOverrides（getThemeOverrides(palette, mode)）；
+ *   2. DG_CSS_VARS[palette][mode]（同名 --dg-* CSS 变量表）——根组件按当前
+ *      (palette, resolvedDark) 写到 documentElement，视图层一律 var(--dg-*)，禁止写死 hex/rgba 语义色。
+ * 设计立场：状态优先（run/warn/stop 语义三族+idle）；单一重彩（accent-nav 只出现在侧栏
+ * 当前项胶囊与键盘焦点环）；数字等宽；暗色一等公民、亮色为镜像；表面只允许表面令牌。
+ * 形状阶梯/运动曲线沿用 Material 借鉴轮（6/8px 圆角、MD 曲线）；字体见下方 FONT_FAMILY；
+ * 卡片圆角 10px。
  */
 import type { GlobalThemeOverrides } from 'naive-ui'
 
@@ -58,10 +61,24 @@ const METRICS = {
 } as const
 
 /* ------------------------------------------------------------------ */
-/* 令牌表（规格 §2 逐值落实；暗=主设计，亮=镜像）                        */
+/* 令牌表（visual-theme-reskin-2026-12-19.md v2.0 §3–§5 逐值落实）        */
 /* ------------------------------------------------------------------ */
 
-interface TokenSet {
+/** 三套配色主题（按账号偏好存 user_pref panel.palette；无记录 = indigo 预装默认） */
+export type Palette = 'wood' | 'indigo' | 'bright'
+export type ThemeMode = 'dark' | 'light'
+
+/** 预装默认配色主题（主题 B 靛蓝 · 冷调） */
+export const DEFAULT_PALETTE: Palette = 'indigo'
+
+/** 全部配色主题（顺序即选择器顺序：木构 / 靛蓝 / 明亮） */
+export const PALETTE_VALUES: readonly Palette[] = ['wood', 'indigo', 'bright']
+
+export function isPalette(value: unknown): value is Palette {
+  return value === 'wood' || value === 'indigo' || value === 'bright'
+}
+
+export interface TokenSet {
   surface0: string
   surface1: string
   surface2: string
@@ -78,62 +95,156 @@ interface TokenSet {
   primaryHover: string
   primaryPressed: string
   accentNav: string
-  /** 主按钮字色（规格 §3：暗主题下深色字 #10151A；亮主题白字） */
+  /** 主按钮字色（规格 §6：暗主题深色字 #10151A；亮主题白字） */
   onPrimary: string
-  /** pressed 叠色（surface-3 的加深档，Naive hoverColor/pressedColor 用） */
+  /** pressed 叠色（各主题 surface-3 同色相更高透明度：暗 0.10 / 亮 0.09） */
   pressed: string
-  /** 阴影基色 rgb 三元组（boxShadow/滚动条透明度合成用） */
+  /** 阴影基色 rgb 三元组（boxShadow/滚动条透明度合成用；沿用现行） */
   shadowRgb: string
 }
 
-const TOKENS: { dark: TokenSet; light: TokenSet } = {
-  dark: {
-    surface0: '#14181D',
-    surface1: '#1B2129',
-    surface2: '#232B35',
-    surface3: 'rgba(230, 235, 242, 0.06)',
-    line: '#2A323D',
-    text1: '#E6EBF2',
-    text2: '#9AA7B4',
-    text3: '#6B7885',
-    run: '#3FBF8F',
-    warn: '#E0A458',
-    stop: '#D96A5B',
-    idle: '#6B7885',
-    primary: '#86AECB',
-    primaryHover: '#9BBDD6',
-    primaryPressed: '#6F97B4',
-    accentNav: '#C4553B',
-    onPrimary: '#10151A',
-    pressed: 'rgba(230, 235, 242, 0.10)',
-    shadowRgb: '0, 0, 0'
+/** 3 主题 × 暗/亮 = 6 套令牌（规格 §3 / §4 / §5 逐值） */
+export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
+  // A 木构 · 暖调
+  wood: {
+    dark: {
+      surface0: '#17130F',
+      surface1: '#201B15',
+      surface2: '#2A231A',
+      surface3: 'rgba(240,233,221,0.06)',
+      line: '#3B3226',
+      text1: '#F0E9DD',
+      text2: '#B8AC99',
+      text3: '#837867',
+      run: '#5DC192',
+      warn: '#E4AA5A',
+      stop: '#DB6C56',
+      idle: '#837867',
+      primary: '#CFA76E',
+      primaryHover: '#DFBB86',
+      primaryPressed: '#B38C55',
+      accentNav: '#B8472F',
+      onPrimary: '#10151A',
+      pressed: 'rgba(240,233,221,0.10)',
+      shadowRgb: '0, 0, 0'
+    },
+    light: {
+      surface0: '#F6F2EC',
+      surface1: '#FFFFFF',
+      surface2: '#F8F4EE',
+      surface3: 'rgba(34,26,16,0.05)',
+      line: '#E3DACD',
+      text1: '#221A10',
+      text2: '#655A4A',
+      text3: '#928574',
+      run: '#1E8A5E',
+      warn: '#A96B22',
+      stop: '#BE4636',
+      idle: '#928574',
+      primary: '#6E5226',
+      primaryHover: '#836234',
+      primaryPressed: '#583F1B',
+      accentNav: '#B8472F',
+      onPrimary: '#FFFFFF',
+      pressed: 'rgba(34,26,16,0.09)',
+      shadowRgb: '18, 26, 34'
+    }
   },
-  light: {
-    surface0: '#F2F4F6',
-    surface1: '#FFFFFF',
-    surface2: '#F7F9FB',
-    surface3: 'rgba(23, 34, 46, 0.05)',
-    line: '#DCE2E8',
-    text1: '#17222E',
-    text2: '#5A6875',
-    text3: '#8A96A3',
-    run: '#1F8F63',
-    warn: '#B4762A',
-    stop: '#C04A3B',
-    idle: '#8A96A3',
-    primary: '#27455F',
-    primaryHover: '#33566F',
-    primaryPressed: '#1D3648',
-    accentNav: '#C4553B',
-    onPrimary: '#FFFFFF',
-    pressed: 'rgba(23, 34, 46, 0.09)',
-    shadowRgb: '18, 26, 34'
+  // B 靛蓝 · 冷调（预装默认）
+  indigo: {
+    dark: {
+      surface0: '#0F1520',
+      surface1: '#151D2B',
+      surface2: '#1C2738',
+      surface3: 'rgba(228,234,242,0.06)',
+      line: '#2B374B',
+      text1: '#E4EAF2',
+      text2: '#98A6BA',
+      text3: '#6B7A8E',
+      run: '#3EC08F',
+      warn: '#E0A458',
+      stop: '#E0695B',
+      idle: '#6B7A8E',
+      primary: '#7FB0E0',
+      primaryHover: '#99C2EA',
+      primaryPressed: '#6594C4',
+      accentNav: '#C4553B',
+      onPrimary: '#10151A',
+      pressed: 'rgba(228,234,242,0.10)',
+      shadowRgb: '0, 0, 0'
+    },
+    light: {
+      surface0: '#F1F4F8',
+      surface1: '#FFFFFF',
+      surface2: '#F6F8FB',
+      surface3: 'rgba(19,32,49,0.05)',
+      line: '#D8E0EA',
+      text1: '#132031',
+      text2: '#55657A',
+      text3: '#8291A3',
+      run: '#1C8D62',
+      warn: '#AD7226',
+      stop: '#C2473A',
+      idle: '#8291A3',
+      primary: '#1F4E7A',
+      primaryHover: '#2A618F',
+      primaryPressed: '#173E62',
+      accentNav: '#C4553B',
+      onPrimary: '#FFFFFF',
+      pressed: 'rgba(19,32,49,0.09)',
+      shadowRgb: '18, 26, 34'
+    }
+  },
+  // C 明亮 · 青绿
+  bright: {
+    dark: {
+      surface0: '#12161B',
+      surface1: '#1A1F26',
+      surface2: '#232932',
+      surface3: 'rgba(230,235,241,0.06)',
+      line: '#303823',
+      text1: '#E6EBF1',
+      text2: '#9BA7B4',
+      text3: '#6E7A87',
+      run: '#42BE90',
+      warn: '#DEA45A',
+      stop: '#DA6A5C',
+      idle: '#6E7A87',
+      primary: '#7FB5A6',
+      primaryHover: '#98C6B9',
+      primaryPressed: '#689D8F',
+      accentNav: '#C4553B',
+      onPrimary: '#10151A',
+      pressed: 'rgba(230,235,241,0.10)',
+      shadowRgb: '0, 0, 0'
+    },
+    light: {
+      surface0: '#F5F6F8',
+      surface1: '#FFFFFF',
+      surface2: '#EEF1F5',
+      surface3: 'rgba(16,22,29,0.05)',
+      line: '#D6DCE4',
+      text1: '#10161D',
+      text2: '#4A5663',
+      text3: '#7F8B99',
+      run: '#0F875B',
+      warn: '#A6691B',
+      stop: '#BF3E32',
+      idle: '#7F8B99',
+      primary: '#1E4B43',
+      primaryHover: '#296157',
+      primaryPressed: '#163A34',
+      accentNav: '#C4553B',
+      onPrimary: '#FFFFFF',
+      pressed: 'rgba(16,22,29,0.09)',
+      shadowRgb: '18, 26, 34'
+    }
   }
 }
 
 /**
- * 同名 CSS 变量表（规格 §2 实现形态）：根组件（App.vue）按当前主题把整套写到
- * document.documentElement，视图层只准 var(--dg-*)。键集 = 令牌表 16 项，暗亮同键。
+ * 同名 CSS 变量表（规格 §2 实现形态）：根组件（App.vue）按当前 (palette, 明暗) 把整套写到
+ * document.documentElement，视图层只准 var(--dg-*)。键集 = 令牌表 16 项，6 套同键。
  */
 function toCssVars(t: TokenSet): Record<string, string> {
   return {
@@ -156,9 +267,11 @@ function toCssVars(t: TokenSet): Record<string, string> {
   }
 }
 
-export const DG_CSS_VARS: { light: Record<string, string>; dark: Record<string, string> } = {
-  light: toCssVars(TOKENS.light),
-  dark: toCssVars(TOKENS.dark)
+/** DG_CSS_VARS[palette][mode]：3 主题 × 暗/亮 6 套 CSS 变量表 */
+export const DG_CSS_VARS: Record<Palette, { light: Record<string, string>; dark: Record<string, string> }> = {
+  wood: { light: toCssVars(TOKENS.wood.light), dark: toCssVars(TOKENS.wood.dark) },
+  indigo: { light: toCssVars(TOKENS.indigo.light), dark: toCssVars(TOKENS.indigo.dark) },
+  bright: { light: toCssVars(TOKENS.bright.light), dark: toCssVars(TOKENS.bright.dark) }
 }
 
 /* ------------------------------------------------------------------ */
@@ -397,10 +510,12 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
     },
     DataTable: {
       borderRadius: '10px',
-      // 表头 surface-2、表体 surface-1（规格 §2 Naive 映射）
+      // 表头 surface-2、表体 surface-1（规格 §2 Naive 映射）。
+      // 悬停色不在这里写：固定列（fixed）贴在别的列上面，单元格背景必须完全不透明，
+      // 否则悬停时被盖住的文字会透出来、和按钮叠在一起。交给 naive-ui 把
+      // common.tableColorHover（surface-3 叠色）和底色合成，得到不透明的悬停色。
       thColor: t.surface2,
       borderColor: mixHex(t.line, t.surface0, 0.55),
-      tdColorHover: t.surface3,
       thFontWeight: '600',
       thTextColor: t.text2,
       lineHeight: '1.5',
@@ -466,8 +581,33 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
   }
 }
 
-/** ---- 亮色（镜像） ---- */
-export const lightThemeOverrides: GlobalThemeOverrides = buildOverrides(TOKENS.light, 'light')
+/** 全部 3 主题 × 暗/亮 Naive themeOverrides（与 DG_CSS_VARS 同源程序化生成） */
+export const THEME_OVERRIDES: Record<Palette, { light: GlobalThemeOverrides; dark: GlobalThemeOverrides }> = {
+  wood: {
+    light: buildOverrides(TOKENS.wood.light, 'light'),
+    dark: buildOverrides(TOKENS.wood.dark, 'dark')
+  },
+  indigo: {
+    light: buildOverrides(TOKENS.indigo.light, 'light'),
+    dark: buildOverrides(TOKENS.indigo.dark, 'dark')
+  },
+  bright: {
+    light: buildOverrides(TOKENS.bright.light, 'light'),
+    dark: buildOverrides(TOKENS.bright.dark, 'dark')
+  }
+}
 
-/** ---- 暗色（主设计；叠在 naive darkTheme 之上） ---- */
-export const darkThemeOverrides: GlobalThemeOverrides = buildOverrides(TOKENS.dark, 'dark')
+/** 按 (palette, mode) 取 Naive themeOverrides */
+export function getThemeOverrides(palette: Palette, mode: ThemeMode): GlobalThemeOverrides {
+  return THEME_OVERRIDES[palette][mode]
+}
+
+/** 按 (palette, mode) 取 --dg-* CSS 变量表 */
+export function getCssVars(palette: Palette, mode: ThemeMode): Record<string, string> {
+  return DG_CSS_VARS[palette][mode]
+}
+
+/** 兼容既有导出：预装默认主题 indigo 的亮/暗 themeOverrides（fonts.test 等既有消费方） */
+export const lightThemeOverrides: GlobalThemeOverrides = THEME_OVERRIDES.indigo.light
+
+export const darkThemeOverrides: GlobalThemeOverrides = THEME_OVERRIDES.indigo.dark

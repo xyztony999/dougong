@@ -9,6 +9,7 @@ import { onUnmounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { jobValidate } from '@/api/cron'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { CB_ERROR_TEXT, cronDescription, cronValidateErrors } from '@/types/cron'
 
 export type ExprValidateState = 'idle' | 'checking' | 'valid' | 'invalid'
@@ -64,10 +65,10 @@ export function useExprValidate(exprRef: Ref<string>) {
       if (e instanceof ApiError && e.is('CB_002')) {
         const errors = cronValidateErrors(e.data)
         errorText.value =
-          errors.length > 0 ? errors.join('；') : CB_ERROR_TEXT['CB_002']
+          errors.length > 0 ? errors.join(t('；')) : CB_ERROR_TEXT['CB_002']
       } else {
         // 网络/会话级错误已由拦截器 toast；占位文案避免「校验中」悬停（下次输入自动重试）
-        errorText.value = '校验服务暂不可用，请稍后重试'
+        errorText.value = t('校验服务暂不可用，请稍后重试')
       }
       state.value = 'invalid'
     }

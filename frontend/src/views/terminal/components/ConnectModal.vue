@@ -7,10 +7,11 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { SelectOption } from 'naive-ui'
+import { t } from '@/i18n'
 import { useTerminalStore } from '@/stores/terminal'
 import { TERMINAL_IDENTITY_SOURCE } from '@/types/enums'
 import type { TerminalIdentitySource } from '@/types/enums'
-import { TERM_007_TEXT } from '@/types/terminal'
+import { term007Text } from '@/types/terminal'
 
 const emit = defineEmits<{
   connect: [identitySource: TerminalIdentitySource, username: string]
@@ -28,7 +29,7 @@ const optionsFailed = computed(() => store.userOptionsError !== null)
 /** 选项 label 辅显 uid/shell（服务端已滤非交互 shell，api D-02） */
 const selectOptions = computed<SelectOption[]>(() =>
   (store.userOptionsData?.items ?? []).map((u) => ({
-    label: `${u.name}（uid ${u.uid} · ${u.shell}）`,
+    label: t('{name}（uid {uid} · {shell}）', { name: u.name, uid: u.uid, shell: u.shell }),
     value: u.name
   }))
 )
@@ -67,20 +68,20 @@ function onUpdateVisible(visible: boolean): void {
   <n-modal
     :show="show"
     preset="card"
-    title="新建终端会话"
+    :title="t('新建终端会话')"
     class="connect-modal"
     :mask-closable="false"
     :style="{ width: '520px' }"
     @update:show="onUpdateVisible"
   >
     <n-alert v-if="optionsFailed" type="error" class="options-alert" :bordered="false">
-      {{ TERM_007_TEXT }}
+      {{ term007Text() }}
     </n-alert>
     <div v-if="optionsFailed" class="options-retry">
-      <n-button size="small" @click="retryOptions">重试</n-button>
+      <n-button size="small" @click="retryOptions">{{ t('重试') }}</n-button>
     </div>
     <n-form label-placement="top">
-      <n-form-item label="身份来源">
+      <n-form-item :label="t('身份来源')">
         <n-radio-group v-model:value="identitySource">
           <n-radio value="panel_run_user">
             {{ TERMINAL_IDENTITY_SOURCE.panel_run_user.label }}
@@ -90,21 +91,21 @@ function onUpdateVisible(visible: boolean): void {
           </n-radio>
         </n-radio-group>
       </n-form-item>
-      <n-form-item v-if="identitySource === 'specified_system_user'" label="系统用户">
+      <n-form-item v-if="identitySource === 'specified_system_user'" :label="t('系统用户')">
         <n-select
           v-model:value="username"
           filterable
           clearable
           :options="selectOptions"
           :loading="store.userOptionsLoading"
-          placeholder="选择系统用户"
+          :placeholder="t('选择系统用户')"
         />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="modal-footer">
-        <n-button @click="store.closeConnectDialog()">取消</n-button>
-        <n-button type="primary" :disabled="connectDisabled" @click="onConnect">连接</n-button>
+        <n-button @click="store.closeConnectDialog()">{{ t('取消') }}</n-button>
+        <n-button type="primary" :disabled="connectDisabled" @click="onConnect">{{ t('连接') }}</n-button>
       </div>
     </template>
   </n-modal>

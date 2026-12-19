@@ -3,6 +3,7 @@
  * |null：JSON null≠undefined；实况探测失败字段 null 如实不虚构，D-01）。
  * v0.7 增量：C6 应用健康检查（HealthView 随 app/list 下发，两角色可见）。
  */
+import { translatedRecord } from '@/i18n'
 import type { AppHealthStatus, AppRuntime, AppStartMode, AppTaskAction, AppTaskStatus } from './enums'
 
 /** Python 就绪度（GET /app/app/list 响应；venvSupport/pipAvailable 仅已装时非 null，D-08） */
@@ -199,7 +200,7 @@ export interface AppSiteLinkData {
  *  APP_013 为已下线的容器运行形态的镜像校验码，码位保留不复用。
  *  APP_017 健康检查配置不合法——健康检查页签按 data.field 内联显示 data.reason，
  *  此处文案仅作兜底（errText 通道）。 */
-export const APP_ERROR_TEXT: Record<string, string> = {
+export const APP_ERROR_TEXT: Record<string, string> = translatedRecord({
   APP_001: '应用名非法：请用小写字母、数字、连字符（不超过 32 个字符）',
   APP_002: '应用名已存在，请换一个名称',
   APP_003: '代码目录或入口文件不存在，请先上传代码（可用文件管理器）',
@@ -216,4 +217,4 @@ export const APP_ERROR_TEXT: Record<string, string> = {
   APP_015: 'Node 环境不完整，请到环境管理安装或升级 Node',
   APP_016: 'Node 启动参数非法：入口文件须为项目内的相对路径；脚本名只允许字母、数字与 . _ : -',
   APP_017: '健康检查配置不合法'
-}
+})

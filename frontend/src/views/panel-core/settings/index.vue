@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { usePanelStore } from '@/stores/panel'
+import { t } from '@/i18n'
 import { httpsRestartBannerText } from '@/types/panel'
 import BindDomainCard from './components/BindDomainCard.vue'
 import EntryPathCard from './components/EntryPathCard.vue'
 import HttpsCard from './components/HttpsCard.vue'
 import AppearanceCard from './components/AppearanceCard.vue'
+import LanguageCard from './components/LanguageCard.vue'
 import LangCard from './components/LangCard.vue'
 import ListenCard from './components/ListenCard.vue'
 import RateLimitCard from './components/RateLimitCard.vue'
@@ -49,60 +51,61 @@ onMounted(() => {
     <n-alert
       v-if="panelStore.pendingRestart"
       type="warning"
-      title="监听配置待重启生效"
+      :title="t('监听配置待重启生效')"
       :closable="false"
     >
-      监听配置已修改，重启服务后生效（systemctl restart dougong）
+      {{ t('监听配置已修改，重启服务后生效（systemctl restart dougong）') }}
     </n-alert>
     <n-alert
       v-if="showSessionPending"
       type="warning"
-      title="会话时长已修改，重启服务后生效"
+      :title="t('会话时长已修改，重启服务后生效')"
       :closable="false"
     >
-      会话时长已修改，重启服务后生效（systemctl restart dougong）
+      {{ t('会话时长已修改，重启服务后生效（systemctl restart dougong）') }}
     </n-alert>
     <n-alert
       v-if="panelStore.configDetail?.https.restartPending === true"
       type="warning"
-      title="HTTPS 模式修改待重启生效"
+      :title="t('HTTPS 模式修改待重启生效')"
       :closable="false"
     >
       {{ httpsRestartBanner }}
     </n-alert>
-    <n-alert v-if="showHttpHint" type="info" title="建议启用 HTTPS" :closable="false">
-      当前使用 HTTP 明文连接，建议启用 HTTPS（设置页下方可配置）
+    <n-alert v-if="showHttpHint" type="info" :title="t('建议启用 HTTPS')" :closable="false">
+      {{ t('当前使用 HTTP 明文连接，建议启用 HTTPS（设置页下方可配置）') }}
     </n-alert>
 
     <n-spin v-if="panelStore.configLoading && panelStore.configDetail === null" class="loading">
-      <div class="loading-inner">正在加载面板配置…</div>
+      <div class="loading-inner">{{ t('正在加载面板配置…') }}</div>
     </n-spin>
     <n-result
       v-else-if="panelStore.configError && panelStore.configDetail === null"
       status="error"
-      title="配置加载失败"
-      description="请检查面板服务是否可达后重试。"
+      :title="t('配置加载失败')"
+      :description="t('请检查面板服务是否可达后重试。')"
     >
       <template #footer>
-        <n-button type="primary" :loading="panelStore.configLoading" @click="retry">重试</n-button>
+        <n-button type="primary" :loading="panelStore.configLoading" @click="retry">{{ t('重试') }}</n-button>
       </template>
     </n-result>
 
     <!-- 9 Card 各自独立提交（PageSpec 5.1 v1.2 四分组重排 + v1.5 +Card 9——Card 语义编号不变，
          呈现顺序按分组；Card 9 访问频次为只读展示无保存，Card 7 会话时长经独立接口提交） -->
     <template v-else-if="panelStore.configDetail !== null">
-      <div class="group-title">常规</div>
+      <div class="group-title">{{ t('常规') }}</div>
       <appearance-card />
+      <language-card />
       <lang-card :detail="panelStore.configDetail" />
-      <div class="group-title">网络与访问</div>
+      <div class="group-title">{{ t('网络与访问') }}</div>
       <listen-card :detail="panelStore.configDetail" />
       <entry-path-card :detail="panelStore.configDetail" />
       <bind-domain-card :detail="panelStore.configDetail" />
       <rate-limit-card :detail="panelStore.configDetail" />
-      <div class="group-title">安全与证书</div>
+      <div class="group-title">{{ t('安全与证书') }}</div>
       <https-card :detail="panelStore.configDetail" />
       <session-card :detail="panelStore.configDetail" />
-      <div class="group-title">关于</div>
+      <div class="group-title">{{ t('关于') }}</div>
       <update-check-card :detail="panelStore.configDetail" />
     </template>
   </div>

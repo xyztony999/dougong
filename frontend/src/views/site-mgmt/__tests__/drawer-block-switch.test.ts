@@ -89,8 +89,8 @@ describe('③ 全部写操作作用于所选块 siteId', () => {
 
   it('证书 Card 呈现所选块证书引用（块级状态），不再取组级聚合值', () => {
     const certCard = drawerSource.slice(
-      drawerSource.indexOf('title="证书"'),
-      drawerSource.indexOf('title="安全响应头"')
+      drawerSource.indexOf(":title=\"t('证书')\""),
+      drawerSource.indexOf(":title=\"t('安全响应头')\"")
     )
     expect(certCard).toContain('currentBlock.certRef')
     expect(certCard).toContain('currentBlock.certId')

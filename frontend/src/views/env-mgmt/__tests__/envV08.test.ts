@@ -33,7 +33,7 @@ describe('跨大版本升级（与切换分开）', () => {
 
 describe('卸载并删除数据（与普通卸载分开）', () => {
   it('普通卸载仍说明配置和数据目录会保留', () => {
-    expect(detailTemplate).toContain('卸载 {{ item?.displayName }} 会立即停用对应功能，配置和数据目录会保留。')
+    expect(detailTemplate).toContain("{{ t('卸载 {name} 会立即停用对应功能，配置和数据目录会保留。', { name: item?.displayName ?? '' }) }}")
     expect(detailSource).toContain('envUninstall(envType.value)')
   })
 

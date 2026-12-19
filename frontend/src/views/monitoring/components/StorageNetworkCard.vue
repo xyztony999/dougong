@@ -3,6 +3,7 @@ import { computed, h } from 'vue'
 import { useThemeVars } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { InformationCircleOutline } from '@vicons/ionicons5'
+import { t } from '@/i18n'
 import type { MetricsSnapshot, NetInterfaceItem } from '@/types/monitoring'
 import { nicListView } from '@/types/monitoring'
 import { formatBps, formatBytes, usagePercent } from '@/utils/format'
@@ -48,7 +49,7 @@ const netDownText = computed(() => formatBps(props.snapshot?.net?.downBps ?? nul
 /** ---- 网卡明细（v1.1 C4，随快照同一 metricsSnapshot 响应，不新增请求） ---- */
 
 /** 所列网卡口径说明（api D-09；「默认」对应物理判定一块都没有时按名称规则列示的回退，Gate 1 I-06） */
-const NIC_TOOLTIP = '默认只列物理网卡；回环、容器与网桥等虚拟接口不计入'
+const nicTooltip = computed(() => t('默认只列物理网卡；回环、容器与网桥等虚拟接口不计入'))
 
 /** 三态判定（items 渲染明细表 / empty 只显示合计行 / failed 合计与明细均「—」） */
 const nicList = computed(() => nicListView(props.snapshot?.net ?? null))
@@ -62,15 +63,15 @@ function nicRowKey(row: NetInterfaceItem): string {
 }
 
 /** 网卡名按系统名原样展示：等宽字体走主题令牌 --dg-font-mono（中文也是界面同款） */
-const nicColumns: DataTableColumns<NetInterfaceItem> = [
+const nicColumns = computed<DataTableColumns<NetInterfaceItem>>(() => [
   {
-    title: '网卡',
+    title: t('网卡'),
     key: 'name',
     render: (row) =>
       h('span', { style: { fontFamily: 'var(--dg-font-mono)', fontSize: '12px' } }, row.name)
   },
   {
-    title: '上行',
+    title: t('上行'),
     key: 'upBps',
     align: 'right',
     render: (row) =>
@@ -81,7 +82,7 @@ const nicColumns: DataTableColumns<NetInterfaceItem> = [
       )
   },
   {
-    title: '下行',
+    title: t('下行'),
     key: 'downBps',
     align: 'right',
     render: (row) =>
@@ -91,15 +92,15 @@ const nicColumns: DataTableColumns<NetInterfaceItem> = [
         `↓ ${formatBps(row.downBps)}`
       )
   }
-]
+])
 </script>
 
 <template>
-  <n-card title="存储与网络" size="small">
+  <n-card :title="t('存储与网络')" size="small">
     <div class="block-stack">
       <!-- 磁盘容量：每挂载点一行 -->
       <section class="block">
-        <h4 class="block-title">磁盘容量</h4>
+        <h4 class="block-title">{{ t('磁盘容量') }}</h4>
         <div v-if="diskRows.length > 0" class="disk-rows">
           <div v-for="row in diskRows" :key="row.mount" class="disk-row">
             <span class="disk-mount" :title="row.mount">{{ row.mount }}</span>
@@ -119,19 +120,19 @@ const nicColumns: DataTableColumns<NetInterfaceItem> = [
 
       <!-- 磁盘 IO：读/写速率（↑read ↓write 双色） -->
       <section class="block">
-        <h4 class="block-title">磁盘 IO</h4>
+        <h4 class="block-title">{{ t('磁盘 IO') }}</h4>
         <div class="rate-row">
-          <span class="rate up" :style="{ color: themeVars.successColor }">↑ 读 {{ ioReadText }}</span>
-          <span class="rate down" :style="{ color: themeVars.infoColor }">↓ 写 {{ ioWriteText }}</span>
+          <span class="rate up" :style="{ color: themeVars.successColor }">{{ t('↑ 读 {value}', { value: ioReadText }) }}</span>
+          <span class="rate down" :style="{ color: themeVars.infoColor }">{{ t('↓ 写 {value}', { value: ioWriteText }) }}</span>
         </div>
       </section>
 
       <!-- 网络：上行/下行速率 + 网卡明细（同一响应不新增请求） -->
       <section class="block">
-        <h4 class="block-title">网络</h4>
+        <h4 class="block-title">{{ t('网络') }}</h4>
         <div class="rate-row">
-          <span class="rate up" :style="{ color: themeVars.successColor }">↑ 上行 {{ netUpText }}</span>
-          <span class="rate down" :style="{ color: themeVars.infoColor }">↓ 下行 {{ netDownText }}</span>
+          <span class="rate up" :style="{ color: themeVars.successColor }">{{ t('↑ 上行 {value}', { value: netUpText }) }}</span>
+          <span class="rate down" :style="{ color: themeVars.infoColor }">{{ t('↓ 下行 {value}', { value: netDownText }) }}</span>
         </div>
 
         <!-- 网卡明细（合计 = 各行有值项之和，api I-09 界面上可直接核对）：
@@ -141,12 +142,12 @@ const nicColumns: DataTableColumns<NetInterfaceItem> = [
              无操作列/无排序控件/无分页（网卡管理不在产品范围，PRD OUT-9） -->
         <template v-if="nicList.kind === 'items'">
           <div class="nic-head">
-            <span class="nic-title">网卡明细</span>
+            <span class="nic-title">{{ t('网卡明细') }}</span>
             <n-tooltip trigger="hover" :show-arrow="true">
               <template #trigger>
                 <n-icon size="14" class="nic-info"><InformationCircleOutline /></n-icon>
               </template>
-              {{ NIC_TOOLTIP }}
+              {{ nicTooltip }}
             </n-tooltip>
           </div>
           <n-data-table

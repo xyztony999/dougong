@@ -76,8 +76,12 @@ describe('域名不符警示与「为当前域名申请」（Card 4 v1.8，F1/F2
 
   it('申请成功 toast 分流：域名不符=替换式文案；正常=ACME 切换文案', () => {
     const req = bodyOf(cardSource, 'onRequest')
-    expect(req).toContain("mismatchActive.value) message.success('证书已签发并替换，HTTPS 使用新域名的证书')")
-    expect(req).toContain("else message.success('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）')")
+    expect(req).toContain(
+      "mismatchActive.value) message.success(t('证书已签发并替换，HTTPS 使用新域名的证书'))"
+    )
+    expect(req).toContain(
+      "else message.success(t('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）'))"
+    )
     expect(req).toContain('certRequest(')
   })
 
@@ -95,7 +99,7 @@ describe('域名不符警示与「为当前域名申请」（Card 4 v1.8，F1/F2
 
   it('acme 面板申请按钮不符时可用（showAcmeRequest 含 mismatchActive），替换式 hint 呈现', () => {
     expect(bodyOf(cardSource, 'showAcmeRequest')).toContain('!hasUsableAcmeCert() || mismatchActive.value')
-    expect(cardSource).toContain('将为当前绑定的 {{ acmeDomain }} 重新签发并替换旧证书')
+    expect(cardSource).toContain("t('将为当前绑定的 {domain} 重新签发并替换旧证书', { domain: acmeDomain ?? '' })")
   })
 
   it('自动续期 hint 注明不符证书不自动续期（F7）', () => {
@@ -104,7 +108,7 @@ describe('域名不符警示与「为当前域名申请」（Card 4 v1.8，F1/F2
 
   it('证书摘要旁「域名不符」tag（readonly 同样可见，无角色门控）+ tooltip 共享文案', () => {
     expect(cardSource).toMatch(/<n-tooltip v-if="mismatchActive"[^>]*>/)
-    expect(cardSource).toContain('域名不符</n-tag>')
+    expect(cardSource).toContain("{{ t('域名不符') }}</n-tag>")
     expect(cardSource).toContain('{{ mismatchTagTooltip }}')
   })
 
@@ -118,7 +122,7 @@ describe('「安装已有证书」弹窗（Card 4 v1.8；共享组件 AppPanelCe
     expect(cardSource).toContain('installShow = true')
     expect(cardSource).toMatch(/<div v-if="authStore\.isAdmin" class="panel-cert-actions">/)
     expect(bodyOf(cardSource, 'installButtonLabel')).toContain(
-      "cert.value !== null ? '更换面板证书' : '安装已有证书'"
+      "cert.value !== null ? t('更换面板证书') : t('安装已有证书')"
     )
   })
 
@@ -174,7 +178,7 @@ describe('「解除面板证书」（Card 4 v1.8，F4）', () => {
     expect(cardSource).toMatch(/<n-popconfirm v-if="cert !== null" @positive-click="onDetach">/)
     expect(cardSource).toContain('解除面板证书')
     expect(bodyOf(cardSource, 'detachConfirm')).toContain('panelCertDetachConfirmText(')
-    expect(cardSource).toContain("panelCertDetachConfirmText('网站管理中的证书记录不受影响。')")
+    expect(cardSource).toContain("panelCertDetachConfirmText(t('网站管理中的证书记录不受影响。'))")
   })
 
   it('确认后调 certDetach（POST /panel/cert/detach），成功 toast 明示重启生效', () => {
@@ -211,7 +215,8 @@ describe('HTTPS 待重启三处呈现（A-P3/F6：页面级横幅 + 卡顶警示
   })
 
   it('启动时模式内联 hint（bootMode 展示于模式行旁）', () => {
-    expect(cardSource).toContain('启动时模式：{{ bootModeLabel }}')
+    expect(cardSource).toContain('{{ bootModeHint }}')
+    expect(bodyOf(cardSource, 'bootModeHint')).toContain('bootModeLabel.value')
     expect(bodyOf(cardSource, 'bootModeLabel')).toContain('dictItem(HTTPS_MODE, props.detail.https.bootMode)')
   })
 

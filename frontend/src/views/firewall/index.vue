@@ -27,6 +27,7 @@ import {
   zoneBindInterface,
   zoneSetDefault
 } from '@/api/firewall'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useFirewallStore } from '@/stores/firewall'
 import type { FirewallTab } from '@/stores/firewall'
@@ -97,7 +98,7 @@ const backendDict = computed<DictItem | null>(() =>
   store.backend === null ? null : dictItem(FIREWALL_BACKEND, store.backend.backend)
 )
 const activeDict = computed<DictItem | null>(() =>
-  store.backend === null ? null : boolTag(store.backend.active, '运行中', '未启用')
+  store.backend === null ? null : boolTag(store.backend.active, t('运行中'), t('未启用'))
 )
 const statusGeneratedAtText = computed(() => formatDateTime(store.backend?.generatedAt ?? null))
 /** firewalld 时呈现「规则所在区域」（取最近一次清单响应 backend.zone / zoneList.defaultZone，D-12） */
@@ -109,7 +110,7 @@ const showZoneRow = computed(
 const supportedText = computed(() => {
   const acts = store.backend?.supportedActions ?? []
   if (acts.length === 0) return '—'
-  return acts.map((a) => dictItem(FIREWALL_RULE_ACTION, a).label).join('，')
+  return acts.map((a) => dictItem(FIREWALL_RULE_ACTION, a).label).join(t('，'))
 })
 
 /** 页头刷新：重拉 backendStatus + 当前 Tab 清单（loading 防抖在 store） */
@@ -121,12 +122,18 @@ async function refreshAll(): Promise<void> {
 
 /** ---- Tab 1 工具条（4.1 参数变更即触发 ruleList；readonly 无添加按钮——负空间） ---- */
 
-const actionOptions: SelectOption[] = (Object.keys(FIREWALL_RULE_ACTION) as FirewallRuleAction[]).map(
-  (v) => ({ label: FIREWALL_RULE_ACTION[v].label, value: v })
+const actionOptions = computed<SelectOption[]>(() =>
+  (Object.keys(FIREWALL_RULE_ACTION) as FirewallRuleAction[]).map((v) => ({
+    label: FIREWALL_RULE_ACTION[v].label,
+    value: v
+  }))
 )
-const protocolOptions: SelectOption[] = (
-  Object.keys(FIREWALL_RULE_PROTOCOL) as FirewallRuleProtocol[]
-).map((v) => ({ label: FIREWALL_RULE_PROTOCOL[v].label, value: v }))
+const protocolOptions = computed<SelectOption[]>(() =>
+  (Object.keys(FIREWALL_RULE_PROTOCOL) as FirewallRuleProtocol[]).map((v) => ({
+    label: FIREWALL_RULE_PROTOCOL[v].label,
+    value: v
+  }))
+)
 
 const actionFilter = ref<FirewallRuleAction[]>([...store.listParams.action])
 const protocolFilter = ref<FirewallRuleProtocol | null>(store.listParams.protocol)
@@ -137,10 +144,10 @@ watch(protocolFilter, (v) => store.setProtocolFilter(v))
 const ruleGeneratedAtText = computed(() => formatDateTime(store.ruleGeneratedAt))
 
 /** 名单类型筛选下拉（4.6：白名单/黑名单两值；空=全部） */
-const addressTypeOptions: SelectOption[] = [
-  { label: '白名单', value: 'whitelist' },
-  { label: '黑名单', value: 'blacklist' }
-]
+const addressTypeOptions = computed<SelectOption[]>(() => [
+  { label: t('白名单'), value: 'whitelist' },
+  { label: t('黑名单'), value: 'blacklist' }
+])
 
 /** 调整网卡所属区域 Modal 显隐（目标非空=打开） */
 const bindInterfaceShow = computed({
@@ -211,21 +218,21 @@ const dangerDetailRows = computed<{ label: string; value: string }[]>(() => {
   if (info === null) return []
   const actionLabel = dictItem(FIREWALL_RULE_ACTION, info.action).label
   const rows: { label: string; value: string }[] = [
-    { label: '面板端口', value: String(info.panelPort) }
+    { label: t('面板端口'), value: String(info.panelPort) }
   ]
   if (info.hit === 'panel_port') {
-    rows.push({ label: '规则端口 / 服务', value: info.service ?? info.rulePort })
-    rows.push({ label: '动作', value: actionLabel })
+    rows.push({ label: t('规则端口 / 服务'), value: info.service ?? info.rulePort })
+    rows.push({ label: t('动作'), value: actionLabel })
   } else if (info.hit === 'client_source') {
-    rows.push({ label: '条目地址', value: info.address ?? '' })
+    rows.push({ label: t('条目地址'), value: info.address ?? '' })
     const ip = dangerClientIpText(info)
-    if (ip !== null) rows.push({ label: '你的访问地址', value: ip })
-    rows.push({ label: '动作', value: actionLabel })
+    if (ip !== null) rows.push({ label: t('你的访问地址'), value: ip })
+    rows.push({ label: t('动作'), value: actionLabel })
   } else {
-    rows.push({ label: '目标区域', value: info.zone ?? '' })
+    rows.push({ label: t('目标区域'), value: info.zone ?? '' })
     const isBind = pending?.kind === 'zoneBindInterface'
-    rows.push({ label: '操作', value: isBind ? '调整网卡所属区域' : '设为默认区域' })
-    if (isBind) rows.push({ label: '网卡', value: info.interface ?? '' })
+    rows.push({ label: t('操作'), value: isBind ? t('调整网卡所属区域') : t('设为默认区域') })
+    if (isBind) rows.push({ label: t('网卡'), value: info.interface ?? '' })
   }
   return rows.filter((r) => r.value !== '')
 })
@@ -284,7 +291,12 @@ function execReason(data: unknown): string {
     const reason = (data as Record<string, unknown>).reason
     if (typeof reason === 'string' && reason !== '') return reason
   }
-  return '未知原因'
+  return t('未知原因')
+}
+
+/** 错误码文案拼接执行原因（全角冒号保留在词条中，英文用 ASCII 冒号） */
+function errorWithReason(code: string, data: unknown): string {
+  return t('{message}：{reason}', { message: FW_ERROR_TEXT[code], reason: execReason(data) })
 }
 
 /** ---- 端口规则写动作（4.3 在途互斥：行级 inFlight + 添加按钮禁用；成功重拉规则+对照标记过期） ---- */
@@ -295,7 +307,7 @@ async function execCreate(
 ): Promise<void> {
   try {
     await ruleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
-    message.success('规则已添加')
+    message.success(t('规则已添加'))
     store.closeAddDialog()
     setCreateErrors(null, null)
     await store.loadRules()
@@ -324,7 +336,7 @@ function handleCreateError(e: unknown, req: Omit<FirewallRuleCreateReq, 'confirm
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`) // Dialog 保持打开供修正重试
+    message.error(errorWithReason('FW_008', e.data)) // Dialog 保持打开供修正重试
     return
   }
   if (e.is('FW_001')) {
@@ -368,7 +380,7 @@ async function execDelete(ruleKey: string, confirmed: boolean): Promise<void> {
   store.setInFlight(ruleKey) // 该行按钮 loading/禁用 + 添加按钮禁用（防重复提交）
   try {
     await ruleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
-    message.success('规则已删除')
+    message.success(t('规则已删除'))
     await store.loadRules()
     store.markPortsStale()
   } catch (e) {
@@ -395,7 +407,7 @@ function handleDeleteError(e: unknown, ruleKey: string): void {
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    message.error(errorWithReason('FW_008', e.data))
     return
   }
   if (e.is('FW_009')) {
@@ -433,7 +445,7 @@ async function execServiceCreate(
 ): Promise<void> {
   try {
     await serviceRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
-    message.success('服务规则已添加')
+    message.success(t('服务规则已添加'))
     store.closeAddServiceDialog()
     setServiceCreateErrors(null, null)
     await store.loadServiceRules()
@@ -453,7 +465,7 @@ function handleServiceCreateError(
     return
   }
   if (e.is('FW_006')) {
-    message.warning('等价规则已存在，未重复添加')
+    message.warning(t('等价规则已存在，未重复添加'))
     store.closeAddServiceDialog()
     return
   }
@@ -464,7 +476,7 @@ function handleServiceCreateError(
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`) // Dialog 保持打开供修正重试
+    message.error(errorWithReason('FW_008', e.data)) // Dialog 保持打开供修正重试
     return
   }
   if (e.is('FW_012')) {
@@ -506,7 +518,7 @@ async function execServiceDelete(ruleKey: string, confirmed: boolean): Promise<v
   store.setInFlight(ruleKey)
   try {
     await serviceRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
-    message.success('服务规则已删除')
+    message.success(t('服务规则已删除'))
     await store.loadServiceRules()
     store.markPortsStale()
   } catch (e) {
@@ -533,7 +545,7 @@ function handleServiceDeleteError(e: unknown, ruleKey: string): void {
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    message.error(errorWithReason('FW_008', e.data))
     return
   }
   if (e.is('FW_009')) {
@@ -567,7 +579,7 @@ async function execAddressCreate(
 ): Promise<void> {
   try {
     await addressRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
-    message.success('名单条目已添加')
+    message.success(t('名单条目已添加'))
     store.closeAddAddressDialog()
     addressCreateServerErrors.value = { address: null }
     await store.loadAddressRules() // 名单类型筛选保持（以当前参数重拉）
@@ -587,7 +599,7 @@ function handleAddressCreateError(
     return
   }
   if (e.is('FW_006')) {
-    message.warning('等价条目已存在，未重复添加')
+    message.warning(t('等价条目已存在，未重复添加'))
     store.closeAddAddressDialog()
     return
   }
@@ -597,7 +609,7 @@ function handleAddressCreateError(
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`) // Dialog 保持打开供修正重试
+    message.error(errorWithReason('FW_008', e.data)) // Dialog 保持打开供修正重试
     return
   }
   if (e.is('FW_011')) {
@@ -634,7 +646,7 @@ async function execAddressDelete(ruleKey: string, confirmed: boolean): Promise<v
   store.setInFlight(ruleKey)
   try {
     await addressRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
-    message.success('名单条目已删除')
+    message.success(t('名单条目已删除'))
     await store.loadAddressRules()
   } catch (e) {
     handleAddressDeleteError(e, ruleKey)
@@ -650,7 +662,7 @@ function handleAddressDeleteError(e: unknown, ruleKey: string): void {
     return
   }
   if (e.is('FW_003')) {
-    message.warning(ADDRESS_GONE_TEXT)
+    message.warning(t(ADDRESS_GONE_TEXT))
     void store.loadAddressRules()
     return
   }
@@ -659,7 +671,7 @@ function handleAddressDeleteError(e: unknown, ruleKey: string): void {
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    message.error(errorWithReason('FW_008', e.data))
     return
   }
   if (e.is('FW_009')) {
@@ -686,11 +698,11 @@ async function execZoneSetDefault(zone: string, confirmed: boolean): Promise<voi
   try {
     const out = await zoneSetDefault({ zone, confirmDanger: confirmed ? true : undefined })
     if (out.changed) {
-      message.success(`默认区域已切换为 ${out.zone}`)
+      message.success(t('默认区域已切换为 {zone}', { zone: out.zone }))
       await store.loadZones()
       store.markAllRuleListsStale()
     } else {
-      message.info(`${out.zone} 已经是默认区域`) // 目标状态已达成，未执行、不重拉
+      message.info(t('{zone} 已经是默认区域', { zone: out.zone })) // 目标状态已达成，未执行、不重拉
     }
   } catch (e) {
     handleZoneSetDefaultError(e)
@@ -720,7 +732,7 @@ function handleZoneSetDefaultError(e: unknown): void {
     return
   }
   if (e.is('FW_008')) {
-    message.error(`${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}`)
+    message.error(errorWithReason('FW_008', e.data))
     return
   }
   if (e.is('FW_009')) {
@@ -754,12 +766,12 @@ async function execZoneBind(zone: string, iface: string, confirmed: boolean): Pr
       confirmDanger: confirmed ? true : undefined
     })
     if (out.changed) {
-      message.success(`网卡 ${out.interface} 已调整到区域 ${out.zone}`)
+      message.success(t('网卡 {iface} 已调整到区域 {zone}', { iface: out.interface, zone: out.zone }))
       store.closeBindInterface()
       await store.loadZones()
       store.markAllRuleListsStale()
     } else {
-      message.info(`网卡 ${out.interface} 已在该区域`) // 目标状态已达成，未执行
+      message.info(t('网卡 {iface} 已在该区域', { iface: out.interface })) // 目标状态已达成，未执行
       store.closeBindInterface()
     }
   } catch (e) {
@@ -778,7 +790,7 @@ function handleZoneBindError(e: unknown, zone: string, iface: string): void {
     return
   }
   if (e.is('FW_014')) {
-    zoneBindServerError.value = '区域不存在，请刷新后重试' // Modal 内错误（保持打开）
+    zoneBindServerError.value = t('区域不存在，请刷新后重试') // Modal 内错误（保持打开）
     void store.loadZones()
     return
   }
@@ -795,7 +807,7 @@ function handleZoneBindError(e: unknown, zone: string, iface: string): void {
     return
   }
   if (e.is('FW_008')) {
-    zoneBindServerError.value = `${FW_ERROR_TEXT['FW_008']}：${execReason(e.data)}` // Modal 内错误
+    zoneBindServerError.value = errorWithReason('FW_008', e.data) // Modal 内错误
     return
   }
   if (e.is('FW_009')) {
@@ -843,34 +855,34 @@ function processText(row: FirewallPortItem): string {
 
 const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
   const base: DataTableColumns<FirewallRuleItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '端口', key: 'port', width: 140, render: (row) => row.port },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('端口'), key: 'port', width: 140, render: (row) => row.port },
     {
-      title: '协议',
+      title: t('协议'),
       key: 'protocol',
       width: 90,
       render: (row) => dictItem(FIREWALL_RULE_PROTOCOL, row.protocol).label
     },
-    { title: '方向', key: 'direction', width: 90, render: () => '入站' }, // direction 恒 "ingress" 常量列（api 4.1.1）
+    { title: t('方向'), key: 'direction', width: 90, render: () => t('入站') }, // direction 恒 "ingress" 常量列（api 4.1.1）
     {
-      title: '来源限制',
+      title: t('来源限制'),
       key: 'source',
       width: 170,
       render: (row) =>
-        row.source === null ? h('span', { class: 'muted' }, '任意') : row.source // null=任意来源灰字
+        row.source === null ? h('span', { class: 'muted' }, t('任意')) : row.source // null=任意来源灰字
     },
-    { title: '动作', key: 'action', width: 110, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    { title: t('动作'), key: 'action', width: 110, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
     {
-      title: '面板端口',
+      title: t('面板端口'),
       key: 'isPanelPort',
       width: 100,
       render: (row) =>
         row.isPanelPort
-          ? h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '面板端口' })
+          ? h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => t('面板端口') })
           : null // false → 空白（预警线索标注，权威判定在服务端 FW_005）
     },
     {
-      title: '后端原始规则',
+      title: t('后端原始规则'),
       key: 'rawSpec',
       width: 260,
       render: (row) => h('span', { class: 'mono' }, row.rawSpec) // 原值透传不翻译，等宽呈现
@@ -878,7 +890,7 @@ const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 120,
       fixed: 'right',
@@ -886,8 +898,8 @@ const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
         const inFlight = store.isInFlight(row.ruleKey)
         // isPanelPort 仅为预警线索前置（4.3）；权威兜底=服务端 FW_005 两段式（D-06/I-05）
         const confirmText = row.isPanelPort
-          ? `该规则直接命中面板自身端口（${row.port}），删除后可能导致面板失去访问。`
-          : '确认删除该规则？删除后即时生效。'
+          ? t('该规则直接命中面板自身端口（{port}），删除后可能导致面板失去访问。', { port: row.port })
+          : t('确认删除该规则？删除后即时生效。')
         return h(
           NPopconfirm,
           { onPositiveClick: () => void onDelete(row) },
@@ -896,7 +908,7 @@ const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
             default: () => confirmText
           }
@@ -910,25 +922,25 @@ const ruleColumns = computed<DataTableColumns<FirewallRuleItem>>(() => {
 /** readonly 视角无 fixed:right 操作列（负空间：fixed:right 列消失） */
 const ruleScrollX = computed(() => (authStore.isAdmin ? 1140 : 1020))
 
-const portColumns: DataTableColumns<FirewallPortItem> = [
-  { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-  { title: '协议', key: 'proto', width: 100, render: (row) => row.proto }, // 原值透传（tcp/tcp6/udp/udp6 开放集合不翻译）
-  { title: '监听地址', key: 'addr', width: 170, render: (row) => row.addr },
-  { title: '端口', key: 'port', width: 100, render: (row) => row.port },
-  { title: '监听进程', key: 'process', width: 200, render: processText },
+const portColumns = computed<DataTableColumns<FirewallPortItem>>(() => [
+  { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+  { title: t('协议'), key: 'proto', width: 100, render: (row) => row.proto }, // 原值透传（tcp/tcp6/udp/udp6 开放集合不翻译）
+  { title: t('监听地址'), key: 'addr', width: 170, render: (row) => row.addr },
+  { title: t('端口'), key: 'port', width: 100, render: (row) => row.port },
+  { title: t('监听进程'), key: 'process', width: 200, render: processText },
   {
-    title: '对外',
+    title: t('对外'),
     key: 'external',
     width: 90,
     render: (row) =>
       h(
         NTag,
         { type: row.external ? 'info' : 'default', size: 'small', bordered: false },
-        { default: () => (row.external ? '对外' : '仅本机') } // loopback 维度（D-04）
+        { default: () => (row.external ? t('对外') : t('仅本机')) } // loopback 维度（D-04）
       )
   },
-  { title: '开放状态', key: 'openState', width: 140, render: (row) => dictTag(LISTEN_PORT_STATE, row.openState) }
-]
+  { title: t('开放状态'), key: 'openState', width: 140, render: (row) => dictTag(LISTEN_PORT_STATE, row.openState) }
+])
 
 /** 风险敞口行高亮：openState=no_allow_rule ∧ external=true（4.4，PRD FR-04） */
 function portRowClass(row: FirewallPortItem): string {
@@ -940,12 +952,12 @@ function portRowClass(row: FirewallPortItem): string {
 /** 面板端口列：true=命中 / null=可能命中（端口定义解析失败，从严）+ Tooltip / false=空白（I-11） */
 function panelPortCell(isPanelPort: boolean | null): VNode {
   if (isPanelPort === true) {
-    return h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '命中面板端口' })
+    return h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => t('命中面板端口') })
   }
   if (isPanelPort === null) {
     return withTooltip(
-      h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '可能命中面板端口' }),
-      '该服务的端口定义无法解析，删除前请确认是否涉及面板端口'
+      h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => t('可能命中面板端口') }),
+      t('该服务的端口定义无法解析，删除前请确认是否涉及面板端口')
     )
   }
   return h('span', null, '')
@@ -953,19 +965,19 @@ function panelPortCell(isPanelPort: boolean | null): VNode {
 
 const serviceRuleColumns = computed<DataTableColumns<FirewallServiceRuleItem>>(() => {
   const base: DataTableColumns<FirewallServiceRuleItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '服务', key: 'service', width: 160, render: (row) => h('span', { class: 'mono' }, row.service) },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('服务'), key: 'service', width: 160, render: (row) => h('span', { class: 'mono' }, row.service) },
     {
-      title: '来源限制',
+      title: t('来源限制'),
       key: 'source',
       width: 180,
       render: (row) =>
-        row.source === null ? h('span', { class: 'muted' }, '任意') : row.source // null=任意来源灰字
+        row.source === null ? h('span', { class: 'muted' }, t('任意')) : row.source // null=任意来源灰字
     },
-    { title: '动作', key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
-    { title: '面板端口', key: 'isPanelPort', width: 150, render: (row) => panelPortCell(row.isPanelPort) },
+    { title: t('动作'), key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    { title: t('面板端口'), key: 'isPanelPort', width: 150, render: (row) => panelPortCell(row.isPanelPort) },
     {
-      title: '后端原始语义',
+      title: t('后端原始语义'),
       key: 'rawSpec',
       width: 300,
       render: (row) => h('span', { class: 'mono' }, row.rawSpec) // 原值透传（与后端自身工具输出互认）
@@ -973,7 +985,7 @@ const serviceRuleColumns = computed<DataTableColumns<FirewallServiceRuleItem>>((
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -982,8 +994,8 @@ const serviceRuleColumns = computed<DataTableColumns<FirewallServiceRuleItem>>((
         // isPanelPort true/null → 加强文案（预警线索前置；权威兜底 FW_005 服务端）
         const confirmText =
           row.isPanelPort !== false
-            ? `服务 ${row.service} 覆盖面板自身端口，删除后可能导致面板失去访问。`
-            : `确认删除服务规则 ${row.service}？`
+            ? t('服务 {service} 覆盖面板自身端口，删除后可能导致面板失去访问。', { service: row.service })
+            : t('确认删除服务规则 {service}？', { service: row.service })
         return h(
           NPopconfirm,
           { onPositiveClick: () => void execServiceDelete(row.ruleKey, false) },
@@ -992,7 +1004,7 @@ const serviceRuleColumns = computed<DataTableColumns<FirewallServiceRuleItem>>((
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
             default: () => confirmText
           }
@@ -1016,37 +1028,37 @@ function familyText(family: string): string {
 
 const addressRuleColumns = computed<DataTableColumns<FirewallAddressRuleItem>>(() => {
   const base: DataTableColumns<FirewallAddressRuleItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '来源地址', key: 'address', width: 220, render: (row) => h('span', { class: 'mono' }, row.address) },
-    { title: '地址族', key: 'family', width: 90, render: (row) => familyText(row.family) },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('来源地址'), key: 'address', width: 220, render: (row) => h('span', { class: 'mono' }, row.address) },
+    { title: t('地址族'), key: 'family', width: 90, render: (row) => familyText(row.family) },
     {
-      title: '名单类型',
+      title: t('名单类型'),
       key: 'listType',
       width: 100,
       render: (row) =>
         row.listType === 'whitelist'
-          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '白名单' })
+          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => t('白名单') })
           : row.listType === 'blacklist'
-            ? h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => '黑名单' })
+            ? h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => t('黑名单') })
             : dictTag(FIREWALL_RULE_ACTION, row.action) // 未知派生值按动作呈现，不虚构名单归属
     },
-    { title: '动作', key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    { title: t('动作'), key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
     {
-      title: '备注',
+      title: t('备注'),
       key: 'isClientSource',
       width: 220,
       render: (row) =>
         row.isClientSource
           ? withTooltip(
               h(NTag, { type: 'warning', size: 'small', bordered: false }, {
-                default: () => '包含你当前的访问地址'
+                default: () => t('包含你当前的访问地址')
               }),
-              '修改这条规则可能让你立即失去面板访问'
+              t('修改这条规则可能让你立即失去面板访问')
             )
           : null // false → 空白（预警线索，权威判定在增删时 FW_005 来源维度）
     },
     {
-      title: '后端原始语义',
+      title: t('后端原始语义'),
       key: 'rawSpec',
       width: 300,
       render: (row) => h('span', { class: 'mono' }, row.rawSpec)
@@ -1054,7 +1066,7 @@ const addressRuleColumns = computed<DataTableColumns<FirewallAddressRuleItem>>((
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -1063,8 +1075,8 @@ const addressRuleColumns = computed<DataTableColumns<FirewallAddressRuleItem>>((
         // isClientSource ∧ 放行 → 加强文案（删除放行类白名单条目可能挡住自己；权威兜底 FW_005）
         const confirmText =
           row.isClientSource && row.action === 'allow'
-            ? `该条目放行了包含你当前访问地址的范围（${row.address}），删除后可能导致面板失去访问。`
-            : `确认删除名单条目 ${row.address}？`
+            ? t('该条目放行了包含你当前访问地址的范围（{address}），删除后可能导致面板失去访问。', { address: row.address })
+            : t('确认删除名单条目 {address}？', { address: row.address })
         return h(
           NPopconfirm,
           { onPositiveClick: () => void execAddressDelete(row.ruleKey, false) },
@@ -1073,7 +1085,7 @@ const addressRuleColumns = computed<DataTableColumns<FirewallAddressRuleItem>>((
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
             default: () => confirmText
           }
@@ -1101,26 +1113,26 @@ function ellipsisListCell(items: string[]): VNode {
 
 /** 富规则：`{n} 条` + Tooltip 逐行原文（含面板不解析的高级形态——只读呈现，不提供增删） */
 function richRulesCell(rules: string[]): VNode {
-  if (rules.length === 0) return h('span', { class: 'muted' }, '0 条')
-  return withTooltip(h('span', null, `${rules.length} 条`), rules.join('\n'))
+  if (rules.length === 0) return h('span', { class: 'muted' }, t('0 条'))
+  return withTooltip(h('span', null, t('{n} 条', { n: rules.length })), rules.join('\n'))
 }
 
 /** 区域是否放行面板端口：true=已放行 / false=未放行 / null=无法判定（从严，D-17） */
 function allowsPanelPortCell(v: boolean | null): VNode {
   if (v === true) {
-    return h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '已放行' })
+    return h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => t('已放行') })
   }
   if (v === false) {
-    return h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => '未放行' })
+    return h(NTag, { type: 'error', size: 'small', bordered: false }, { default: () => t('未放行') })
   }
-  return h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => '无法判定' })
+  return h(NTag, { type: 'warning', size: 'small', bordered: false }, { default: () => t('无法判定') })
 }
 
 const zoneColumns = computed<DataTableColumns<FirewallZoneItem>>(() => {
   const base: DataTableColumns<FirewallZoneItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '区域',
+      title: t('区域'),
       key: 'name',
       width: 160,
       render: (row) =>
@@ -1128,31 +1140,31 @@ const zoneColumns = computed<DataTableColumns<FirewallZoneItem>>(() => {
           row.name,
           row.isDefault
             ? h(NTag, { type: 'info', size: 'small', bordered: false, class: 'zone-default-tag' }, {
-                default: () => '默认'
+                default: () => t('默认')
               })
             : null
         ])
     },
     {
-      title: '状态',
+      title: t('状态'),
       key: 'active',
       width: 90,
       render: (row) =>
         row.active
-          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '使用中' })
-          : h(NTag, { size: 'small', bordered: false }, { default: () => '未使用' })
+          ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => t('使用中') })
+          : h(NTag, { size: 'small', bordered: false }, { default: () => t('未使用') })
     },
-    { title: '目标', key: 'target', width: 130, render: (row) => row.target }, // 原值透传不翻译（D-17）
-    { title: '网卡', key: 'interfaces', width: 160, render: (row) => joinedOrDash(row.interfaces) },
-    { title: '来源', key: 'sources', width: 160, render: (row) => joinedOrDash(row.sources) },
-    { title: '服务', key: 'services', width: 200, render: (row) => ellipsisListCell(row.services) },
-    { title: '端口', key: 'ports', width: 200, render: (row) => ellipsisListCell(row.ports) },
-    { title: '富规则', key: 'richRules', width: 100, render: (row) => richRulesCell(row.richRules) },
-    { title: '面板端口', key: 'allowsPanelPort', width: 110, render: (row) => allowsPanelPortCell(row.allowsPanelPort) }
+    { title: t('目标'), key: 'target', width: 130, render: (row) => row.target }, // 原值透传不翻译（D-17）
+    { title: t('网卡'), key: 'interfaces', width: 160, render: (row) => joinedOrDash(row.interfaces) },
+    { title: t('来源'), key: 'sources', width: 160, render: (row) => joinedOrDash(row.sources) },
+    { title: t('服务'), key: 'services', width: 200, render: (row) => ellipsisListCell(row.services) },
+    { title: t('端口'), key: 'ports', width: 200, render: (row) => ellipsisListCell(row.ports) },
+    { title: t('富规则'), key: 'richRules', width: 100, render: (row) => richRulesCell(row.richRules) },
+    { title: t('面板端口'), key: 'allowsPanelPort', width: 110, render: (row) => allowsPanelPortCell(row.allowsPanelPort) }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 150,
       fixed: 'right',
@@ -1162,8 +1174,8 @@ const zoneColumns = computed<DataTableColumns<FirewallZoneItem>>(() => {
         const disabled = store.zoneBusy
         const confirmText =
           row.allowsPanelPort !== true
-            ? `区域 ${row.name} 未放行面板自身端口，切换后可能导致面板失去访问。`
-            : `将默认区域切换为 ${row.name}？之后新连接和未指定区域的网卡都按该区域处理。`
+            ? t('区域 {zone} 未放行面板自身端口，切换后可能导致面板失去访问。', { zone: row.name })
+            : t('将默认区域切换为 {zone}？之后新连接和未指定区域的网卡都按该区域处理。', { zone: row.name })
         return h(
           NPopconfirm,
           { onPositiveClick: () => requestZoneSetDefault(row.name) },
@@ -1172,7 +1184,7 @@ const zoneColumns = computed<DataTableColumns<FirewallZoneItem>>(() => {
               h(
                 NButton,
                 { size: 'small', disabled },
-                { default: () => '设为默认区域' }
+                { default: () => t('设为默认区域') }
               ),
             default: () => confirmText
           }
@@ -1194,21 +1206,21 @@ interface FirewallInterfaceRow {
 
 const interfaceColumns = computed<DataTableColumns<FirewallInterfaceRow>>(() => {
   const base: DataTableColumns<FirewallInterfaceRow> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '网卡', key: 'name', width: 220, render: (row) => h('span', { class: 'mono' }, row.name) },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('网卡'), key: 'name', width: 220, render: (row) => h('span', { class: 'mono' }, row.name) },
     {
-      title: '当前区域',
+      title: t('当前区域'),
       key: 'zone',
       width: 220,
       render: (row) =>
         row.zone === null
-          ? h(NTag, { size: 'small', bordered: false }, { default: () => '跟随默认区域' }) // null=跟随默认区域（I-21）
+          ? h(NTag, { size: 'small', bordered: false }, { default: () => t('跟随默认区域') }) // null=跟随默认区域（I-21）
           : row.zone
     }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 150,
       fixed: 'right',
@@ -1223,7 +1235,7 @@ const interfaceColumns = computed<DataTableColumns<FirewallInterfaceRow>>(() => 
               store.openBindInterface({ name: row.name, zone: row.zone })
             }
           },
-          { default: () => '调整所属区域' }
+          { default: () => t('调整所属区域') }
         )
     })
   }
@@ -1265,46 +1277,46 @@ onUnmounted(() => {
 <template>
   <div class="page">
     <!-- 4.0 页头：后端状态 Card（恒为第一区块；引导态下保留刷新=安装后重试入口） -->
-    <n-card size="small" title="防火墙后端">
+    <n-card size="small" :title="t('防火墙后端')">
       <template #header-extra>
-        <n-button size="small" :loading="store.statusLoading" @click="refreshAll()">刷新</n-button>
+        <n-button size="small" :loading="store.statusLoading" @click="refreshAll()">{{ t('刷新') }}</n-button>
       </template>
       <n-spin v-if="store.statusLoading && store.backend === null" size="small" class="header-state" />
-      <n-alert v-else-if="store.statusFailed" type="error" title="后端状态获取失败">
-        <n-button size="small" @click="refreshAll()">重试</n-button>
+      <n-alert v-else-if="store.statusFailed" type="error" :title="t('后端状态获取失败')">
+        <n-button size="small" @click="refreshAll()">{{ t('重试') }}</n-button>
       </n-alert>
       <template v-else-if="backendDict !== null && activeDict !== null && store.backend !== null">
         <div class="status-row">
-          <span class="status-label">后端类型</span>
+          <span class="status-label">{{ t('后端类型') }}</span>
           <n-tag :type="backendDict.tag" size="small" :bordered="false">{{ backendDict.label }}</n-tag>
-          <span class="status-label">运行状态</span>
+          <span class="status-label">{{ t('运行状态') }}</span>
           <n-tag :type="activeDict.tag" size="small" :bordered="false">{{ activeDict.label }}</n-tag>
-          <span class="status-label">版本</span>
+          <span class="status-label">{{ t('版本') }}</span>
           <span class="meta">{{ store.backend.version ?? '—' }}</span>
-          <span class="status-label">动作支持</span>
+          <span class="status-label">{{ t('动作支持') }}</span>
           <span class="meta">{{ supportedText }}</span>
           <!-- v1.1：规则所在区域（firewalld；取最近一次清单响应，D-12） -->
           <template v-if="showZoneRow">
-            <span class="status-label">规则所在区域</span>
+            <span class="status-label">{{ t('规则所在区域') }}</span>
             <span class="meta">{{ store.currentZone }}</span>
           </template>
         </div>
-        <div class="meta">数据生成于 {{ statusGeneratedAtText }}</div>
+        <div class="meta">{{ t('数据生成于 {time}', { time: statusGeneratedAtText }) }}</div>
       </template>
     </n-card>
 
     <!-- 引导态（backend=none）：整页降级 NEmpty，不渲染页签与任何规则/对照内容（FL S-42-02） -->
     <n-card v-if="store.noBackend" size="small">
       <n-empty
-        description="未检测到受支持的防火墙后端（ufw / firewalld）。请在服务器上安装并启用其一后刷新重试。"
+        :description="t('未检测到受支持的防火墙后端（ufw / firewalld）。请在服务器上安装并启用其一后刷新重试。')"
         class="empty"
       />
     </n-card>
 
     <!-- FW_010：后端已识别但不可用——页面级 NAlert + 重试，不渲染过期数据（I-01） -->
     <n-card v-else-if="store.listUnavailable" size="small">
-      <n-alert type="error" title="防火墙后端不可用（如 firewalld 服务停止）">
-        <n-button size="small" @click="refreshAll()">重试</n-button>
+      <n-alert type="error" :title="t('防火墙后端不可用（如 firewalld 服务停止）')">
+        <n-button size="small" @click="refreshAll()">{{ t('重试') }}</n-button>
       </n-alert>
     </n-card>
 
@@ -1312,7 +1324,7 @@ onUnmounted(() => {
     <n-card v-else size="small">
       <n-tabs v-model:value="activeTab" type="line">
         <!-- Tab 1 端口规则（4.1 工具条 + 4.2 表格） -->
-        <n-tab-pane name="rules" tab="端口规则">
+        <n-tab-pane name="rules" :tab="t('端口规则')">
           <div class="controls-row">
             <n-select
               v-model:value="actionFilter"
@@ -1320,14 +1332,14 @@ onUnmounted(() => {
               clearable
               :options="actionOptions"
               class="ctrl-filter"
-              placeholder="动作（空=全部）"
+              :placeholder="t('动作（空=全部）')"
             />
             <n-select
               v-model:value="protocolFilter"
               clearable
               :options="protocolOptions"
               class="ctrl-filter"
-              placeholder="协议（空=全部）"
+              :placeholder="t('协议（空=全部）')"
             />
             <!-- 添加入口在工具栏（admin 专属；在途互斥期间禁用） -->
             <n-button
@@ -1336,13 +1348,13 @@ onUnmounted(() => {
               :disabled="store.hasInFlight"
               @click="openAddDialog()"
             >
-              添加规则
+              {{ t('添加规则') }}
             </n-button>
-            <n-button :loading="store.ruleLoading" @click="store.loadRules()">刷新</n-button>
+            <n-button :loading="store.ruleLoading" @click="store.loadRules()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            <template v-if="showZoneRow">规则所在区域：{{ store.currentZone }} · </template>
-            数据生成于 {{ ruleGeneratedAtText }} · 共 {{ store.ruleTotal }} 条规则
+            <template v-if="showZoneRow">{{ t('规则所在区域：{zone} · ', { zone: store.currentZone ?? '' }) }}</template>
+            {{ t('数据生成于 {time} · 共 {n} 条规则', { time: ruleGeneratedAtText, n: store.ruleTotal }) }}
           </div>
           <n-data-table
             :columns="ruleColumns"
@@ -1352,13 +1364,13 @@ onUnmounted(() => {
             :row-key="ruleRowKey"
           >
             <template #empty>
-              <n-empty description="后端无端口规则" class="empty" />
+              <n-empty :description="t('后端无端口规则')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 2 服务规则（4.5 v1.1；仅 capabilities 含 service_rule——即 firewalld） -->
-        <n-tab-pane v-if="visibleTabs.includes('serviceRules')" name="serviceRules" tab="服务规则">
+        <n-tab-pane v-if="visibleTabs.includes('serviceRules')" name="serviceRules" :tab="t('服务规则')">
           <div class="controls-row">
             <n-button
               v-if="authStore.isAdmin"
@@ -1366,16 +1378,15 @@ onUnmounted(() => {
               :disabled="store.hasInFlight"
               @click="openAddServiceDialog()"
             >
-              添加服务规则
+              {{ t('添加服务规则') }}
             </n-button>
-            <n-button :loading="store.serviceRuleLoading" @click="store.loadServiceRules()">刷新</n-button>
+            <n-button :loading="store.serviceRuleLoading" @click="store.loadServiceRules()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ serviceRuleGeneratedAtText }} · 共 {{ store.serviceRuleTotal }} 条服务规则 ·
-            规则所在区域：{{ store.currentZone ?? '—' }}
+            {{ t('数据生成于 {time} · 共 {n} 条服务规则 · 规则所在区域：{zone}', { time: serviceRuleGeneratedAtText, n: store.serviceRuleTotal, zone: store.currentZone ?? '—' }) }}
           </div>
           <n-alert v-if="store.featureMissing" type="info" :bordered="false" class="tab-alert">
-            该功能仅适用于 firewalld
+            {{ t('该功能仅适用于 firewalld') }}
           </n-alert>
           <n-data-table
             :columns="serviceRuleColumns"
@@ -1385,20 +1396,20 @@ onUnmounted(() => {
             :row-key="serviceRuleRowKey"
           >
             <template #empty>
-              <n-empty description="当前区域没有服务规则" class="empty" />
+              <n-empty :description="t('当前区域没有服务规则')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 3 IP 黑白名单（4.6 v1.1；ufw 与 firewalld 均有） -->
-        <n-tab-pane v-if="visibleTabs.includes('addressRules')" name="addressRules" tab="IP 黑白名单">
+        <n-tab-pane v-if="visibleTabs.includes('addressRules')" name="addressRules" :tab="t('IP 黑白名单')">
           <div class="controls-row">
             <n-select
               :value="store.addressListType"
               clearable
               :options="addressTypeOptions"
               class="ctrl-filter"
-              placeholder="名单类型（空=全部）"
+              :placeholder="t('名单类型（空=全部）')"
               @update:value="(v: string | null) => store.setAddressListType(v === 'whitelist' || v === 'blacklist' ? v : null)"
             />
             <n-button
@@ -1407,12 +1418,12 @@ onUnmounted(() => {
               :disabled="store.hasInFlight"
               @click="openAddAddressDialog()"
             >
-              添加名单条目
+              {{ t('添加名单条目') }}
             </n-button>
-            <n-button :loading="store.addressRuleLoading" @click="store.loadAddressRules()">刷新</n-button>
+            <n-button :loading="store.addressRuleLoading" @click="store.loadAddressRules()">{{ t('刷新') }}</n-button>
           </div>
-          <div class="meta">数据生成于 {{ addressRuleGeneratedAtText }} · 共 {{ store.addressRuleTotal }} 条</div>
-          <div class="meta">名单作用于全部端口。只对特定端口放行或拒绝某个来源，请在端口规则中填写来源限制。</div>
+          <div class="meta">{{ t('数据生成于 {time} · 共 {n} 条', { time: addressRuleGeneratedAtText, n: store.addressRuleTotal }) }}</div>
+          <div class="meta">{{ t('名单作用于全部端口。只对特定端口放行或拒绝某个来源，请在端口规则中填写来源限制。') }}</div>
           <n-data-table
             :columns="addressRuleColumns"
             :data="store.addressRuleItems"
@@ -1422,7 +1433,7 @@ onUnmounted(() => {
           >
             <template #empty>
               <n-empty
-                :description="store.addressListType === null ? '名单为空' : '没有符合条件的项目'"
+                :description="store.addressListType === null ? t('名单为空') : t('没有符合条件的项目')"
                 class="empty"
               />
             </template>
@@ -1430,16 +1441,15 @@ onUnmounted(() => {
         </n-tab-pane>
 
         <!-- Tab 4 区域（4.7 v1.1；仅 capabilities 含 zone——即 firewalld）：区域表 + 网卡归属表 -->
-        <n-tab-pane v-if="visibleTabs.includes('zones')" name="zones" tab="区域">
+        <n-tab-pane v-if="visibleTabs.includes('zones')" name="zones" :tab="t('区域')">
           <div class="controls-row">
-            <n-button :loading="store.zoneLoading" @click="store.loadZones()">刷新</n-button>
+            <n-button :loading="store.zoneLoading" @click="store.loadZones()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">
-            数据生成于 {{ zoneGeneratedAtText }} · 共 {{ store.zoneTotal }} 个区域 ·
-            当前默认区域：{{ store.defaultZone }}
+            {{ t('数据生成于 {time} · 共 {n} 个区域 · 当前默认区域：{zone}', { time: zoneGeneratedAtText, n: store.zoneTotal, zone: store.defaultZone }) }}
           </div>
-          <div class="meta">面板的规则清单针对默认区域。切换默认区域后，端口规则、服务规则与名单显示新默认区域的内容。</div>
-          <div class="table-title">区域</div>
+          <div class="meta">{{ t('面板的规则清单针对默认区域。切换默认区域后，端口规则、服务规则与名单显示新默认区域的内容。') }}</div>
+          <div class="table-title">{{ t('区域') }}</div>
           <n-data-table
             :columns="zoneColumns"
             :data="store.zoneItems"
@@ -1448,10 +1458,10 @@ onUnmounted(() => {
             :row-key="zoneRowKey"
           >
             <template #empty>
-              <n-empty description="未读取到区域信息" class="empty" />
+              <n-empty :description="t('未读取到区域信息')" class="empty" />
             </template>
           </n-data-table>
-          <div class="table-title">网卡所属区域</div>
+          <div class="table-title">{{ t('网卡所属区域') }}</div>
           <n-data-table
             :columns="interfaceColumns"
             :data="store.zoneInterfaces"
@@ -1460,20 +1470,20 @@ onUnmounted(() => {
             :row-key="interfaceRowKey"
           >
             <template #empty>
-              <n-empty description="未读取到网卡信息" class="empty" />
+              <n-empty :description="t('未读取到网卡信息')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 5 监听端口对照（4.4：无筛选参数全量视图；风险敞口橙底高亮） -->
-        <n-tab-pane v-if="visibleTabs.includes('ports')" name="ports" tab="监听端口对照">
+        <n-tab-pane v-if="visibleTabs.includes('ports')" name="ports" :tab="t('监听端口对照')">
           <div class="controls-row">
-            <span class="meta">橙色行=对外监听但没有放行规则</span>
-            <n-button :loading="store.portLoading" @click="store.loadPorts()">刷新</n-button>
+            <span class="meta">{{ t('橙色行=对外监听但没有放行规则') }}</span>
+            <n-button :loading="store.portLoading" @click="store.loadPorts()">{{ t('刷新') }}</n-button>
           </div>
-          <div class="meta">数据生成于 {{ portGeneratedAtText }} · 共 {{ store.portTotal }} 个监听端口</div>
+          <div class="meta">{{ t('数据生成于 {time} · 共 {n} 个监听端口', { time: portGeneratedAtText, n: store.portTotal }) }}</div>
           <!-- readonly 处置线索（无处置入口，不虚构操作路径） -->
-          <div v-if="!authStore.isAdmin" class="meta">如需处置，请联系管理员或经服务器本地操作</div>
+          <div v-if="!authStore.isAdmin" class="meta">{{ t('如需处置，请联系管理员或经服务器本地操作') }}</div>
           <n-data-table
             :columns="portColumns"
             :data="store.portItems"
@@ -1483,7 +1493,7 @@ onUnmounted(() => {
             :row-class-name="portRowClass"
           >
             <template #empty>
-              <n-empty description="当前无监听端口" class="empty" />
+              <n-empty :description="t('当前无监听端口')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
@@ -1536,7 +1546,7 @@ onUnmounted(() => {
     <n-modal
       :show="pendingDanger !== null"
       preset="card"
-      title="危险操作：面板端口保护"
+      :title="t('危险操作：面板端口保护')"
       style="width: 480px"
       :mask-closable="false"
     >
@@ -1555,8 +1565,8 @@ onUnmounted(() => {
       </n-descriptions>
       <template #footer>
         <div class="modal-footer">
-          <n-button :disabled="dangerBusy" @click="closeDanger()">取消</n-button>
-          <n-button type="error" :loading="dangerBusy" @click="onDangerConfirm()">确认执行</n-button>
+          <n-button :disabled="dangerBusy" @click="closeDanger()">{{ t('取消') }}</n-button>
+          <n-button type="error" :loading="dangerBusy" @click="onDangerConfirm()">{{ t('确认执行') }}</n-button>
         </div>
       </template>
     </n-modal>
@@ -1565,7 +1575,7 @@ onUnmounted(() => {
     <n-modal
       :show="partialVisible"
       preset="card"
-      title="部分生效"
+      :title="t('部分生效')"
       style="width: 480px"
       :mask-closable="false"
       @update:show="
@@ -1574,10 +1584,10 @@ onUnmounted(() => {
         }
       "
     >
-      <n-alert type="warning">永久配置已写入，运行态应用失败——规则将在防火墙服务重启后生效。</n-alert>
+      <n-alert type="warning">{{ t('永久配置已写入，运行态应用失败——规则将在防火墙服务重启后生效。') }}</n-alert>
       <template #footer>
         <div class="modal-footer">
-          <n-button @click="closePartial()">关闭</n-button>
+          <n-button @click="closePartial()">{{ t('关闭') }}</n-button>
         </div>
       </template>
     </n-modal>

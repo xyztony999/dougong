@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { mongoDocumentInsert, mongoDocumentUpdate } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { MongoDocValue, MongoDocument } from '@/types/database'
 import { dbmErrorText, docWithIdFirst, formatDocId, parseDocumentJson, reasonOf } from '@/types/database'
 
@@ -37,6 +38,7 @@ const message = useMessage()
 const saving = ref(false)
 const inlineError = ref<string | null>(null)
 const jsonText = ref('{}')
+const jsonPlaceholder = computed(() => t('JSON 对象，如 {"name": "示例"}'))
 
 /** 编辑态定位键（行文档 _id 原值透传，ObjectId 扩展 JSON 形态如实） */
 const originalId = computed<MongoDocValue>(() => props.doc?._id ?? null)
@@ -63,7 +65,7 @@ async function onSubmit(): Promise<void> {
     if (props.doc === null) return
     // _id 不可变更：JSON 内 _id 若存在必须与定位键一致（缺省由服务端以 id 补入）
     if ('_id' in document && JSON.stringify(document._id) !== JSON.stringify(originalId.value)) {
-      inlineError.value = '_id 为定位键不可变更（请与原值保持一致，或删除 JSON 中的 _id 字段）'
+      inlineError.value = t('_id 为定位键不可变更（请与原值保持一致，或删除 JSON 中的 _id 字段）')
       return
     }
   }
@@ -77,7 +79,7 @@ async function onSubmit(): Promise<void> {
         collection: props.collection,
         document
       })
-      message.success('文档已插入')
+      message.success(t('文档已插入'))
     } else {
       await mongoDocumentUpdate({
         instanceId: props.instanceId,
@@ -86,23 +88,25 @@ async function onSubmit(): Promise<void> {
         id: originalId.value,
         document
       })
-      message.success('文档已更新')
+      message.success(t('文档已更新'))
     }
     emit('saved')
     show.value = false
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.is('DBM_027')) {
-        inlineError.value = '文档已不存在'
+        inlineError.value = t('文档已不存在')
         emit('stale')
         return
       }
       if (e.is('DBM_026')) {
-        inlineError.value = `文档 JSON 非法${reasonOf(e.data) !== null ? `：${reasonOf(e.data)}` : ''}`
+        const reason = reasonOf(e.data)
+        inlineError.value = reason !== null ? t('文档 JSON 非法：{reason}', { reason }) : t('文档 JSON 非法')
         return
       }
       if (e.is('DBM_008')) {
-        inlineError.value = `_id 冲突${reasonOf(e.data) !== null ? `：${reasonOf(e.data)}` : ''}`
+        const reason = reasonOf(e.data)
+        inlineError.value = reason !== null ? t('_id 冲突：{reason}', { reason }) : t('_id 冲突')
         return
       }
       const text = dbmErrorText(e.code, e.data)
@@ -118,14 +122,14 @@ async function onSubmit(): Promise<void> {
   <n-modal
     v-model:show="show"
     preset="card"
-    :title="mode === 'insert' ? `插入文档 · ${collection}` : `编辑文档 · ${collection}`"
+    :title="mode === 'insert' ? t('插入文档 · {collection}', { collection }) : t('编辑文档 · {collection}', { collection })"
     style="width: 640px"
     :mask-closable="false"
   >
     <n-alert v-if="inlineError !== null" type="error" class="inline-error" :title="inlineError" />
     <!-- 编辑态 _id 只读展示（定位键，JSON 内 _id 不可变更） -->
     <div v-if="mode === 'edit'" class="id-line">
-      <n-text depth="3">_id（只读）：</n-text>
+      <n-text depth="3">{{ t('_id（只读）：') }}</n-text>
       <n-text code>{{ formatDocId(originalId) }}</n-text>
     </div>
     <n-input
@@ -133,16 +137,16 @@ async function onSubmit(): Promise<void> {
       type="textarea"
       :rows="14"
       class="json-editor"
-      placeholder='JSON 对象，如 {"name": "示例"}'
+      :placeholder="jsonPlaceholder"
     />
     <div class="hint">
-      提交前经 JSON 校验（非法即时提示不提交）；ObjectId 以 {"$oid":"…"} 扩展 JSON 形态如实呈现。
+      {{ t('提交前经 JSON 校验（非法即时提示不提交）；ObjectId 以 {"$oid":"…"} 扩展 JSON 形态如实呈现。') }}
     </div>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="saving" @click="show = false">取消</n-button>
+        <n-button :disabled="saving" @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :loading="saving" @click="onSubmit">
-          {{ mode === 'insert' ? '插入' : '保存' }}
+          {{ mode === 'insert' ? t('插入') : t('保存') }}
         </n-button>
       </div>
     </template>

@@ -8,6 +8,7 @@ import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { dbuserCreate } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { DbUserMutationResult } from '@/types/database'
 import { dbmErrorText } from '@/types/database'
 
@@ -46,22 +47,22 @@ watch(show, (v) => {
 
 const rules: FormRules = {
   username: [
-    { required: true, message: '请输入用户名', trigger: ['blur'] },
+    { required: true, message: t('请输入用户名'), trigger: ['blur'] },
     {
       validator: (_rule, value: string) => USERNAME_RE.test(value),
-      message: '用户名须为标识符（字母/数字/_/$，非纯数字，≤64 字符）',
+      message: t('用户名须为标识符（字母/数字/_/$，非纯数字，≤64 字符）'),
       trigger: ['blur']
     }
   ],
   host: [
-    { required: true, message: '请输入 host', trigger: ['blur'] },
+    { required: true, message: t('请输入 host'), trigger: ['blur'] },
     {
       validator: (_rule, value: string) => HOST_RE.test(value),
-      message: 'host 须为 hostname / IP / % 通配（不含空格与引号）',
+      message: t('host 须为 hostname / IP / % 通配（不含空格与引号）'),
       trigger: ['blur']
     }
   ],
-  password: [{ required: true, message: '请输入密码', trigger: ['blur', 'input'] }]
+  password: [{ required: true, message: t('请输入密码'), trigger: ['blur', 'input'] }]
 }
 
 async function onSubmit(): Promise<void> {
@@ -75,7 +76,7 @@ async function onSubmit(): Promise<void> {
       host: form.value.host,
       password: form.value.password
     })
-    message.success(`用户 ${result.username}@${result.host} 已创建`)
+    message.success(t('用户 {username}@{host} 已创建', { username: result.username, host: result.host }))
     emit('created', result)
     show.value = false
   } catch (e) {
@@ -93,30 +94,30 @@ async function onSubmit(): Promise<void> {
   <n-modal
     v-model:show="show"
     preset="card"
-    title="新建数据库用户"
+    :title="t('新建数据库用户')"
     style="width: 440px"
     :mask-closable="false"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="用户名" path="username">
-        <n-input v-model:value="form.username" placeholder="如 app_user" />
+      <n-form-item :label="t('用户名')" path="username">
+        <n-input v-model:value="form.username" :placeholder="t('如 app_user')" />
       </n-form-item>
       <n-form-item label="host" path="host">
-        <n-input v-model:value="form.host" placeholder="localhost（支持 % 通配，如 192.168.%.%）" />
+        <n-input v-model:value="form.host" :placeholder="t('localhost（支持 % 通配，如 192.168.%.%）')" />
       </n-form-item>
-      <n-form-item label="密码" path="password">
+      <n-form-item :label="t('密码')" path="password">
         <n-input
           v-model:value="form.password"
           type="password"
           show-password-on="click"
-          placeholder="密码保存后不再显示"
+          :placeholder="t('密码保存后不再显示')"
         />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="saving" @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">创建</n-button>
+        <n-button :disabled="saving" @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('创建') }}</n-button>
       </div>
     </template>
   </n-modal>

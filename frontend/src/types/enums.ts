@@ -5,6 +5,7 @@
  * 颜色方案 = PageSpec 第 3 节语义映射（NTag type）。
  */
 import type { Component } from 'vue'
+import { t, translatedRecord } from '@/i18n'
 
 export type TagType = 'default' | 'primary' | 'info' | 'success' | 'warning' | 'error'
 
@@ -13,89 +14,115 @@ export interface DictItem {
   tag: TagType
 }
 
+/**
+ * 把字典项的 label 换成 getter：访问时经 t(中文原文, undefined, 语境) 取当前语言（中文不变，英文查字典）。
+ * 全站 dictItem(...).label / MAP[key].label 因此自动随语言切换。
+ * ctxByKey：按字典项 key 指定英文语境（例：状态标签「健康」=Healthy，表头「健康」=Health）。
+ */
+function localized<T extends Record<string, DictItem>>(
+  map: T,
+  ctxByKey?: Partial<Record<keyof T, string>>
+): T {
+  for (const [key, item] of Object.entries(map)) {
+    const source = item.label
+    const ctx = ctxByKey?.[key as keyof T]
+    Object.defineProperty(item, 'label', {
+      enumerable: true,
+      configurable: true,
+      get(): string {
+        return t(source, undefined, ctx)
+      }
+    })
+  }
+  return map
+}
+
 /** panel_role：admin / readonly */
 export type PanelRole = 'admin' | 'readonly'
-export const PANEL_ROLE: Record<PanelRole, DictItem> = {
+export const PANEL_ROLE: Record<PanelRole, DictItem> = localized({
   admin: { label: '管理员', tag: 'default' },
   readonly: { label: '只读', tag: 'default' }
-}
+})
 
 /** panel_user_status：active / locked */
 export type PanelUserStatus = 'active' | 'locked'
-export const PANEL_USER_STATUS: Record<PanelUserStatus, DictItem> = {
+export const PANEL_USER_STATUS: Record<PanelUserStatus, DictItem> = localized({
   active: { label: '正常', tag: 'success' },
   locked: { label: '已锁定', tag: 'error' }
-}
+})
 
 /** session_status：active / expired / revoked（派生展示，预留） */
 export type SessionStatus = 'active' | 'expired' | 'revoked'
-export const SESSION_STATUS: Record<SessionStatus, DictItem> = {
+export const SESSION_STATUS: Record<SessionStatus, DictItem> = localized({
   active: { label: '有效', tag: 'success' },
   expired: { label: '已过期', tag: 'default' },
   revoked: { label: '已吊销', tag: 'error' }
-}
+})
 
 /** session_end_reason：self_logout / forced_logout / cascade（预留） */
 export type SessionEndReason = 'self_logout' | 'forced_logout' | 'cascade'
-export const SESSION_END_REASON: Record<SessionEndReason, DictItem> = {
+export const SESSION_END_REASON: Record<SessionEndReason, DictItem> = localized({
   self_logout: { label: '主动登出', tag: 'default' },
   forced_logout: { label: '强制下线', tag: 'error' },
   cascade: { label: '级联吊销', tag: 'warning' }
-}
+})
 
 /** audit_action（审计类别）：change / security */
 export type AuditCategory = 'change' | 'security'
-export const AUDIT_CATEGORY: Record<AuditCategory, DictItem> = {
+export const AUDIT_CATEGORY: Record<AuditCategory, DictItem> = localized({
   change: { label: '变更', tag: 'info' },
   security: { label: '安全', tag: 'warning' }
-}
+})
 
 /** audit_result：success / failure */
 export type AuditResult = 'success' | 'failure'
-export const AUDIT_RESULT: Record<AuditResult, DictItem> = {
+export const AUDIT_RESULT: Record<AuditResult, DictItem> = localized({
   success: { label: '成功', tag: 'success' },
   failure: { label: '失败', tag: 'error' }
-}
+})
 
 /** audit_source：web / cli / system */
 export type AuditSource = 'web' | 'cli' | 'system'
-export const AUDIT_SOURCE: Record<AuditSource, DictItem> = {
+export const AUDIT_SOURCE: Record<AuditSource, DictItem> = localized({
   web: { label: 'Web', tag: 'default' },
   cli: { label: 'CLI', tag: 'default' },
   system: { label: '系统', tag: 'default' }
-}
+})
 
 /** init_status：uninitialized / initialized（路由守卫判定，不展示） */
 export type InitStatus = 'uninitialized' | 'initialized'
-export const INIT_STATUS: Record<InitStatus, DictItem> = {
+export const INIT_STATUS: Record<InitStatus, DictItem> = localized({
   uninitialized: { label: '未初始化', tag: 'warning' },
   initialized: { label: '已初始化', tag: 'success' }
-}
+})
 
 /** https_mode：off / self_signed / imported / acme（panel-core，R-10 三态 + v2.0 扩展 acme——D-P14，ADR-029） */
 export type HttpsMode = 'off' | 'self_signed' | 'imported' | 'acme'
-export const HTTPS_MODE: Record<HttpsMode, DictItem> = {
+export const HTTPS_MODE: Record<HttpsMode, DictItem> = localized({
   off: { label: '关闭（HTTP 明文）', tag: 'default' },
   self_signed: { label: '自签证书', tag: 'info' },
   imported: { label: '导入证书', tag: 'success' },
   acme: { label: 'ACME 证书', tag: 'info' }
-}
+})
 
 /** listen_scope：all / localhost / custom（默认 all=0.0.0.0） */
 export type ListenScope = 'all' | 'localhost' | 'custom'
-export const LISTEN_SCOPE: Record<ListenScope, DictItem> = {
+export const LISTEN_SCOPE: Record<ListenScope, DictItem> = localized({
   all: { label: '全部地址（0.0.0.0）', tag: 'default' },
   localhost: { label: '仅本机（localhost）', tag: 'default' },
   custom: { label: '自定义地址', tag: 'default' }
-}
+})
 
 /** panel_cert_source：self_signed / imported / acme（证书摘要来源 tag；v2.0 扩展 acme，ADR-029） */
 export type PanelCertSource = 'self_signed' | 'imported' | 'acme'
-export const PANEL_CERT_SOURCE: Record<PanelCertSource, DictItem> = {
-  self_signed: { label: '自签', tag: 'info' },
-  imported: { label: '导入', tag: 'success' },
-  acme: { label: 'ACME', tag: 'info' }
-}
+export const PANEL_CERT_SOURCE: Record<PanelCertSource, DictItem> = localized(
+  {
+    self_signed: { label: '自签', tag: 'info' },
+    imported: { label: '导入', tag: 'success' },
+    acme: { label: 'ACME', tag: 'info' }
+  },
+  { imported: 'source' }
+)
 
 /**
  * 面板证书状态呈现子集（cert_status 池引用——site-mgmt D2 定稿 / ADR-024 六状态语义，类型见下方 CertStatus）：
@@ -104,73 +131,73 @@ export const PANEL_CERT_SOURCE: Record<PanelCertSource, DictItem> = {
  * 与 site-mgmt 侧 CERT_STATUS 呈现（expired=red）按模块颜色表各自映射，池值集同源）。
  */
 export type PanelCertStatus = Exclude<CertStatus, 'pending'>
-export const PANEL_CERT_STATUS: Record<PanelCertStatus, DictItem> = {
+export const PANEL_CERT_STATUS: Record<PanelCertStatus, DictItem> = localized({
   valid: { label: '有效', tag: 'success' },
   expiring_soon: { label: '30 天内到期', tag: 'warning' },
   renew_failed: { label: '续期失败', tag: 'error' },
   expired: { label: '已过期', tag: 'default' }
-}
+})
 
 /** config_effect_mode：immediate / restart_required（Card 角标，仅 listen.* 为 restart_required） */
 export type ConfigEffectMode = 'immediate' | 'restart_required'
-export const CONFIG_EFFECT_MODE: Record<ConfigEffectMode, DictItem> = {
+export const CONFIG_EFFECT_MODE: Record<ConfigEffectMode, DictItem> = localized({
   immediate: { label: '即时生效', tag: 'success' },
   restart_required: { label: '需重启', tag: 'warning' }
-}
+})
 
 /** ---- monitoring 字典（api-monitoring.md 3.4；取值 = 04-business-enum.md 定稿，趋势查询条件非状态枚举 → default 色） ---- */
 
 /** metric_window：last_1h / last_24h（趋势时间窗口，默认 last_1h） */
 export type MetricWindow = 'last_1h' | 'last_24h'
-export const METRIC_WINDOW: Record<MetricWindow, DictItem> = {
+export const METRIC_WINDOW: Record<MetricWindow, DictItem> = localized({
   last_1h: { label: '近 1 小时', tag: 'default' },
   last_24h: { label: '近 24 小时', tag: 'default' }
-}
+})
 
 /** metric_dimension：cpu / memory / disk / network / load（趋势指标维度，默认 cpu） */
 export type MetricDimension = 'cpu' | 'memory' | 'disk' | 'network' | 'load'
-export const METRIC_DIMENSION: Record<MetricDimension, DictItem> = {
+export const METRIC_DIMENSION: Record<MetricDimension, DictItem> = localized({
   cpu: { label: 'CPU', tag: 'default' },
   memory: { label: '内存', tag: 'default' },
   disk: { label: '磁盘', tag: 'default' },
   network: { label: '网络', tag: 'default' },
   load: { label: '负载', tag: 'default' }
-}
+})
 
 /** metric_scope：total / per_core（CPU 口径，默认 total；仅 dimension=cpu 时合法，D-04） */
 export type MetricScope = 'total' | 'per_core'
-export const METRIC_SCOPE: Record<MetricScope, DictItem> = {
+export const METRIC_SCOPE: Record<MetricScope, DictItem> = localized({
   total: { label: '总体', tag: 'default' },
   per_core: { label: '分核', tag: 'default' }
-}
+})
 
 /** ---- file-manager 字典（api-file-manager.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节） ---- */
 
 /** file_type：file / directory / symlink（目录条目类型；图标/颜色映射见 views/file-manager/icons.ts） */
 export type FileEntryType = 'file' | 'directory' | 'symlink'
-export const FILE_TYPE: Record<FileEntryType, DictItem> = {
+export const FILE_TYPE: Record<FileEntryType, DictItem> = localized({
   file: { label: '文件', tag: 'default' },
   directory: { label: '目录', tag: 'info' },
   symlink: { label: '符号链接', tag: 'warning' }
-}
+})
 
 /** archive_format：tar / tar.gz / zip（技术标识原值透传不翻译，PageSpec 第 8 节 #12） */
 export type ArchiveFormat = 'tar' | 'tar.gz' | 'zip'
-export const ARCHIVE_FORMAT: Record<ArchiveFormat, DictItem> = {
+export const ARCHIVE_FORMAT: Record<ArchiveFormat, DictItem> = localized({
   tar: { label: 'tar', tag: 'default' },
   'tar.gz': { label: 'tar.gz', tag: 'default' },
   zip: { label: 'zip', tag: 'default' }
-}
+})
 
 /** ---- service-mgmt 字典（api-service-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** service_active_state：active / inactive / failed（运行维度；active=green/inactive=gray/failed=red） */
 export type ServiceActiveState = 'active' | 'inactive' | 'failed'
-export const SERVICE_ACTIVE_STATE: Record<ServiceActiveState, DictItem> = {
+export const SERVICE_ACTIVE_STATE: Record<ServiceActiveState, DictItem> = localized({
   active: { label: '运行中', tag: 'success' },
   inactive: { label: '已停止', tag: 'default' },
   failed: { label: '失败', tag: 'error' }
-}
+})
 
 /** activeState 三态收窄（SVC_007 data.activeState 为透传 string，入行前判定） */
 export function isServiceActiveState(v: unknown): v is ServiceActiveState {
@@ -179,10 +206,10 @@ export function isServiceActiveState(v: unknown): v is ServiceActiveState {
 
 /** service_enabled_state：enabled / disabled（两态主轴 enabled=blue/disabled=gray；响应可透传 static 等非两态值——dict 未命中降级原值灰字，⚠️A14/D-05） */
 export type ServiceEnabledState = 'enabled' | 'disabled'
-export const SERVICE_ENABLED_STATE: Record<ServiceEnabledState, DictItem> = {
+export const SERVICE_ENABLED_STATE: Record<ServiceEnabledState, DictItem> = localized({
   enabled: { label: '已启用', tag: 'info' },
   disabled: { label: '未启用', tag: 'default' }
-}
+})
 
 /** unit_type：官方 11 类全集（类型列 dict，无语义色） */
 export type UnitType =
@@ -197,7 +224,7 @@ export type UnitType =
   | 'swap'
   | 'scope'
   | 'device'
-export const UNIT_TYPE: Record<UnitType, DictItem> = {
+export const UNIT_TYPE: Record<UnitType, DictItem> = localized({
   service: { label: '服务', tag: 'default' },
   socket: { label: '套接字', tag: 'default' },
   timer: { label: '定时器', tag: 'default' },
@@ -209,149 +236,149 @@ export const UNIT_TYPE: Record<UnitType, DictItem> = {
   swap: { label: '交换分区', tag: 'default' },
   scope: { label: '作用域', tag: 'default' },
   device: { label: '设备', tag: 'default' }
-}
+})
 
 /** ---- site-mgmt 字典（api-site-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** site_type：static / php_fpm / reverse_proxy（新建站点模板类型；无语义色） */
 export type SiteType = 'static' | 'php_fpm' | 'reverse_proxy'
-export const SITE_TYPE: Record<SiteType, DictItem> = {
+export const SITE_TYPE: Record<SiteType, DictItem> = localized({
   static: { label: '静态站点', tag: 'default' },
   php_fpm: { label: 'PHP 站点', tag: 'default' },
   reverse_proxy: { label: '反向代理', tag: 'default' }
-}
+})
 
 /** site_enabled：enabled / disabled（启停投影，enabled=green/disabled=gray） */
 export type SiteEnabled = 'enabled' | 'disabled'
-export const SITE_ENABLED: Record<SiteEnabled, DictItem> = {
+export const SITE_ENABLED: Record<SiteEnabled, DictItem> = localized({
   enabled: { label: '已启用', tag: 'success' },
   disabled: { label: '已停用', tag: 'default' }
-}
+})
 
 /** cert_source：acme / imported（acme=blue/imported=gray） */
 export type CertSource = 'acme' | 'imported'
-export const CERT_SOURCE: Record<CertSource, DictItem> = {
+export const CERT_SOURCE: Record<CertSource, DictItem> = localized({
   acme: { label: 'ACME 签发', tag: 'info' },
   imported: { label: '手动导入', tag: 'default' }
-}
+})
 
 /** acme_challenge：http_01 / tls_alpn（ACME 挑战方式；无语义色） */
 export type AcmeChallenge = 'http_01' | 'tls_alpn' | 'dns_01'
-export const ACME_CHALLENGE: Record<AcmeChallenge, DictItem> = {
+export const ACME_CHALLENGE: Record<AcmeChallenge, DictItem> = localized({
   http_01: { label: 'HTTP-01', tag: 'default' },
   tls_alpn: { label: 'TLS-ALPN', tag: 'default' },
   dns_01: { label: 'DNS-01', tag: 'default' }
-}
+})
 
 /** cert_status：pending/valid/expiring_soon/expired/renew_failed（pending=blue、valid=green、expiring_soon=orange、expired/renew_failed=red） */
 export type CertStatus = 'pending' | 'valid' | 'expiring_soon' | 'expired' | 'renew_failed'
-export const CERT_STATUS: Record<CertStatus, DictItem> = {
+export const CERT_STATUS: Record<CertStatus, DictItem> = localized({
   pending: { label: '申请中', tag: 'info' },
   valid: { label: '有效', tag: 'success' },
   expiring_soon: { label: '即将到期', tag: 'warning' },
   expired: { label: '已过期', tag: 'error' },
   renew_failed: { label: '续期失败', tag: 'error' }
-}
+})
 
 /** site_log_type：access / error（Drawer 日志 Card Tab；无语义色） */
 export type SiteLogType = 'access' | 'error'
-export const SITE_LOG_TYPE: Record<SiteLogType, DictItem> = {
+export const SITE_LOG_TYPE: Record<SiteLogType, DictItem> = localized({
   access: { label: '访问日志', tag: 'default' },
   error: { label: '错误日志', tag: 'default' }
-}
+})
 
 /** site_origin：panel / existing（v3.0 站点来源，D-24 读时推导；panel=blue「面板创建」/ existing=gray「存量导入」） */
 export type SiteOrigin = 'panel' | 'existing'
-export const SITE_ORIGIN: Record<SiteOrigin, DictItem> = {
+export const SITE_ORIGIN: Record<SiteOrigin, DictItem> = localized({
   panel: { label: '面板创建', tag: 'info' },
   existing: { label: '存量导入', tag: 'default' }
-}
+})
 
 /**
  * include_coverage_status：ok / partial / unknown（v3.0 配置加载目录检测结论，D-22；
  * ok=green「配置目录正常」/ partial·unknown=orange——检测态非状态机）。
  */
 export type IncludeCoverageStatus = 'ok' | 'partial' | 'unknown'
-export const INCLUDE_COVERAGE_STATUS: Record<IncludeCoverageStatus, DictItem> = {
+export const INCLUDE_COVERAGE_STATUS: Record<IncludeCoverageStatus, DictItem> = localized({
   ok: { label: '配置目录正常', tag: 'success' },
   partial: { label: '加载情况可能不准', tag: 'warning' },
   unknown: { label: '无法读取 nginx 主配置', tag: 'warning' }
-}
+})
 
 /** ---- database-mgmt 字典（api-database-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** db_engine：mysql / mariadb / redis / mongodb（v1.2 +mongodb；mysql/mariadb=blue→info；redis=purple——NTag 无紫色语义型，视图层 rgba 语义色承载，见 views/database-mgmt/render.ts；mongodb=green→success） */
 export type DbEngine = 'mysql' | 'mariadb' | 'redis' | 'mongodb' | 'postgres'
-export const DB_ENGINE: Record<DbEngine, DictItem> = {
+export const DB_ENGINE: Record<DbEngine, DictItem> = localized({
   mysql: { label: 'MySQL', tag: 'info' },
   mariadb: { label: 'MariaDB', tag: 'info' },
   redis: { label: 'Redis', tag: 'default' },
   mongodb: { label: 'MongoDB', tag: 'success' },
   postgres: { label: 'PostgreSQL', tag: 'info' }
-}
+})
 
 /** db_conn_mode：socket / tcp（连接方式列+凭据弹窗下拉；无语义色） */
 export type DbConnMode = 'socket' | 'tcp'
-export const DB_CONN_MODE: Record<DbConnMode, DictItem> = {
+export const DB_CONN_MODE: Record<DbConnMode, DictItem> = localized({
   socket: { label: 'Socket', tag: 'default' },
   tcp: { label: 'TCP', tag: 'default' }
-}
+})
 
 /** instance_conn_state：reachable / unreachable（探测态 I-03；reachable=green / unreachable=orange） */
 export type InstanceConnState = 'reachable' | 'unreachable'
-export const INSTANCE_CONN_STATE: Record<InstanceConnState, DictItem> = {
+export const INSTANCE_CONN_STATE: Record<InstanceConnState, DictItem> = localized({
   reachable: { label: '可达', tag: 'success' },
   unreachable: { label: '不可达', tag: 'warning' }
-}
+})
 
 /** grant_level：readonly / write / all（库级授权三档 D-10；readonly=gray / write=blue / all=red 高危着色） */
 export type GrantLevel = 'readonly' | 'write' | 'all'
-export const GRANT_LEVEL: Record<GrantLevel, DictItem> = {
+export const GRANT_LEVEL: Record<GrantLevel, DictItem> = localized({
   readonly: { label: '只读', tag: 'default' },
   write: { label: '读写', tag: 'info' },
   all: { label: '全部权限', tag: 'error' }
-}
+})
 
 /** mongo_role：read / readWrite / dbAdmin（MongoDB 库级角色三档 D-19，v1.2 新增；read=gray / readWrite=blue / dbAdmin=red 高危着色——与 grant_level 平行不合并） */
 export type MongoRole = 'read' | 'readWrite' | 'dbAdmin'
-export const MONGO_ROLE: Record<MongoRole, DictItem> = {
+export const MONGO_ROLE: Record<MongoRole, DictItem> = localized({
   read: { label: '只读', tag: 'default' },
   readWrite: { label: '读写', tag: 'info' },
   dbAdmin: { label: '库管理', tag: 'error' }
-}
+})
 
 /** ---- firewall 字典（api-firewall.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** firewall_backend：ufw / firewalld / none（识别结论；ufw/firewalld=blue→info，none 引导态降级灰） */
 export type FirewallBackend = 'ufw' | 'firewalld' | 'none'
-export const FIREWALL_BACKEND: Record<FirewallBackend, DictItem> = {
+export const FIREWALL_BACKEND: Record<FirewallBackend, DictItem> = localized({
   ufw: { label: 'UFW', tag: 'info' },
   firewalld: { label: 'firewalld', tag: 'info' },
   none: { label: '未检测到', tag: 'default' }
-}
+})
 
 /** firewall_rule_action：allow=green / deny=red / reject=orange→warning / limit=blue→info（PageSpec 第 3 节） */
 export type FirewallRuleAction = 'allow' | 'deny' | 'reject' | 'limit'
-export const FIREWALL_RULE_ACTION: Record<FirewallRuleAction, DictItem> = {
+export const FIREWALL_RULE_ACTION: Record<FirewallRuleAction, DictItem> = localized({
   allow: { label: '放行', tag: 'success' },
   deny: { label: '丢弃', tag: 'error' },
   reject: { label: '拒绝', tag: 'warning' },
   limit: { label: '限速放行', tag: 'info' }
-}
+})
 
 /** firewall_rule_protocol：tcp / udp（无语义色） */
 export type FirewallRuleProtocol = 'tcp' | 'udp'
-export const FIREWALL_RULE_PROTOCOL: Record<FirewallRuleProtocol, DictItem> = {
+export const FIREWALL_RULE_PROTOCOL: Record<FirewallRuleProtocol, DictItem> = localized({
   tcp: { label: 'TCP', tag: 'default' },
   udp: { label: 'UDP', tag: 'default' }
-}
+})
 
 /** listen_port_state：allowed_by_rule=green / no_allow_rule=orange→warning（PageSpec 第 3 节；风险行另加橙底高亮 4.4） */
 export type ListenPortState = 'allowed_by_rule' | 'no_allow_rule'
-export const LISTEN_PORT_STATE: Record<ListenPortState, DictItem> = {
+export const LISTEN_PORT_STATE: Record<ListenPortState, DictItem> = localized({
   allowed_by_rule: { label: '已被规则放行', tag: 'success' },
   no_allow_rule: { label: '无放行规则', tag: 'warning' }
-}
+})
 
 /** ---- terminal 字典（api-terminal.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
@@ -369,7 +396,7 @@ export type TerminalEndReason =
   | 'network_error'
   | 'protocol_error'
   | 'target_gone'
-export const TERMINAL_END_REASON: Record<TerminalEndReason, DictItem> = {
+export const TERMINAL_END_REASON: Record<TerminalEndReason, DictItem> = localized({
   self_close: { label: '会话已关闭', tag: 'default' },
   idle_timeout: { label: '会话因 30 分钟无操作已自动断开（服务端持续输出不重置计时）', tag: 'warning' },
   hard_limit: { label: '会话已达最长 8 小时上限被断开，如需继续请新建会话', tag: 'warning' },
@@ -377,7 +404,7 @@ export const TERMINAL_END_REASON: Record<TerminalEndReason, DictItem> = {
   network_error: { label: '连接中断（网络异常或浏览器休眠）', tag: 'error' },
   protocol_error: { label: '连接因协议异常被断开', tag: 'error' },
   target_gone: { label: '容器已停止、重启或已删除，终端已断开', tag: 'warning' }
-}
+})
 
 /**
  * terminal_identity_source：panel_run_user / specified_system_user + v1.3 增补 container_exec（已入池）。
@@ -385,11 +412,11 @@ export const TERMINAL_END_REASON: Record<TerminalEndReason, DictItem> = {
  * PageSpec 第 5 节——对话框为显式两 radio，不遍历本字典）。
  */
 export type TerminalIdentitySource = 'panel_run_user' | 'specified_system_user' | 'container_exec'
-export const TERMINAL_IDENTITY_SOURCE: Record<TerminalIdentitySource, DictItem> = {
+export const TERMINAL_IDENTITY_SOURCE: Record<TerminalIdentitySource, DictItem> = localized({
   panel_run_user: { label: '默认身份（面板运行用户，通常 root）', tag: 'default' },
   specified_system_user: { label: '指定系统用户', tag: 'default' },
   container_exec: { label: '容器内终端（以容器默认用户运行）', tag: 'default' }
-}
+})
 
 /** closed 帧 reason 收窄（parseServerFrame 入库前判定；未知值不构造 closed 帧） */
 export function isTerminalEndReason(v: unknown): v is TerminalEndReason {
@@ -415,69 +442,69 @@ export function isTerminalIdentitySource(v: unknown): v is TerminalIdentitySourc
 
 /** cron_source：panel / existing（panel=blue→info 活跃管理态 / existing=gray 接管存量中性，D-02） */
 export type CronSource = 'panel' | 'existing'
-export const CRON_SOURCE: Record<CronSource, DictItem> = {
+export const CRON_SOURCE: Record<CronSource, DictItem> = localized({
   panel: { label: '面板创建', tag: 'info' },
   existing: { label: '系统既有', tag: 'default' }
-}
+})
 
 /** backup_source_type：site_dir / database（site_dir=green 就近稳定 / database=blue→info） */
 export type BackupSourceType = 'site_dir' | 'database'
-export const BACKUP_SOURCE_TYPE: Record<BackupSourceType, DictItem> = {
+export const BACKUP_SOURCE_TYPE: Record<BackupSourceType, DictItem> = localized({
   site_dir: { label: '站点目录', tag: 'success' },
   database: { label: '数据库', tag: 'info' }
-}
+})
 
 /** backup_target_type：local / rsync / s3 */
 export type BackupTargetType = 'local' | 'rsync' | 's3'
-export const BACKUP_TARGET_TYPE: Record<BackupTargetType, DictItem> = {
+export const BACKUP_TARGET_TYPE: Record<BackupTargetType, DictItem> = localized({
   local: { label: '本地目录', tag: 'success' },
   rsync: { label: 'rsync 远程', tag: 'info' },
   s3: { label: '对象存储', tag: 'warning' }
-}
+})
 
 /** backup_trigger：cron / manual（cron=gray 系统常态 / manual=blue→info 即时动作态） */
 export type BackupTrigger = 'cron' | 'manual'
-export const BACKUP_TRIGGER: Record<BackupTrigger, DictItem> = {
+export const BACKUP_TRIGGER: Record<BackupTrigger, DictItem> = localized({
   cron: { label: '定时触发', tag: 'default' },
   manual: { label: '手动触发', tag: 'info' }
-}
+})
 
 /** backup_run_status：running / success / failure（running=blue→info 附 loading / success=green / failure=red，ADR-016） */
 export type BackupRunStatus = 'running' | 'success' | 'failure'
-export const BACKUP_RUN_STATUS: Record<BackupRunStatus, DictItem> = {
+export const BACKUP_RUN_STATUS: Record<BackupRunStatus, DictItem> = localized({
   running: { label: '执行中', tag: 'info' },
   success: { label: '成功', tag: 'success' },
   failure: { label: '失败', tag: 'error' }
-}
+})
 
 /** ---- docker-mgmt 字典（api-docker-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** container_status：running / stopped / paused（running=green / paused=orange / stopped=gray） */
 export type ContainerStatus = 'running' | 'stopped' | 'paused'
-export const CONTAINER_STATUS: Record<ContainerStatus, DictItem> = {
+export const CONTAINER_STATUS: Record<ContainerStatus, DictItem> = localized({
   running: { label: '运行中', tag: 'success' },
   stopped: { label: '已停止', tag: 'default' },
   paused: { label: '已暂停', tag: 'warning' }
-}
+})
 
 /** container 六动作标识（supportedActions 服务端权威面的值域，api D-02/D-04；中文文案见 types/docker.ts） */
 export type ContainerAction = 'start' | 'stop' | 'restart' | 'pause' | 'unpause' | 'delete'
 
 /** docker_daemon_state：available / unavailable（available=green「已接管」/ unavailable=orange 引导态，D-01） */
 export type DockerDaemonState = 'available' | 'unavailable'
-export const DOCKER_DAEMON_STATE: Record<DockerDaemonState, DictItem> = {
+export const DOCKER_DAEMON_STATE: Record<DockerDaemonState, DictItem> = localized({
   available: { label: '已接管 Docker', tag: 'success' },
   unavailable: { label: 'Docker 不可用', tag: 'warning' }
-}
+})
 
 /** compose_action：up / down / restart / logs（操作集权威口径——操作列按钮组渲染依据；非 dict 组件用途，无语义色） */
 export type ComposeAction = 'up' | 'down' | 'restart' | 'logs'
-export const COMPOSE_ACTION: Record<ComposeAction, DictItem> = {
+export const COMPOSE_ACTION: Record<ComposeAction, DictItem> = localized({
   up: { label: 'up', tag: 'default' },
   down: { label: 'down', tag: 'default' },
   restart: { label: 'restart', tag: 'default' },
   logs: { label: '日志', tag: 'default' }
-}
+})
 
 /** WS end 帧 reason 收窄（帧文本入库前判定；未知值不构造 end 帧由调用方按协议违规收口） */
 export function isDockerLogEndReason(v: unknown): v is DockerLogEndReason {
@@ -501,13 +528,13 @@ export type DockerLogEndReason =
   | 'project_gone'
   | 'locate_failed'
   | 'daemon_lost'
-export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = {
+export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = localized({
   container_removed: { label: '容器已删除，日志流结束', tag: 'info' },
   container_stopped: { label: '容器已停止，日志流结束', tag: 'info' },
   project_gone: { label: '项目已不存在，日志流结束', tag: 'info' },
   locate_failed: { label: '工作目录或配置文件缺失，日志流结束', tag: 'info' },
   daemon_lost: { label: 'daemon 连接中断', tag: 'error' }
-}
+})
 
 /**
  * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.6 §3.4
@@ -517,7 +544,7 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = {
  * auditActionLabel 行）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
  * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
-export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = {
+export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRecord({
   // account-auth（20）
   account_locked: '锁定账户',
   account_unlocked: '解除账户锁定',
@@ -708,7 +735,7 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = {
   firewall_service_rule_deleted: '删除服务规则',
   firewall_zone_default_changed: '切换默认区域',
   firewall_zone_interface_changed: '调整网卡所属区域'
-}
+})
 
 export const AUDIT_ACTION_CODES: readonly string[] = Object.keys(AUDIT_ACTION_TEXT)
 
@@ -731,11 +758,11 @@ export type IconComponent = Component
 
 /** dns_provider（v2.0 ⚠️A20/Gate 1 改判）：Cloudflare/阿里云 DNS/腾讯云 DNSPod */
 export type DnsProvider = 'cloudflare' | 'aliyun' | 'dnspod'
-export const DNS_PROVIDER: Record<DnsProvider, DictItem> = {
+export const DNS_PROVIDER: Record<DnsProvider, DictItem> = localized({
   cloudflare: { label: 'Cloudflare', tag: 'info' },
   aliyun: { label: '阿里云 DNS', tag: 'info' },
   dnspod: { label: '腾讯云 DNSPod', tag: 'info' }
-}
+})
 
 /** env_type（env-mgmt v1.3 ⚠️A1/A16）：八环境目录（v1.1 +mongodb；v1.3 +node〔Node.js LTS，db-tools 轮 W2 同步〕；与池/DDL CHECK/api 四方 S8 同值） */
 /** env_type（env-mgmt v1.3 ⚠️A1/A16/A18）：九环境目录（v1.1 +mongodb；v1.3 +node〔Node.js LTS，db-tools 轮 W2 同步〕；v1.5 +python〔发行版仓库包，app-mgmt 轮同步〕；与池/DDL CHECK/api 五方 S8 同值） */
@@ -750,7 +777,7 @@ export type EnvType =
   | 'node'
   | 'python'
   | 'postgresql'
-export const ENV_TYPE: Record<EnvType, DictItem> = {
+export const ENV_TYPE: Record<EnvType, DictItem> = localized({
   nginx: { label: 'nginx', tag: 'default' },
   apache: { label: 'Apache', tag: 'default' },
   docker: { label: 'Docker', tag: 'default' },
@@ -761,136 +788,142 @@ export const ENV_TYPE: Record<EnvType, DictItem> = {
   node: { label: 'Node.js', tag: 'default' },
   python: { label: 'Python', tag: 'default' },
   postgresql: { label: 'PostgreSQL', tag: 'default' }
-}
+})
 
 /** env_task_action（⚠️A3/A5）：install=首装、upgrade=已装再装（升级幂等）、uninstall */
 export type EnvTaskAction = 'install' | 'upgrade' | 'uninstall'
-export const ENV_TASK_ACTION: Record<EnvTaskAction, DictItem> = {
+export const ENV_TASK_ACTION: Record<EnvTaskAction, DictItem> = localized({
   install: { label: '安装', tag: 'info' },
   upgrade: { label: '升级', tag: 'info' },
   uninstall: { label: '卸载', tag: 'warning' }
-}
+})
 
 /** env_task_status（⚠️A3 四态机）：pending gray/running blue/succeeded green/failed red */
 export type EnvTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed'
-export const ENV_TASK_STATUS: Record<EnvTaskStatus, DictItem> = {
+export const ENV_TASK_STATUS: Record<EnvTaskStatus, DictItem> = localized({
   pending: { label: '等待中', tag: 'default' },
   running: { label: '执行中', tag: 'info' },
   succeeded: { label: '成功', tag: 'success' },
   failed: { label: '失败', tag: 'error' }
-}
+})
 
 /** package_manager_family（⚠️A2 探测结论）：通道不可用=null 呈现 */
 export type PackageManagerFamily = 'apt' | 'dnf' | 'yum'
-export const PACKAGE_MANAGER_FAMILY: Record<PackageManagerFamily, DictItem> = {
+export const PACKAGE_MANAGER_FAMILY: Record<PackageManagerFamily, DictItem> = localized({
   apt: { label: 'apt', tag: 'success' },
   dnf: { label: 'dnf', tag: 'success' },
   yum: { label: 'yum', tag: 'success' }
-}
+})
 
 /** package_manager（v1.9 入池）：npm / bun / pnpm / pip / distro——「包与扩展」页签的包管理器
  *  通道；distro 显示名「系统包管理器」，实际族（apt/dnf/yum）另取环境列表 channel.family */
 export type PackageManager = 'npm' | 'bun' | 'pnpm' | 'pip' | 'distro'
-export const PACKAGE_MANAGER: Record<PackageManager, DictItem> = {
+export const PACKAGE_MANAGER: Record<PackageManager, DictItem> = localized({
   npm: { label: 'npm', tag: 'default' },
   bun: { label: 'bun', tag: 'default' },
   pnpm: { label: 'pnpm', tag: 'default' },
   pip: { label: 'pip', tag: 'default' },
   distro: { label: '系统包管理器', tag: 'default' }
-}
+})
 
 /** 包任务的动作显示名（取值域复用 env_task_action，不另立枚举——v1.9）：
  *  install=「安装包」/ upgrade=「升级包」/ uninstall=「卸载包」 */
-export const ENV_PACKAGE_TASK_ACTION: Record<EnvTaskAction, DictItem> = {
+export const ENV_PACKAGE_TASK_ACTION: Record<EnvTaskAction, DictItem> = localized({
   install: { label: '安装包', tag: 'info' },
   upgrade: { label: '升级包', tag: 'info' },
   uninstall: { label: '卸载包', tag: 'warning' }
-}
+})
 
 /** ---- db-tools 字典（api-db-tools.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec db-tools 第 3 节颜色方案） ---- */
 
 /** db_tool_type：phpmyadmin / mongo_express（D2 定稿，与池/api 三方 S8 同值；工具卡片标识与任务筛选） */
 export type DbToolType = 'phpmyadmin' | 'mongo_express'
-export const DB_TOOL_TYPE: Record<DbToolType, DictItem> = {
+export const DB_TOOL_TYPE: Record<DbToolType, DictItem> = localized({
   phpmyadmin: { label: 'phpMyAdmin', tag: 'default' },
   mongo_express: { label: 'mongo-express', tag: 'default' }
-}
+})
 
 /** db_tool_task_action：install / upgrade / uninstall（任务动作 Tag，Drawer） */
 export type DbToolTaskAction = 'install' | 'upgrade' | 'uninstall'
-export const DB_TOOL_TASK_ACTION: Record<DbToolTaskAction, DictItem> = {
+export const DB_TOOL_TASK_ACTION: Record<DbToolTaskAction, DictItem> = localized({
   install: { label: '安装', tag: 'info' },
   upgrade: { label: '升级', tag: 'info' },
   uninstall: { label: '卸载', tag: 'warning' }
-}
+})
 
 /** db_tool_task_status：pending / running / succeeded / failed（四态机 D-04；pending gray/running blue/succeeded green/failed red） */
 export type DbToolTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed'
-export const DB_TOOL_TASK_STATUS: Record<DbToolTaskStatus, DictItem> = {
+export const DB_TOOL_TASK_STATUS: Record<DbToolTaskStatus, DictItem> = localized({
   pending: { label: '等待中', tag: 'default' },
   running: { label: '执行中', tag: 'info' },
   succeeded: { label: '成功', tag: 'success' },
   failed: { label: '失败', tag: 'error' }
-}
+})
 
 /** bootstrap_status（v1.2 安装后配置就绪，⚠️A14 独立结果维度）：succeeded green/
  * failed orange（包已装故非红）/skipped gray；NULL=无引导步骤非枚举值不渲染。
  * 与 env_task_status 独立——任务 status 仍包操作四态，引导失败不改 succeeded。 */
 export type BootstrapStatus = 'succeeded' | 'failed' | 'skipped'
-export const BOOTSTRAP_STATUS: Record<BootstrapStatus, DictItem> = {
-  succeeded: { label: '已就绪', tag: 'success' },
-  failed: { label: '引导失败', tag: 'warning' },
-  skipped: { label: '跳过', tag: 'default' }
-}
+export const BOOTSTRAP_STATUS: Record<BootstrapStatus, DictItem> = localized(
+  {
+    succeeded: { label: '已就绪', tag: 'success' },
+    failed: { label: '引导失败', tag: 'warning' },
+    skipped: { label: '跳过', tag: 'default' }
+  },
+  { skipped: 'status' }
+)
 
 /** app_task_action（app-mgmt D2 定稿 ⚠️A3）：创建/依赖安装/删除；服务操作为瞬时命令不占任务通道 */
 export type AppTaskAction = 'create' | 'deps_install' | 'delete'
-export const APP_TASK_ACTION: Record<AppTaskAction, DictItem> = {
+export const APP_TASK_ACTION: Record<AppTaskAction, DictItem> = localized({
   create: { label: '创建应用', tag: 'info' },
   deps_install: { label: '安装依赖', tag: 'info' },
   delete: { label: '删除应用', tag: 'warning' }
-}
+})
 
 /** app_task_status（app-mgmt D2 定稿 ⚠️A3 四态机，与 env_task_status 同构）：pending gray/running blue/succeeded green/failed red */
 export type AppTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed'
-export const APP_TASK_STATUS: Record<AppTaskStatus, DictItem> = {
+export const APP_TASK_STATUS: Record<AppTaskStatus, DictItem> = localized({
   pending: { label: '等待中', tag: 'default' },
   running: { label: '执行中', tag: 'info' },
   succeeded: { label: '成功', tag: 'success' },
   failed: { label: '失败', tag: 'error' }
-}
+})
 
 /** app_start_mode（ADR-033 四值）：Python=FastAPI 预设（venv 内 uvicorn 模板）/自定义命令（venv 内相对路径白名单）；
  *  Node=启动文件（项目内相对路径）/npm 脚本（npm run <脚本名>）。容器运行已下线（归容器管理「应用」页签）。 */
 export type AppStartMode = 'preset_fastapi' | 'custom' | 'node_file' | 'npm_script'
-export const APP_START_MODE: Record<AppStartMode, DictItem> = {
+export const APP_START_MODE: Record<AppStartMode, DictItem> = localized({
   preset_fastapi: { label: 'FastAPI 预设', tag: 'info' },
   custom: { label: '自定义命令', tag: 'default' },
   node_file: { label: '启动文件', tag: 'info' },
   npm_script: { label: 'npm 脚本', tag: 'default' }
-}
+})
 
 /** app_runtime（ADR-033）：Python 项目（venv + 系统服务）/ Node 项目（PM2 托管） */
 export type AppRuntime = 'python' | 'node'
-export const APP_RUNTIME: Record<AppRuntime, DictItem> = {
+export const APP_RUNTIME: Record<AppRuntime, DictItem> = localized({
   python: { label: 'Python', tag: 'info' },
   node: { label: 'Node', tag: 'default' }
-}
+})
 
 /** app_health_status（v0.7 C6，api-app-mgmt v1.6 D-19/D-20，与池/api/前端三方 S8 同值）：
  *  健康结论三态——unknown 含「未配置」与「尚未检查」两种情形（tooltip 说明）；
  *  结论为后台探测循环的内存结果，面板只检查不处置。 */
 export type AppHealthStatus = 'healthy' | 'unhealthy' | 'unknown'
-export const APP_HEALTH_STATUS: Record<AppHealthStatus, DictItem> = {
-  healthy: { label: '健康', tag: 'success' },
-  unhealthy: { label: '异常', tag: 'error' },
-  unknown: { label: '未知', tag: 'default' }
-}
+export const APP_HEALTH_STATUS: Record<AppHealthStatus, DictItem> = localized(
+  {
+    healthy: { label: '健康', tag: 'success' },
+    unhealthy: { label: '异常', tag: 'error' },
+    unknown: { label: '未知', tag: 'default' }
+  },
+  { healthy: 'status', unhealthy: 'status' }
+)
 
 /** docker_app_state（ADR-033）：面板应用实况聚合状态（非状态机，零持久化） */
 export type DockerAppState = 'running' | 'stopped' | 'partial'
-export const DOCKER_APP_STATE: Record<DockerAppState, DictItem> = {
+export const DOCKER_APP_STATE: Record<DockerAppState, DictItem> = localized({
   running: { label: '运行中', tag: 'success' },
   stopped: { label: '已停止', tag: 'default' },
   partial: { label: '部分运行', tag: 'warning' }
-}
+})

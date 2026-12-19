@@ -15,6 +15,7 @@ import { NButton, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import { jobDelete, jobTrigger } from '@/api/cron'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useCronStore } from '@/stores/cron'
 import { CRON_SOURCE, dictItem } from '@/types/enums'
@@ -60,7 +61,7 @@ async function onDelete(row: CronJobItem): Promise<void> {
   store.setInFlight(key)
   try {
     await jobDelete({ jobKey: row.jobKey })
-    message.success('任务已删除')
+    message.success(t('任务已删除'))
     await store.loadJobs() // crontab 实况已变（第 2 节纪律）
   } catch (e) {
     if (e instanceof ApiError && e.is('CB_003')) {
@@ -89,22 +90,22 @@ function renderExprCell(expr: string, description: unknown) {
 
 const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
   const base: DataTableColumns<CronJobItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '表达式',
+      title: t('表达式'),
       key: 'expr',
       width: 220,
       render: (row) => renderExprCell(row.expr, row.description)
     },
     {
-      title: '命令',
+      title: t('命令'),
       key: 'command',
       width: 320,
       ellipsis: { tooltip: true },
       render: (row) => h('span', { class: 'mono' }, row.command) // 完整内容悬停可见
     },
     {
-      title: '备注',
+      title: t('备注'),
       key: 'remark',
       width: 160,
       render: (row) =>
@@ -113,7 +114,7 @@ const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
           : row.remark
     },
     {
-      title: '来源',
+      title: t('来源'),
       key: 'source',
       width: 100,
       render: (row) => dictTag(CRON_SOURCE, row.source)
@@ -121,7 +122,7 @@ const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 200,
       fixed: 'right',
@@ -140,7 +141,7 @@ const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
               disabled: rowBusy,
               onClick: () => store.openJobForm(row)
             },
-            { default: () => '编辑' }
+            { default: () => t('编辑') }
           ),
           h(
             NPopconfirm,
@@ -161,12 +162,12 @@ const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
                           loading: triggerInFlight,
                           disabled: rowBusy && !triggerInFlight
                         },
-                        { default: () => '手动触发' }
+                        { default: () => t('手动触发') }
                       ),
-                    default: () => '执行中，最长等待 120 秒'
+                    default: () => t('执行中，最长等待 120 秒')
                   }
                 ),
-              default: () => '由面板立即代为执行一次？最长等待 120 秒。'
+              default: () => t('由面板立即代为执行一次？最长等待 120 秒。')
             }
           ),
           h(
@@ -183,9 +184,9 @@ const jobColumns = computed<DataTableColumns<CronJobItem>>(() => {
                     loading: delInFlight,
                     disabled: rowBusy && !delInFlight
                   },
-                  { default: () => '删除' }
+                  { default: () => t('删除') }
                 ),
-              default: () => '确认从 root crontab 删除该任务？同步移除面板标记注释。'
+              default: () => t('确认从 root crontab 删除该任务？同步移除面板标记注释。')
             }
           )
         ])
@@ -205,25 +206,29 @@ function jobRowKey(row: CronJobItem): string {
 /** ---- Tab 1 系统预置位分区（4.1.4 只读；api D-02 文件粒度） ---- */
 
 /** 预置位文件条目表（表达式/命令两列，全部文件共用；表达式下同样显示人话） */
-const sysEntryColumns: DataTableColumns<CronDFileEntry> = [
+const sysEntryColumns = computed<DataTableColumns<CronDFileEntry>>(() => [
   {
-    title: '表达式',
+    title: t('表达式'),
     key: 'expr',
     width: 220,
     render: (row) => renderExprCell(row.expr, row.description)
   },
-  { title: '命令', key: 'command', render: (row) => h('span', { class: 'mono' }, row.command) }
-]
+  { title: t('命令'), key: 'command', render: (row) => h('span', { class: 'mono' }, row.command) }
+])
 
 /** 表格上方灰字（4.1.1：面板外修改自动反映） */
-const jobCountText = computed(() => `共 ${store.jobItems.length} 条任务 · 面板外修改自动反映`)
+const jobCountText = computed(() =>
+  t('共 {count} 条任务 · 面板外修改自动反映', { count: store.jobItems.length })
+)
 
 /** ---- Tab 2 执行日志（4.1.5） ---- */
 
-const lineOptions: SelectOption[] = [50, 100, 200, 500, 1000].map((n) => ({
-  label: `${n} 行`,
-  value: n
-}))
+const lineOptions = computed<SelectOption[]>(() =>
+  [50, 100, 200, 500, 1000].map((n) => ({
+    label: t('{n} 行', { n }),
+    value: n
+  }))
+)
 
 const logEmpty = computed(() => store.logTailText !== null && store.logTailText.trim() === '')
 
@@ -243,7 +248,7 @@ onUnmounted(() => {
     <n-card size="small">
       <n-tabs v-model:value="activeTab" type="line">
         <!-- Tab 1 计划任务（4.1.1 工具条 + 4.1.2 表格 + 4.1.4 预置位分区） -->
-        <n-tab-pane name="jobs" tab="计划任务">
+        <n-tab-pane name="jobs" :tab="t('计划任务')">
           <div class="controls-row">
             <!-- 新建入口 admin 专属（readonly 负空间：按钮不渲染）；在途互斥期间禁用 -->
             <n-button
@@ -252,9 +257,9 @@ onUnmounted(() => {
               :disabled="store.hasInFlight"
               @click="store.openJobForm(null)"
             >
-              新建任务
+              {{ t('新建任务') }}
             </n-button>
-            <n-button :loading="store.jobLoading" @click="store.loadJobs()">刷新</n-button>
+            <n-button :loading="store.jobLoading" @click="store.loadJobs()">{{ t('刷新') }}</n-button>
           </div>
           <div class="meta">{{ jobCountText }}</div>
           <n-data-table
@@ -265,7 +270,7 @@ onUnmounted(() => {
             :row-key="jobRowKey"
           >
             <template #empty>
-              <n-empty description="root crontab 无任务" class="empty" />
+              <n-empty :description="t('root crontab 无任务')" class="empty" />
             </template>
           </n-data-table>
 
@@ -273,8 +278,8 @@ onUnmounted(() => {
           <n-collapse class="sys-collapse">
             <n-collapse-item name="system">
               <template #header>
-                系统预置任务（只读）
-                <span class="meta header-meta">系统预置位仅展示，不提供写操作</span>
+                {{ t('系统预置任务（只读）') }}
+                <span class="meta header-meta">{{ t('系统预置位仅展示，不提供写操作') }}</span>
               </template>
               <template v-if="store.systemEntries !== null">
                 <div
@@ -303,7 +308,7 @@ onUnmounted(() => {
                     store.systemEntries.cronDFiles.length === 0 &&
                     store.systemEntries.cronDirs.length === 0
                   "
-                  description="无系统预置任务"
+                  :description="t('无系统预置任务')"
                   class="empty"
                 />
               </template>
@@ -312,7 +317,7 @@ onUnmounted(() => {
         </n-tab-pane>
 
         <!-- Tab 2 执行日志（4.1.5：text/plain 原文等宽呈现） -->
-        <n-tab-pane name="log" tab="执行日志">
+        <n-tab-pane name="log" :tab="t('执行日志')">
           <div class="controls-row">
             <n-select
               :value="store.logLines"
@@ -320,11 +325,11 @@ onUnmounted(() => {
               class="ctrl-lines"
               @update:value="(v: number) => store.setLogLines(v)"
             />
-            <n-button :loading="store.logLoading" @click="store.loadLogTail()">刷新</n-button>
+            <n-button :loading="store.logLoading" @click="store.loadLogTail()">{{ t('刷新') }}</n-button>
           </div>
-          <div class="meta">来源：系统 cron 服务日志（按发行版自动适配）</div>
+          <div class="meta">{{ t('来源：系统 cron 服务日志（按发行版自动适配）') }}</div>
           <n-spin v-if="store.logLoading && store.logTailText === null" size="small" class="log-spin" />
-          <n-empty v-else-if="logEmpty" description="暂无 cron 执行日志" class="empty" />
+          <n-empty v-else-if="logEmpty" :description="t('暂无 cron 执行日志')" class="empty" />
           <pre v-else-if="store.logTailText !== null" class="log-output mono">{{ store.logTailText }}</pre>
         </n-tab-pane>
       </n-tabs>

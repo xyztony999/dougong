@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
-import { appearanceGet, appearanceUpdate } from '@/api/panel'
-import { isThemeChoice, setThemeChoice, themeChoice } from '@/appearance'
+import { appearanceGet, appearanceUpdate, languageGet, languageUpdate } from '@/api/panel'
+import {
+  DEFAULT_PALETTE,
+  isPalette,
+  isThemeChoice,
+  paletteChoice,
+  setPaletteChoice,
+  setThemeChoice,
+  themeChoice
+} from '@/appearance'
+import { currentLang, isLang, setLang, t } from '@/i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { NIcon } from 'naive-ui'
@@ -60,7 +69,7 @@ const logoSrc = withBase('/favicon.svg')
 
 /** 切换超过这么久还没完成才显示「正在加载页面…」（缓存命中的切换几十毫秒就完成，不该闪一下）。 */
 const NAV_SLOW_AFTER_MS = 200
-const navLoadingText = NAV_TEXT.loading
+const navLoadingText = computed(() => NAV_TEXT.loading)
 
 function renderIcon(icon: Component): () => ReturnType<typeof h> {
   return () => h(NIcon, null, { default: () => h(icon) })
@@ -137,7 +146,8 @@ function toMenuOptions(items: PanelMenuItem[]): MenuOption[] {
     .sort((a, b) => a.order - b.order)
     .map((it) => {
       const option: MenuOption = {
-        label: it.title,
+        // 菜单接口仍下发中文 title（不改接口）；侧栏按当前界面语言翻译显示
+        label: t(it.title),
         key: it.path !== '' ? it.path : it.key,
         icon: renderIcon(resolveIcon(it.icon))
       }
@@ -158,8 +168,8 @@ const siderCollapsed = ref(false)
 /** 顶栏标题（D-P18）：路由 meta.title 优先；兜底按当前 path 在菜单树（含分组
  * children 遍历）中取 title；再兜底「斗拱面板」。 */
 const headerTitle = computed<string>(() => {
-  const t = route.meta.title
-  if (typeof t === 'string' && t !== '') return t
+  const metaTitle = route.meta.title
+  if (typeof metaTitle === 'string' && metaTitle !== '') return metaTitle
   const path = route.path
   const find = (items: PanelMenuItem[]): string | null => {
     for (const it of items) {
@@ -173,6 +183,8 @@ const headerTitle = computed<string>(() => {
   }
   return find(panelStore.menuItems) ?? '斗拱面板'
 })
+/** 顶栏标题按当前界面语言翻译（meta.title / 菜单 title 均为中文原文） */
+const headerTitleText = computed(() => t(headerTitle.value))
 
 /**
  * 顶栏面包屑（database-mgmt PageSpec v1.4 7.2，F5——panel-core S-09-01 能力消费）：
@@ -184,35 +196,91 @@ function onCrumbClick(crumb: DbCrumb): void {
   if (crumb.path !== null) void router.push(crumb.path)
 }
 
-const themeOptions = [
-  { label: '跟随系统', value: 'system' },
-  { label: '浅色', value: 'light' },
-  { label: '深色', value: 'dark' }
-]
+const themeOptions = computed(() => [
+  { label: t('跟随系统'), value: 'system' },
+  { label: t('浅色'), value: 'light' },
+  { label: t('深色'), value: 'dark' }
+])
+
+const paletteOptions = computed(() => [
+  { label: t('木构 · 暖调'), value: 'wood' },
+  { label: t('靛蓝 · 冷调'), value: 'indigo' },
+  { label: t('明亮 · 青绿'), value: 'bright' }
+])
+
+const langOptions = computed(() => [
+  { label: t('简体中文'), value: 'zh-CN' },
+  { label: t('English'), value: 'en-US' }
+])
 
 async function onThemePick(value: string): Promise<void> {
-  if (!isThemeChoice(value)) return
+  if (!isThemeChoice(value) || value === themeChoice.value) return
   setThemeChoice(value)
   try {
-    await appearanceUpdate(value)
+    await appearanceUpdate({ theme: value })
   } catch {
-    message.warning('外观没有保存到账号，这台浏览器上仍然有效')
+    message.warning(t('外观没有保存到账号，这台浏览器上仍然有效'))
+  }
+}
+
+async function onPalettePick(value: string): Promise<void> {
+  if (!isPalette(value) || value === paletteChoice.value) return
+  setPaletteChoice(value)
+  try {
+    await appearanceUpdate({ palette: value })
+  } catch {
+    message.warning(t('外观没有保存到账号，这台浏览器上仍然有效'))
+  }
+}
+
+const langSaving = ref(false)
+
+async function onLangPick(value: string): Promise<void> {
+  if (!isLang(value) || value === currentLang.value) return
+  langSaving.value = true
+  try {
+    const saved = await languageUpdate(value)
+    if (isLang(saved.lang)) setLang(saved.lang)
+    message.success(t('已保存'))
+  } catch {
+    message.warning(t('界面语言没有保存到账号，界面仍保持原语言'))
+  } finally {
+    langSaving.value = false
   }
 }
 
 /** 布局每次挂载重新拉取（登出换角色登录后不残留上一角色菜单） */
 onMounted(() => {
   void panelStore.loadMenu()
+  // 外观偏好（明暗模式 + 配色主题）：有效值生效；无记录时把本地兜底选择补存到账号
   void (async () => {
     try {
       const saved = await appearanceGet()
-      if (saved.explicit && isThemeChoice(saved.theme)) {
-        setThemeChoice(saved.theme)
-        return
+      try {
+        if (saved.explicit && isThemeChoice(saved.theme)) setThemeChoice(saved.theme)
+        else if (themeChoice.value !== 'system') await appearanceUpdate({ theme: themeChoice.value })
+      } catch {
+        // 明暗同步失败时继续用这台浏览器上的选择
       }
-      if (themeChoice.value !== 'system') await appearanceUpdate(themeChoice.value)
+      try {
+        if (saved.paletteExplicit && isPalette(saved.palette)) setPaletteChoice(saved.palette)
+        else if (paletteChoice.value !== DEFAULT_PALETTE) await appearanceUpdate({ palette: paletteChoice.value })
+        else setPaletteChoice(DEFAULT_PALETTE)
+      } catch {
+        // 配色主题同步失败时继续用这台浏览器上的选择
+      }
     } catch {
       // 账号同步失败时继续用这台浏览器上的选择
+    }
+  })()
+  // 账号界面语言偏好：返回的 lang 即有效值（explicit=false 时即面板默认语言）；default 供登出回落
+  void (async () => {
+    try {
+      const saved = await languageGet()
+      if (isLang(saved.default)) authStore.setPanelDefaultLang(saved.default)
+      if (isLang(saved.lang)) setLang(saved.lang)
+    } catch {
+      // 保留 initCheck 得到的未登录页默认语言
     }
   })()
 })
@@ -263,7 +331,7 @@ async function onLogout(): Promise<void> {
   } finally {
     logoutLoading.value = false
     authStore.reset()
-    if (success) message.success('已退出登录')
+    if (success) message.success(t('已退出登录'))
     void router.replace('/login')
   }
 }
@@ -282,13 +350,13 @@ async function onLogout(): Promise<void> {
         v-model:collapsed="siderCollapsed"
       >
         <div class="brand" :class="{ 'brand-collapsed': siderCollapsed }">
-          <img class="brand-logo" :src="logoSrc" alt="斗拱 Dougong" />
-          <span v-show="!siderCollapsed">斗拱面板</span>
+          <img class="brand-logo" :src="logoSrc" :alt="t('斗拱 Dougong')" />
+          <span v-show="!siderCollapsed">{{ t('斗拱面板') }}</span>
         </div>
         <n-spin v-if="panelStore.menuLoading" size="small" class="menu-state" />
         <div v-else-if="panelStore.menuError" class="menu-state menu-error">
-          <span>菜单加载失败</span>
-          <n-button size="tiny" @click="retryMenu">重试</n-button>
+          <span>{{ t('菜单加载失败') }}</span>
+          <n-button size="tiny" @click="retryMenu">{{ t('重试') }}</n-button>
         </div>
         <div v-else ref="menuRoot" class="menu-root">
           <n-menu
@@ -316,7 +384,7 @@ async function onLogout(): Promise<void> {
                 {{ crumb.label }}
               </n-breadcrumb-item>
             </n-breadcrumb>
-            <span v-else class="header-title">{{ headerTitle }}</span>
+            <span v-else class="header-title">{{ headerTitleText }}</span>
             <!-- 页面切换超过 200ms 仍未完成时的加载提示（PageSpec 第 7 节 v1.3） -->
             <span v-if="navSlow" class="header-nav-loading" role="status">
               <n-spin size="small" />
@@ -331,9 +399,24 @@ async function onLogout(): Promise<void> {
               :options="themeOptions"
               @update:value="onThemePick"
             />
+            <n-select
+              class="palette-select"
+              size="small"
+              :value="paletteChoice"
+              :options="paletteOptions"
+              @update:value="onPalettePick"
+            />
+            <n-select
+              class="lang-select"
+              size="small"
+              :value="currentLang"
+              :options="langOptions"
+              :loading="langSaving"
+              @update:value="onLangPick"
+            />
             <span class="username">{{ authStore.currentUser?.username ?? '' }}</span>
             <n-tag :type="roleDict.tag" size="small">{{ roleDict.label }}</n-tag>
-            <n-button size="small" :loading="logoutLoading" @click="onLogout">登出</n-button>
+            <n-button size="small" :loading="logoutLoading" @click="onLogout">{{ t('登出') }}</n-button>
           </div>
         </n-layout-header>
         <n-layout-content class="content" :native-scrollbar="false">
@@ -414,6 +497,12 @@ async function onLogout(): Promise<void> {
 }
 .theme-select {
   width: 112px;
+}
+.palette-select {
+  width: 132px;
+}
+.lang-select {
+  width: 116px;
 }
 .username {
   font-size: 14px;

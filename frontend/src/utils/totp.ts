@@ -3,6 +3,7 @@
  * 随 initWizard 提交 totpSecret+totpCode；字段名与 api 4.4.4 req 对齐，Gate 1 W4 修正）。
  * 参数与 api 3.2 对齐：RFC 6238、30 秒窗口、6 位数字码（SHA1/6/30 为标准 otpauth 参数）。
  */
+import { t } from '@/i18n'
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
@@ -28,7 +29,7 @@ export function generateTotpSecret(byteLength = 20): string {
 }
 
 /** 构造 otpauth:// URI（认证器 App 扫码导入） */
-export function buildOtpauthUri(secret: string, account: string, issuer = '斗拱面板'): string {
+export function buildOtpauthUri(secret: string, account: string, issuer = t('斗拱面板')): string {
   const label = encodeURIComponent(`${issuer}:${account}`)
   const issuerParam = encodeURIComponent(issuer)
   return `otpauth://totp/${label}?secret=${secret}&issuer=${issuerParam}&algorithm=SHA1&digits=6&period=30`

@@ -13,6 +13,7 @@
  * （D-16 幂等，update 不触碰 enabled）；detail 读接口（两角色，D-15）。
  * 错误码 CB_001~009 文案逐条落 PageSpec 第 1 节错误处理行。
  */
+import { translatedRecord } from '@/i18n'
 import type { ListResult } from './api'
 import type {
   BackupRunStatus,
@@ -349,7 +350,7 @@ export interface BackupRunDownloadQuery {
  * 003/004/007=实况投影 warning+自动重拉；005=Drawer 名称字段错误；006=执行互斥 warning；
  * 008/009=下载前置校验 warning。
  */
-export const CB_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const CB_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   CB_001: '参数校验失败',
   CB_002: '表达式解析失败',
   CB_003: '该任务已不存在（可能已在面板外修改）',
@@ -359,7 +360,7 @@ export const CB_ERROR_TEXT: Readonly<Record<string, string>> = {
   CB_007: '执行记录不存在',
   CB_008: '仅成功的执行记录可下载产物',
   CB_009: '产物文件已缺失（可能在目标位置被删除），执行记录保留为历史事实'
-}
+})
 
 /** CB_002 data.errors[]（段位级错误文案串）收窄 */
 export function isStringArray(v: unknown): v is string[] {

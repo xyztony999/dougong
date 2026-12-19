@@ -7,6 +7,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
+import { t } from '@/i18n'
 import type { PanelRole } from '@/types/enums'
 import { appBasePath } from '@/utils/base'
 import { notifyError } from '@/utils/notify'
@@ -364,7 +365,7 @@ router.beforeEach(async (to) => {
   if (requiresAuth && auth.currentUser === null) {
     const probe = await auth.probeCurrent()
     if (probe !== 'ok') {
-      if (probe === 'expired') notifyError('登录已过期，请重新登录')
+      if (probe === 'expired') notifyError(t('登录已过期，请重新登录'))
       return { path: '/login', replace: true }
     }
   }
@@ -386,7 +387,7 @@ router.beforeEach(async (to) => {
       typeof rawId === 'string' && /^\d+$/.test(rawId) ? Number(rawId) : null
     const instance = instanceId === null ? null : db.findById(instanceId)
     if (instance === null) {
-      notifyError('实例档案不存在（可能已被移除），已返回实例清单')
+      notifyError(t('实例档案不存在（可能已被移除），已返回实例清单'))
       return { path: '/databases', replace: true }
     }
     const guard = to.meta.engineGuard
@@ -397,7 +398,7 @@ router.beforeEach(async (to) => {
           ? instance.engine === 'mongodb'
           : instance.engine === 'mysql' || instance.engine === 'mariadb'
     if (!engineOk) {
-      notifyError('实例引擎与页面不符（DBM_018），已返回实例清单')
+      notifyError(t('实例引擎与页面不符（DBM_018），已返回实例清单'))
       return { path: '/databases', replace: true }
     }
   }

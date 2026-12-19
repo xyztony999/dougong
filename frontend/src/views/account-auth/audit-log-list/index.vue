@@ -6,6 +6,7 @@ import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
 import { auditList, exportAuditLog } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { t } from '@/i18n'
 import type { AuditCategory } from '@/types/enums'
 import { AUDIT_ACTION_TEXT, AUDIT_CATEGORY, AUDIT_RESULT, AUDIT_SOURCE, dictItem } from '@/types/enums'
 import type { AuditFilter, AuditLogItem } from '@/types/auth'
@@ -32,8 +33,11 @@ const query = reactive({ page: 1, pageSize: 20 })
 const detailItem = ref<AuditLogItem | null>(null)
 const exporting = ref(false)
 
-const categoryOptions: SelectOption[] = (Object.keys(AUDIT_CATEGORY) as AuditCategory[]).map(
-  (value) => ({ label: AUDIT_CATEGORY[value].label, value })
+const categoryOptions = computed<SelectOption[]>(() =>
+  (Object.keys(AUDIT_CATEGORY) as AuditCategory[]).map((value) => ({
+    label: AUDIT_CATEGORY[value].label,
+    value
+  }))
 )
 
 /**
@@ -41,10 +45,12 @@ const categoryOptions: SelectOption[] = (Object.keys(AUDIT_CATEGORY) as AuditCat
  * （label=释义、value=码）；NSelect filterable+tag 支持自由输入表外码筛选——未知/新码不再
  * 因不在选项内而不可筛。
  */
-const actionOptions: SelectOption[] = Object.entries(AUDIT_ACTION_TEXT).map(([value, label]) => ({
-  label,
-  value
-}))
+const actionOptions = computed<SelectOption[]>(() =>
+  Object.entries(AUDIT_ACTION_TEXT).map(([value, label]) => ({
+    label,
+    value
+  }))
+)
 
 /** 输入按释义或动作码匹配（输入往往是码本身，而建议项显示的是释义——两边都要命中） */
 function matchActionOption(pattern: string, option: SelectOption): boolean {
@@ -69,18 +75,18 @@ function buildFilter(): AuditFilter {
   }
 }
 
-const columns: DataTableColumns<AuditLogItem> = [
-  { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+const columns = computed<DataTableColumns<AuditLogItem>>(() => [
+  { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
   {
-    title: '时间',
+    title: t('时间'),
     key: 'createdAt',
     width: 180,
     fixed: 'left',
     render: (row) => formatDateTime(row.createdAt)
   },
-  { title: '操作者', key: 'actorName', width: 120, ellipsis: { tooltip: true } },
+  { title: t('操作者'), key: 'actorName', width: 120, ellipsis: { tooltip: true } },
   {
-    title: '类别',
+    title: t('类别'),
     key: 'category',
     width: 100,
     render: (row) => {
@@ -89,7 +95,7 @@ const columns: DataTableColumns<AuditLogItem> = [
     }
   },
   {
-    title: '动作',
+    title: t('动作'),
     key: 'action',
     width: 140,
     // 动作码原值；tooltip=字典中文释义（api-account-auth.md v2.4 §3.4 170 码全量）；
@@ -108,14 +114,14 @@ const columns: DataTableColumns<AuditLogItem> = [
     }
   },
   {
-    title: '对象',
+    title: t('对象'),
     key: 'object',
     width: 180,
     ellipsis: { tooltip: true },
     render: (row) => (row.objectId !== null ? `${row.objectType}:${row.objectId}` : row.objectType)
   },
   {
-    title: '结果',
+    title: t('结果'),
     key: 'result',
     width: 90,
     render: (row) => {
@@ -124,13 +130,13 @@ const columns: DataTableColumns<AuditLogItem> = [
     }
   },
   {
-    title: '来源',
+    title: t('来源'),
     key: 'source',
     width: 90,
     render: (row) => dictItem(AUDIT_SOURCE, row.source).label
   },
   {
-    title: '详情',
+    title: t('详情'),
     key: 'detail',
     width: 80,
     render: (row) =>
@@ -146,10 +152,10 @@ const columns: DataTableColumns<AuditLogItem> = [
             detailItem.value = row
           }
         },
-        { default: () => '查看' }
+        { default: () => t('查看') }
       )
   }
-]
+])
 
 /** 排序固定 createdAt desc（API 无排序参数）；remote 分页 page 从 1 起 */
 const loadError = ref(false)
@@ -205,10 +211,10 @@ async function onExport(): Promise<void> {
   exporting.value = true
   try {
     await exportAuditLog(buildFilter())
-    message.success('导出成功，导出动作已记入审计')
+    message.success(t('导出成功，导出动作已记入审计'))
   } catch (e) {
     if (e instanceof ApiError && e.is('AUTH_012')) {
-      message.warning('导出行数超限（上限 100,000 行），请缩小时间范围后重试')
+      message.warning(t('导出行数超限（上限 100,000 行），请缩小时间范围后重试'))
     }
     // 其余错误已由拦截器统一提示
   } finally {
@@ -223,14 +229,14 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <n-card title="筛选">
+    <n-card :title="t('筛选')">
       <n-form
         label-placement="left"
         :show-feedback="false"
         inline
         @keyup.enter="onSearch"
       >
-        <n-form-item label="时间范围">
+        <n-form-item :label="t('时间范围')">
           <n-date-picker
             v-model:value="range"
             type="daterange"
@@ -238,19 +244,19 @@ onMounted(() => {
             style="width: 260px"
           />
         </n-form-item>
-        <n-form-item label="操作者">
-          <n-input v-model:value="actorName" placeholder="操作者用户名" clearable style="width: 160px" />
+        <n-form-item :label="t('操作者')">
+          <n-input v-model:value="actorName" :placeholder="t('操作者用户名')" clearable style="width: 160px" />
         </n-form-item>
-        <n-form-item label="类别">
+        <n-form-item :label="t('类别')">
           <n-select
             v-model:value="category"
             :options="categoryOptions"
             clearable
-            placeholder="全部"
+            :placeholder="t('全部')"
             style="width: 120px"
           />
         </n-form-item>
-        <n-form-item label="动作">
+        <n-form-item :label="t('动作')">
           <n-select
             v-model:value="action"
             :options="actionOptions"
@@ -258,35 +264,35 @@ onMounted(() => {
             filterable
             tag
             clearable
-            placeholder="全部"
+            :placeholder="t('全部')"
             style="width: 220px"
           />
         </n-form-item>
-        <n-form-item label="对象类型">
-          <n-input v-model:value="objectType" placeholder="如 user" clearable style="width: 140px" />
+        <n-form-item :label="t('对象类型')">
+          <n-input v-model:value="objectType" :placeholder="t('如 user')" clearable style="width: 140px" />
         </n-form-item>
-        <n-form-item label="对象标识">
-          <n-input v-model:value="objectId" placeholder="如 3" clearable style="width: 140px" />
-        </n-form-item>
-        <n-form-item>
-          <n-button type="primary" @click="onSearch">查询</n-button>
+        <n-form-item :label="t('对象标识')">
+          <n-input v-model:value="objectId" :placeholder="t('如 3')" clearable style="width: 140px" />
         </n-form-item>
         <n-form-item>
-          <n-button @click="onReset">重置</n-button>
+          <n-button type="primary" @click="onSearch">{{ t('查询') }}</n-button>
+        </n-form-item>
+        <n-form-item>
+          <n-button @click="onReset">{{ t('重置') }}</n-button>
         </n-form-item>
       </n-form>
     </n-card>
 
-    <n-card title="审计日志">
+    <n-card :title="t('审计日志')">
       <template #header-extra>
         <!-- 导出 CSV（admin only；readonly 无工具栏——负空间） -->
         <n-button v-if="authStore.isAdmin" :loading="exporting" @click="onExport">
-          导出 CSV
+          {{ t('导出 CSV') }}
         </n-button>
       </template>
-      <n-alert v-if="!loading && loadError" type="error" title="审计日志加载失败">
-        请求未成功，可重试。
-        <n-button size="small" @click="load">重试</n-button>
+      <n-alert v-if="!loading && loadError" type="error" :title="t('审计日志加载失败')">
+        {{ t('请求未成功，可重试。') }}
+        <n-button size="small" @click="load">{{ t('重试') }}</n-button>
       </n-alert>
       <n-data-table
         v-else

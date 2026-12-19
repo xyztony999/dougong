@@ -3,11 +3,15 @@
  * 容器终端预检契约常量、target_gone 断开文案按重拉清单实况细分（api D-22 四次收尾）、
  * 容器窗口六原因文案表、DK_033/034 错误文案登记与用户可见文案卫生（F-07）。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import {
+  COMPOSE_ACTION_TEXT,
+  CONTAINER_ACTION_TEXT,
   DOCKER_CONTAINER_TERMINAL_WS_PATH,
   DOCKER_TERMINAL_CLOSE_TEXT,
   DK_ERROR_TEXT,
+  daemonDetailText,
   targetGoneCloseText
 } from '@/types/docker'
 import type { DockerContainerItem } from '@/types/docker'
@@ -84,5 +88,44 @@ describe('DK_033/034 错误文案登记（PageSpec 第 1 节 v1.3）', () => {
       expect(text).not.toMatch(/[！!]/)
       expect(text).not.toMatch(/DK_\d/)
     }
+  })
+})
+
+describe('i18n：文案随当前语言切换（zh-CN 逐字不变，en-US 取字典）', () => {
+  afterEach(() => {
+    resetLang()
+  })
+
+  it('zh-CN 默认下所有文案表/函数保持中文原文', () => {
+    expect(targetGoneCloseText(null, 'a')).toBe('容器已停止、重启或已删除，终端已断开')
+    expect(DOCKER_TERMINAL_CLOSE_TEXT.self_close).toBe('命令行已退出，会话结束')
+    expect(DK_ERROR_TEXT['DK_002']).toBe('Docker daemon 不可用')
+    expect(CONTAINER_ACTION_TEXT.unpause).toBe('恢复')
+    expect(COMPOSE_ACTION_TEXT.logs).toBe('日志')
+    expect(daemonDetailText('not_installed')).toBe('未检测到已安装的 Docker')
+  })
+
+  it('en-US 下映射表（translatedRecord getter）与返回文案的函数均切换英文', () => {
+    setLang('en-US')
+    expect(targetGoneCloseText(null, 'a')).toBe('The container was stopped, restarted, or removed. Terminal disconnected')
+    expect(targetGoneCloseText([], 'gone')).toBe('The container was removed. Terminal disconnected')
+    expect(targetGoneCloseText([container('a', 'running')], 'a')).toBe(
+      'The container was restarted. Terminal disconnected'
+    )
+    expect(DOCKER_TERMINAL_CLOSE_TEXT.self_close).toBe('Shell exited. Session ended')
+    expect(DOCKER_TERMINAL_CLOSE_TEXT.panel_session_invalid).toBe(
+      'Panel login session expired. Terminal disconnected. Log in again'
+    )
+    expect(DK_ERROR_TEXT['DK_002']).toBe('Docker daemon unavailable')
+    expect(DK_ERROR_TEXT['DK_033']).toBe('No usable shell in the container; the terminal cannot be opened')
+    expect(CONTAINER_ACTION_TEXT.pause).toBe('Pause')
+    // '恢复' 与 monitor 分组键冲突（monitor 先合并为 'Recovered'），译文冲突交由主代理裁决
+    expect(CONTAINER_ACTION_TEXT.start).toBe('Start')
+    expect(CONTAINER_ACTION_TEXT.delete).toBe('Delete')
+    expect(COMPOSE_ACTION_TEXT.logs).toBe('Logs')
+    // 命令名与后端值保持原样，不随语言变化
+    expect(COMPOSE_ACTION_TEXT.up).toBe('up')
+    expect(daemonDetailText('not_installed')).toBe('No Docker installation detected')
+    expect(daemonDetailText('socket_unreachable')).toBe('daemon socket unreachable')
   })
 })

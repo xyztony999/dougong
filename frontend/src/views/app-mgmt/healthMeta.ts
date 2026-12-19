@@ -3,6 +3,7 @@
  * D-21 前端预校验——服务端 APP_017 权威校验不信任前端）。
  * 纯函数无 DOM 依赖，vitest 行为级覆盖。
  */
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 import type { AppHealthView } from '@/types/app'
 import type { AppHealthStatus } from '@/types/enums'
@@ -25,37 +26,40 @@ export const HEALTH_EXPECTED_STATUS_DEFAULT = 200
  */
 export function validateHealthUrl(raw: string): string | null {
   const url = raw.trim()
-  if (url === '') return '请填写健康地址'
+  if (url === '') return t('请填写健康地址')
   let parsed: URL
   try {
     parsed = new URL(url)
   } catch {
-    return '健康地址格式不正确，需以 http:// 或 https:// 开头'
+    return t('健康地址格式不正确，需以 http:// 或 https:// 开头')
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return '健康地址只能以 http:// 或 https:// 开头'
+    return t('健康地址只能以 http:// 或 https:// 开头')
   }
   const host = parsed.hostname.toLowerCase()
   if (host !== '127.0.0.1' && host !== 'localhost' && host !== '[::1]' && host !== '::1') {
-    return '健康地址只能填本机地址（127.0.0.1 / localhost / [::1]）'
+    return t('健康地址只能填本机地址（127.0.0.1 / localhost / [::1]）')
   }
   return null
 }
 
 /** 检查间隔预校验（10~3600 秒） */
 export function validateHealthInterval(value: number | null): string | null {
-  if (value == null) return '请填写检查间隔'
+  if (value == null) return t('请填写检查间隔')
   if (!Number.isFinite(value) || value < HEALTH_INTERVAL_MIN || value > HEALTH_INTERVAL_MAX) {
-    return `检查间隔须在 ${HEALTH_INTERVAL_MIN}~${HEALTH_INTERVAL_MAX} 秒之间`
+    return t('检查间隔须在 {min}~{max} 秒之间', { min: HEALTH_INTERVAL_MIN, max: HEALTH_INTERVAL_MAX })
   }
   return null
 }
 
 /** 期望状态码预校验（100~599） */
 export function validateHealthExpectedStatus(value: number | null): string | null {
-  if (value == null) return '请填写期望状态码'
+  if (value == null) return t('请填写期望状态码')
   if (!Number.isFinite(value) || value < HEALTH_EXPECTED_STATUS_MIN || value > HEALTH_EXPECTED_STATUS_MAX) {
-    return `期望状态码须在 ${HEALTH_EXPECTED_STATUS_MIN}~${HEALTH_EXPECTED_STATUS_MAX} 之间`
+    return t('期望状态码须在 {min}~{max} 之间', {
+      min: HEALTH_EXPECTED_STATUS_MIN,
+      max: HEALTH_EXPECTED_STATUS_MAX
+    })
   }
   return null
 }
@@ -74,23 +78,27 @@ export function healthFieldKey(field: unknown): HealthFieldKey | null {
  * readonly 无配置入口——文案指向联系管理员而非运维抽屉。
  */
 export function healthTooltip(health: AppHealthView | null | undefined, isAdmin: boolean): string {
-  if (health == null) return '健康状态未能读取'
+  if (health == null) return t('健康状态未能读取')
   if (!health.enabled) {
     return isAdmin
-      ? '未配置健康检查——到运维抽屉「健康检查」页签设置'
-      : '未配置健康检查，如需配置请联系管理员'
+      ? t('未配置健康检查——到运维抽屉「健康检查」页签设置')
+      : t('未配置健康检查，如需配置请联系管理员')
   }
   const lines: string[] = []
   if (health.checkedAt != null && health.checkedAt !== '') {
-    const latency = health.latencyMs != null ? ` · 耗时 ${health.latencyMs} ms` : ''
-    lines.push(`最近检查 ${formatDateTime(health.checkedAt)}${latency}`)
+    const time = formatDateTime(health.checkedAt)
+    lines.push(
+      health.latencyMs != null
+        ? t('最近检查 {time} · 耗时 {ms} ms', { time, ms: health.latencyMs })
+        : t('最近检查 {time}', { time })
+    )
   } else {
-    return '已配置，等待第一次检查'
+    return t('已配置，等待第一次检查')
   }
   if (health.status === 'unhealthy' && health.detail != null && health.detail !== '') {
-    lines.push(`原因：${health.detail}`)
+    lines.push(t('原因：{detail}', { detail: health.detail }))
   }
-  lines.push(`每 ${health.intervalSeconds} 秒检查一次`)
+  lines.push(t('每 {seconds} 秒检查一次', { seconds: health.intervalSeconds }))
   return lines.join('\n')
 }
 
@@ -102,5 +110,6 @@ export function healthTagType(status: AppHealthStatus): 'success' | 'error' | 'd
 }
 
 /** 健康异常时状态区的一句说明（只检查不处置——面板不会自动重启应用，⚠️A14） */
-export const HEALTH_UNHEALTHY_NOTE =
-  '面板只做检查，不会自动重启应用；可到「概要」或列表执行启动 / 重启。'
+export function healthUnhealthyNote(): string {
+  return t('面板只做检查，不会自动重启应用；可到「概要」或列表执行启动 / 重启。')
+}

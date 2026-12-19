@@ -20,6 +20,7 @@ import { useSitesStore } from '@/stores/site'
 import type { AcmeChallenge } from '@/types/enums'
 import { CERT_ERROR_TEXT, fieldOfString } from '@/types/site'
 import type { DnsCredentialItem } from '@/types/site'
+import { t } from '@/i18n'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -87,20 +88,23 @@ watch(show, (v) => {
 })
 
 /** 挑战方式选项（PageSpec 4.2 v1.2 文案） */
-const challengeOptions: SelectOption[] = [
+const challengeOptions = computed<SelectOption[]>(() => [
   {
-    label: '文件验证 HTTP-01（验证文件由面板自动放置；需域名可经 80 端口 HTTP 访问）',
+    label: t('文件验证 HTTP-01（验证文件由面板自动放置；需域名可经 80 端口 HTTP 访问）'),
     value: 'http_01'
   },
-  { label: 'TLS-ALPN（需 443 端口 HTTPS，无需 80）', value: 'tls_alpn' },
+  { label: t('TLS-ALPN（需 443 端口 HTTPS，无需 80）'), value: 'tls_alpn' },
   {
-    label: 'DNS-01（面板经 DNS 服务商 API 自动管理 TXT 记录；适用 80/443 不可达与泛域名）',
+    label: t('DNS-01（面板经 DNS 服务商 API 自动管理 TXT 记录；适用 80/443 不可达与泛域名）'),
     value: 'dns_01'
   }
-]
+])
 
 const credOptions = computed<SelectOption[]>(() =>
-  credentials.value.map((c) => ({ label: `${c.name}（${c.provider}）`, value: c.id }))
+  credentials.value.map((c) => ({
+    label: t('{name}（{provider}）', { name: c.name, provider: c.provider }),
+    value: c.id
+  }))
 )
 
 const isDns = computed(() => form.value.challenge === 'dns_01')
@@ -108,7 +112,13 @@ const isDns = computed(() => form.value.challenge === 'dns_01')
 const rules = computed<FormRules>(() => ({
   siteId:
     !isDns.value || form.value.domainMode === 'site'
-      ? [{ required: true, message: '请选择站点（域名集合即证书 SAN）', trigger: ['blur', 'change'] }]
+      ? [
+          {
+            required: true,
+            message: t('请选择站点（域名集合即证书 SAN）'),
+            trigger: ['blur', 'change']
+          }
+        ]
       : [],
   domains:
     isDns.value && form.value.domainMode === 'manual'
@@ -116,13 +126,19 @@ const rules = computed<FormRules>(() => ({
           {
             required: true,
             type: 'array' as const,
-            message: '请输入至少一个域名（支持 *.domain 泛域名）',
+            message: t('请输入至少一个域名（支持 *.domain 泛域名）'),
             trigger: ['blur', 'change']
           }
         ]
       : [],
   dnsCredentialId: isDns.value
-    ? [{ required: true, message: 'DNS-01 需选择 DNS 服务商凭证', trigger: ['blur', 'change'] }]
+    ? [
+        {
+          required: true,
+          message: t('DNS-01 需选择 DNS 服务商凭证'),
+          trigger: ['blur', 'change']
+        }
+      ]
     : []
 }))
 
@@ -156,7 +172,7 @@ async function onSubmit(): Promise<void> {
         ? { domains: f.domains, challenge: f.challenge, dnsCredentialId: f.dnsCredentialId ?? undefined }
         : { siteId: f.siteId ?? undefined, challenge: f.challenge }
     )
-    message.success('证书申请成功，已签发并生效')
+    message.success(t('证书申请成功，已签发并生效'))
     show.value = false
     resetForm()
     emit('done')
@@ -166,12 +182,12 @@ async function onSubmit(): Promise<void> {
         const existing = (e.data as Record<string, unknown> | null)?.existingCertId
         const existingCertId = typeof existing === 'number' ? existing : null
         dialog.error({
-          title: '证书已存在',
-          content:
-            '该域名已有生效中的 ACME 证书或进行中的申请（CERT_003）——可直接部署已有证书；' +
-            '如需续期请用证书列表行的「更新证书」。',
-          positiveText: existingCertId !== null ? '查看已有证书' : '关闭',
-          negativeText: '关闭',
+          title: t('证书已存在'),
+          content: t(
+            '该域名已有生效中的 ACME 证书或进行中的申请（CERT_003）——可直接部署已有证书；如需续期请用证书列表行的「更新证书」。'
+          ),
+          positiveText: existingCertId !== null ? t('查看已有证书') : t('关闭'),
+          negativeText: t('关闭'),
           onPositiveClick: () => {
             if (existingCertId !== null) {
               show.value = false
@@ -183,9 +199,11 @@ async function onSubmit(): Promise<void> {
       }
       if (e.is('CERT_009')) {
         dialog.warning({
-          title: '缺少 DNS 凭证',
-          content: '所选 DNS 凭证不存在或未选择。请先在 DNS 凭证管理中配置服务商 API 凭证（CERT_009）。',
-          positiveText: '去配置 DNS 凭证',
+          title: t('缺少 DNS 凭证'),
+          content: t(
+            '所选 DNS 凭证不存在或未选择。请先在 DNS 凭证管理中配置服务商 API 凭证（CERT_009）。'
+          ),
+          positiveText: t('去配置 DNS 凭证'),
           onPositiveClick: () => {
             show.value = false
             emit('manage-credentials')
@@ -198,15 +216,17 @@ async function onSubmit(): Promise<void> {
         return
       }
       if (e.is('CERT_004')) {
-        const reason = fieldOfString(e.data, 'reason') ?? '（服务端未返回原因）'
+        const reason = fieldOfString(e.data, 'reason') ?? t('（服务端未返回原因）')
         dialog.error({
           title: CERT_ERROR_TEXT['CERT_004'],
-          content: `${reason}\n（证书已转入「续期失败」状态，修正挑战前提后可重试）`
+          content: t('{reason}\n（证书已转入「续期失败」状态，修正挑战前提后可重试）', {
+            reason
+          })
         })
         emit('done') // 刷新列表呈现 renew_failed 行与 lastError
         return
       }
-      message.error(CERT_ERROR_TEXT[e.code] ?? '申请失败')
+      message.error(CERT_ERROR_TEXT[e.code] ?? t('申请失败'))
     } else {
       throw e
     }
@@ -220,31 +240,31 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="申请证书（ACME）"
+:title="t('申请证书（ACME）')"
     style="width: 560px"
     :mask-closable="false"
     @update:show="onClose"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="挑战方式" path="challenge">
+      <n-form-item :label="t('挑战方式')" path="challenge">
         <n-select v-model:value="form.challenge" :options="challengeOptions" />
       </n-form-item>
       <template v-if="isDns">
-        <n-form-item label="域名来源" path="domainMode">
+        <n-form-item :label="t('域名来源')" path="domainMode">
           <n-radio-group v-model:value="form.domainMode">
-            <n-radio value="site">选择站点</n-radio>
-            <n-radio value="manual">手动输入域名（泛域名）</n-radio>
+            <n-radio value="site">{{ t('选择站点') }}</n-radio>
+            <n-radio value="manual">{{ t('手动输入域名（泛域名）') }}</n-radio>
           </n-radio-group>
         </n-form-item>
-        <n-form-item v-if="form.domainMode === 'manual'" label="域名" path="domains">
+        <n-form-item v-if="form.domainMode === 'manual'" :label="t('域名')" path="domains">
           <n-dynamic-tags v-model:value="form.domains" />
         </n-form-item>
-        <n-form-item label="DNS 凭证" path="dnsCredentialId">
+        <n-form-item :label="t('DNS 凭证')" path="dnsCredentialId">
           <n-select
             v-model:value="form.dnsCredentialId"
             :options="credOptions"
             :loading="credLoading"
-            placeholder="选择 DNS 服务商 API 凭证"
+            :placeholder="t('选择 DNS 服务商 API 凭证')"
           />
           <n-button
             v-if="credentials.length === 0 && !credLoading"
@@ -254,28 +274,28 @@ async function onSubmit(): Promise<void> {
             style="margin-left: 8px"
             @click="emit('manage-credentials')"
           >
-            先配置 DNS 凭证
+            {{ t('先配置 DNS 凭证') }}
           </n-button>
         </n-form-item>
       </template>
-      <n-form-item v-if="!isDns || form.domainMode === 'site'" label="站点（域名集合即证书 SAN）" path="siteId">
+      <n-form-item v-if="!isDns || form.domainMode === 'site'" :label="t('站点（域名集合即证书 SAN）')" path="siteId">
         <n-select
           v-model:value="form.siteId"
           filterable
           clearable
           :options="siteOptions"
           :loading="sitesStore.listLoading"
-          placeholder="选择站点"
+          :placeholder="t('选择站点')"
         />
       </n-form-item>
       <n-alert v-if="requesting" type="info" :show-icon="true">
-        正在向 ACME 服务申请，最长约 2 分钟（DNS-01 含 TXT 记录传播等待，请勿关闭弹窗）。
+        {{ t('正在向 ACME 服务申请，最长约 2 分钟（DNS-01 含 TXT 记录传播等待，请勿关闭弹窗）。') }}
       </n-alert>
     </n-form>
     <template #footer>
       <div class="footer">
-        <n-button :disabled="requesting" @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="requesting" @click="onSubmit">申请</n-button>
+        <n-button :disabled="requesting" @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="requesting" @click="onSubmit">{{ t('申请') }}</n-button>
       </div>
     </template>
   </n-modal>

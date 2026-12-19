@@ -10,6 +10,7 @@ import { useMessage } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import { databaseList, dbuserGrant, dbuserList, dbuserRevoke } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { GRANT_LEVEL, dictItem } from '@/types/enums'
 import type { DictItem, GrantLevel } from '@/types/enums'
 import type { DbGrantItem } from '@/types/database'
@@ -79,13 +80,16 @@ const dbOptions = computed<SelectOption[]>(() =>
 )
 
 /** 三档下拉（D-10 权限映射说明随选项呈现） */
-const levelOptions: SelectOption[] = (Object.keys(GRANT_LEVEL) as GrantLevel[]).map((v) => {
+const levelOptions = computed<SelectOption[]>(() => {
   const hint: Record<GrantLevel, string> = {
-    readonly: '仅 SELECT',
+    readonly: t('仅 SELECT'),
     write: 'SELECT, INSERT, UPDATE, DELETE',
-    all: 'ALL PRIVILEGES（高危）'
+    all: t('ALL PRIVILEGES（高危）')
   }
-  return { label: `${GRANT_LEVEL[v].label} — ${hint[v]}`, value: v }
+  return (Object.keys(GRANT_LEVEL) as GrantLevel[]).map((v) => ({
+    label: `${GRANT_LEVEL[v].label} — ${hint[v]}`,
+    value: v
+  }))
 })
 
 /** 档位 Tag 展示项（grant_level 三色：readonly=gray / write=blue / all=red，PageSpec 第 3 节） */
@@ -95,7 +99,7 @@ function levelDict(level: string): DictItem {
 
 async function onGrant(): Promise<void> {
   if (props.user === null || form.value.database === null) {
-    message.warning('请选择库与授权档位')
+    message.warning(t('请选择库与授权档位'))
     return
   }
   inlineError.value = null
@@ -108,7 +112,7 @@ async function onGrant(): Promise<void> {
       database: form.value.database,
       level: form.value.level
     })
-    message.success(`已授权 ${form.value.database}（${GRANT_LEVEL[form.value.level].label}）`)
+    message.success(t('已授权 {db}（{level}）', { db: form.value.database, level: GRANT_LEVEL[form.value.level].label }))
     form.value = { database: null, level: 'readonly' }
     await reload()
   } catch (e) {
@@ -132,7 +136,7 @@ async function onRevoke(database: string): Promise<void> {
   revokingDb.value = database
   try {
     await dbuserRevoke(props.instanceId, props.user.username, props.user.host, database)
-    message.success(`已回收 ${database} 的授权`)
+    message.success(t('已回收 {database} 的授权', { database }))
     await reload()
   } catch (e) {
     if (e instanceof ApiError) {
@@ -153,33 +157,33 @@ function grantRowKey(g: DbGrantItem): string {
   <n-modal
     v-model:show="show"
     preset="card"
-    :title="`授权管理${user !== null ? ` — ${user.username}@${user.host}` : ''}`"
+    :title="user !== null ? t('授权管理 — {user}', { user: `${user.username}@${user.host}` }) : t('授权管理')"
     style="width: 560px"
     :mask-closable="false"
   >
     <n-spin :show="loading">
       <!-- 新增授权区 -->
-      <div class="section-title">新增授权</div>
+      <div class="section-title">{{ t('新增授权') }}</div>
       <div class="grant-row">
         <n-select
           v-model:value="form.database"
           :options="dbOptions"
           filterable
-          placeholder="选择库（来自实例）"
+          :placeholder="t('选择库（来自实例）')"
           class="grant-db"
         />
         <n-select v-model:value="form.level" :options="levelOptions" class="grant-level" />
-        <n-button type="primary" :loading="granting" @click="onGrant">授权</n-button>
+        <n-button type="primary" :loading="granting" @click="onGrant">{{ t('授权') }}</n-button>
       </div>
       <n-alert v-if="inlineError !== null" type="error" class="inline-error" :show-icon="false">
         {{ inlineError }}
       </n-alert>
 
       <!-- 既有授权区 -->
-      <div class="section-title">既有授权</div>
+      <div class="section-title">{{ t('既有授权') }}</div>
       <n-empty
         v-if="grants.length === 0"
-        description="该用户暂无库级授权（未识别的库外权限不呈现）"
+        :description="t('该用户暂无库级授权（未识别的库外权限不呈现）')"
         class="empty"
       />
       <div v-else class="grants-list">
@@ -197,17 +201,17 @@ function grantRowKey(g: DbGrantItem): string {
                 :loading="revokingDb === g.database"
                 :disabled="revokingDb !== null"
               >
-                回收
+                {{ t('回收') }}
               </n-button>
             </template>
-            确认回收 {{ user?.username }}@{{ user?.host }} 在 {{ g.database }} 上的全部授权？
+            {{ user !== null ? t('确认回收 {username}@{host} 在 {database} 上的全部授权？', { username: user.username, host: user.host, database: g.database }) : '' }}
           </n-popconfirm>
         </div>
       </div>
     </n-spin>
     <template #footer>
       <div class="modal-footer">
-        <n-button @click="show = false">关闭</n-button>
+        <n-button @click="show = false">{{ t('关闭') }}</n-button>
       </div>
     </template>
   </n-modal>

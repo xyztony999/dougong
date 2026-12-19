@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { AuditLogItem } from '@/types/auth'
 import { AUDIT_ACTION_TEXT, AUDIT_CATEGORY, AUDIT_RESULT, AUDIT_SOURCE, dictItem } from '@/types/enums'
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{
@@ -40,7 +41,7 @@ const sourceLabel = computed(() =>
 const actionText = computed(() => {
   if (props.item === null) return ''
   const label = AUDIT_ACTION_TEXT[props.item.action]
-  return label === undefined ? props.item.action : `${label}（${props.item.action}）`
+  return label === undefined ? props.item.action : t('{label}（{action}）', { label, action: props.item.action })
 })
 </script>
 
@@ -48,28 +49,28 @@ const actionText = computed(() => {
   <n-modal
     :show="item !== null"
     preset="card"
-    title="审计详情"
+    :title="t('审计详情')"
     style="width: 640px"
     @update:show="onUpdateShow"
   >
     <n-descriptions v-if="item !== null" :column="2" bordered size="small">
-      <n-descriptions-item label="时间">{{ formatDateTime(item.createdAt) }}</n-descriptions-item>
-      <n-descriptions-item label="操作者">{{ item.actorName }}</n-descriptions-item>
-      <n-descriptions-item label="类别">{{ categoryLabel }}</n-descriptions-item>
-      <n-descriptions-item label="动作">{{ actionText }}</n-descriptions-item>
-      <n-descriptions-item label="对象">
+      <n-descriptions-item :label="t('时间')">{{ formatDateTime(item.createdAt) }}</n-descriptions-item>
+      <n-descriptions-item :label="t('操作者')">{{ item.actorName }}</n-descriptions-item>
+      <n-descriptions-item :label="t('类别')">{{ categoryLabel }}</n-descriptions-item>
+      <n-descriptions-item :label="t('动作')">{{ actionText }}</n-descriptions-item>
+      <n-descriptions-item :label="t('对象')">
         {{ item.objectId !== null ? `${item.objectType}:${item.objectId}` : item.objectType }}
       </n-descriptions-item>
-      <n-descriptions-item label="结果">{{ resultLabel }}</n-descriptions-item>
-      <n-descriptions-item label="来源">{{ sourceLabel }}</n-descriptions-item>
-      <n-descriptions-item label="记录 ID">{{ item.id }}</n-descriptions-item>
+      <n-descriptions-item :label="t('结果')">{{ resultLabel }}</n-descriptions-item>
+      <n-descriptions-item :label="t('来源')">{{ sourceLabel }}</n-descriptions-item>
+      <n-descriptions-item :label="t('记录 ID')">{{ item.id }}</n-descriptions-item>
     </n-descriptions>
     <div v-if="detailText !== ''" class="detail">
       <n-code :code="detailText" language="json" word-wrap />
     </div>
     <template #footer>
       <div class="footer">
-        <n-button @click="onUpdateShow(false)">关闭</n-button>
+        <n-button @click="onUpdateShow(false)">{{ t('关闭') }}</n-button>
       </div>
     </template>
   </n-modal>

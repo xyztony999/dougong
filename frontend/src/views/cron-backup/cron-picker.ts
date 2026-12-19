@@ -5,16 +5,53 @@
  * 前端不翻译人话，人话只显示服务端 description。
  */
 
+import { t } from '@/i18n'
+
 export const EVERY_N_MINUTES = [1, 2, 3, 4, 5, 6, 10, 15, 20, 30] as const
 
 export const WEEKDAY_OPTIONS: { label: string; value: number }[] = [
-  { label: '周日', value: 0 },
-  { label: '周一', value: 1 },
-  { label: '周二', value: 2 },
-  { label: '周三', value: 3 },
-  { label: '周四', value: 4 },
-  { label: '周五', value: 5 },
-  { label: '周六', value: 6 }
+  {
+    get label(): string {
+      return t('周日')
+    },
+    value: 0
+  },
+  {
+    get label(): string {
+      return t('周一')
+    },
+    value: 1
+  },
+  {
+    get label(): string {
+      return t('周二')
+    },
+    value: 2
+  },
+  {
+    get label(): string {
+      return t('周三')
+    },
+    value: 3
+  },
+  {
+    get label(): string {
+      return t('周四')
+    },
+    value: 4
+  },
+  {
+    get label(): string {
+      return t('周五')
+    },
+    value: 5
+  },
+  {
+    get label(): string {
+      return t('周六')
+    },
+    value: 6
+  }
 ]
 
 export type CronPickMode = 'daily' | 'hourly' | 'weekly' | 'monthly' | 'everyN'

@@ -14,6 +14,7 @@ import { NButton, NPopconfirm, NTooltip } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { mongoCollectionDrop, mongoCollectionList } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import type { MongoCollectionItem } from '@/types/database'
@@ -91,7 +92,7 @@ async function onDropCollection(row: MongoCollectionItem): Promise<void> {
       database: database.value,
       name: row.name
     })
-    message.success(`集合 ${row.name} 已删除（不可逆）`)
+    message.success(t('集合 {name} 已删除（不可逆）', { name: row.name }))
     void loadCollections()
   } catch (e) {
     toastDbm(e)
@@ -107,9 +108,9 @@ const createShow = ref(false)
 
 const columns = computed<DataTableColumns<MongoCollectionItem>>(() => {
   const cols: DataTableColumns<MongoCollectionItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '集合名',
+      title: t('集合名'),
       key: 'name',
       width: 280,
       fixed: 'left',
@@ -126,8 +127,8 @@ const columns = computed<DataTableColumns<MongoCollectionItem>>(() => {
           NTooltip,
           null,
           {
-            trigger: () => h('span', null, '文档数'),
-            default: () => 'estimatedDocumentCount 估算值'
+            trigger: () => h('span', null, t('文档数')),
+            default: () => t('estimatedDocumentCount 估算值')
           }
         ),
       key: 'docCount',
@@ -135,7 +136,7 @@ const columns = computed<DataTableColumns<MongoCollectionItem>>(() => {
       align: 'right'
     },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'sizeBytes',
       width: 120,
       align: 'right',
@@ -145,7 +146,7 @@ const columns = computed<DataTableColumns<MongoCollectionItem>>(() => {
   // readonly 操作列整列不渲染（浏览文档经集合名行点击；删除集合负空间）
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 200,
       fixed: 'right',
@@ -153,7 +154,7 @@ const columns = computed<DataTableColumns<MongoCollectionItem>>(() => {
         h(
           NButton,
           { size: 'small', onClick: stopAnd(() => navigateToCollection(row.name)) },
-          { default: () => '浏览文档' }
+          { default: () => t('浏览文档') }
         ),
         h(
           NPopconfirm,
@@ -163,10 +164,10 @@ const columns = computed<DataTableColumns<MongoCollectionItem>>(() => {
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true, onClick: stopAnd(() => undefined) },
-                { default: () => '删除集合' }
+                { default: () => t('删除集合') }
               ),
             default: () =>
-              `不可逆：连同集合内全部文档移除（dropCollection）${row.name}，确认？`
+              t('不可逆：连同集合内全部文档移除（dropCollection）{name}，确认？', { name: row.name })
           }
         )
       ]
@@ -183,7 +184,7 @@ function rowProps(row: MongoCollectionItem): { onClick: () => void } {
 
 onMounted(() => {
   if (instance.value === null) {
-    message.error('实例档案不存在（可能已被移除），已返回实例清单')
+    message.error(t('实例档案不存在（可能已被移除），已返回实例清单'))
     void router.replace('/databases')
     return
   }
@@ -200,27 +201,27 @@ onMounted(() => {
           <EngineTag :engine="instance.engine" />
           <span class="identity">{{ identityText(instance) }}</span>
           <ConnStateTag :conn-state="instance.connState" />
-          <n-tag size="small" :bordered="false">库 {{ database }}</n-tag>
+          <n-tag size="small" :bordered="false">{{ t('库 {name}', { name: database }) }}</n-tag>
         </template>
         <span class="spacer" />
         <n-button text size="small" @click="router.push('/databases')">
-          返回实例清单
+          {{ t('返回实例清单') }}
         </n-button>
       </div>
     </n-card>
 
-    <n-alert v-if="instance !== null && !governable" type="warning" title="实例无法管理">
+    <n-alert v-if="instance !== null && !governable" type="warning" :title="t('实例无法管理')">
       {{
         instance.connState !== 'reachable'
-          ? '实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。'
-          : '实例未配置账号密码——请先在实例清单配置账号密码后再管理。'
+          ? t('实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。')
+          : t('实例未配置账号密码——请先在实例清单配置账号密码后再管理。')
       }}
     </n-alert>
 
-    <n-card size="small" :title="`集合清单 · ${database}`">
+    <n-card size="small" :title="t('集合清单 · {database}', { database })">
       <template #header-extra>
         <span class="meta">
-          共 {{ collections.length }} 个集合 · 快照时间 {{ formatDateTime(generatedAt) }}
+          {{ t('共 {n} 个集合 · 快照时间 {time}', { n: collections.length, time: formatDateTime(generatedAt) }) }}
         </span>
       </template>
       <div class="toolbar">
@@ -232,10 +233,10 @@ onMounted(() => {
           :disabled="!governable"
           @click="createShow = true"
         >
-          新建集合
+          {{ t('新建集合') }}
         </n-button>
         <n-button size="small" :loading="loading" :disabled="!governable" @click="loadCollections()">
-          刷新
+          {{ t('刷新') }}
         </n-button>
       </div>
       <n-data-table
@@ -248,7 +249,7 @@ onMounted(() => {
       >
         <template #empty>
           <n-empty
-            description="该库暂无集合——新建集合即完成建库（MongoDB 库随首集合写入产生）"
+            :description="t('该库暂无集合——新建集合即完成建库（MongoDB 库随首集合写入产生）')"
             class="empty"
           />
         </template>

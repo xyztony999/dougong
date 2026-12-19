@@ -12,6 +12,7 @@ import { ApiError } from '@/api/http'
 import { useDockerStore } from '@/stores/docker'
 import { DK_ERROR_TEXT } from '@/types/docker'
 import { formatBytes, formatDateTime, formatPercent } from '@/utils/format'
+import { t } from '@/i18n'
 import LogFollowCard from './LogFollowCard.vue'
 
 const store = useDockerStore()
@@ -51,33 +52,33 @@ function onUpdateShow(v: boolean): void {
 
 <template>
   <n-drawer :show="show" :width="720" @update:show="onUpdateShow">
-    <n-drawer-content :title="`容器 ${target?.name ?? ''}`" closable>
+    <n-drawer-content :title="t('容器 {name}', { name: target?.name ?? '' })" closable>
       <!-- Card A 资源占用快照（D-07：单次读取，无轮询） -->
-      <n-card size="small" title="资源占用" class="drawer-card">
+      <n-card size="small" :title="t('资源占用')" class="drawer-card">
         <template #header-extra>
           <n-button size="small" :loading="store.statsLoading" @click="onRefreshStats()">
-            刷新快照
+            {{ t('刷新快照') }}
           </n-button>
         </template>
         <n-spin v-if="store.statsLoading && store.stats === null" size="small" />
         <template v-else-if="store.stats !== null">
           <div class="stats-row">
-            <span class="stats-label">CPU 占用</span>
+            <span class="stats-label">{{ t('CPU 占用') }}</span>
             <span>{{ formatPercent(store.stats.cpuPercent) }}</span>
           </div>
           <div class="stats-row">
-            <span class="stats-label">内存</span>
+            <span class="stats-label">{{ t('内存') }}</span>
             <span>
               {{ formatBytes(store.stats.memUsageBytes) }} / {{ formatBytes(store.stats.memLimitBytes) }}
-              （{{ formatPercent(store.stats.memPercent) }}）
+              {{ t('（{percent}）', { percent: formatPercent(store.stats.memPercent) }) }}
             </span>
           </div>
-          <div class="meta">数据生成于 {{ formatDateTime(store.stats.generatedAt) }}</div>
+          <div class="meta">{{ t('数据生成于 {time}', { time: formatDateTime(store.stats.generatedAt) }) }}</div>
         </template>
-        <div v-else class="meta">暂无快照数据</div>
+        <div v-else class="meta">{{ t('暂无快照数据') }}</div>
       </n-card>
       <!-- Card B 日志（tail 档位 + WS 跟随，与 Compose 日志 Drawer 同组件） -->
-      <n-card size="small" title="日志" class="drawer-card">
+      <n-card size="small" :title="t('日志')" class="drawer-card">
         <log-follow-card />
       </n-card>
     </n-drawer-content>

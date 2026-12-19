@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { totpEnable, totpSetup } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import type { TotpSetupData } from '@/types/auth'
+import { t } from '@/i18n'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -42,23 +43,23 @@ async function fetchSetup(): Promise<void> {
   }
 }
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   code: [
-    { required: true, message: '请输入 6 位动态码', trigger: 'blur' },
-    { pattern: /^\d{6}$/, message: '动态码为 6 位数字', trigger: 'blur' }
+    { required: true, message: t('请输入 6 位动态码'), trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: t('动态码为 6 位数字'), trigger: 'blur' }
   ]
-}
+}))
 
 async function onSubmit(): Promise<void> {
   await formRef.value?.validate()
   saving.value = true
   try {
     await totpEnable({ code: code.value })
-    message.success('TOTP 两步验证已启用')
+    message.success(t('TOTP 两步验证已启用'))
     emit('enabled')
   } catch (e) {
     if (e instanceof ApiError && e.is('AUTH_006')) {
-      message.error('动态码错误，请重输')
+      message.error(t('动态码错误，请重输'))
     }
     // 其余错误已由拦截器统一提示
   } finally {
@@ -71,7 +72,7 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="绑定 TOTP 认证器"
+    :title="t('绑定 TOTP 认证器')"
     style="width: 480px"
     :mask-closable="false"
   >
@@ -80,16 +81,16 @@ async function onSubmit(): Promise<void> {
         <div class="qr-area">
           <n-qr-code :value="setupData.otpauthUri" :size="160" error-correction-level="M" />
           <div class="qr-meta">
-            <p class="hint">使用认证器 App 扫码，或手动输入密钥：</p>
+            <p class="hint">{{ t('使用认证器 App 扫码，或手动输入密钥：') }}</p>
             <n-code :code="setupData.secret" word-wrap />
-            <p class="warn">密钥仅此一次展示，关闭弹窗后不可再查看。</p>
+            <p class="warn">{{ t('密钥仅此一次展示，关闭弹窗后不可再查看。') }}</p>
           </div>
         </div>
         <n-form ref="formRef" :model="{ code }" :rules="rules" label-placement="top">
-          <n-form-item label="动态码" path="code">
+          <n-form-item :label="t('动态码')" path="code">
             <n-input
               v-model:value="code"
-              placeholder="认证器显示的 6 位数字"
+              :placeholder="t('认证器显示的 6 位数字')"
               maxlength="6"
               inputmode="numeric"
               @keyup.enter="onSubmit"
@@ -97,18 +98,18 @@ async function onSubmit(): Promise<void> {
           </n-form-item>
         </n-form>
       </template>
-      <n-empty v-else description="正在生成绑定密钥……" />
+      <n-empty v-else :description="t('正在生成绑定密钥……')" />
     </n-spin>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
         <n-button
           type="primary"
           :loading="saving"
           :disabled="setupData === null"
           @click="onSubmit"
         >
-          验证并启用
+          {{ t('验证并启用') }}
         </n-button>
       </div>
     </template>

@@ -16,6 +16,7 @@
  * - dbtoolReopen（GET /dbtool/access/reopen）为浏览器 302 顶层导航落地（phpMyAdmin
  *   SignonURL 重认证），非前端 fetch Action——本文件无对应函数/类型（PageSpec 4.4 v1.1）。
  */
+import { t, translatedRecord } from '@/i18n'
 import type { DbEngine, DbToolTaskAction, DbToolTaskStatus, DbToolType, DictItem } from './enums'
 import { ENV_TYPE, dictItem } from './enums'
 
@@ -125,7 +126,7 @@ export interface DbToolRotateResult {
 
 /** ---- 错误码文案（api 3.4 DBT_001~012；页面级分流，拦截器不含 DBT 码集） ---- */
 
-export const DBT_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const DBT_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   DBT_001: '缺少运行环境或 PHP 扩展',
   DBT_002: '工具类型参数错误',
   DBT_003: '该工具有任务正在进行',
@@ -140,7 +141,7 @@ export const DBT_ERROR_TEXT: Readonly<Record<string, string>> = {
   DBT_010: '登录凭证已使用，请重新打开',
   DBT_011: '已是最新版本，无需升级',
   DBT_012: '安装或重置密码失败'
-}
+})
 
 /** ApiError.data（unknown）→ data.reason 收窄（DBT_012 失败原因如实展示，api 3.4；
  * database-mgmt reasonOf 同构先例） */
@@ -188,9 +189,9 @@ export function dbtErrorText(code: string, data: unknown): string | null {
     const reason = dbtReasonOf(data)
     if (reason !== null) {
       if (dbtFailureGuide(reason) === 'site-landing') {
-        return `${base}：${reason}——请到站点管理调整域名配置后重试`
+        return t('{message}：{reason}——请到站点管理调整域名配置后重试', { message: base, reason })
       }
-      return `${base}：${reason}`
+      return t('{message}：{reason}', { message: base, reason })
     }
   }
   return base
@@ -199,11 +200,19 @@ export function dbtErrorText(code: string, data: unknown): string | null {
 /** 失败原因引导判定（v1.2，PageSpec 4.3/第 1 节，api D-22 reason 细分）：
  * 端口占用→释放端口后重试；多候选→到站点管理明确落点（/sites）；其余→null 不虚构引导。
  * 判据=reason 文本关键词（后端 reason 文案 api D-19/D-22 定稿：「工具端口 18090 被占用，
- * 请释放后重试」/「落点冲突：多候选 server 块…」），task.error 全文与 data.reason 同消费 */
+ * 请释放后重试」/「落点冲突：多候选 server 块…」；v0.8.0 后端 reason 按账号语言输出，
+ * 英文为 "Tool port … is in use" / "… matches multiple server blocks"——中英文关键词都认），
+ * task.error 全文与 data.reason 同消费 */
 export function dbtFailureGuide(errorText: string | null): 'release-port' | 'site-landing' | null {
   if (errorText === null || errorText === '') return null
-  if (errorText.includes('被占用')) return 'release-port'
-  if (errorText.includes('候选')) return 'site-landing'
+  if (errorText.includes('被占用') || /is in use/i.test(errorText)) return 'release-port'
+  if (
+    errorText.includes('候选') ||
+    errorText.includes('多个 server 块') ||
+    /multiple server blocks/i.test(errorText)
+  ) {
+    return 'site-landing'
+  }
   return null
 }
 
@@ -220,31 +229,31 @@ export function toolForEngine(engine: DbEngine): DbToolType | null {
 /** 依赖缺失项文案（kind=env → env_type displayName 映射透传〔env-mgmt 字典，
  * 未知值原样呈现不硬编码七/八值，D-18〕；kind=extension → PHP 扩展名原样） */
 export function depMissingText(dep: DbToolDepMissing): string {
-  if (dep.kind === 'env') return `${dictItem(ENV_TYPE, dep.name).label} 环境未安装`
-  return `PHP 扩展 ${dep.name} 未安装`
+  if (dep.kind === 'env') return t('{name} 环境未安装', { name: dictItem(ENV_TYPE, dep.name).label })
+  return t('PHP 扩展 {name} 未安装', { name: dep.name })
 }
 
 /** 依赖缺失清单汇总（安装按钮禁用 tooltip / 未装引导弹窗共用） */
 export function depsMissingSummary(deps: DbToolDepMissing[]): string {
-  return deps.map(depMissingText).join('、')
+  return deps.map(depMissingText).join(t('、'))
 }
 
 /** 部署状态 Tag（installed=true → green「已安装 · 版本」；false → gray「未安装」） */
 export function installedStateTag(installed: boolean, version: string | null): DictItem {
-  if (!installed) return { label: '未安装', tag: 'default' }
-  return { label: `已安装 · ${version ?? ''}`, tag: 'success' }
+  if (!installed) return { label: t('未安装'), tag: 'default' }
+  return { label: t('已安装 · {version}', { version: version ?? '' }), tag: 'success' }
 }
 
 /** 运行态三态 Tag（true=green 运行中 / false=gray 已停止 / null=orange 运行态未知——
  * 探测失败不虚构，D-02/I-11） */
 export function runningStateTag(running: boolean | null): DictItem {
-  if (running === null) return { label: '运行状态未知', tag: 'warning' }
-  return running ? { label: '运行中', tag: 'success' } : { label: '已停止', tag: 'default' }
+  if (running === null) return { label: t('运行状态未知'), tag: 'warning' }
+  return running ? { label: t('运行中'), tag: 'success' } : { label: t('已停止'), tag: 'default' }
 }
 
 /** 依赖就绪度 Tag（true=green 依赖就绪 / false=orange 依赖缺失） */
 export function depsReadyTag(depsReady: boolean): DictItem {
-  return depsReady ? { label: '环境就绪', tag: 'success' } : { label: '缺少依赖', tag: 'warning' }
+  return depsReady ? { label: t('环境就绪'), tag: 'success' } : { label: t('缺少依赖'), tag: 'warning' }
 }
 
 /** 任务在途判定（pending/running=在途；succeeded/failed=终态，env-mgmt isInFlight 同构） */
@@ -255,9 +264,9 @@ export function isDbToolTaskInFlight(status: DbToolTaskStatus): boolean {
 /** 打开成功 toast（PageSpec 4.4：phpmyadmin 令牌 60s 时效呈现；mongo_express 无令牌） */
 export function openToastText(result: DbToolOpenResult): string {
   if (result.toolType === 'phpmyadmin' && result.tokenExpiresAt !== null) {
-    return '已打开（登录凭证 60 秒内有效）'
+    return t('已打开（登录凭证 60 秒内有效）')
   }
-  return '已打开'
+  return t('已打开')
 }
 
 /** 实例标识文本（安装/打开实例选择器选项呈现——database-mgmt render.ts identityText
@@ -274,17 +283,19 @@ export function instanceIdentityText(item: {
 }
 
 /** 工具安全访问 tooltip 文案（database-mgmt PageSpec 6.8 安全口径呈现，⚠️A6~A10 用户面） */
-export const DBTOOL_ACCESS_TOOLTIP =
-  '仅管理员可用，需先登录面板；工具只在本机运行，密码加密保存、不会显示'
+export function DBTOOL_ACCESS_TOOLTIP(): string {
+  return t('仅管理员可用，需先登录面板；工具只在本机运行，密码加密保存、不会显示')
+}
 
 /**
- * 高级入口「登录信息待同步」短暂提示（database-mgmt PageSpec 6.8 步骤 7，Gate 1 I-02
+ * 高级入口「登录信息待同步」简短提示（database-mgmt PageSpec 6.8 步骤 7，Gate 1 I-02
  * 订正后的中性口径）：credentialStale=true 的情形不止「密码已改」，还含旧档案待补登记
  * 与实例未配置登录信息——不指明原因。消费处：AdvancedManageEntry 在发起打开前先出
  * message.info（不阻断、不弹窗；同步耗时由打开按钮 loading 态覆盖）。
  */
-export const DBTOOL_CREDENTIAL_STALE_HINT =
-  '工具保存的登录信息与实例当前不一致，正在自动同步，请稍候'
+export function DBTOOL_CREDENTIAL_STALE_HINT(): string {
+  return t('工具保存的登录信息与实例当前不一致，正在自动同步，请稍候')
+}
 
 /** ---- v1.2 自动 nginx 落地呈现助手（PageSpec admin/readonly 4.1/4.3，api D-19/D-22/D-23） ---- */
 
@@ -298,8 +309,12 @@ export const DBTOOL_LANDING_TLS_PORT = 2087
 
 /** 页头说明条文案（PageSpec 4.1 v1.3：gating 安全口径 + 两形态端口口径——IP 形态
  * 18090/绑域名 HTTPS 形态 2087〔api D-24〕+ 绑域名仅域名访问语义〔api D-19/D-20〕） */
-export const DBTOOL_PAGE_INTRO =
-  `安装 phpMyAdmin、mongo-express 管理数据库。工具只在本机运行，登录面板后才能打开。用 IP 访问面板时会占用端口 ${DBTOOL_LANDING_PORT}，需要在防火墙放行；绑定域名后改走域名——面板启用 HTTPS 时走 https://域名:${DBTOOL_LANDING_TLS_PORT}（需放行 ${DBTOOL_LANDING_TLS_PORT}），未启用则走 http://域名:${DBTOOL_LANDING_PORT}。数据库页里的表和文档浏览不受影响。`
+export function DBTOOL_PAGE_INTRO(): string {
+  return t(
+    '安装 phpMyAdmin、mongo-express 管理数据库。工具只在本机运行，登录面板后才能打开。用 IP 访问面板时会占用端口 {port}，需要在防火墙放行；绑定域名后改走域名——面板启用 HTTPS 时走 https://域名:{tlsPort}（需放行 {tlsPort}），未启用则走 http://域名:{port}。数据库页里的表和文档浏览不受影响。',
+    { port: DBTOOL_LANDING_PORT, tlsPort: DBTOOL_LANDING_TLS_PORT }
+  )
+}
 
 /** 工具路径前缀（api D-13 TOOL_PATH_PREFIX_* 同值；访问地址展示引导用——
  * 实际打开 URL 以 dbtoolOpen 响应权威下发〔含端口/域名/signon 令牌片段〕，前端不拼接不修改，D-23） */
@@ -314,9 +329,11 @@ export const DBTOOL_PATH_PREFIX: Readonly<Record<DbToolType, string>> = {
  * 未装/landingPort=null → null（整块不渲染，不虚构端口；JSON null≠undefined 显式判空） */
 export function landingTag(item: DbToolItem): DictItem | null {
   if (!item.installed || item.landingPort === null) return null
-  if (item.landingPort === 0) return { label: '经面板域名访问', tag: 'default' }
-  if (item.landingTlsPort !== null) return { label: `独立访问端口 ${item.landingTlsPort}（HTTPS）`, tag: 'info' }
-  return { label: `独立访问端口 ${item.landingPort}`, tag: 'info' }
+  if (item.landingPort === 0) return { label: t('经面板域名访问'), tag: 'default' }
+  if (item.landingTlsPort !== null) {
+    return { label: t('独立访问端口 {port}（HTTPS）', { port: item.landingTlsPort }), tag: 'info' }
+  }
+  return { label: t('独立访问端口 {port}', { port: item.landingPort }), tag: 'info' }
 }
 
 /** 访问地址展示引导（hostname=当前面板访问主机 window.location.hostname——IP 直连呈现 IP，
@@ -336,9 +353,13 @@ export function landingAddress(item: DbToolItem, hostname: string): string | nul
 export function landingHint(item: DbToolItem): string | null {
   if (!item.installed || item.landingPort === null || item.landingPort === 0) return null
   if (item.landingTlsPort !== null) {
-    return `请在防火墙/云安全组开放 ${item.landingTlsPort} 端口；绑定域名后只能用域名访问`
+    return t('请在防火墙/云安全组开放 {port} 端口；绑定域名后只能用域名访问', {
+      port: item.landingTlsPort
+    })
   }
-  return `请在防火墙/云安全组开放 ${item.landingPort} 端口；绑定域名后只能用域名访问`
+  return t('请在防火墙/云安全组开放 {port} 端口；绑定域名后只能用域名访问', {
+    port: item.landingPort
+  })
 }
 
 /** 安装成功放行提示（PageSpec 4.1/4.3 v1.3）：install 任务终态 succeeded 且工具档案
@@ -356,7 +377,10 @@ export function installReadyAlertText(
   const tls = tool.landingTlsPort
   const port = tls ?? tool.landingPort
   const scheme = tls !== null ? 'https' : 'http'
-  return `工具已安装好：请在防火墙/云安全组开放端口 ${port}，然后访问 ${scheme}://${hostname}:${port}${DBTOOL_PATH_PREFIX[task.toolType]}（绑定域名后用 ${scheme}://域名:${port}/...）`
+  return t(
+    '工具已安装好：请在防火墙/云安全组开放端口 {port}，然后访问 {scheme}://{hostname}:{port}{pathPrefix}（绑定域名后用 {scheme}://域名:{port}/...）',
+    { port, scheme, hostname, pathPrefix: DBTOOL_PATH_PREFIX[task.toolType] }
+  )
 }
 
 /** ---- 同步状态标记（v1.5，PageSpec admin/readonly 4.1 同步状态区块；api D-27/D-28/D-19⑨） ---- */
@@ -376,17 +400,26 @@ export interface DbToolSyncStateTag {
   tooltip: string
 }
 
-export const DBTOOL_ENTRY_PATH_STALE_LABEL = '访问配置待同步'
-export const DBTOOL_ENTRY_PATH_STALE_TOOLTIP =
-  '访问配置需要同步（旧版本安装的工具需把内部访问地址迁到新路径，或面板安全入口路径已变更），打开工具时自动同步'
+export function DBTOOL_ENTRY_PATH_STALE_LABEL(): string {
+  return t('访问配置待同步')
+}
+export function DBTOOL_ENTRY_PATH_STALE_TOOLTIP(): string {
+  return t('访问配置需要同步（旧版本安装的工具需把内部访问地址迁到新路径，或面板安全入口路径已变更），打开工具时自动同步')
+}
 
-export const DBTOOL_LANDING_NOT_LOADED_LABEL = '工具配置未被 nginx 加载'
-export const DBTOOL_LANDING_NOT_LOADED_TOOLTIP =
-  '工具访问配置文件所在目录没有被 nginx 加载，工具当前不可达；请检查 nginx 主配置的 include 设置，或手工把文件移动到已加载的目录（面板不会自动移动；站点管理页可见同一检测结果）'
+export function DBTOOL_LANDING_NOT_LOADED_LABEL(): string {
+  return t('工具配置未被 nginx 加载')
+}
+export function DBTOOL_LANDING_NOT_LOADED_TOOLTIP(): string {
+  return t('工具访问配置文件所在目录没有被 nginx 加载，工具当前不可达；请检查 nginx 主配置的 include 设置，或手工把文件移动到已加载的目录（面板不会自动移动；站点管理页可见同一检测结果）')
+}
 
-export const DBTOOL_CREDENTIAL_STALE_LABEL = '连接信息待同步'
-export const DBTOOL_CREDENTIAL_STALE_TOOLTIP =
-  '数据库的登录信息与工具记录的不一致：可能是实例密码已修改，或面板升级后尚未同步过（首次打开会自动补齐），或实例还没有配置登录信息（需先到数据库管理完成配置）；前两种情形打开工具时自动同步'
+export function DBTOOL_CREDENTIAL_STALE_LABEL(): string {
+  return t('连接信息待同步')
+}
+export function DBTOOL_CREDENTIAL_STALE_TOOLTIP(): string {
+  return t('数据库的登录信息与工具记录的不一致：可能是实例密码已修改，或面板升级后尚未同步过（首次打开会自动补齐），或实例还没有配置登录信息（需先到数据库管理完成配置）；前两种情形打开工具时自动同步')
+}
 
 /** 卡片同步状态标记（只读投影，两角色同等呈现；顺序=PageSpec 区块字段序） */
 export function syncStateTags(item: DbToolItem): DbToolSyncStateTag[] {
@@ -394,22 +427,22 @@ export function syncStateTags(item: DbToolItem): DbToolSyncStateTag[] {
   if (item.entryPathStale === true) {
     tags.push({
       key: 'entryPathStale',
-      label: DBTOOL_ENTRY_PATH_STALE_LABEL,
-      tooltip: DBTOOL_ENTRY_PATH_STALE_TOOLTIP
+      label: DBTOOL_ENTRY_PATH_STALE_LABEL(),
+      tooltip: DBTOOL_ENTRY_PATH_STALE_TOOLTIP()
     })
   }
   if (item.landingLoaded === false) {
     tags.push({
       key: 'landingLoaded',
-      label: DBTOOL_LANDING_NOT_LOADED_LABEL,
-      tooltip: DBTOOL_LANDING_NOT_LOADED_TOOLTIP
+      label: DBTOOL_LANDING_NOT_LOADED_LABEL(),
+      tooltip: DBTOOL_LANDING_NOT_LOADED_TOOLTIP()
     })
   }
   if (item.credentialStale === true) {
     tags.push({
       key: 'credentialStale',
-      label: DBTOOL_CREDENTIAL_STALE_LABEL,
-      tooltip: DBTOOL_CREDENTIAL_STALE_TOOLTIP
+      label: DBTOOL_CREDENTIAL_STALE_LABEL(),
+      tooltip: DBTOOL_CREDENTIAL_STALE_TOOLTIP()
     })
   }
   return tags

@@ -4,11 +4,12 @@
  * 字段：类型 NRadioGroup（file/directory 两值，api req type 取值域）+ 名称 NInput
  * （必填、不含路径分隔符——FILE_007 前端预校验）；FILE_004 → warning「{名称} 已存在」（D-13 无覆盖）。
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { entryCreate } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { CreateEntryType } from '@/types/file'
 import { fileActionError } from '../errors'
 
@@ -31,16 +32,16 @@ const saving = ref(false)
 const form = ref<{ type: CreateEntryType; name: string }>({ type: 'file', name: '' })
 
 /** FILE_007 前端预校验：非空 + 不含路径分隔符（PageSpec 4.4.1） */
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   name: [
-    { required: true, message: '请输入名称', trigger: ['blur', 'input'] },
+    { required: true, message: t('请输入名称'), trigger: ['blur', 'input'] },
     {
       validator: (_rule, value: string) => !value.includes('/') && !value.includes('\\'),
-      message: '名称不能包含路径分隔符',
+      message: t('名称不能包含路径分隔符'),
       trigger: ['blur', 'input']
     }
   ]
-}
+}))
 
 function resetForm(): void {
   form.value = { type: 'file', name: '' }
@@ -57,14 +58,16 @@ async function onSubmit(): Promise<void> {
   saving.value = true
   try {
     await entryCreate(props.dir, name, form.value.type)
-    message.success(`已创建${form.value.type === 'file' ? '文件' : '目录'} ${name}`)
+    message.success(
+      form.value.type === 'file' ? t('已创建文件 {name}', { name }) : t('已创建目录 {name}', { name })
+    )
     show.value = false
     resetForm()
     emit('created')
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.is('FILE_004')) {
-        message.warning(`「${name}」已存在`)
+        message.warning(t('「{name}」已存在', { name }))
         return
       }
       const info = fileActionError(e)
@@ -83,26 +86,26 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="新建"
+    :title="t('新建')"
     style="width: 420px"
     :mask-closable="false"
     @update:show="onClose"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="类型" path="type">
+      <n-form-item :label="t('类型')" path="type">
         <n-radio-group v-model:value="form.type">
-          <n-radio value="file">文件</n-radio>
-          <n-radio value="directory">目录</n-radio>
+          <n-radio value="file">{{ t('文件') }}</n-radio>
+          <n-radio value="directory">{{ t('目录') }}</n-radio>
         </n-radio-group>
       </n-form-item>
-      <n-form-item label="名称" path="name">
-        <n-input v-model:value="form.name" placeholder="不含路径分隔符" @keydown.enter.prevent />
+      <n-form-item :label="t('名称')" path="name">
+        <n-input v-model:value="form.name" :placeholder="t('不含路径分隔符')" @keydown.enter.prevent />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">创建</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('创建') }}</n-button>
       </div>
     </template>
   </n-modal>

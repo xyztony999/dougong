@@ -11,6 +11,7 @@
  * - capabilities 为服务端权威能力面（v1.1 D-19：页签照此渲染，前端不自行推断）。
  * 无分页（D-02 全量返回）；generatedAt=投影生成时刻。
  */
+import { t, translatedRecord } from '@/i18n'
 import type { FirewallBackend, FirewallRuleAction, FirewallRuleProtocol, ListenPortState } from './enums'
 
 /** 后端能力面取值（v1.1 D-19；backend=none 时为空集） */
@@ -321,24 +322,21 @@ export function isDangerInfo(d: unknown): d is FirewallDangerInfo {
 }
 
 /** 各维度常规警示文案（PageSpec 5.3；data.hint 服务端优先——缺失/空串时按维度回退固定文案） */
-const DANGER_HINT_FALLBACK: Readonly<Record<FirewallDangerHit, string>> = {
+const DANGER_HINT_FALLBACK: Readonly<Record<FirewallDangerHit, string>> = translatedRecord({
   panel_port: '此操作可能导致面板失去访问，确认执行前请确保保有服务器本地 / SSH 救援通道。',
   client_source:
     '这条名单规则的地址范围包含你当前访问面板所用的地址，执行后你可能会立即失去面板访问。确认执行前请确保保有服务器本地 / SSH 救援通道。',
   zone_switch:
     '目标区域未放行面板自身端口，切换后可能导致面板失去访问。确认执行前请确保保有服务器本地 / SSH 救援通道。'
-}
+})
 
-/** 来源维度 clientIp 为空时的替代文案（PageSpec 5.3，Gate 1 W-03：取不到访问地址一律二次确认） */
-const DANGER_CLIENT_SOURCE_NO_IP_TEXT =
-  '无法确定你当前的访问地址，这条名单规则可能把你挡在面板之外。确认执行前请确保保有服务器本地 / SSH 救援通道。'
-
-/** 危险确认警示文案：hint 优先（服务端自然语言），client_source 且访问地址未知时换替代文案；
+/** 危险确认警示文案：hint 优先（服务端自然语言），client_source 且访问地址未知时换替代文案
+ *  （PageSpec 5.3，Gate 1 W-03：取不到访问地址一律二次确认）；
  *  data 收窄失败（info=null，正常 UI 不可达）按端口维度兜底——不呈现空警示 */
 export function dangerHintText(info: FirewallDangerInfo | null): string {
   if (info === null) return DANGER_HINT_FALLBACK.panel_port
   if (info.hit === 'client_source' && (info.clientIp == null || info.clientIp === '')) {
-    return DANGER_CLIENT_SOURCE_NO_IP_TEXT
+    return t('无法确定你当前的访问地址，这条名单规则可能把你挡在面板之外。确认执行前请确保保有服务器本地 / SSH 救援通道。')
   }
   const hint = info.hint ?? ''
   return hint !== '' ? hint : DANGER_HINT_FALLBACK[info.hit]
@@ -359,7 +357,7 @@ export function dangerClientIpText(info: FirewallDangerInfo | null): string | nu
  * v1.1：011/012=名单地址/服务字段错误、013=能力面缺失（页签按 capabilities 渲染，正常 UI 不可达）、
  * 014/015=区域/网卡不存在（重拉区域清单）。
  */
-export const FW_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const FW_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   FW_001: '参数非法',
   FW_002: '来源限制须为合法 IPv4/IPv6 CIDR',
   FW_003: '该规则已不存在（可能已在面板外删除）',
@@ -375,4 +373,4 @@ export const FW_ERROR_TEXT: Readonly<Record<string, string>> = {
   FW_013: '该功能仅适用于 firewalld',
   FW_014: '区域不存在（可能已在面板外变更）',
   FW_015: '网卡不存在，请刷新后重试'
-}
+})

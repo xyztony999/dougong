@@ -5,6 +5,7 @@
  * 其余码经本函数取文案；SITE_004 附 output（调用方以弹窗呈现并提示检查环境后重试，D-05）。
  */
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { CERT_ERROR_TEXT, SITE_ERROR_TEXT, fieldOfString } from '@/types/site'
 
 export interface SiteActionErrorInfo {
@@ -23,7 +24,7 @@ export function siteActionError(e: unknown): SiteActionErrorInfo | null {
   const detail = output !== null ? output : reason
   return {
     level: e.code === 'SITE_004' ? 'warning' : 'error',
-    text: detail !== null ? `${text}：${detail}` : text,
+    text: detail !== null ? t('{text}：{detail}', { text, detail }) : text,
     output: output !== null ? output : undefined
   }
 }

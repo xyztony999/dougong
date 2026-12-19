@@ -12,11 +12,13 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTerminalStore } from '@/stores/terminal'
 import type { TerminalIdentitySource } from '@/types/enums'
 import type { TerminalTab } from '@/stores/terminal'
-import { idleRemainingSeconds, idleTabSuffix, terminalErrorText } from '@/types/terminal'
+import type { TerminalHandshakeFailure } from '@/types/terminal'
+import { idleRemainingSeconds, terminalErrorText } from '@/types/terminal'
 import ConnectModal from './components/ConnectModal.vue'
 import SessionPane from './components/SessionPane.vue'
 
@@ -28,8 +30,8 @@ const router = useRouter()
 /** 标签基础标题：连接中态「连接中…」；注入标题（容器内终端「容器终端 · {name}」，PageSpec 4.5 ②）
  *  优先，主机终端=ready 帧 runUser（PageSpec 4.1） */
 function tabBaseLabel(tab: TerminalTab): string {
-  if (tab.status === 'connecting') return '连接中…'
-  return tab.title ?? tab.runUser ?? '会话'
+  if (tab.status === 'connecting') return t('连接中…')
+  return tab.title ?? tab.runUser ?? t('会话')
 }
 
 /** ---- 空闲临期预告 tick（v1.2；单一 interval，存在预告标签才运行） ---- */
@@ -69,7 +71,9 @@ function idleRemainingOf(tabId: string): number | null {
 function idleSuffixOf(tab: TerminalTab): string | null {
   if (tab.id === store.activeTabId) return null
   const remaining = idleRemainingOf(tab.id)
-  return remaining === null ? null : idleTabSuffix(remaining)
+  return remaining === null
+    ? null
+    : t('{minutes} 分钟后断开', { minutes: Math.max(1, Math.ceil(remaining / 60)) })
 }
 
 /** limits 时长展示（1800→30min / 28800→8h；ready 帧权威值，R-14） */
@@ -84,12 +88,12 @@ const activeTab = computed(() => store.tabs.find((t) => t.id === store.activeTab
 const statusText = computed(() => {
   const tab = activeTab.value
   if (tab === null) return ''
-  if (tab.status === 'connecting') return '正在建立会话…'
-  const parts = [tab.title ?? tab.runUser ?? '会话']
-  if (tab.sessionId !== null) parts.push(`会话 ${tab.sessionId.slice(0, 8)}`)
+  if (tab.status === 'connecting') return t('正在建立会话…')
+  const parts = [tab.title ?? tab.runUser ?? t('会话')]
+  if (tab.sessionId !== null) parts.push(t('会话 {id}', { id: tab.sessionId.slice(0, 8) }))
   if (tab.limits !== null) {
-    parts.push(`空闲上限 ${formatLimit(tab.limits.idleTimeoutSeconds)}`)
-    parts.push(`最长 ${formatLimit(tab.limits.hardLimitSeconds)}`)
+    parts.push(t('空闲上限 {limit}', { limit: formatLimit(tab.limits.idleTimeoutSeconds) }))
+    parts.push(t('最长 {limit}', { limit: formatLimit(tab.limits.hardLimitSeconds) }))
   }
   return parts.join(' · ')
 })
@@ -97,14 +101,14 @@ const statusText = computed(() => {
 /** 连接状态 Tag：connected=green / closed=gray（PageSpec 4.1；connecting=default 中间态） */
 const statusTag = computed<{ label: string; type: 'default' | 'success' }>(() => {
   const status = activeTab.value?.status
-  if (status === 'connected') return { label: '已连接', type: 'success' }
-  if (status === 'closed') return { label: '已断开', type: 'default' }
-  return { label: '连接中', type: 'default' }
+  if (status === 'connected') return { label: t('已连接'), type: 'success' }
+  if (status === 'closed') return { label: t('已断开'), type: 'default' }
+  return { label: t('连接中'), type: 'default' }
 })
 
 /** 「+」达上限禁用（活跃标签数=并发阈值；上限取 ready 帧权威值，预置 ADR-023 标准档 5） */
 const plusDisabled = computed(() => store.activeCount >= store.concurrentLimit)
-const plusTooltip = computed(() => `已达并发上限 ${store.concurrentLimit}，请先关闭其他会话`)
+const plusTooltip = computed(() => t('已达并发上限 {limit}，请先关闭其他会话', { limit: store.concurrentLimit }))
 
 function onTabChange(name: string): void {
   store.activeTabId = name
@@ -122,6 +126,21 @@ function onConnect(identitySource: TerminalIdentitySource, username: string): vo
   store.createSession(identitySource, username)
 }
 
+/** 握手失败文案：TERM_001 带计数的形态用占位符翻，其余取共用错误文案再按当前语言展示 */
+function handshakeErrorText(failure: TerminalHandshakeFailure): string {
+  if (failure.code === 'TERM_001') {
+    const data = failure.data
+    if (typeof data === 'object' && data !== null) {
+      const { current, limit } = data as { current?: unknown; limit?: unknown }
+      if (typeof current === 'number' && typeof limit === 'number') {
+        return t('已达并发上限（{current}/{limit}），请先关闭其他终端会话', { current, limit })
+      }
+    }
+    return t('已达并发上限，请先关闭其他终端会话')
+  }
+  return terminalErrorText(failure.code, failure.data)
+}
+
 /**
  * 握手失败反馈（PageSpec 第 5 节流程表；store 无 Message 上下文 → 页面 watch 分流）：
  * AUTH_001/002 跳登录；TERM_002/003/005 重开对话框+自动重拉候选；TERM_001 warning；
@@ -132,12 +151,12 @@ watch(
   (failure) => {
     if (failure === null) return
     if (failure.code === 'AUTH_001' || failure.code === 'AUTH_002') {
-      message.error(failure.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录')
+      message.error(failure.code === 'AUTH_002' ? t('登录已过期，请重新登录') : t('请先登录'))
       authStore.reset()
       void router.replace('/login')
       return
     }
-    const text = terminalErrorText(failure.code, failure.data)
+    const text = handshakeErrorText(failure)
     if (
       failure.code === 'TERM_002' ||
       failure.code === 'TERM_003' ||
@@ -199,9 +218,9 @@ watch(
       </template>
     </n-tabs>
     <div v-else class="empty-area">
-      <n-empty description="暂无终端会话">
+      <n-empty :description="t('暂无终端会话')">
         <template #extra>
-          <n-button size="small" @click="openNewSession">新建会话</n-button>
+          <n-button size="small" @click="openNewSession">{{ t('新建会话') }}</n-button>
         </template>
       </n-empty>
     </div>

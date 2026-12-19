@@ -24,6 +24,7 @@ import {
   SettingsOutline
 } from '@vicons/ionicons5'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import {
   chunkComplete,
   chunkInit,
@@ -84,7 +85,7 @@ const displayPath = computed(() => store.resolvedPath ?? store.currentPath)
 
 const crumbs = computed<Crumb[]>(() => {
   const segs = displayPath.value.split('/').filter(Boolean)
-  const list: Crumb[] = [{ label: '受管根', path: '' }]
+  const list: Crumb[] = [{ label: t('受管根'), path: '' }]
   segs.forEach((seg, i) => {
     list.push({ label: seg, path: `/${segs.slice(0, i + 1).join('/')}` })
   })
@@ -103,10 +104,18 @@ const generatedAtText = computed(() => formatDateTime(store.generatedAt))
 
 /** ---- 排序（服务端排序 D-03；变更即重拉） ---- */
 
-const sortFieldOptions: SelectOption[] = (Object.keys(ENTRY_SORT_FIELD) as EntrySortField[]).map((v) => ({
-  label: ENTRY_SORT_FIELD[v],
-  value: v
+const sortFieldLabels = computed<Record<EntrySortField, string>>(() => ({
+  name: t('名称'),
+  size: t('大小'),
+  mtime: t('修改时间')
 }))
+
+const sortFieldOptions = computed<SelectOption[]>(() =>
+  (Object.keys(ENTRY_SORT_FIELD) as EntrySortField[]).map((v) => ({
+    label: sortFieldLabels.value[v],
+    value: v
+  }))
+)
 
 function onSortFieldChange(v: EntrySortField): void {
   store.setSort(v, store.sortParams.order)
@@ -119,7 +128,7 @@ function toggleOrder(): void {
 const orderAscending = computed(() => store.sortParams.order === 'asc')
 
 /** 卡片标题（当前浏览目录；root 显示「受管根」） */
-const currentTitle = computed(() => (store.currentPath === '' ? '受管根' : store.currentPath))
+const currentTitle = computed(() => (store.currentPath === '' ? t('受管根') : store.currentPath))
 
 /** 写操作寻址目录（受管根下=rootPath 具体路径；E1 修复——新建/移动起始用） */
 const writeDir = computed(() => store.writeDir())
@@ -146,11 +155,11 @@ interface RowAction {
 function rowActions(row: FileEntry): RowAction[] {
   const list: RowAction[] = []
   if (row.entryType === 'file') {
-    list.push({ key: 'download', label: '下载' }, { key: 'edit', label: '编辑' })
+    list.push({ key: 'download', label: t('下载') }, { key: 'edit', label: t('编辑') })
   }
-  list.push({ key: 'rename', label: '重命名' }, { key: 'move', label: '移动' })
-  if (isArchiveName(row.name)) list.push({ key: 'unarchive', label: '解压' })
-  list.push({ key: 'chmod', label: '权限' }, { key: 'chown', label: '属主' }, { key: 'delete', label: '删除' })
+  list.push({ key: 'rename', label: t('重命名') }, { key: 'move', label: t('移动') })
+  if (isArchiveName(row.name)) list.push({ key: 'unarchive', label: t('解压') })
+  list.push({ key: 'chmod', label: t('权限') }, { key: 'chown', label: t('属主') }, { key: 'delete', label: t('删除') })
   return list
 }
 
@@ -226,10 +235,10 @@ function onAction(key: string, row: FileEntry): void {
     case 'delete':
       // 图标视图菜单承载（列表视图按钮层为 NPopconfirm 直触发，不经此分支）——同文案轻确认（R-17）
       dialog.warning({
-        title: '删除',
-        content: '确认删除？条目将移入回收站，可在回收站还原。',
-        positiveText: '删除',
-        negativeText: '取消',
+        title: t('删除'),
+        content: t('确认删除？条目将移入回收站，可在回收站还原。'),
+        positiveText: t('删除'),
+        negativeText: t('取消'),
         onPositiveClick: () => void onDelete(row)
       })
       break
@@ -278,7 +287,9 @@ async function onBatchDelete(): Promise<void> {
   }
   store.clearSelection()
   if (failures.length > 0) {
-    message.warning(`部分删除失败（成功项已入回收站不回滚）：${failures.join('、')}`)
+    message.warning(
+      t('部分删除失败（成功项已入回收站不回滚）：{names}', { names: failures.join(t('、')) })
+    )
   }
   await store.loadList()
 }
@@ -353,7 +364,7 @@ async function handleUpload(files: File[]): Promise<void> {
 async function directUpload(dir: string, files: File[]): Promise<void> {
   try {
     const data = await entryUpload(dir, files, 'ask')
-    message.success(`已上传 ${data.uploadedCount} 个文件`)
+    message.success(t('已上传 {count} 个文件', { count: data.uploadedCount }))
     await store.loadList()
   } catch (e) {
     if (e instanceof ApiError && e.is('FILE_005') && isConflictList(e.data)) {
@@ -362,7 +373,7 @@ async function directUpload(dir: string, files: File[]): Promise<void> {
         allowSkip: true,
         retry: async (strategy) => {
           const data = await entryUpload(dir, files, strategy)
-          message.success(`已上传 ${data.uploadedCount} 个文件`)
+          message.success(t('已上传 {count} 个文件', { count: data.uploadedCount }))
           await store.loadList()
         }
       }
@@ -389,8 +400,10 @@ function refreshResumeHint(): void {
     resumeHint.value = ''
     return
   }
-  const names = rows.map((s) => s.fileName).join('、')
-  resumeHint.value = `有未完成的上传：${names}。重新选择同一个文件即可继续，已经传到服务器的块会跳过。`
+  const names = rows.map((s) => s.fileName).join(t('、'))
+  resumeHint.value = t('有未完成的上传：{names}。重新选择同一个文件即可继续，已经传到服务器的块会跳过。', {
+    names
+  })
 }
 
 /** 分块（>5MiB 触发；逐文件：已有 uploadId 则跳过已收到的块，否则 chunk-init） */
@@ -427,7 +440,9 @@ async function chunkedUpload(dir: string, files: File[]): Promise<void> {
           totalChunks
         })
       } else if (skip.size > 0) {
-        message.info(`继续上传「${f.name}」，已跳过 ${skip.size} 个已收到的块`)
+        message.info(
+          t('继续上传「{name}」，已跳过 {count} 个已收到的块', { name: f.name, count: skip.size })
+        )
       }
       let done = 0
       for (let i = 0; i < totalChunks; i++) {
@@ -447,16 +462,20 @@ async function chunkedUpload(dir: string, files: File[]): Promise<void> {
     } catch (e) {
       // chunk-init 同名预检 FILE_005：api 无 onConflict 参数——提示改名/取消，不虚构覆盖通道（4.5 修正声明）
       if (e instanceof ApiError && e.is('FILE_005')) {
-        message.warning(`目标已存在同名文件：${f.name}（请本地重命名后重传或取消）`)
+        message.warning(t('目标已存在同名文件：{name}（请本地重命名后重传或取消）', { name: f.name }))
         continue
       }
       if (e instanceof ApiError && e.is('FILE_004')) {
         removeChunkSession(storage, findChunkSession(storage, dir, f.name, f.size, totalChunks)?.uploadId ?? '')
-        message.warning(`目标已存在同名文件：${f.name}`)
+        message.warning(t('目标已存在同名文件：{name}', { name: f.name }))
         continue
       }
       if (e instanceof ApiError && (e.is('FILE_010') || e.is('FILE_013'))) {
-        message.error(`「${f.name}」这一块没有传完。重新选择该文件可继续，已经传到服务器的块会跳过。`)
+        message.error(
+          t('「{name}」这一块没有传完。重新选择该文件可继续，已经传到服务器的块会跳过。', {
+            name: f.name
+          })
+        )
         continue
       }
       handleActionError(e)
@@ -464,7 +483,7 @@ async function chunkedUpload(dir: string, files: File[]): Promise<void> {
   }
   refreshResumeHint()
   if (successCount > 0) {
-    message.success(`已上传 ${successCount} 个文件`)
+    message.success(t('已上传 {count} 个文件', { count: successCount }))
     await store.loadList()
   }
 }
@@ -527,7 +546,7 @@ function renderName(row: FileEntry): ReturnType<typeof h> {
         h(
           NButton,
           { text: true, size: 'tiny', onClick: () => void onArchiveDownload(row.path) },
-          { default: () => '打包下载' }
+          { default: () => t('打包下载') }
         )
       )
     }
@@ -538,7 +557,7 @@ function renderName(row: FileEntry): ReturnType<typeof h> {
     return wrap([
       iconNode,
       h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, row.name),
-      h('span', { style: { fontSize: '12px', opacity: 0.55, flexShrink: 0 } }, '→ 目标')
+      h('span', { style: { fontSize: '12px', opacity: 0.55, flexShrink: 0 } }, t('→ 目标'))
     ])
   }
   if (authStore.isAdmin) {
@@ -557,38 +576,38 @@ const columns = computed<DataTableColumns<FileEntry>>(() => {
     base.push({ type: 'selection', width: 50 }) // 多选（压缩 4.4.9 + 批量删除 4.3）
   }
   base.push(
-    { title: '名称', key: 'name', width: 260, fixed: 'left', render: renderName },
+    { title: t('名称'), key: 'name', width: 260, fixed: 'left', render: renderName },
     {
-      title: '类型',
+      title: t('类型'),
       key: 'entryType',
       width: 100,
       render: (row) => {
         const icon = entryIcon(row.name, row.entryType)
         return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, [
           h(NIcon, { component: icon.icon, color: icon.color, size: 14 }),
-          row.entryType === 'file' ? '文件' : row.entryType === 'directory' ? '目录' : '符号链接'
+          row.entryType === 'file' ? t('文件') : row.entryType === 'directory' ? t('目录') : t('符号链接')
         ])
       }
     },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'size',
       width: 120,
       align: 'right',
       render: (row) => formatBytes(row.size) // 目录恒 0（api 4.2.1）；B/KB/MB 前端格式化
     },
-    { title: '权限', key: 'mode', width: 110, render: (row) => row.mode }, // 八进制原值（PageSpec 4.2 从简）
+    { title: t('权限'), key: 'mode', width: 110, render: (row) => row.mode }, // 八进制原值（PageSpec 4.2 从简）
     {
-      title: '属主',
+      title: t('属主'),
       key: 'owner',
       width: 160,
       render: (row) => `${row.ownerUser} / ${row.ownerGroup}`
     },
-    { title: '修改时间', key: 'mtime', width: 180, render: (row) => formatDateTime(row.mtime) }
+    { title: t('修改时间'), key: 'mtime', width: 180, render: (row) => formatDateTime(row.mtime) }
   )
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 320,
       fixed: 'right',
@@ -609,7 +628,7 @@ const columns = computed<DataTableColumns<FileEntry>>(() => {
                       { size: 'small', type: 'error', ghost: true, disabled: inFlight },
                       { default: () => a.label }
                     ),
-                  default: () => '确认删除？条目将移入回收站，可在回收站还原。'
+                  default: () => t('确认删除？条目将移入回收站，可在回收站还原。')
                 }
               )
             }
@@ -682,7 +701,7 @@ onUnmounted(() => {
             <template #icon>
               <n-icon :component="ArrowUpOutline" />
             </template>
-            上级
+            {{ t('上级') }}
           </n-button>
           <n-breadcrumb>
             <n-breadcrumb-item v-for="c in crumbs" :key="c.path" @click="store.navigate(c.path)">
@@ -702,20 +721,20 @@ onUnmounted(() => {
             <template #icon>
               <n-icon :component="orderAscending ? ArrowUpOutline : ArrowDownOutline" />
             </template>
-            {{ orderAscending ? '升序' : '降序' }}
+            {{ orderAscending ? t('升序') : t('降序') }}
           </n-button>
           <n-button-group size="small">
             <n-button :type="store.viewMode === 'list' ? 'primary' : 'default'" @click="store.setViewMode('list')">
               <template #icon>
                 <n-icon :component="ListOutline" />
               </template>
-              列表
+              {{ t('列表') }}
             </n-button>
             <n-button :type="store.viewMode === 'grid' ? 'primary' : 'default'" @click="store.setViewMode('grid')">
               <template #icon>
                 <n-icon :component="GridOutline" />
               </template>
-              图标
+              {{ t('图标') }}
             </n-button>
           </n-button-group>
           <template v-if="authStore.isAdmin">
@@ -730,25 +749,25 @@ onUnmounted(() => {
               <template #icon>
                 <n-icon :component="CloudUploadOutline" />
               </template>
-              上传
+              {{ t('上传') }}
             </n-button>
             <n-button size="small" @click="createShow = true">
               <template #icon>
                 <n-icon :component="AddOutline" />
               </template>
-              新建
+              {{ t('新建') }}
             </n-button>
             <n-button size="small" :disabled="store.selection.length === 0" @click="archiveShow = true">
               <template #icon>
                 <n-icon :component="ArchiveOutline" />
               </template>
-              压缩
+              {{ t('压缩') }}
             </n-button>
             <n-button size="small" quaternary @click="pathScopeShow = true">
               <template #icon>
                 <n-icon :component="SettingsOutline" />
               </template>
-              路径边界设置
+              {{ t('路径边界设置') }}
             </n-button>
           </template>
           <n-button
@@ -758,22 +777,22 @@ onUnmounted(() => {
             :disabled="store.resolvedPath === null"
             @click="onArchiveDownloadCurrent"
           >
-            打包下载
+            {{ t('打包下载') }}
           </n-button>
-          <n-button size="small" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
+          <n-button size="small" :loading="store.listLoading" @click="store.loadList()">{{ t('刷新') }}</n-button>
         </div>
       </div>
       <div class="meta-row">
         <span class="meta">
-          共 {{ store.total }} 项<template v-if="store.generatedAt !== null"> · 数据生成于 {{ generatedAtText }}</template>
+          {{ t('共 {total} 项', { total: store.total }) }}<template v-if="store.generatedAt !== null"> · {{ t('数据生成于 {time}', { time: generatedAtText }) }}</template>
         </span>
         <span v-if="authStore.isAdmin && store.selection.length > 0" class="meta">
-          已选 {{ store.selection.length }} 项
+          {{ t('已选 {count} 项', { count: store.selection.length }) }}
           <n-popconfirm @positive-click="onBatchDelete">
             <template #trigger>
-              <n-button size="tiny" type="error" ghost>删除所选</n-button>
+              <n-button size="tiny" type="error" ghost>{{ t('删除所选') }}</n-button>
             </template>
-            确认删除所选 {{ store.selection.length }} 项？将移入回收站。
+            {{ t('确认删除所选 {count} 项？将移入回收站。', { count: store.selection.length }) }}
           </n-popconfirm>
         </span>
       </div>
@@ -781,7 +800,7 @@ onUnmounted(() => {
         <span class="meta">{{ resumeHint }}</span>
       </div>
       <div v-if="uploadProgress !== null" class="upload-progress">
-        <span class="meta">{{ uploadProgress.fileName }}（分块上传中）</span>
+        <span class="meta">{{ t('{name}（分块上传中）', { name: uploadProgress.fileName }) }}</span>
         <n-progress type="line" :percentage="uploadProgress.percent" :height="8" :show-indicator="false" />
       </div>
     </n-card>
@@ -789,7 +808,7 @@ onUnmounted(() => {
     <!-- FILE_002 页面级横幅（正常导航不可达，符号链接外指等兜底） -->
     <n-card v-if="store.scopeError !== null" size="small">
       <n-alert type="error" :title="FILE_ERROR_TEXT['FILE_002']">
-        <n-button size="small" @click="backToRoot">返回受管根</n-button>
+        <n-button size="small" @click="backToRoot">{{ t('返回受管根') }}</n-button>
       </n-alert>
     </n-card>
 
@@ -799,7 +818,13 @@ onUnmounted(() => {
         type="warning"
         :bordered="false"
         closable
-        :title="`已生效 ${chmodPartial.appliedCount} 项，跳过 ${chmodPartial.skippedCount} 项（符号链接），失败 ${chmodPartial.failedCount} 项`"
+        :title="
+          t('已生效 {applied} 项，跳过 {skipped} 项（符号链接），失败 {failed} 项', {
+            applied: chmodPartial.appliedCount,
+            skipped: chmodPartial.skippedCount,
+            failed: chmodPartial.failedCount
+          })
+        "
         @close="chmodPartial = null"
       >
         <ul class="chmod-partial-list">
@@ -826,13 +851,13 @@ onUnmounted(() => {
           @update:checked-row-keys="onCheckedChange"
         >
           <template #empty>
-            <n-empty description="此目录为空" class="empty" />
+            <n-empty :description="t('此目录为空')" class="empty" />
           </template>
         </n-data-table>
 
         <template v-else>
           <n-spin :show="store.listLoading" size="small">
-            <n-empty v-if="store.entries.length === 0" description="此目录为空" class="empty" />
+            <n-empty v-if="store.entries.length === 0" :description="t('此目录为空')" class="empty" />
             <n-grid v-else cols="2 s:3 m:4 l:5" responsive="screen" :x-gap="10" :y-gap="10">
               <n-gi v-for="row in store.entries" :key="row.path">
                 <div class="entry-card" :class="{ selected: store.selection.includes(row.path) }">
@@ -848,7 +873,7 @@ onUnmounted(() => {
                       quaternary
                       @click="onArchiveDownload(row.path)"
                     >
-                      打包下载
+                      {{ t('打包下载') }}
                     </n-button>
                     <n-dropdown
                       v-if="authStore.isAdmin"
@@ -856,7 +881,7 @@ onUnmounted(() => {
                       :options="dropdownOptions(row)"
                       @select="(key: string) => onAction(key, row)"
                     >
-                      <n-button size="tiny" quaternary>操作</n-button>
+                      <n-button size="tiny" quaternary>{{ t('操作') }}</n-button>
                     </n-dropdown>
                   </div>
                   <div class="card-body" @click="onCardOpen(row)">

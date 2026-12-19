@@ -39,7 +39,7 @@ describe('v0.8 告警规则与进程信号', () => {
   })
 
   it('概览有告警提示，规则弹层对只读隐藏增删改', () => {
-    expect(indexSource).toContain('title="有告警"')
+    expect(indexSource).toContain(":title=\"t('有告警')\"")
     expect(indexSource).toContain('listAlerts')
     expect(indexSource).toContain('告警规则')
     expect(indexSource).toContain('clearInterval(alertTimer)')

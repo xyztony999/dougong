@@ -9,6 +9,7 @@
  * +cert/deploy 与 cert/detach 两接口及其呈现纯函数（Gate 1 W-08：domainMismatch/certDomains
  * 只由 cert/status 下发，detail 不带——页面一律从 cert/status 取数）。
  */
+import { t, translatedRecord } from '@/i18n'
 import type {
   ConfigEffectMode,
   HttpsMode,
@@ -41,7 +42,7 @@ export type PanelErrorCode =
  * PANEL_015 同样不在此列——固定两态文案（域名不符 / 证书不可用）由安装入口按
  * 发起时所选行判态后内联呈现（panelCertDeployDeniedText，Gate 1 W-07 订正）。
  */
-export const PANEL_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const PANEL_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   PANEL_001: '监听范围为自定义时必须填写合法的监听地址',
   PANEL_002: '证书解析失败或与私钥不配对，请检查 PEM 内容',
   PANEL_003: '请先导入证书与私钥',
@@ -50,7 +51,7 @@ export const PANEL_ERROR_TEXT: Readonly<Record<string, string>> = {
   PANEL_006: '所选语言暂不支持',
   PANEL_007: '请先绑定域名再申请证书',
   PANEL_008: 'nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）'
-}
+})
 
 /** ---- GET /panel/config/detail（api 4.1.4） ---- */
 
@@ -319,10 +320,31 @@ export const SESSION_TIMEOUT_MAX = 2_592_000
 export const SESSION_UNIT_MINUTE = 60
 export const SESSION_UNIT_HOUR = 3600
 export const SESSION_UNIT_DAY = 86_400
+const SESSION_UNIT_LABELS = translatedRecord({
+  minute: '分钟',
+  hour: '小时',
+  day: '天'
+})
+
 export const SESSION_UNIT_OPTIONS: ReadonlyArray<{ label: string; value: number }> = [
-  { label: '分钟', value: SESSION_UNIT_MINUTE },
-  { label: '小时', value: SESSION_UNIT_HOUR },
-  { label: '天', value: SESSION_UNIT_DAY }
+  {
+    get label(): string {
+      return SESSION_UNIT_LABELS.minute
+    },
+    value: SESSION_UNIT_MINUTE
+  },
+  {
+    get label(): string {
+      return SESSION_UNIT_LABELS.hour
+    },
+    value: SESSION_UNIT_HOUR
+  },
+  {
+    get label(): string {
+      return SESSION_UNIT_LABELS.day
+    },
+    value: SESSION_UNIT_DAY
+  }
 ]
 
 /** 秒数 → 人类可读（PageSpec 换算规则：整天→「N 天」、整小时→「N 小时」、整分→「N 分钟」、
@@ -330,11 +352,25 @@ export const SESSION_UNIT_OPTIONS: ReadonlyArray<{ label: string; value: number 
 export function formatSessionTimeout(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return '—'
   const total = Math.max(0, Math.floor(seconds))
-  if (total > 0 && total % SESSION_UNIT_DAY === 0) return `${total / SESSION_UNIT_DAY} 天`
-  if (total > 0 && total % SESSION_UNIT_HOUR === 0) return `${total / SESSION_UNIT_HOUR} 小时`
-  if (total > 0 && total % SESSION_UNIT_MINUTE === 0) return `${total / SESSION_UNIT_MINUTE} 分钟`
-  if (total < SESSION_UNIT_MINUTE) return `${total} 秒`
-  return `${Math.floor(total / SESSION_UNIT_MINUTE)} 分 ${total % SESSION_UNIT_MINUTE} 秒`
+  if (total > 0 && total % SESSION_UNIT_DAY === 0) {
+    const days = total / SESSION_UNIT_DAY
+    return days === 1 ? t('1 天') : t('{count} 天', { count: days })
+  }
+  if (total > 0 && total % SESSION_UNIT_HOUR === 0) {
+    const hours = total / SESSION_UNIT_HOUR
+    return hours === 1 ? t('1 小时') : t('{count} 小时', { count: hours })
+  }
+  if (total > 0 && total % SESSION_UNIT_MINUTE === 0) {
+    const minutes = total / SESSION_UNIT_MINUTE
+    return minutes === 1 ? t('1 分钟') : t('{count} 分钟', { count: minutes })
+  }
+  if (total < SESSION_UNIT_MINUTE) {
+    return total === 1 ? t('1 秒') : t('{count} 秒', { count: total })
+  }
+  return t('{mins} 分 {secs} 秒', {
+    mins: Math.floor(total / SESSION_UNIT_MINUTE),
+    secs: total % SESSION_UNIT_MINUTE
+  })
 }
 
 /**
@@ -379,12 +415,12 @@ export interface SessionDraftCheck {
   idleHint: string | null
 }
 
-const SESSION_RANGE_HINT = '范围为 1 分钟到 30 天'
-
 function singleFieldHint(seconds: number | null): string | null {
-  if (seconds === null) return '请先填写时长'
-  if (!Number.isFinite(seconds) || !Number.isInteger(seconds) || seconds <= 0) return '须为正整数'
-  if (seconds < SESSION_TIMEOUT_MIN || seconds > SESSION_TIMEOUT_MAX) return SESSION_RANGE_HINT
+  if (seconds === null) return t('请先填写时长')
+  if (!Number.isFinite(seconds) || !Number.isInteger(seconds) || seconds <= 0) return t('须为正整数')
+  if (seconds < SESSION_TIMEOUT_MIN || seconds > SESSION_TIMEOUT_MAX) {
+    return t('范围为 1 分钟到 30 天')
+  }
   return null
 }
 
@@ -402,7 +438,7 @@ export function checkSessionDraft(
     idleSeconds !== null &&
     idleSeconds > absoluteSeconds
   ) {
-    crossHint = '空闲超时时长不能大于绝对过期时长'
+    crossHint = t('空闲超时时长不能大于绝对过期时长')
   }
   return {
     canSave: absoluteHint === null && idleHint === null && crossHint === null,
@@ -417,8 +453,8 @@ export function sessionSaveToast(pending: PanelSessionPending | null): {
   kind: 'success' | 'info'
   text: string
 } {
-  if (pending === null) return { kind: 'info', text: '会话时长未变化' }
-  return { kind: 'success', text: '已保存，重启服务后生效（变更已记入审计）' }
+  if (pending === null) return { kind: 'info', text: t('会话时长未变化') }
+  return { kind: 'success', text: t('已保存，重启服务后生效（变更已记入审计）') }
 }
 
 /**
@@ -429,11 +465,13 @@ export function sessionSaveToast(pending: PanelSessionPending | null): {
 export function sessionSaveErrorText(err: { code?: unknown; data?: unknown }): string | null {
   if (typeof err.code !== 'string') return null
   if (err.code === 'PANEL_013') {
-    return '会话时长由服务启动环境变量指定，无法在页面修改；请在服务环境中修改后重启面板'
+    return t('会话时长由服务启动环境变量指定，无法在页面修改；请在服务环境中修改后重启面板')
   }
   if (err.code === 'PANEL_014') {
     const reason = reasonTextOf(err.data)
-    return reason !== null ? `配置文件写入失败：${reason}` : '配置文件写入失败，请稍后重试'
+    return reason !== null
+      ? t('配置文件写入失败：{reason}', { reason })
+      : t('配置文件写入失败，请稍后重试')
   }
   return null
 }
@@ -462,7 +500,7 @@ export function trustedProxyTags(proxies: ReadonlyArray<string>): string[] {
     if (TRUSTED_PROXY_LOOPBACK_DEFAULT.includes(p)) hasLoopback = true
     else rest.push(p)
   }
-  return hasLoopback ? ['本机回环地址（默认）', ...rest] : rest
+  return hasLoopback ? [t('本机回环地址（默认）'), ...rest] : rest
 }
 
 /** ---- 跨模块公共码 RATE_LIMITED（v3.0，api D-P24：拦截器全局提示——HTTP 429 仍按包络解析） ---- */
@@ -489,18 +527,18 @@ export function rateLimitedScope(data: unknown): 'global' | 'auth' | null {
 export function rateLimitedHint(data: unknown): string | null {
   const seconds = rateLimitedRetrySeconds(data)
   if (seconds === null) return null
-  if (seconds <= 0) return '请求过于频繁，请稍后再试'
-  return `请求过于频繁，请 ${seconds} 秒后再试`
+  if (seconds <= 0) return t('请求过于频繁，请稍后再试')
+  return t('请求过于频繁，请 {seconds} 秒后再试', { seconds })
 }
 
 /** ---- 面板证书生命周期呈现纯函数（v3.4 D-P26，设置页 Card 4/5 与网站管理证书页共用） ---- */
 
 /** 「面板访问证书」卡的来源文案（PageSpec site-mgmt 4.2：ACME 证书 / 手动导入 / 自签生成） */
-export const PANEL_CERT_SOURCE_TEXT: Readonly<Record<PanelCertSource, string>> = {
+export const PANEL_CERT_SOURCE_TEXT: Readonly<Record<PanelCertSource, string>> = translatedRecord({
   self_signed: '自签生成',
   imported: '手动导入',
   acme: 'ACME 证书'
-}
+})
 
 /** 证书覆盖域名 → 展示文本（逗号拼接；空集/null →「—」） */
 export function certDomainsText(domains: ReadonlyArray<string> | null | undefined): string {
@@ -522,9 +560,9 @@ export function certMismatchAlertText(
   certDomains: ReadonlyArray<string>,
   bindDomain: string | null | undefined
 ): string {
-  return (
-    `当前证书属于旧域名 ${certDomainsText(certDomains)}，与绑定域名 ${bindDomain ?? ''} 不符，` +
-    '浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书'
+  return t(
+    '当前证书属于旧域名 {domains}，与绑定域名 {bindDomain} 不符，浏览器可能提示证书与访问域名不一致。需要为新域名单独申请证书',
+    { domains: certDomainsText(certDomains), bindDomain: bindDomain ?? '' }
   )
 }
 
@@ -533,20 +571,22 @@ export function certMismatchTagText(
   certDomains: ReadonlyArray<string>,
   bindDomain: string | null | undefined
 ): string {
-  return (
-    `这张证书属于域名 ${certDomainsText(certDomains)}，与当前绑定的 ${bindDomain ?? ''} 不符；` +
-    '需要为新域名单独申请'
+  return t(
+    '这张证书属于域名 {domains}，与当前绑定的 {bindDomain} 不符；需要为新域名单独申请',
+    { domains: certDomainsText(certDomains), bindDomain: bindDomain ?? '' }
   )
 }
 
 /** 启动时按哪种方式在服务（bootMode → 「HTTPS」/「HTTP 明文」） */
 export function httpsBootServiceText(bootMode: HttpsMode | null | undefined): string {
-  return bootMode === 'off' ? 'HTTP 明文' : 'HTTPS'
+  return bootMode === 'off' ? t('HTTP 明文') : 'HTTPS'
 }
 
 /** 页面级 HTTPS 待重启横幅文案（v3.4 F6/A-P3：含启动时按哪种方式在服务，重启后随 restartPending=false 消失） */
 export function httpsRestartBannerText(bootMode: HttpsMode | null | undefined): string {
-  return `HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的${httpsBootServiceText(bootMode)}方式提供服务`
+  return t('HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的{mode}方式提供服务', {
+    mode: httpsBootServiceText(bootMode)
+  })
 }
 
 /** cert/deploy 与 cert/detach 成功 toast（PageSpec 固定文案；重启语义随确认文案与待重启横幅呈现） */
@@ -583,10 +623,10 @@ export function panelInstallRowState(
   bindDomain: string | null | undefined
 ): PanelInstallRowState {
   if (row.installedOnPanel) {
-    return { disabled: true, tooltip: PANEL_INSTALL_ROW_INSTALLED_TOOLTIP }
+    return { disabled: true, tooltip: t(PANEL_INSTALL_ROW_INSTALLED_TOOLTIP) }
   }
   if (!certCoversDomain(row.domains, bindDomain)) {
-    return { disabled: true, tooltip: PANEL_INSTALL_ROW_MISMATCH_TOOLTIP }
+    return { disabled: true, tooltip: t(PANEL_INSTALL_ROW_MISMATCH_TOOLTIP) }
   }
   return { disabled: false, tooltip: null }
 }
@@ -596,12 +636,15 @@ export function panelCertDeployDeniedText(
   bindDomain: string | null | undefined
 ): string {
   if (row !== null && !certCoversDomain(row.domains, bindDomain)) {
-    return PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH
+    return t(PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH)
   }
-  return PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE
+  return t(PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE)
 }
 
 /** 「解除面板证书」强确认文案（设置页卡与网站管理证书页卡按各自 PageSpec 传入差异句，前缀共用） */
 export function panelCertDetachConfirmText(contextSentence: string): string {
-  return `解除后面板 HTTPS 将关闭（不换用自签证书）；${contextSentence}重启面板服务前，面板仍按启动时的方式提供服务`
+  return t(
+    '解除后面板 HTTPS 将关闭（不换用自签证书）；{context}重启面板服务前，面板仍按启动时的方式提供服务',
+    { context: contextSentence }
+  )
 }

@@ -154,7 +154,7 @@ describe('六个新入口四环连通（触发 → 弹窗/确认 → Action → 
   ])('$label：按钮 → open → store 弹窗态 → 组件 → submit → Action', ({ label, open, visible, modal, submit, action }) => {
     // 1) 工具栏触发按钮存在且 admin 专属（readonly 负空间）
     const btnPattern = new RegExp(
-      `v-if="authStore\\.isAdmin"[^>]*@click="${open}\\(\\)"[^>]*>\\s*${label}`
+      `v-if="authStore\\.isAdmin"[^>]*@click="${open}\\(\\)"[^>]*>[\\s\\S]{0,60}t\\('${label}'\\)`
     )
     expect(viewSource, `工具栏缺少「${label}」按钮`).toMatch(btnPattern)
     // 2) open 函数把 store 弹窗态打开
@@ -191,9 +191,9 @@ describe('六个新入口四环连通（触发 → 弹窗/确认 → Action → 
   })
 
   it('删除加强文案：服务规则命中面板端口 / 名单放行类包含访问地址（预警线索前置）', () => {
-    expect(script).toContain('服务 ${row.service} 覆盖面板自身端口，删除后可能导致面板失去访问。')
-    expect(script).toContain('该条目放行了包含你当前访问地址的范围（${row.address}），删除后可能导致面板失去访问。')
-    expect(script).toContain('区域 ${row.name} 未放行面板自身端口，切换后可能导致面板失去访问。')
+    expect(script).toContain('服务 {service} 覆盖面板自身端口，删除后可能导致面板失去访问。')
+    expect(script).toContain('该条目放行了包含你当前访问地址的范围（{address}），删除后可能导致面板失去访问。')
+    expect(script).toContain('区域 {zone} 未放行面板自身端口，切换后可能导致面板失去访问。')
   })
 })
 
@@ -216,7 +216,7 @@ describe('FW_005 三维度危险确认（5.3 v1.1；pendingDanger 八类）', ()
 
   it('警示文案走 dangerHintText（clientIp 空时替代文案）；确认执行为 error 态按钮', () => {
     expect(script).toContain('dangerHintText(dangerInfo.value)')
-    expect(viewSource).toMatch(/<n-button type="error" :loading="dangerBusy" @click="onDangerConfirm\(\)">确认执行<\/n-button>/)
+    expect(viewSource).toMatch(/<n-button type="error" :loading="dangerBusy" @click="onDangerConfirm\(\)">\{\{ t\('确认执行'\) \}\}<\/n-button>/)
     // 命中详情按维度呈现，含「你的访问地址」（clientIp 为空时不显示该行）
     expect(script).toContain('你的访问地址')
     expect(script).toContain('dangerClientIpText(info)')

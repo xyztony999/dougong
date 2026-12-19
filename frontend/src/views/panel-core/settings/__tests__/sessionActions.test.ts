@@ -104,7 +104,7 @@ describe('① 会话时长保存链路（Card 7，api D-P23）', () => {
   it('失败分流：PANEL_013/014 → Card 内 NAlert（不进拦截器公共文案）；其余交给拦截器', () => {
     expect(sessionCardSource).toContain('sessionSaveErrorText(err')
     expect(sessionCardSource).toMatch(/v-if="errorText !== null"/)
-    expect(sessionCardSource).toContain('title="保存失败"')
+    expect(sessionCardSource).toContain(`:title="t('保存失败')"`)
     const types = sessionCardSource.match(/import \{[\s\S]*?\} from '@\/types\/panel'/)
     expect(types?.[0]).not.toContain('PANEL_ERROR_TEXT')
   })

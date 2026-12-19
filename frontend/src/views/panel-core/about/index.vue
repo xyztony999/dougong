@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { versionGet } from '@/api/panel'
 import type { PanelVersionData } from '@/types/panel'
+import { t } from '@/i18n'
 import { withBase } from '@/utils/base'
 import { formatDateTime, formatUptime } from '@/utils/format'
 
@@ -62,66 +63,66 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
 <template>
   <div class="page">
     <div class="hero">
-      <img class="hero-logo" :src="logoSrc" alt="斗拱 Dougong" />
+      <img class="hero-logo" :src="logoSrc" :alt="t('斗拱 Dougong')" />
       <div class="hero-copy">
-        <div class="hero-name">斗拱 Dougong</div>
-        <div class="hero-slogan">嵌入你的服务器，而不是重装它</div>
+        <div class="hero-name">{{ t('斗拱 Dougong') }}</div>
+        <div class="hero-slogan">{{ t('嵌入你的服务器，而不是重装它') }}</div>
       </div>
     </div>
 
     <div class="grid">
-      <n-card title="版本信息" size="small" :loading="loading" class="card">
+      <n-card :title="t('版本信息')" size="small" :loading="loading" class="card">
         <template v-if="version !== null">
           <div class="version">{{ version.version }}</div>
           <n-descriptions label-placement="left" :column="1" bordered size="small" class="desc">
-            <n-descriptions-item label="Git 提交">{{ shortCommit }}</n-descriptions-item>
-            <n-descriptions-item label="构建时间">{{ formatDateTime(version.buildTime) }}</n-descriptions-item>
+            <n-descriptions-item :label="t('Git 提交')">{{ shortCommit }}</n-descriptions-item>
+            <n-descriptions-item :label="t('构建时间')">{{ formatDateTime(version.buildTime) }}</n-descriptions-item>
           </n-descriptions>
         </template>
         <n-result
           v-else-if="failed"
           status="error"
-          title="版本信息加载失败"
-          description="请检查面板服务是否可达后重试。"
+          :title="t('版本信息加载失败')"
+          :description="t('请检查面板服务是否可达后重试。')"
         >
           <template #footer>
-            <n-button type="primary" @click="retry">重试</n-button>
+            <n-button type="primary" @click="retry">{{ t('重试') }}</n-button>
           </template>
         </n-result>
       </n-card>
 
-      <n-card title="运行环境" size="small" :loading="loading" class="card">
+      <n-card :title="t('运行环境')" size="small" :loading="loading" class="card">
         <n-descriptions v-if="version !== null" label-placement="left" :column="1" bordered size="small">
-          <n-descriptions-item label="Go 版本">
+          <n-descriptions-item :label="t('Go 版本')">
             <span class="mono">{{ version.goVersion }}</span>
           </n-descriptions-item>
-          <n-descriptions-item label="操作系统">
+          <n-descriptions-item :label="t('操作系统')">
             <span class="mono">{{ version.os }}</span>
           </n-descriptions-item>
-          <n-descriptions-item label="架构">
+          <n-descriptions-item :label="t('架构')">
             <span class="mono">{{ version.arch }}</span>
           </n-descriptions-item>
-          <n-descriptions-item label="已运行">{{ uptimeText }}</n-descriptions-item>
+          <n-descriptions-item :label="t('已运行')">{{ uptimeText }}</n-descriptions-item>
         </n-descriptions>
         <div v-else class="placeholder">
-          {{ failed ? '加载失败，可在「版本信息」卡重试。' : '版本信息加载后展示运行环境。' }}
+          {{ failed ? t('加载失败，可在「版本信息」卡重试。') : t('版本信息加载后展示运行环境。') }}
         </div>
       </n-card>
 
-      <n-card title="项目" size="small" class="card wide">
+      <n-card :title="t('项目')" size="small" class="card wide">
         <p class="blurb">
-          一个装在服务器上的运维面板：建站、数据库、文件、容器、定时任务都在同一处管理，数据留在你自己的机器上。
-          开源、无遥测，以 GPL-3.0 发布。
+          {{ t('一个装在服务器上的运维面板：建站、数据库、文件、容器、定时任务都在同一处管理，数据留在你自己的机器上。') }}
+          {{ t('开源、无遥测，以 GPL-3.0 发布。') }}
         </p>
         <div class="stack">
-          <span class="stack-label">技术栈</span>
-          <span class="mono">Go、Vue 3、Naive UI、SQLite</span>
+          <span class="stack-label">{{ t('技术栈') }}</span>
+          <span class="mono">{{ t('Go、Vue 3、Naive UI、SQLite') }}</span>
         </div>
         <div class="links">
-          <n-button text type="primary" tag="a" :href="repoUrl" target="_blank" rel="noreferrer">开源地址</n-button>
-          <n-button text type="primary" tag="a" :href="repoUrl + '/issues'" target="_blank" rel="noreferrer">问题反馈</n-button>
-          <n-button text type="primary" tag="a" :href="repoUrl + '/releases'" target="_blank" rel="noreferrer">版本历史</n-button>
-          <n-button text type="primary" tag="a" :href="repoUrl + '/blob/main/CONTRIBUTING.md'" target="_blank" rel="noreferrer">参与贡献</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl" target="_blank" rel="noreferrer">{{ t('开源地址') }}</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl + '/issues'" target="_blank" rel="noreferrer">{{ t('问题反馈') }}</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl + '/releases'" target="_blank" rel="noreferrer">{{ t('版本历史') }}</n-button>
+          <n-button text type="primary" tag="a" :href="repoUrl + '/blob/main/CONTRIBUTING.md'" target="_blank" rel="noreferrer">{{ t('参与贡献') }}</n-button>
           <n-tag size="small" :bordered="false">GPL-3.0</n-tag>
         </div>
       </n-card>

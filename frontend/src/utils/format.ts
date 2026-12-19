@@ -1,6 +1,7 @@
 /**
  * 展示格式化（PageSpec 第 8 节 #10：时间展示本地时区、提交 ISO UTC——公共约定）
  */
+import { t } from '@/i18n'
 
 /** ISO-8601 UTC → 本地时区 YYYY-MM-DD HH:mm:ss；null/undefined → '—' */
 export function formatDateTime(iso: string | null | undefined): string {
@@ -87,10 +88,10 @@ export function formatUptime(seconds: number | null | undefined): string {
   const days = Math.floor(total / 86400)
   const hours = Math.floor((total % 86400) / 3600)
   const minutes = Math.floor((total % 3600) / 60)
-  if (days > 0) return `${days} 天 ${hours} 小时`
-  if (hours > 0) return `${hours} 小时 ${minutes} 分钟`
-  if (minutes > 0) return `${minutes} 分钟`
-  return `${total} 秒`
+  if (days > 0) return t('{days} 天 {hours} 小时', { days, hours })
+  if (hours > 0) return t('{hours} 小时 {minutes} 分钟', { hours, minutes })
+  if (minutes > 0) return t('{minutes} 分钟', { minutes })
+  return t('{total} 秒', { total })
 }
 
 /** 负载原值（2 位小数口径与接口一致；null → '—'） */
@@ -148,13 +149,13 @@ export function formatRelative(iso: string | null | undefined): string {
   const diffMs = Date.now() - d.getTime()
   if (diffMs < 60_000) {
     if (diffMs < 0) return formatDateTime(iso) // 未来时刻：时钟偏差，回退绝对
-    return `${Math.floor(diffMs / 1000)} 秒前`
+    return t('{n} 秒前', { n: Math.floor(diffMs / 1000) })
   }
   const minutes = Math.floor(diffMs / 60_000)
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 60) return t('{n} 分钟前', { n: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
+  if (hours < 24) return t('{n} 小时前', { n: hours })
   const days = Math.floor(hours / 24)
-  if (days <= 7) return `${days} 天前`
+  if (days <= 7) return t('{n} 天前', { n: days })
   return formatDateTime(iso)
 }

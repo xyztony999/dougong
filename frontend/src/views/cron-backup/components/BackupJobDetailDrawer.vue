@@ -11,6 +11,7 @@
  */
 import { computed, watch } from 'vue'
 import { useMessage } from 'naive-ui'
+import { t } from '@/i18n'
 import { useCronStore } from '@/stores/cron'
 import { BACKUP_RUN_STATUS, BACKUP_TARGET_TYPE, dictItem } from '@/types/enums'
 import type { DictItem } from '@/types/enums'
@@ -44,8 +45,13 @@ const targetText = computed<string | null>(() => {
   if (d === null) return null
   const c = d.targetConfig
   if (d.targetType === 's3' && 'bucket' in c) {
-    const secret = c.secretSet ? '密钥已保存' : '未保存密钥'
-    return `${c.bucket} @ ${c.endpoint}（${c.region}，${secret}）`
+    const secret = c.secretSet ? t('密钥已保存') : t('未保存密钥')
+    return t('{bucket} @ {endpoint}（{region}，{secret}）', {
+      bucket: c.bucket,
+      endpoint: c.endpoint,
+      region: c.region,
+      secret
+    })
   }
   if (d.targetType === 'rsync' && 'host' in c) return `${c.user}@${c.host}:${c.port}/${c.path}`
   if ('path' in c) return c.path
@@ -76,52 +82,52 @@ watch(
 
 <template>
   <n-drawer v-model:show="show" :width="640" placement="right">
-    <n-drawer-content title="备份任务详情" closable>
+    <n-drawer-content :title="t('备份任务详情')" closable>
       <template v-if="detail !== null">
         <!-- 基本信息（readonly PageSpec 第 6 节区块 1） -->
         <n-descriptions label-placement="left" :column="1" size="small" bordered class="desc">
-          <n-descriptions-item label="名称">{{ detail.name }}</n-descriptions-item>
-          <n-descriptions-item label="启用状态">
+          <n-descriptions-item :label="t('名称')">{{ detail.name }}</n-descriptions-item>
+          <n-descriptions-item :label="t('启用状态')">
             <n-tag :type="detail.enabled ? 'success' : 'default'" size="small" :bordered="false">
-              {{ detail.enabled ? '已启用' : '已停用' }}
+              {{ detail.enabled ? t('已启用') : t('已停用') }}
             </n-tag>
           </n-descriptions-item>
-          <n-descriptions-item label="保留份数">{{ detail.retentionCount }} 份</n-descriptions-item>
-          <n-descriptions-item label="调度表达式">
+          <n-descriptions-item :label="t('保留份数')">{{ t('{count} 份', { count: detail.retentionCount }) }}</n-descriptions-item>
+          <n-descriptions-item :label="t('调度表达式')">
             <span class="mono">{{ detail.scheduleCron }}</span>
             <span v-if="detail.enabled && detail.nextFireAt !== null" class="meta">
-              下次执行：{{ formatDateTime(detail.nextFireAt) }}
+              {{ t('下次执行：{time}', { time: formatDateTime(detail.nextFireAt) }) }}
             </span>
-            <span v-else-if="!detail.enabled" class="meta">已停用，不调度</span>
+            <span v-else-if="!detail.enabled" class="meta">{{ t('已停用，不调度') }}</span>
           </n-descriptions-item>
-          <n-descriptions-item label="最近一次执行">
+          <n-descriptions-item :label="t('最近一次执行')">
             <template v-if="detail.lastRun !== null && lastRunDict !== null">
               <n-tag :type="lastRunDict.tag" size="small" :bordered="false">
                 {{ lastRunDict.label }}
               </n-tag>
               <span class="meta">{{ formatRelative(detail.lastRun.finishedAt) }}</span>
             </template>
-            <span v-else class="meta">从未执行</span>
+            <span v-else class="meta">{{ t('从未执行') }}</span>
           </n-descriptions-item>
         </n-descriptions>
 
         <!-- 备份源明细（区块 2：类型 Tag + 引擎显示名 + 引用；MongoDB 整实例「·全部库」） -->
-        <div class="block-title">备份源明细</div>
+        <div class="block-title">{{ t('备份源明细') }}</div>
         <div v-for="(s, i) in detail.sourceItems" :key="i" class="info-row">
           <n-tag size="small" :bordered="false" :type="s.type === 'site_dir' ? 'success' : 'info'">
-            {{ s.type === 'site_dir' ? '站点目录' : '数据库' }}
+            {{ s.type === 'site_dir' ? t('站点目录') : t('数据库') }}
           </n-tag>
           <template v-if="s.type === 'database'">
             <span v-if="engineDisplayLabel(s.engine) !== null" class="meta">
               {{ engineDisplayLabel(s.engine) }}
             </span>
-            <span v-else class="meta">实例已移除</span>
+            <span v-else class="meta">{{ t('实例已移除') }}</span>
           </template>
           <span class="mono">{{ detailSourceRefText(s) }}</span>
         </div>
 
         <!-- 目标（区块 3：类型 Tag + 配置；rsync 形态不含任何登录信息） -->
-        <div class="block-title">目标</div>
+        <div class="block-title">{{ t('目标') }}</div>
         <div class="info-row">
           <n-tag
             v-if="targetTypeDict !== null"
@@ -135,15 +141,15 @@ watch(
         </div>
 
         <!-- 其他（区块 4：创建/更新时间） -->
-        <div class="block-title">其他</div>
+        <div class="block-title">{{ t('其他') }}</div>
         <n-descriptions label-placement="left" :column="1" size="small" class="desc">
-          <n-descriptions-item label="创建时间">{{ formatDateTime(detail.createdAt) }}</n-descriptions-item>
-          <n-descriptions-item label="更新时间">{{ formatDateTime(detail.updatedAt) }}</n-descriptions-item>
+          <n-descriptions-item :label="t('创建时间')">{{ formatDateTime(detail.createdAt) }}</n-descriptions-item>
+          <n-descriptions-item :label="t('更新时间')">{{ formatDateTime(detail.updatedAt) }}</n-descriptions-item>
         </n-descriptions>
       </template>
       <div v-else class="loading-block">
         <n-spin size="small" />
-        <span class="meta">加载任务详情…</span>
+        <span class="meta">{{ t('加载任务详情…') }}</span>
       </div>
     </n-drawer-content>
   </n-drawer>

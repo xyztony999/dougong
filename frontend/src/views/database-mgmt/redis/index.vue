@@ -11,6 +11,7 @@ import { useDialog, useMessage } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import { redisInfo, redisPassword, redisSlowlog } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import type { RedisInfoData, RedisSlowlogItem } from '@/types/database'
@@ -48,11 +49,12 @@ const credentialsShow = ref(false)
 
 function handlePasswordSyncError(): void {
   dialog.error({
-    title: '密码已修改，但面板保存的账号密码同步失败',
-    content:
-      'Redis 密码已修改成功，但面板保存的账号密码同步失败（数据库不会回滚）——请立即重新配置账号密码，否则后续管理将不可用。',
-    positiveText: '重新配置账号密码',
-    negativeText: '稍后处理',
+    title: t('密码已修改，但面板保存的账号密码同步失败'),
+    content: t(
+      'Redis 密码已修改成功，但面板保存的账号密码同步失败（数据库不会回滚）——请立即重新配置账号密码，否则后续管理将不可用。'
+    ),
+    positiveText: t('重新配置账号密码'),
+    negativeText: t('稍后处理'),
     onPositiveClick: () => {
       credentialsShow.value = true
     }
@@ -68,7 +70,7 @@ async function onSetPassword(newPassword: string): Promise<void> {
   passwordSubmitting.value = true
   try {
     await redisPassword({ instanceId: instanceId.value, newPassword })
-    message.success('Redis 密码已设置，面板账号密码已同步')
+    message.success(t('Redis 密码已设置，面板账号密码已同步'))
     passwordShow.value = false
   } catch (e) {
     if (e instanceof ApiError && e.is('DBM_019')) {
@@ -156,7 +158,9 @@ const slowlogLoading = ref(false)
 const slowlogGeneratedAt = ref<string | null>(null)
 const slowlogLimit = ref(50)
 
-const limitOptions: SelectOption[] = [50, 100, 200].map((n) => ({ label: `${n} 条`, value: n }))
+const limitOptions = computed<SelectOption[]>(() =>
+  [50, 100, 200].map((n) => ({ label: t('{n} 条', { n }), value: n }))
+)
 
 async function loadSlowlog(): Promise<void> {
   slowlogLoading.value = true
@@ -176,18 +180,18 @@ function durationMs(durationUs: number): string {
   return `${(durationUs / 1000).toFixed(2)} ms`
 }
 
-const slowlogColumns: DataTableColumns<RedisSlowlogItem> = [
+const slowlogColumns = computed<DataTableColumns<RedisSlowlogItem>>(() => [
   { title: 'id', key: 'id', width: 100 },
-  { title: '时间', key: 'timestamp', width: 180, render: (row) => formatDateTime(row.timestamp) },
+  { title: t('时间'), key: 'timestamp', width: 180, render: (row) => formatDateTime(row.timestamp) },
   {
-    title: '耗时',
+    title: t('耗时'),
     key: 'duration',
     width: 120,
     align: 'right',
     render: (row) => durationMs(row.durationUs)
   },
-  { title: '命令', key: 'command', ellipsis: { tooltip: true } }
-]
+  { title: t('命令'), key: 'command', ellipsis: { tooltip: true } }
+])
 
 function slowlogRowKey(row: RedisSlowlogItem): number {
   return row.id
@@ -197,7 +201,7 @@ function slowlogRowKey(row: RedisSlowlogItem): number {
 
 onMounted(() => {
   if (instance.value === null) {
-    message.error('实例档案不存在（可能已被移除），已返回实例清单')
+    message.error(t('实例档案不存在（可能已被移除），已返回实例清单'))
     void router.replace('/databases')
     return
   }
@@ -214,15 +218,15 @@ onMounted(() => {
           <EngineTag :engine="instance.engine" />
           <span class="identity">{{ identityText(instance) }}</span>
           <ConnStateTag :conn-state="instance.connState" />
-          <span class="muted">版本 {{ instance.version ?? '—' }}</span>
+          <span class="muted">{{ t('版本 {version}', { version: instance.version ?? '—' }) }}</span>
           <span class="muted">
-            账号密码
+            {{ t('账号密码') }}
             <CredentialsTag :credentials-set="instance.credentialsSet" />
           </span>
         </template>
         <span class="spacer" />
         <n-button v-if="authStore.isAdmin" size="small" @click="passwordShow = true">
-          设置密码
+          {{ t('设置密码') }}
         </n-button>
       </div>
     </n-card>
@@ -231,16 +235,16 @@ onMounted(() => {
     <n-alert
       v-if="instance !== null && instance.connState === 'unreachable'"
       type="warning"
-      title="实例不可达——管理操作将无法执行（实例启停请前往服务管理）"
+      :title="t('实例不可达——管理操作将无法执行（实例启停请前往服务管理）')"
     />
     <n-alert
       v-else-if="instance !== null && !instance.credentialsSet"
       type="info"
-      :title="authStore.isAdmin ? '实例未配置账号密码——管理和查看暂不可用' : '待管理员配置账号密码（配置后可管理和查看）'"
+      :title="authStore.isAdmin ? t('实例未配置账号密码——管理和查看暂不可用') : t('待管理员配置账号密码（配置后可管理和查看）')"
     >
       <template v-if="authStore.isAdmin" #default>
         <n-button size="small" type="primary" @click="credentialsShow = true">
-          配置账号密码
+          {{ t('配置账号密码') }}
         </n-button>
       </template>
     </n-alert>
@@ -248,7 +252,7 @@ onMounted(() => {
     <n-card size="small">
       <n-tabs v-model:value="tabValue" type="line">
         <!-- Tab 1 状态概览（info 白名单分组） -->
-        <n-tab-pane name="info" tab="状态概览">
+        <n-tab-pane name="info" :tab="t('状态概览')">
           <n-spin :show="infoLoading">
             <n-descriptions
               v-if="infoGroups.length > 0"
@@ -270,12 +274,12 @@ onMounted(() => {
                 </n-descriptions-item>
               </template>
             </n-descriptions>
-            <n-empty v-else-if="!infoLoading" description="暂无状态数据" class="empty" />
+            <n-empty v-else-if="!infoLoading" :description="t('暂无状态数据')" class="empty" />
           </n-spin>
         </n-tab-pane>
 
         <!-- Tab 2 慢日志（条数选择 50/100/200 保留——查询参数非变更，readonly 文档 6.2） -->
-        <n-tab-pane name="slowlog" tab="慢日志">
+        <n-tab-pane name="slowlog" :tab="t('慢日志')">
           <div class="toolbar">
             <n-select
               v-model:value="slowlogLimit"
@@ -284,9 +288,9 @@ onMounted(() => {
               @update:value="loadSlowlog()"
             />
             <n-button size="small" :loading="slowlogLoading" @click="loadSlowlog()">
-              刷新
+              {{ t('刷新') }}
             </n-button>
-            <span class="meta">快照时间 {{ formatDateTime(slowlogGeneratedAt) }}</span>
+            <span class="meta">{{ t('快照时间 {time}', { time: formatDateTime(slowlogGeneratedAt) }) }}</span>
           </div>
           <n-data-table
             :columns="slowlogColumns"
@@ -297,13 +301,13 @@ onMounted(() => {
             :max-height="480"
           >
             <template #empty>
-              <n-empty description="暂无慢日志记录" class="empty" />
+              <n-empty :description="t('暂无慢日志记录')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 3 key 浏览（admin 专属；readonly 不渲染本 Tab——负空间「界面不提供」口径） -->
-        <n-tab-pane v-if="authStore.isAdmin" name="keys" tab="key 浏览">
+        <n-tab-pane v-if="authStore.isAdmin" name="keys" :tab="t('key 浏览')">
           <key-browse :instance-id="instanceId" />
         </n-tab-pane>
       </n-tabs>
@@ -317,7 +321,7 @@ onMounted(() => {
     />
     <password-set-modal
       v-model:show="passwordShow"
-      title="设置 Redis 密码"
+      :title="t('设置 Redis 密码')"
       :submitting="passwordSubmitting"
       @submit="onSetPassword"
     />

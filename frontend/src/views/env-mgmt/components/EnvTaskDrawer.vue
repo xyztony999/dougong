@@ -15,6 +15,7 @@ import { useEnvStore } from '@/stores/env'
 import { ENV_TASK_ACTION, ENV_TASK_STATUS, dictItem } from '@/types/enums'
 import { formatDateTime } from '@/utils/format'
 import EnvPackageTaskPanel from './EnvPackageTaskPanel.vue'
+import { t } from '@/i18n'
 
 defineProps<{
   columns: DataTableColumns<EnvTaskItem>
@@ -48,10 +49,10 @@ function onFilterStatus(v: string | null): void {
 
 <template>
   <n-drawer v-model:show="show" :width="760" placement="right">
-    <n-drawer-content closable title="环境变更任务">
+    <n-drawer-content closable :title="t('环境变更任务')">
       <!-- 任务类型切换（v1.8 4.3）：两类型两角色同等可看 -->
       <n-tabs v-model:value="kind" type="segment" size="small" class="kind-tabs" @update:value="onKindChange">
-        <n-tab-pane name="env" tab="环境任务">
+        <n-tab-pane name="env" :tab="t('环境任务')">
       <!-- 筛选区 -->
       <div class="filters">
         <n-select
@@ -59,7 +60,7 @@ function onFilterStatus(v: string | null): void {
           clearable
           :value="store.taskFilter.envType"
           :options="envTypeOptions"
-          placeholder="环境（空=全部）"
+          :placeholder="t('环境（空=全部）')"
           @update:value="onFilterEnvType"
         />
         <n-select
@@ -67,10 +68,10 @@ function onFilterStatus(v: string | null): void {
           clearable
           :value="store.taskFilter.status"
           :options="statusOptions"
-          placeholder="状态（空=全部）"
+          :placeholder="t('状态（空=全部）')"
           @update:value="onFilterStatus"
         />
-        <n-button size="small" :loading="store.tasksLoading" @click="store.loadTasks(1)">刷新</n-button>
+        <n-button size="small" :loading="store.tasksLoading" @click="store.loadTasks(1)">{{ t('刷新') }}</n-button>
       </div>
 
       <!-- 在途提示（手动刷新口径，D-03 待对齐-3 落定） -->
@@ -80,7 +81,7 @@ function onFilterStatus(v: string | null): void {
         :show-icon="true"
         style="margin-bottom: 10px"
       >
-        有任务进行中。点「详情」可看输出。
+        {{ t('有任务进行中。点「详情」可看输出。') }}
       </n-alert>
 
       <n-data-table
@@ -92,19 +93,19 @@ function onFilterStatus(v: string | null): void {
         :max-height="240"
       >
         <template #empty>
-          <n-empty description="暂无环境变更任务" size="small" />
+          <n-empty :description="t('暂无环境变更任务')" size="small" />
         </template>
       </n-data-table>
 
       <!-- 详情区 -->
-      <n-divider>任务详情</n-divider>
+      <n-divider>{{ t('任务详情') }}</n-divider>
       <template v-if="store.currentTask !== null">
         <n-descriptions label-placement="left" :column="2" size="small" bordered>
-          <n-descriptions-item label="任务">
+          <n-descriptions-item :label="t('任务')">
             #{{ store.currentTask.id }}
             {{ dictItem(ENV_TASK_ACTION, store.currentTask.action).label }}
           </n-descriptions-item>
-          <n-descriptions-item label="状态">
+          <n-descriptions-item :label="t('状态')">
             <n-tag
               :type="dictItem(ENV_TASK_STATUS, store.currentTask.status).tag"
               size="small"
@@ -113,14 +114,14 @@ function onFilterStatus(v: string | null): void {
               {{ dictItem(ENV_TASK_STATUS, store.currentTask.status).label }}
             </n-tag>
           </n-descriptions-item>
-          <n-descriptions-item label="发起者">{{ store.currentTask.requestedBy }}</n-descriptions-item>
-          <n-descriptions-item label="发起时间">
+          <n-descriptions-item :label="t('发起者')">{{ store.currentTask.requestedBy }}</n-descriptions-item>
+          <n-descriptions-item :label="t('发起时间')">
             {{ formatDateTime(store.currentTask.createdAt) }}
           </n-descriptions-item>
-          <n-descriptions-item label="开始时间">
+          <n-descriptions-item :label="t('开始时间')">
             {{ formatDateTime(store.currentTask.startedAt) }}
           </n-descriptions-item>
-          <n-descriptions-item label="结束时间">
+          <n-descriptions-item :label="t('结束时间')">
             {{ formatDateTime(store.currentTask.finishedAt) }}
           </n-descriptions-item>
         </n-descriptions>
@@ -136,44 +137,44 @@ function onFilterStatus(v: string | null): void {
         <n-alert
           v-if="store.currentTask.bootstrapStatus === 'succeeded'"
           type="success"
-          title="自动配置完成"
+          :title="t('自动配置完成')"
           style="margin-top: 10px"
         >
-          {{ store.currentTask.bootstrapNote || '已创建管理账号并添加到数据库管理，可以直接管理了。' }}
-          <router-link to="/databases" class="boot-link">前往数据库管理</router-link>
+          {{ store.currentTask.bootstrapNote || t('已创建管理账号并添加到数据库管理，可以直接管理了。') }}
+          <router-link to="/databases" class="boot-link">{{ t('前往数据库管理') }}</router-link>
         </n-alert>
         <n-alert
           v-else-if="store.currentTask.bootstrapStatus === 'failed'"
           type="warning"
-          title="已安装 · 自动配置失败"
+          :title="t('已安装 · 自动配置失败')"
           style="margin-top: 10px"
         >
-          {{ store.currentTask.bootstrapNote || '安装后的自动配置失败。' }}
-          <div class="boot-hint">环境已装好，但面板还无法直接管理；可重新安装或升级再试一次（不会重复配置）。</div>
+          {{ store.currentTask.bootstrapNote || t('安装后的自动配置失败。') }}
+          <div class="boot-hint">{{ t('环境已装好，但面板还无法直接管理；可重新安装或升级再试一次（不会重复配置）。') }}</div>
         </n-alert>
         <n-alert
           v-else-if="store.currentTask.bootstrapStatus === 'skipped'"
           type="info"
-          title="已跳过自动配置"
+          :title="t('已跳过自动配置')"
           style="margin-top: 10px"
         >
-          {{ store.currentTask.bootstrapNote || '检测到已有配置，已跳过自动配置（不会覆盖你的设置）。' }}
+          {{ store.currentTask.bootstrapNote || t('检测到已有配置，已跳过自动配置（不会覆盖你的设置）。') }}
         </n-alert>
-        <div class="tail-head">运行日志（最近 200 行，含自动配置步骤）</div>
-        <pre class="tail">{{ store.currentTask.outputTail || '（暂无输出）' }}</pre>
+        <div class="tail-head">{{ t('运行日志（最近 200 行，含自动配置步骤）') }}</div>
+        <pre class="tail">{{ store.currentTask.outputTail || t('（暂无输出）') }}</pre>
         <div class="detail-actions">
           <n-button
             size="small"
             :loading="store.detailLoading"
             @click="store.currentTask && store.loadTaskDetail(store.currentTask.id)"
           >
-            刷新详情
+            {{ t('刷新详情') }}
           </n-button>
         </div>
       </template>
-      <n-empty v-else description="从上方任务列表点击「详情」查看" size="small" />
+      <n-empty v-else :description="t('从上方任务列表点击「详情」查看')" size="small" />
         </n-tab-pane>
-        <n-tab-pane name="package" tab="包任务">
+        <n-tab-pane name="package" :tab="t('包任务')">
           <!-- 包任务（4.3.3）：筛选 + 列表 + 详情，状态与轮询同走 envStore -->
           <env-package-task-panel />
         </n-tab-pane>

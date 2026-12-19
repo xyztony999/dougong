@@ -9,6 +9,7 @@
  * v2.3：instance/list +redundantSocket（D-21 TCP 优先保守清理标注）、rescan +merged；
  * 行值/文档 JSON null≠TS undefined 显式 | null（api 4.7.4/4.8.4 DTO 逐形状）。
  */
+import { t, translatedRecord } from '@/i18n'
 import type { DbConnMode, DbEngine, GrantLevel, InstanceConnState, MongoRole } from './enums'
 
 /** ---- 实例档案（4.1.4 instance/list items；cred_cipher/密钥零下发 I-02） ---- */
@@ -284,7 +285,7 @@ export interface BackupImportResult {
  * 此前实现轮 ErrDBMEngineUnauthorized 曾占 DBM_022，与 v2.3 TABLE_NOT_FOUND 冲突，
  * 后端增量轮已改编号 DBM_029〔errcode/dbmgmt.go〕，前端映射/弹窗判定本轮同步）。
  */
-export const DBM_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const DBM_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   DBM_001: 'instanceId 非法',
   DBM_002: '实例档案不存在（可能已移除）',
   DBM_003: '实例不可达——管理操作无法执行（实例启停请前往服务管理）',
@@ -318,7 +319,7 @@ export const DBM_ERROR_TEXT: Readonly<Record<string, string>> = {
   DBM_032: '语句为空，或一次写了多条语句',
   DBM_033: '语句执行失败',
   DBM_034: '键操作失败'
-}
+})
 
 /** ApiError.data（unknown）→ data.reason 收窄（DBM_003/012/013 失败原因如实展示，api 3.4） */
 export function reasonOf(data: unknown): string | null {
@@ -346,7 +347,7 @@ export function dbmErrorText(code: string, data: unknown): string | null {
     code === 'DBM_029' || code === 'DBM_033' || code === 'DBM_034'
   ) {
     const reason = reasonOf(data)
-    if (reason !== null) return `${base}：${reason}`
+    if (reason !== null) return t('{message}：{reason}', { message: base, reason })
   }
   return base
 }
@@ -359,28 +360,28 @@ export function dbmErrorText(code: string, data: unknown): string | null {
 export function dbmAuthRejectedTips(engine: string): string[] {
   if (engine === 'mysql' || engine === 'mariadb') {
     return [
-      '确认账户已创建：MySQL 对不存在的账户同样返回 Access denied——可在服务器执行 sudo mysql -e "SELECT user,host,plugin FROM mysql.user;" 核查',
-      '确认账户 host 覆盖连接来源：TCP 连 localhost 时账户 host 须为 localhost / 127.0.0.1 / %（面板「用户管理」建用户默认 host=localhost）',
-      '确认密码与创建时一致：@ 等特殊字符面板原样传递；遗忘可在服务器经 ALTER USER 重置，或经面板「用户管理」删除重建（需实例已配置有效的账号密码）'
+      t('确认账户已创建：MySQL 对不存在的账户同样返回 Access denied——可在服务器执行 sudo mysql -e "SELECT user,host,plugin FROM mysql.user;" 核查'),
+      t('确认账户 host 覆盖连接来源：TCP 连 localhost 时账户 host 须为 localhost / 127.0.0.1 / %（面板「用户管理」建用户默认 host=localhost）'),
+      t('确认密码与创建时一致：@ 等特殊字符面板原样传递；遗忘可在服务器经 ALTER USER 重置，或经面板「用户管理」删除重建（需实例已配置有效的账号密码）')
     ]
   }
   if (engine === 'redis') {
     return [
-      '确认密码与服务器 requirepass（或 ACL 用户密码）一致；Redis 6+ ACL 账户需用户名与密码同时匹配'
+      t('确认密码与服务器 requirepass（或 ACL 用户密码）一致；Redis 6+ ACL 账户需用户名与密码同时匹配')
     ]
   }
   if (engine === 'mongodb') {
     return [
-      '确认账户存在于 admin 库（面板固定 authSource=admin 验证）且密码正确；可经「用户管理」核查或重建'
+      t('确认账户存在于 admin 库（面板固定 authSource=admin 验证）且密码正确；可经「用户管理」核查或重建')
     ]
   }
-  return ['确认账户已创建且密码正确；认证被拒的具体原因见上方服务器原文']
+  return [t('确认账户已创建且密码正确；认证被拒的具体原因见上方服务器原文')]
 }
 
 /** ---- 观测白名单展示常量（D-08 REDIS_INFO_FIELDS/MYSQL_STATUS_FIELDS 前端标签映射） ---- */
 
 /** MySQL status variables 白名单 ≤10 项的中文标签（api D-08 定稿清单；未识别键原样展示） */
-export const MYSQL_STATUS_FIELD_TEXT: Readonly<Record<string, string>> = {
+export const MYSQL_STATUS_FIELD_TEXT: Readonly<Record<string, string>> = translatedRecord({
   version_comment: '服务器版本说明',
   max_connections: '最大连接数',
   character_set_server: '服务器字符集',
@@ -391,10 +392,10 @@ export const MYSQL_STATUS_FIELD_TEXT: Readonly<Record<string, string>> = {
   connect_timeout: '连接超时（秒）',
   slow_query_log: '慢查询日志',
   general_log: '通用查询日志'
-}
+})
 
 /** Redis info 白名单字段中文标签（api D-08；sections 分组 server/clients/memory/stats） */
-export const REDIS_INFO_FIELD_TEXT: Readonly<Record<string, string>> = {
+export const REDIS_INFO_FIELD_TEXT: Readonly<Record<string, string>> = translatedRecord({
   version: 'Redis 版本',
   connectedClients: '已连接客户端数',
   usedMemoryHuman: '已用内存',
@@ -402,7 +403,7 @@ export const REDIS_INFO_FIELD_TEXT: Readonly<Record<string, string>> = {
   totalConnectionsReceived: '累计连接数',
   keyspaceHits: '键空间命中',
   keyspaceMisses: '键空间未命中'
-}
+})
 
 /** 导入文件大小上限（DUMP_SIZE_LIMIT=512MiB，api D-06；前端预检，服务端 DBM_014 为准） */
 export const DUMP_SIZE_LIMIT_BYTES = 512 * 1024 * 1024
@@ -818,27 +819,32 @@ export function isMongoSystemDatabase(name: string): boolean {
 
 /** 集合名形态白名单（R-14/api 4.8.4：非空/禁 $ 前缀/禁空字符；服务端终审） */
 export function validateCollectionName(name: string): string | null {
-  if (name.trim() === '') return '请输入集合名'
-  if (name.startsWith('$')) return '集合名不可以 $ 开头（引擎保留前缀）'
-  if (/[\s\0]/.test(name)) return '集合名不可含空白或空字符'
+  if (name.trim() === '') return t('请输入集合名')
+  if (name.startsWith('$')) return t('集合名不可以 $ 开头（引擎保留前缀）')
+  if (/[\s\0]/.test(name)) return t('集合名不可含空白或空字符')
   return null
 }
 
 /** F2 语义 tooltip 文案（PageSpec 4.1：connState/credentialsSet NTooltip 包裹，治理页摘要条复用） */
-export const CONN_STATE_TOOLTIP =
-  '绿色=可达（面板能连上该实例）；橙色=不可达。仅反映连通性，不代表账号密码正确。'
-export const CREDENTIALS_TOOLTIP =
-  '是否已在面板保存该实例的登录账号密码（加密存储、保存后不再显示）。未配置时无法管理和查看状态。'
+export function CONN_STATE_TOOLTIP(): string {
+  return t('绿色=可达（面板能连上该实例）；橙色=不可达。仅反映连通性，不代表账号密码正确。')
+}
+export function CREDENTIALS_TOOLTIP(): string {
+  return t('是否已在面板保存该实例的登录账号密码（加密存储、保存后不再显示）。未配置时无法管理和查看状态。')
+}
 
 /** F1 TCP 优先图例文案（PageSpec 4.1 清单说明行；D-21 探测策略呈现面） */
-export const TCP_FIRST_LEGEND =
-  '面板优先经 TCP 连接；仅当实例关闭 TCP（skip-networking）时经本机 Socket 发现。'
-export const REDUNDANT_SOCKET_TOOLTIP =
-  '该实例已可经 TCP 连接；此 Socket 档案因已保存账号密码而保留。建议在 TCP 行配置账号密码后手动移除本行。'
+export function TCP_FIRST_LEGEND(): string {
+  return t('面板优先经 TCP 连接；仅当实例关闭 TCP（skip-networking）时经本机 Socket 发现。')
+}
+export function REDUNDANT_SOCKET_TOOLTIP(): string {
+  return t('该实例已可经 TCP 连接；此 Socket 档案因已保存账号密码而保留。建议在 TCP 行配置账号密码后手动移除本行。')
+}
 
 /** I-10 行写禁用态 tooltip（singlePk=false 同源判定，DBM_023 服务端兜底） */
-export const NO_SINGLE_PK_TOOLTIP =
-  '该表无单列主键（无主键/复合主键），不支持行级编辑/删除'
+export function NO_SINGLE_PK_TOOLTIP(): string {
+  return t('该表无单列主键（无主键/复合主键），不支持行级编辑/删除')
+}
 
 /** 行单元格文本呈现（null→「NULL」由视图层 NTag 承载；此处返回文本形态，布尔/数值原样 String） */
 export function rowCellText(value: RowCellValue): string {
@@ -855,10 +861,10 @@ export function parseDocumentJson(text: string): { ok: true; doc: MongoDocument 
   try {
     parsed = JSON.parse(text)
   } catch (e) {
-    return { ok: false, error: `JSON 解析失败：${e instanceof Error ? e.message : String(e)}` }
+    return { ok: false, error: t('JSON 解析失败：{reason}', { reason: e instanceof Error ? e.message : String(e) }) }
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return { ok: false, error: '文档须为 JSON 对象（{…} 形态）' }
+    return { ok: false, error: t('文档须为 JSON 对象（{…} 形态）') }
   }
   return { ok: true, doc: parsed as MongoDocument }
 }
@@ -906,9 +912,17 @@ export function buildChangedRowValues(
 
 /** rescan 成功 toast（PageSpec 4.1：新增/更新计数；v1.4 merged>0 追加保守清理统计，D-21） */
 export function rescanToastText(result: RescanResult): string {
-  const base = `重新探测完成：新增 ${result.discovered} 个实例，更新 ${result.updated} 个状态`
   const merged = result.merged ?? 0
-  return merged > 0 ? `${base}，清理 ${merged} 个冗余 Socket 档案` : base
+  if (merged > 0) {
+    return t(
+      '重新探测完成：新增 {discovered} 个实例，更新 {updated} 个状态，清理 {merged} 个冗余 Socket 档案',
+      { discovered: result.discovered, updated: result.updated, merged }
+    )
+  }
+  return t('重新探测完成：新增 {discovered} 个实例，更新 {updated} 个状态', {
+    discovered: result.discovered,
+    updated: result.updated
+  })
 }
 
 /** ---- v1.6 工具联动提示（v0.7 迭代，D0 报告 B7 / api-database-mgmt.md v2.5 D-29；PageSpec 5.1/5.5） ---- */
@@ -919,12 +933,14 @@ export function rescanToastText(result: RescanResult): string {
  * 工具 → null 不追加。提示仅为告知——后台通知由服务端在保存接口返回前同步完成
  * （api v2.6 D-30），前端不调用任何额外接口、不等待工具侧处理结果。
  */
-export const DBTOOL_LINKAGE_HINT_CREDS =
-  '已部署的数据库工具下次打开时将自动使用新的登录信息'
-export const DBTOOL_LINKAGE_HINT_PASSWORD =
-  '已部署的数据库工具下次打开时将自动使用新密码'
+export function DBTOOL_LINKAGE_HINT_CREDS(): string {
+  return t('已部署的数据库工具下次打开时将自动使用新的登录信息')
+}
+export function DBTOOL_LINKAGE_HINT_PASSWORD(): string {
+  return t('已部署的数据库工具下次打开时将自动使用新密码')
+}
 
 export function toolLinkageHintFor(engine: DbEngine, kind: 'creds' | 'password'): string | null {
   if (engine === 'redis' || engine === 'postgres') return null
-  return kind === 'creds' ? DBTOOL_LINKAGE_HINT_CREDS : DBTOOL_LINKAGE_HINT_PASSWORD
+  return kind === 'creds' ? DBTOOL_LINKAGE_HINT_CREDS() : DBTOOL_LINKAGE_HINT_PASSWORD()
 }

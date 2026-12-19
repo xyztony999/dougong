@@ -22,6 +22,7 @@ import { SITE_TYPE } from '@/types/enums'
 import type { SiteType } from '@/types/enums'
 import type { PhpPool, SiteRollbackData } from '@/types/site'
 import { isSiteRollbackData, normalizeSiteDuplicateData } from '@/types/site'
+import { t } from '@/i18n'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
@@ -67,10 +68,12 @@ const form = ref<CreateForm>({
   websocket: false
 })
 
-const typeOptions: SelectOption[] = (Object.keys(SITE_TYPE) as SiteType[]).map((v) => ({
-  label: SITE_TYPE[v].label,
-  value: v
-}))
+const typeOptions = computed<SelectOption[]>(() =>
+  (Object.keys(SITE_TYPE) as SiteType[]).map((v) => ({
+    label: SITE_TYPE[v].label,
+    value: v
+  }))
+)
 
 /** ---- php-fpm pool 候选（D-14 每次请求实时读取：切到 php_fpm 即重拉，无缓存） ---- */
 const pools = ref<PhpPool[]>([])
@@ -89,7 +92,10 @@ async function loadPools(): Promise<void> {
 }
 
 const poolOptions = computed<SelectOption[]>(() =>
-  pools.value.map((p) => ({ label: `${p.name}（${p.socket}）`, value: p.name }))
+  pools.value.map((p) => ({
+    label: t('{name}（{socket}）', { name: p.name, socket: p.socket }),
+    value: p.name
+  }))
 )
 
 /** ---- 校验（SITE_006/007/008 前端预校验） ---- */
@@ -99,11 +105,11 @@ const UPSTREAM_RE = /^https?:\/\/[^\s/]+(?::\d{1,5})?(?:[/?#]\S*)?$/
 
 function listenError(value: string): string | null {
   const parts = value.split(',').map((s) => s.trim()).filter((s) => s !== '')
-  if (parts.length === 0) return '请输入监听端口'
+  if (parts.length === 0) return t('请输入监听端口')
   for (const p of parts) {
-    if (!/^\d+$/.test(p)) return '端口须为数字（多值用逗号分隔）'
+    if (!/^\d+$/.test(p)) return t('端口须为数字（多值用逗号分隔）')
     const n = Number(p)
-    if (n < 1 || n > 65535) return '端口范围 1~65535（SITE_006）'
+    if (n < 1 || n > 65535) return t('端口范围 1~65535（SITE_006）')
   }
   return null
 }
@@ -113,31 +119,31 @@ const rules = computed<FormRules>(() => ({
     {
       validator: (_rule, value: string[]) =>
         value.length > 0 && value.every((d) => DOMAIN_RE.test(d)),
-      message: '至少 1 个合法域名（不允许空值、空格或通配符，SITE_007）',
+      message: t('至少 1 个合法域名（不允许空值、空格或通配符，SITE_007）'),
       trigger: ['blur', 'change']
     }
   ],
   listen: [
     {
       validator: (_rule, value: string) => listenError(value) === null,
-      message: '监听端口非法：逗号分隔，每项 1~65535（SITE_006）',
+      message: t('监听端口非法：逗号分隔，每项 1~65535（SITE_006）'),
       trigger: ['blur', 'input']
     }
   ],
   root:
     form.value.type === 'static'
-      ? [{ required: true, message: '静态站点须填写根目录', trigger: ['blur', 'input'] }]
+      ? [{ required: true, message: t('静态站点须填写根目录'), trigger: ['blur', 'input'] }]
       : [],
   poolName:
     form.value.type === 'php_fpm'
-      ? [{ required: true, message: 'PHP 站点须选择 php-fpm pool', trigger: ['blur', 'change'] }]
+      ? [{ required: true, message: t('PHP 站点须选择 php-fpm pool'), trigger: ['blur', 'change'] }]
       : [],
   upstream:
     form.value.type === 'reverse_proxy'
       ? [
           {
             validator: (_rule, value: string) => UPSTREAM_RE.test(value),
-            message: '上游地址须为 http(s)://host[:port] 形态（SITE_008）',
+            message: t('上游地址须为 http(s)://host[:port] 形态（SITE_008）'),
             trigger: ['blur', 'input']
           }
         ]
@@ -199,10 +205,12 @@ async function onSubmit(): Promise<void> {
       hostHeader: f.type === 'reverse_proxy' && f.hostHeader !== '' ? f.hostHeader : undefined,
       websocket: f.type === 'reverse_proxy' ? f.websocket : undefined
     })
-    let toast = '站点已创建并生效'
+    let toast = t('站点已创建并生效')
     // v1.4：未能按加载结论择定目录（coverage.fallback=true）时追加落点核对提示
     if (sitesStore.coverage?.fallback === true && data.sourceDir !== undefined) {
-      toast += `；配置已写入 ${data.sourceDir}（未能确认该目录是否被 nginx 加载，请核对页面提示）`
+      toast += t('；配置已写入 {dir}（未能确认该目录是否被 nginx 加载，请核对页面提示）', {
+        dir: data.sourceDir
+      })
     }
     message.success(toast, { duration: 8000, closable: true })
     show.value = false
@@ -216,11 +224,12 @@ async function onSubmit(): Promise<void> {
           // v1.5 W-06：命中「已移出管理」的站点——提示并提供入口，不自动重新纳入；
           // 建站弹窗保持打开供修改域名或取消
           dialog.warning({
-            title: '站点已存在',
-            content:
-              '这个站点之前被移出管理，同域名+监听端口已被它占用。可在「已移出的站点」中查看；是否重新加入管理由你在那里确认。',
-            positiveText: '查看已移出的站点',
-            negativeText: '留在本页修改',
+            title: t('站点已存在'),
+            content: t(
+              '这个站点之前被移出管理，同域名+监听端口已被它占用。可在「已移出的站点」中查看；是否重新加入管理由你在那里确认。'
+            ),
+            positiveText: t('查看已移出的站点'),
+            negativeText: t('留在本页修改'),
             onPositiveClick: () => {
               emit('view-unmanaged')
             }
@@ -228,10 +237,10 @@ async function onSubmit(): Promise<void> {
           return
         }
         dialog.error({
-          title: '站点已存在',
-          content: '同域名+监听端口的站点已存在，可直接查看已有站点。',
-          positiveText: dup.existingSiteId !== null ? '查看已有站点' : '关闭',
-          negativeText: '关闭',
+          title: t('站点已存在'),
+          content: t('同域名+监听端口的站点已存在，可直接查看已有站点。'),
+          positiveText: dup.existingSiteId !== null ? t('查看已有站点') : t('关闭'),
+          negativeText: t('关闭'),
           onPositiveClick: () => {
             if (dup.existingSiteId !== null) {
               show.value = false
@@ -243,7 +252,7 @@ async function onSubmit(): Promise<void> {
       }
       if (e.is('SITE_020')) {
         // nginx 没有已加载且可写的站点目录：关闭弹窗、刷新列表以更新加载提示条
-        message.error('nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点')
+        message.error(t('nginx 没有加载任何可用于写入站点配置的目录，暂时无法新建站点'))
         show.value = false
         resetForm()
         emit('refresh-list')
@@ -272,22 +281,22 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="新建站点"
+    :title="t('新建站点')"
     style="width: 520px"
     :mask-closable="false"
     @update:show="onClose"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="站点类型" path="type">
+      <n-form-item :label="t('站点类型')" path="type">
         <n-select v-model:value="form.type" :options="typeOptions" />
       </n-form-item>
-      <n-form-item label="域名（首个为主域名）" path="serverNames">
+      <n-form-item :label="t('域名（首个为主域名）')" path="serverNames">
         <n-dynamic-tags v-model:value="form.serverNames" />
       </n-form-item>
-      <n-form-item label="监听端口（多值逗号分隔）" path="listen">
-        <n-input v-model:value="form.listen" placeholder="如 80 或 80,443 ssl" @keydown.enter.prevent />
+      <n-form-item :label="t('监听端口（多值逗号分隔）')" path="listen">
+        <n-input v-model:value="form.listen" :placeholder="t('如 80 或 80,443 ssl')" @keydown.enter.prevent />
       </n-form-item>
-      <n-form-item v-if="form.type === 'static'" label="根目录" path="root">
+      <n-form-item v-if="form.type === 'static'" :label="t('根目录')" path="root">
         <n-input v-model:value="form.root" placeholder="/var/www/example" @keydown.enter.prevent />
       </n-form-item>
       <n-form-item v-if="form.type === 'php_fpm'" label="PHP-FPM Pool" path="poolName">
@@ -295,22 +304,22 @@ async function onSubmit(): Promise<void> {
           v-model:value="form.poolName"
           :options="poolOptions"
           :loading="poolsLoading"
-          placeholder="选择本机 pool（实时读取）"
+          :placeholder="t('选择本机 pool（实时读取）')"
         />
       </n-form-item>
       <n-alert v-if="poolsEmptyBlocked" type="warning" :show-icon="true" class="pool-empty">
-        未检出 php-fpm pool。面板只使用已有 pool，不创建 pool。请先在本机配置 pool 后重试。
+        {{ t('未检出 php-fpm pool。面板只使用已有 pool，不创建 pool。请先在本机配置 pool 后重试。') }}
       </n-alert>
       <template v-if="form.type === 'reverse_proxy'">
-        <n-form-item label="上游地址" path="upstream">
+        <n-form-item :label="t('上游地址')" path="upstream">
           <n-input v-model:value="form.upstream" placeholder="http://127.0.0.1:8080" @keydown.enter.prevent />
         </n-form-item>
         <n-collapse class="advanced">
-          <n-collapse-item title="高级选项" name="advanced">
-            <n-form-item label="Host 头（可空）" path="hostHeader">
-              <n-input v-model:value="form.hostHeader" placeholder="默认沿用原 Host" @keydown.enter.prevent />
+          <n-collapse-item :title="t('高级选项')" name="advanced">
+            <n-form-item :label="t('Host 头（可空）')" path="hostHeader">
+              <n-input v-model:value="form.hostHeader" :placeholder="t('默认沿用原 Host')" @keydown.enter.prevent />
             </n-form-item>
-            <n-form-item label="WebSocket 转发" path="websocket">
+            <n-form-item :label="t('WebSocket 转发')" path="websocket">
               <n-switch v-model:value="form.websocket" />
             </n-form-item>
           </n-collapse-item>
@@ -319,9 +328,9 @@ async function onSubmit(): Promise<void> {
     </n-form>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :loading="saving" :disabled="submitDisabled" @click="onSubmit">
-          创建并生效
+          {{ t('创建并生效') }}
         </n-button>
       </div>
     </template>

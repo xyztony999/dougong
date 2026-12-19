@@ -1,10 +1,13 @@
 /**
- * panel-core api 层 —— 13 Action 与 api-panel-core.md v3.4 接口一一对应（S7，无虚构接口）。
+ * panel-core api 层 —— 17 Action 与 api-panel-core.md v3.7 接口一一对应（S7，无虚构接口）。
  * 命名遵循 Action 定义（PageSpec 第 2 节；v1.1 增量 +certStatus/certRequest/certRetryRenewal，
  * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口；
  * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23；
  * v3.4 增量 +certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach
  * ——D-P26 面板证书生命周期；网站管理证书页跨模块消费本模块函数（api-site-mgmt.md v3.2 消费登记）。
+ * v3.7 增量（v0.8.0 重发）：+languageGet ↔ GET /panel/language/get、+languageUpdate ↔
+ * POST /panel/language/update（D-P27）；appearanceGet 路径统一三段式 GET /panel/appearance/get、
+ * appearanceUpdate 接收 {theme?, palette?}（D-P28，三主题）。
  */
 import type {
   CertUploadData,
@@ -116,17 +119,45 @@ export function updateCheckRun(): Promise<UpdateCheckResultData> {
   return request<UpdateCheckResultData>('/panel/system/update-check', { method: 'POST' })
 }
 
-/** ---- appearance（v0.8：按账号的明暗选择） ---- */
+/** ---- language（v3.7 新增，D-P27：按账号的界面语言偏好） ---- */
+
+export interface LanguageData {
+  lang: 'zh-CN' | 'en-US'
+  explicit: boolean
+  default: 'zh-CN' | 'en-US'
+}
+
+/** 该账号的有效界面语言（账号偏好 → 面板全局默认 → zh-CN） */
+export function languageGet(): Promise<LanguageData> {
+  return request<LanguageData>('/panel/language/get')
+}
+
+/** 保存该账号的界面语言偏好（两角色改自己的；失败保持原语言） */
+export function languageUpdate(lang: LanguageData['lang']): Promise<LanguageData> {
+  return request<LanguageData>('/panel/language/update', { method: 'POST', body: { lang } })
+}
+
+/** ---- appearance（v0.8 引入；v3.7 路径统一三段式 + 配色主题，D-P28） ---- */
+
+export type AppearanceTheme = 'system' | 'light' | 'dark'
+export type AppearancePalette = 'wood' | 'indigo' | 'bright'
 
 export interface AppearanceData {
-  theme: 'system' | 'light' | 'dark'
+  theme: AppearanceTheme
   explicit: boolean
+  palette: AppearancePalette
+  paletteExplicit: boolean
+}
+
+export interface AppearanceUpdateReq {
+  theme?: AppearanceTheme
+  palette?: AppearancePalette
 }
 
 export function appearanceGet(): Promise<AppearanceData> {
-  return request<AppearanceData>('/panel/appearance')
+  return request<AppearanceData>('/panel/appearance/get')
 }
 
-export function appearanceUpdate(theme: AppearanceData['theme']): Promise<AppearanceData> {
-  return request<AppearanceData>('/panel/appearance/update', { method: 'POST', body: { theme } })
+export function appearanceUpdate(req: AppearanceUpdateReq): Promise<AppearanceData> {
+  return request<AppearanceData>('/panel/appearance/update', { method: 'POST', body: req })
 }

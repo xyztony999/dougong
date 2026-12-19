@@ -74,8 +74,8 @@ describe('「面板访问证书」卡（页面顶部常驻，跨模块消费 pan
     expect(cardSource).toContain('覆盖域名')
     expect(cardSource).toContain('有效期至')
     expect(cardSource).toContain('与当前绑定域名是否相符')
-    expect(cardSource).toContain('>相符</n-tag>')
-    expect(cardSource).toContain('>不符</n-tag>')
+    expect(cardSource).toContain(">{{ t('相符') }}</n-tag>")
+    expect(cardSource).toContain(">{{ t('不符') }}</n-tag>")
     expect(cardSource).toContain('面板尚未配置证书')
     expect(bodyOf(cardSource, 'domainsText')).toContain('certDomainsText(')
   })
@@ -83,7 +83,7 @@ describe('「面板访问证书」卡（页面顶部常驻，跨模块消费 pan
   it('当前 HTTPS 模式 tag + 待重启 tag（tooltip 含按启动时方式在服务）', () => {
     expect(bodyOf(cardSource, 'httpsModeTag')).toContain('dictItem(HTTPS_MODE, httpsConfig.value.mode)')
     expect(bodyOf(cardSource, 'restartPending')).toContain('httpsConfig.value?.restartPending === true')
-    expect(cardSource).toContain('>待重启</n-tag>')
+    expect(cardSource).toContain(">{{ t('待重启') }}</n-tag>")
     expect(bodyOf(cardSource, 'restartTooltip')).toContain('httpsRestartBannerText(')
   })
 
@@ -115,7 +115,7 @@ describe('「面板访问证书」卡（页面顶部常驻，跨模块消费 pan
   })
 
   it('「从面板解除」确认文案（下方证书记录不受影响口径）→ certDetach → changed 通知宿主', () => {
-    expect(cardSource).toContain("panelCertDetachConfirmText('下方证书记录不受影响。')")
+    expect(cardSource).toContain("panelCertDetachConfirmText(t('下方证书记录不受影响。'))")
     const detach = bodyOf(cardSource, 'onDetach')
     expect(detach).toContain('await certDetach()')
     expect(detach).toContain('PANEL_CERT_DETACH_TOAST')
@@ -192,7 +192,7 @@ describe('证书行「已安装到面板」tag 与「安装到面板 / 从面板
   })
 
   it('操作列仍整体收在 admin 门控内（readonly 无操作列）', () => {
-    expect(pageSource).toMatch(/if \(authStore\.isAdmin\) \{\s*base\.push\(\{\s*title: '操作'/)
+    expect(pageSource).toMatch(/if \(authStore\.isAdmin\) \{\s*base\.push\(\{\s*title: t\('操作'\)/)
   })
 })
 

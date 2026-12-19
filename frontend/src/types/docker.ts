@@ -18,6 +18,7 @@ import type {
   DockerLogEndReason,
   TerminalEndReason
 } from './enums'
+import { t, translatedRecord } from '@/i18n'
 
 /** GET /docker/daemon/status 响应 data（D-01 即时探测：available 时 version 伴随、无 detail） */
 export interface DockerDaemonStatusData {
@@ -330,11 +331,11 @@ export function targetGoneCloseText(
   items: DockerContainerItem[] | null,
   containerId: string
 ): string {
-  if (items === null) return '容器已停止、重启或已删除，终端已断开'
+  if (items === null) return t('容器已停止、重启或已删除，终端已断开')
   const hit = items.find((c) => c.containerId === containerId)
-  if (hit === undefined) return '容器已删除，终端已断开'
-  if (hit.state !== 'running') return '容器已停止，终端已断开'
-  return '容器已重启，终端已断开'
+  if (hit === undefined) return t('容器已删除，终端已断开')
+  if (hit.state !== 'running') return t('容器已停止，终端已断开')
+  return t('容器已重启，终端已断开')
 }
 
 /**
@@ -344,14 +345,14 @@ export function targetGoneCloseText(
  */
 export const DOCKER_TERMINAL_CLOSE_TEXT: Readonly<
   Record<Exclude<TerminalEndReason, 'target_gone'>, string>
-> = {
+> = translatedRecord({
   self_close: '命令行已退出，会话结束',
   idle_timeout: '会话因 30 分钟无操作已自动断开',
   hard_limit: '会话已达最长 8 小时上限被断开，如需继续请重新打开',
   panel_session_invalid: '面板登录会话已失效，终端已断开——请重新登录',
   network_error: '连接中断（网络异常或浏览器休眠）',
   protocol_error: '连接因协议异常被断开'
-}
+})
 
 /** ---- WS 帧协议（D-03：服务端帧两类，end 后服务端关闭；客户端无上行帧） ---- */
 
@@ -425,27 +426,30 @@ export function dockerErrorReason(data: unknown): string | null {
  * PageSpec 第 3 节字典清单未列此 Key（compose_action 为 Compose 操作集口径）——本表为
  * 操作列渲染文案，非 dict 组件用途，不入 enums.ts 枚举族。
  */
-export const CONTAINER_ACTION_TEXT: Readonly<Record<ContainerAction, string>> = {
+export const CONTAINER_ACTION_TEXT: Readonly<Record<ContainerAction, string>> = translatedRecord({
   start: '启动',
   stop: '停止',
   restart: '重启',
   pause: '暂停',
   unpause: '恢复',
   delete: '删除'
-}
+})
 
 /** Compose 操作集中文文案（PageSpec 4.3：up/down/restart 按钮组 + 日志入口；compose_action 权威口径） */
 export const COMPOSE_ACTION_TEXT: Readonly<Record<ComposeAction, string>> = {
+  // up/down/restart 是命令名与后端值，不翻译；仅「日志」入口随语言切换
   up: 'up',
   down: 'down',
   restart: 'restart',
-  logs: '日志'
+  get logs(): string {
+    return t('日志')
+  }
 }
 
 /** daemon 不可用细节文案（PageSpec 4.0：detail 透传属性→用户可知会文案；其余值原样透传） */
 export function daemonDetailText(detail: string | null): string {
-  if (detail === 'not_installed') return '未检测到已安装的 Docker'
-  if (detail === 'socket_unreachable') return 'daemon socket 不可达'
+  if (detail === 'not_installed') return t('未检测到已安装的 Docker')
+  if (detail === 'socket_unreachable') return t('daemon socket 不可达')
   return detail ?? ''
 }
 
@@ -459,7 +463,7 @@ export function daemonDetailText(detail: string | null): string {
  * 023~025=创建执行失败族（+data.reason）；026=compose.yml 校验失败（reason 带行号）；
  * 027=Compose 项目已存在（目录占用）；033/034=容器内终端预检族（v1.3）。
  */
-export const DK_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const DK_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   DK_001: '参数非法',
   DK_002: 'Docker daemon 不可用',
   DK_003: '该容器已不存在（可能已在面板外删除）',
@@ -494,4 +498,4 @@ export const DK_ERROR_TEXT: Readonly<Record<string, string>> = {
   DK_032: 'Compose 项目删除失败',
   DK_033: '容器内没有可用的命令行程序，无法打开终端',
   DK_034: '无法在容器内启动终端'
-}
+})

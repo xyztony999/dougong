@@ -17,6 +17,7 @@ import { NButton, NPopconfirm, NTooltip } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { mongoDocumentDelete, mongoDocumentList } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import type { MongoDocument } from '@/types/database'
@@ -133,7 +134,7 @@ async function onDeleteDocument(row: MongoDocument): Promise<void> {
       collection: collection.value,
       id: row._id ?? null
     })
-    message.success('文档已删除')
+    message.success(t('文档已删除'))
     void loadDocuments()
   } catch (e) {
     toastDbm(e)
@@ -160,7 +161,7 @@ const columns = computed<DataTableColumns<MongoDocument>>(() => [
       )
   },
   {
-    title: '文档 JSON',
+    title: t('文档 JSON'),
     key: 'json',
     ellipsis: { tooltip: false },
     render: (row) => {
@@ -176,7 +177,7 @@ const columns = computed<DataTableColumns<MongoDocument>>(() => [
     }
   },
   {
-    title: '操作',
+    title: t('操作'),
     key: 'actions',
     width: 140,
     fixed: 'right',
@@ -184,7 +185,7 @@ const columns = computed<DataTableColumns<MongoDocument>>(() => [
       h(
         NButton,
         { size: 'small', onClick: () => openEdit(row) },
-        { default: () => '编辑' }
+        { default: () => t('编辑') }
       ),
       h(
         NPopconfirm,
@@ -194,9 +195,9 @@ const columns = computed<DataTableColumns<MongoDocument>>(() => [
             h(
               NButton,
               { size: 'small', type: 'error', ghost: true },
-              { default: () => '删除' }
+              { default: () => t('删除') }
             ),
-          default: () => `确认删除该文档（_id=${formatDocId(row._id ?? null)}）？不可恢复。`
+          default: () => t('确认删除该文档（_id={id}）？不可恢复。', { id: formatDocId(row._id ?? null) })
         }
       )
     ]
@@ -209,7 +210,7 @@ function rowKey(row: MongoDocument): string {
 
 onMounted(() => {
   if (instance.value === null) {
-    message.error('实例档案不存在（可能已被移除），已返回实例清单')
+    message.error(t('实例档案不存在（可能已被移除），已返回实例清单'))
     void router.replace('/databases')
     return
   }
@@ -226,38 +227,38 @@ onMounted(() => {
           <EngineTag :engine="instance.engine" />
           <span class="identity">{{ identityText(instance) }}</span>
           <ConnStateTag :conn-state="instance.connState" />
-          <n-tag size="small" :bordered="false">库 {{ database }}</n-tag>
-          <n-tag size="small" :bordered="false" type="info">集合 {{ collection }}</n-tag>
+          <n-tag size="small" :bordered="false">{{ t('库 {name}', { name: database }) }}</n-tag>
+          <n-tag size="small" :bordered="false" type="info">{{ t('集合 {name}', { name: collection }) }}</n-tag>
         </template>
         <span class="spacer" />
         <n-button text size="small" @click="router.push('/databases')">
-          返回实例清单
+          {{ t('返回实例清单') }}
         </n-button>
       </div>
     </n-card>
 
-    <n-alert v-if="instance !== null && !governable" type="warning" title="实例无法管理">
+    <n-alert v-if="instance !== null && !governable" type="warning" :title="t('实例无法管理')">
       {{
         instance.connState !== 'reachable'
-          ? '实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。'
-          : '实例未配置账号密码——请先在实例清单配置账号密码后再管理。'
+          ? t('实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。')
+          : t('实例未配置账号密码——请先在实例清单配置账号密码后再管理。')
       }}
     </n-alert>
 
-    <n-card size="small" :title="`文档浏览 · ${collection}`">
+    <n-card size="small" :title="t('文档浏览 · {collection}', { collection })">
       <template #header-extra>
         <span v-if="authStore.isAdmin" class="meta">
-          共 {{ total }} 篇文档 · 快照时间 {{ formatDateTime(generatedAt) }}
+          {{ t('共 {n} 篇文档 · 快照时间 {time}', { n: total, time: formatDateTime(generatedAt) }) }}
         </span>
       </template>
       <!-- admin 数据内容面；readonly 整区负空间（不请求 mongoDocumentList，Q6/I-11） -->
       <template v-if="authStore.isAdmin">
         <div class="toolbar">
           <n-button type="primary" size="small" :disabled="!governable" @click="openInsert">
-            插入文档
+            {{ t('插入文档') }}
           </n-button>
           <n-button size="small" :loading="loading" :disabled="!governable" @click="loadDocuments()">
-            刷新
+            {{ t('刷新') }}
           </n-button>
         </div>
         <n-data-table
@@ -269,10 +270,10 @@ onMounted(() => {
           :max-height="480"
         >
           <template #empty>
-            <n-empty description="该集合暂无文档" class="empty">
+            <n-empty :description="t('该集合暂无文档')" class="empty">
               <template #extra>
                 <n-button size="small" :disabled="!governable" @click="openInsert">
-                  插入文档
+                  {{ t('插入文档') }}
                 </n-button>
               </template>
             </n-empty>
@@ -288,12 +289,12 @@ onMounted(() => {
             @update:page="onPageChange"
             @update:page-size="onPageSizeChange"
           >
-            <template #prefix>共 {{ total }} 篇文档</template>
+            <template #prefix>{{ t('共 {n} 篇文档', { n: total }) }}</template>
           </n-pagination>
         </div>
       </template>
       <!-- readonly 数据内容负空间（NEmpty 呈现，非禁用置灰；无工具栏/分页器） -->
-      <n-empty v-else description="数据内容仅管理员可见" class="empty" />
+      <n-empty v-else :description="t('数据内容仅管理员可见')" class="empty" />
     </n-card>
 
     <!-- 5.14 文档插入/编辑弹窗（admin，一弹窗两态复用） -->

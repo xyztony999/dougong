@@ -77,7 +77,7 @@ describe('容器 Tab 操作列「终端」入口（4.2 v1.3）', () => {
 
   it('readonly 负空间：无「终端」入口（按钮在 admin 专属操作列内，整列不渲染）', () => {
     // 操作列本身 admin 专属（既有断言口径）：终端按钮位于 renderContainerActions（仅 admin 列渲染）
-    const col = viewSource.slice(viewSource.indexOf("title: '操作'"), viewSource.indexOf("title: '操作'") + 400)
+    const col = viewSource.slice(viewSource.indexOf("title: t('操作')"), viewSource.indexOf("title: t('操作')") + 400)
     expect(col).toContain('authStore.isAdmin')
   })
 })
@@ -166,7 +166,7 @@ describe('关闭/卸载与 WS 清理配对（第 8 节第 20 行）', () => {
     expect(closeFn).toContain('store.removeTab(tabId.value)')
     expect(closeFn).toContain('show.value = false')
     // 模板底部恰好一个「关闭」按钮调用 closeWindow
-    expect(modalSource).toMatch(/<n-button @click="closeWindow">关闭<\/n-button>/)
+    expect(modalSource).toMatch(/<n-button @click="closeWindow">\{\{ t\('关闭'\) \}\}<\/n-button>/)
   })
 
   it('组件卸载兜底收口（含页面离开）：removeTab 无残留会话', () => {

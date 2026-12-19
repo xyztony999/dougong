@@ -7,6 +7,7 @@ import { onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { webauthnDelete, webauthnList, webauthnRegisterBegin, webauthnRegisterFinish } from '@/api/auth'
 import type { WebAuthnCredentialItem } from '@/api/auth'
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 import { passkeySupported, prepareCreateOptions, serializeCreation } from '@/utils/webauthn'
 
@@ -34,15 +35,15 @@ async function onRegister(): Promise<void> {
     const begin = await webauthnRegisterBegin()
     const cred = (await navigator.credentials.create({ publicKey: prepareCreateOptions(begin.options) })) as PublicKeyCredential | null
     if (cred === null) {
-      message.error('未获取到 passkey')
+      message.error(t('未获取到 passkey'))
       return
     }
-    await webauthnRegisterFinish({ token: begin.token, credential: serializeCreation(cred), name: '本机 passkey' })
-    message.success('passkey 已添加')
+    await webauthnRegisterFinish({ token: begin.token, credential: serializeCreation(cred), name: t('本机 passkey') })
+    message.success(t('passkey 已添加'))
     await load()
   } catch (e) {
     console.error('passkey register failed', e)
-    message.error('添加 passkey 失败，请确认浏览器支持并已解锁设备后重试')
+    message.error(t('添加 passkey 失败，请确认浏览器支持并已解锁设备后重试'))
   } finally {
     registering.value = false
   }
@@ -51,7 +52,7 @@ async function onRegister(): Promise<void> {
 async function onDelete(id: number): Promise<void> {
   try {
     await webauthnDelete({ id })
-    message.success('passkey 已删除')
+    message.success(t('passkey 已删除'))
     await load()
   } catch {
     // 拦截器已提示
@@ -65,21 +66,21 @@ onMounted(() => {
 
 <template>
   <n-card title="Passkey">
-    <p v-if="!supported" class="hint">当前浏览器或访问方式不支持 passkey（需 HTTPS 安全上下文）。</p>
+    <p v-if="!supported" class="hint">{{ t('当前浏览器或访问方式不支持 passkey（需 HTTPS 安全上下文）。') }}</p>
     <div v-else class="passkey-row">
-      <n-button type="primary" size="small" :loading="registering" @click="onRegister">添加 passkey</n-button>
-      <span class="hint">添加后可用 passkey 免密码登录，或作为密码后的第二因素。</span>
+      <n-button type="primary" size="small" :loading="registering" @click="onRegister">{{ t('添加 passkey') }}</n-button>
+      <span class="hint">{{ t('添加后可用 passkey 免密码登录，或作为密码后的第二因素。') }}</span>
     </div>
     <n-spin :show="loading" size="small">
-      <n-empty v-if="items.length === 0 && !loading" description="还没有 passkey" size="small" style="margin-top: 12px" />
+      <n-empty v-if="items.length === 0 && !loading" :description="t('还没有 passkey')" size="small" style="margin-top: 12px" />
       <div v-else class="passkey-list">
         <div v-for="it in items" :key="it.id" class="passkey-item">
           <span class="name">{{ it.name }}</span>
-          <span class="time">添加于 {{ formatDateTime(it.createdAt) }}</span>
+          <span class="time">{{ t('添加于 {time}', { time: formatDateTime(it.createdAt) }) }}</span>
           <n-popconfirm @positive-click="onDelete(it.id)">
-            删除后该设备将无法用此 passkey 登录，确认？
+            {{ t('删除后该设备将无法用此 passkey 登录，确认？') }}
             <template #trigger>
-              <n-button size="tiny">删除</n-button>
+              <n-button size="tiny">{{ t('删除') }}</n-button>
             </template>
           </n-popconfirm>
         </div>

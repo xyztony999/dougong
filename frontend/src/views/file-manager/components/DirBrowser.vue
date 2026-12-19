@@ -5,6 +5,7 @@
  * 供移动（MoveModal）与解压目标目录（UnarchiveModal）共用；readonly 无入口不触发。
  */
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { FolderOutline } from '@vicons/ionicons5'
 import { useFileStore } from '@/stores/file'
 
@@ -18,7 +19,7 @@ interface Crumb {
 /** 面包屑：pickerPath 逐段拆分（受管根为根段，PageSpec 4.4.3） */
 const crumbs = computed<Crumb[]>(() => {
   const segs = store.pickerPath.split('/').filter(Boolean)
-  const list: Crumb[] = [{ label: '受管根', path: '' }]
+  const list: Crumb[] = [{ label: t('受管根'), path: '' }]
   segs.forEach((seg, i) => {
     list.push({ label: seg, path: `/${segs.slice(0, i + 1).join('/')}` })
   })
@@ -43,7 +44,7 @@ function enter(c: Crumb): void {
         <n-alert v-if="store.pickerScopeError !== null" type="error" :bordered="false">
           {{ store.pickerScopeError }}
         </n-alert>
-        <n-empty v-else-if="store.pickerDirs.length === 0" description="此目录无子目录" size="small" class="empty" />
+        <n-empty v-else-if="store.pickerDirs.length === 0" :description="t('此目录无子目录')" size="small" class="empty" />
         <template v-else>
           <div v-for="d in store.pickerDirs" :key="d.path" class="dir-row" @click="store.enterPickerDir(d.path)">
             <n-icon :component="FolderOutline" class="icon" />

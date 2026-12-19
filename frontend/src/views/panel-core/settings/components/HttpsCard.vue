@@ -27,6 +27,7 @@ import {
   httpsRestartBannerText,
   panelCertDetachConfirmText
 } from '@/types/panel'
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{ detail: PanelConfigDetail }>()
@@ -40,12 +41,12 @@ interface ModeOption {
   desc: string
 }
 
-const MODE_TILES: ModeOption[] = [
-  { value: 'off', title: '关闭', desc: '面板走明文 HTTP' },
-  { value: 'self_signed', title: '自签证书', desc: '浏览器会提示不安全' },
-  { value: 'imported', title: '上传证书', desc: '粘贴 PEM 证书和私钥' },
-  { value: 'acme', title: "Let's Encrypt", desc: '自动签发，需已绑域名' }
-]
+const MODE_TILES = computed<ModeOption[]>(() => [
+  { value: 'off', title: t('关闭', undefined, 'state'), desc: t('面板走明文 HTTP') },
+  { value: 'self_signed', title: t('自签证书'), desc: t('浏览器会提示不安全') },
+  { value: 'imported', title: t('上传证书'), desc: t('粘贴 PEM 证书和私钥') },
+  { value: 'acme', title: "Let's Encrypt", desc: t('自动签发，需已绑域名') }
+])
 
 const selected = ref<HttpsMode>('off')
 
@@ -125,14 +126,17 @@ const mismatchTagTooltip = computed(() =>
 const httpsRestartPending = computed(() => props.detail.https.restartPending === true)
 const restartBanner = computed(() => httpsRestartBannerText(props.detail.https.bootMode))
 const bootModeLabel = computed(() => dictItem(HTTPS_MODE, props.detail.https.bootMode).label)
+const bootModeHint = computed(() =>
+  t('启动时模式：{mode}（重启面板服务后按上方所选模式监听）', { mode: bootModeLabel.value })
+)
 
 /** 「安装已有证书」入口：面板已有证书时文案「更换面板证书」 */
-const installButtonLabel = computed(() => (cert.value !== null ? '更换面板证书' : '安装已有证书'))
+const installButtonLabel = computed(() => (cert.value !== null ? t('更换面板证书') : t('安装已有证书')))
 const installShow = ref(false)
 const detaching = ref(false)
 /** 解除面板证书强确认（证书表证书记录不受影响的口径按本页 PageSpec） */
 const detachConfirm = computed(() =>
-  panelCertDetachConfirmText('网站管理中的证书记录不受影响。')
+  panelCertDetachConfirmText(t('网站管理中的证书记录不受影响。'))
 )
 
 function hasUsableAcmeCert(): boolean {
@@ -161,11 +165,11 @@ watch(selected, () => {
 
 async function applyMode(target: HttpsMode): Promise<void> {
   if (target === 'imported' && !hasImportedCert.value) {
-    message.error(PANEL_ERROR_TEXT['PANEL_003'] ?? '请先导入证书与私钥')
+    message.error(PANEL_ERROR_TEXT['PANEL_003'] ?? t('请先导入证书与私钥'))
     return
   }
   if (target === 'acme' && !hasUsableAcmeCert()) {
-    message.error('请先申请 Let\'s Encrypt 证书')
+    message.error(t('请先申请 Let\'s Encrypt 证书'))
     return
   }
   savingMode.value = true
@@ -173,10 +177,10 @@ async function applyMode(target: HttpsMode): Promise<void> {
     await configUpdate({ httpsMode: target })
     // A-P3（v3.4 订正）：模式切换=配置即时保存、监听随重启生效——to off 的关闭与
     // 「明文→TLS」的开启都待重启；是否待重启由 detail.https.restartPending 横幅如实呈现
-    if (target === 'self_signed') message.success('已保存，自签证书已生成')
-    else if (target === 'off') message.success('已保存。HTTPS 将在重启面板服务后关闭')
-    else if (target === 'imported') message.success('已保存，已启用导入的证书')
-    else message.success("已保存，已启用 Let's Encrypt")
+    if (target === 'self_signed') message.success(t('已保存，自签证书已生成'))
+    else if (target === 'off') message.success(t('已保存。HTTPS 将在重启面板服务后关闭'))
+    else if (target === 'imported') message.success(t('已保存，已启用导入的证书'))
+    else message.success(t("已保存，已启用 Let's Encrypt"))
     await panelStore.loadConfig()
   } catch {
     // 拦截器已提示
@@ -194,10 +198,10 @@ const importForm = ref<ImportFormData>({ certPem: '', keyPem: '' })
 const importing = ref(false)
 const keyRevealed = ref(false)
 
-const importRules: FormRules = {
-  certPem: { required: true, message: '请粘贴证书 PEM 内容', trigger: 'blur' },
-  keyPem: { required: true, message: '请粘贴私钥 PEM 内容', trigger: 'blur' }
-}
+const importRules = computed<FormRules>(() => ({
+  certPem: { required: true, message: t('请粘贴证书 PEM 内容'), trigger: 'blur' },
+  keyPem: { required: true, message: t('请粘贴私钥 PEM 内容'), trigger: 'blur' }
+}))
 
 async function onImport(): Promise<void> {
   try {
@@ -209,7 +213,7 @@ async function onImport(): Promise<void> {
   try {
     await certUpload({ certPem: importForm.value.certPem, keyPem: importForm.value.keyPem })
     await configUpdate({ httpsMode: 'imported' })
-    message.success('证书已导入并启用')
+    message.success(t('证书已导入并启用'))
     importForm.value = { certPem: '', keyPem: '' }
     importFormRef.value?.restoreValidation()
     await Promise.all([panelStore.loadConfig(), panelStore.loadCertStatus()])
@@ -230,23 +234,25 @@ function onActionError(err: unknown): void {
   if (err instanceof ApiError) {
     if (err.is('PANEL_009')) {
       const reason = dataString(err, 'reason')
-      message.error(`签发失败${reason !== null ? `：${reason}` : ''}`)
+      message.error(reason !== null ? t('签发失败：{reason}', { reason }) : t('签发失败'))
       return
     }
     if (err.is('PANEL_010')) {
-      message.error('当前状态无需重试')
+      message.error(t('当前状态无需重试'))
       return
     }
     if (err.is('PANEL_011')) {
       const notAfter = dataString(err, 'notAfter')
       message.error(
-        `已有有效证书（${notAfter !== null ? formatDateTime(notAfter) : ''} 到期），续期请点重试`
+        t('已有有效证书（{notAfter} 到期），续期请点重试', {
+          notAfter: notAfter !== null ? formatDateTime(notAfter) : ''
+        })
       )
       return
     }
     return
   }
-  message.error('操作失败，请稍后重试')
+  message.error(t('操作失败，请稍后重试'))
 }
 
 const requesting = ref(false)
@@ -291,17 +297,20 @@ watch(
 
 /** 域名不符替换式签发的同步等待文案（v1.8 Card 4/5：明示为新域名签发） */
 const waitHint = computed(() => {
-  const how = challenge.value === 'dns_01' ? '通过 DNS 验证域名' : '经 nginx 验证域名'
+  const how = challenge.value === 'dns_01' ? t('通过 DNS 验证域名') : t('经 nginx 验证域名')
   if (requesting.value && mismatchAlertVisible.value && acmeDomain.value !== null) {
-    return `正在为新域名 ${acmeDomain.value} 签发证书（${how}，最长约 2 分钟），请勿关闭页面`
+    return t('正在为新域名 {domain} 签发证书（{how}，最长约 2 分钟），请勿关闭页面', {
+      domain: acmeDomain.value,
+      how
+    })
   }
-  return `正在签发（${how}，最长约 2 分钟），请勿关闭页面`
+  return t('正在签发（{how}，最长约 2 分钟），请勿关闭页面', { how })
 })
 
 async function onRequest(): Promise<void> {
   if (requesting.value) return
   if (challenge.value === 'dns_01' && dnsCredentialId.value === null) {
-    message.warning('请选择 DNS 凭据')
+    message.warning(t('请选择 DNS 凭据'))
     return
   }
   requesting.value = true
@@ -311,8 +320,8 @@ async function onRequest(): Promise<void> {
       dnsCredentialId: challenge.value === 'dns_01' ? (dnsCredentialId.value ?? undefined) : undefined
     })
     // 域名不符时为替换式重签（api v3.4 D-P26/F2：PANEL_011 防重只拦域名相符场景）
-    if (mismatchActive.value) message.success('证书已签发并替换，HTTPS 使用新域名的证书')
-    else message.success('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）')
+    if (mismatchActive.value) message.success(t('证书已签发并替换，HTTPS 使用新域名的证书'))
+    else message.success(t('证书已签发，HTTPS 已切换为 ACME 证书（记入审计）'))
     await Promise.all([panelStore.loadCertStatus(), panelStore.loadConfig()])
   } catch (err) {
     onActionError(err)
@@ -327,7 +336,7 @@ async function onDetach(): Promise<void> {
   detaching.value = true
   try {
     await certDetach()
-    message.success(PANEL_CERT_DETACH_TOAST)
+    message.success(t(PANEL_CERT_DETACH_TOAST))
     await Promise.all([panelStore.loadCertStatus(), panelStore.loadConfig()])
   } catch {
     // 拦截器已提示
@@ -355,7 +364,7 @@ async function onRetry(): Promise<void> {
   retrying.value = true
   try {
     await certRetryRenewal()
-    message.success('续期成功')
+    message.success(t('续期成功'))
     await Promise.all([panelStore.loadCertStatus(), panelStore.loadConfig()])
   } catch (err) {
     onActionError(err)
@@ -384,7 +393,7 @@ function onSelectTile(mode: HttpsMode): void {
         :bordered="false"
         class="ml"
       >
-        监听待重启
+        {{ t('监听待重启') }}
       </n-tag>
       <n-tag :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>
@@ -396,11 +405,11 @@ function onSelectTile(mode: HttpsMode): void {
     </n-alert>
 
     <div class="status-band">
-      <div class="status-kicker">当前证书</div>
-      <div v-if="cert === null && !certLoading" class="status-empty">未配置</div>
+      <div class="status-kicker">{{ t('当前证书') }}</div>
+      <div v-if="cert === null && !certLoading" class="status-empty">{{ t('未配置') }}</div>
       <div v-else class="status-grid">
         <div>
-          <span class="k">来源</span>
+          <span class="k">{{ t('来源') }}</span>
           <n-tag v-if="certSourceTag !== null" :type="certSourceTag.tag" size="small" :bordered="false">
             {{ certSourceTag.label }}
           </n-tag>
@@ -416,20 +425,20 @@ function onSelectTile(mode: HttpsMode): void {
           </n-tag>
           <n-tooltip v-if="mismatchActive" trigger="hover">
             <template #trigger>
-              <n-tag type="error" size="small" :bordered="false" class="ml">域名不符</n-tag>
+              <n-tag type="error" size="small" :bordered="false" class="ml">{{ t('域名不符') }}</n-tag>
             </template>
             {{ mismatchTagTooltip }}
           </n-tooltip>
         </div>
         <div>
-          <span class="k">颁发者</span>
+          <span class="k">{{ t('颁发者') }}</span>
           <span>{{ issuerText }}</span>
         </div>
         <div>
-          <span class="k">有效期</span>
+          <span class="k">{{ t('有效期') }}</span>
           <span>{{ validityText }}</span>
           <n-tag v-if="expiringSoon" type="warning" size="small" :bordered="false" class="ml">
-            30 天内到期
+            {{ t('30 天内到期') }}
           </n-tag>
         </div>
       </div>
@@ -440,7 +449,7 @@ function onSelectTile(mode: HttpsMode): void {
     <n-alert
       v-if="mismatchAlertVisible"
       type="warning"
-      title="证书域名与绑定域名不符"
+      :title="t('证书域名与绑定域名不符')"
       :closable="false"
       class="block-alert"
     >
@@ -453,7 +462,7 @@ function onSelectTile(mode: HttpsMode): void {
         class="goto-bind"
         @click="onRequest"
       >
-        为当前域名申请
+        {{ t('为当前域名申请') }}
       </n-button>
     </n-alert>
 
@@ -465,14 +474,14 @@ function onSelectTile(mode: HttpsMode): void {
       <n-popconfirm v-if="cert !== null" @positive-click="onDetach">
         <template #trigger>
           <n-button size="small" type="error" ghost :loading="detaching" :disabled="requesting">
-            解除面板证书
+            {{ t('解除面板证书') }}
           </n-button>
         </template>
         {{ detachConfirm }}
       </n-popconfirm>
     </div>
 
-    <div v-if="httpsRestartPending" class="hint">启动时模式：{{ bootModeLabel }}（重启面板服务后按上方所选模式监听）</div>
+    <div v-if="httpsRestartPending" class="hint">{{ bootModeHint }}</div>
 
     <div class="tiles" role="listbox" :aria-disabled="!authStore.isAdmin">
       <button
@@ -486,37 +495,37 @@ function onSelectTile(mode: HttpsMode): void {
       >
         <span class="tile-title">{{ tile.title }}</span>
         <span class="tile-desc">{{ tile.desc }}</span>
-        <span v-if="detail.https.mode === tile.value" class="tile-now">正在使用</span>
+        <span v-if="detail.https.mode === tile.value" class="tile-now">{{ t('正在使用') }}</span>
       </button>
     </div>
 
     <div v-if="selected === 'off'" class="panel">
-      <p class="hint">关闭后面板以 HTTP 明文提供服务。</p>
+      <p class="hint">{{ t('关闭后面板以 HTTP 明文提供服务。') }}</p>
       <n-button
         v-if="authStore.isAdmin"
         :loading="savingMode"
         :disabled="detail.https.mode === 'off'"
         @click="applyMode('off')"
       >
-        关闭 HTTPS
+        {{ t('关闭 HTTPS') }}
       </n-button>
     </div>
 
     <div v-else-if="selected === 'self_signed'" class="panel">
-      <p class="hint">保存后立即生成自签证书。浏览器会提示不安全，适合内网或临时使用。</p>
+      <p class="hint">{{ t('保存后立即生成自签证书。浏览器会提示不安全，适合内网或临时使用。') }}</p>
       <n-button
         v-if="authStore.isAdmin"
         type="primary"
         :loading="savingMode"
         @click="applyMode('self_signed')"
       >
-        {{ detail.https.mode === 'self_signed' ? '重新生成自签证书' : '启用自签证书' }}
+        {{ detail.https.mode === 'self_signed' ? t('重新生成自签证书') : t('启用自签证书') }}
       </n-button>
     </div>
 
     <div v-else-if="selected === 'imported'" class="panel">
       <template v-if="hasImportedCert">
-        <p class="hint">已有导入的证书{{ issuerText !== '—' ? `（${issuerText}）` : '' }}。</p>
+        <p class="hint">{{ issuerText !== '—' ? t('已有导入的证书（{issuer}）。', { issuer: issuerText }) : t('已有导入的证书。') }}</p>
         <div class="import-actions">
           <n-button
             v-if="authStore.isAdmin && canEnableImported"
@@ -524,14 +533,14 @@ function onSelectTile(mode: HttpsMode): void {
             :loading="savingMode"
             @click="applyMode('imported')"
           >
-            使用这张证书
+            {{ t('使用这张证书') }}
           </n-button>
           <n-button
             v-if="authStore.isAdmin && !replacingImport"
             size="small"
             @click="replacingImport = true"
           >
-            更换证书
+            {{ t('更换证书') }}
           </n-button>
         </div>
       </template>
@@ -542,7 +551,7 @@ function onSelectTile(mode: HttpsMode): void {
         :rules="importRules"
         label-placement="top"
       >
-        <n-form-item label="证书 PEM" path="certPem">
+        <n-form-item :label="t('证书 PEM')" path="certPem">
           <n-input
             v-model:value="importForm.certPem"
             type="textarea"
@@ -551,7 +560,7 @@ function onSelectTile(mode: HttpsMode): void {
             class="mono"
           />
         </n-form-item>
-        <n-form-item label="私钥 PEM" path="keyPem">
+        <n-form-item :label="t('私钥 PEM')" path="keyPem">
           <n-input
             v-model:value="importForm.keyPem"
             type="textarea"
@@ -560,54 +569,54 @@ function onSelectTile(mode: HttpsMode): void {
             :class="['mono', { 'key-masked': !keyRevealed }]"
           />
           <n-button text size="tiny" class="key-toggle" @click="keyRevealed = !keyRevealed">
-            {{ keyRevealed ? '隐藏私钥' : '显示私钥' }}
+            {{ keyRevealed ? t('隐藏私钥') : t('显示私钥') }}
           </n-button>
         </n-form-item>
-        <n-button type="primary" :loading="importing" @click="onImport">导入并启用</n-button>
+        <n-button type="primary" :loading="importing" @click="onImport">{{ t('导入并启用') }}</n-button>
       </n-form>
-      <p v-if="!hasImportedCert || replacingImport" class="hint">私钥导入后不会再显示。成功后输入框会清空。</p>
+      <p v-if="!hasImportedCert || replacingImport" class="hint">{{ t('私钥导入后不会再显示。成功后输入框会清空。') }}</p>
     </div>
 
     <div v-else class="panel">
       <n-alert v-if="!domainBound" type="info" :closable="false">
-        申请证书前先绑定访问域名
+        {{ t('申请证书前先绑定访问域名') }}
         <n-button text type="primary" size="small" class="goto-bind" @click="gotoBindCard">
-          前往绑定
+          {{ t('前往绑定') }}
         </n-button>
       </n-alert>
       <div v-else class="acme-meta">
-        <div><span class="k">域名</span><span class="mono">{{ acmeDomain }}</span></div>
+        <div><span class="k">{{ t('域名') }}</span><span class="mono">{{ acmeDomain }}</span></div>
         <div v-if="authStore.isAdmin && showAcmeRequest" class="challenge-pick">
-          <span class="k">验证</span>
+          <span class="k">{{ t('验证') }}</span>
           <n-radio-group v-model:value="challenge">
-            <n-radio value="http_01" :disabled="wildcardDomain">HTTP-01（走本机 nginx 80 端口）</n-radio>
-            <n-radio value="dns_01">DNS-01（使用已有 DNS 凭据）</n-radio>
+            <n-radio value="http_01" :disabled="wildcardDomain">{{ t('HTTP-01（走本机 nginx 80 端口）') }}</n-radio>
+            <n-radio value="dns_01">{{ t('DNS-01（使用已有 DNS 凭据）') }}</n-radio>
           </n-radio-group>
-          <p v-if="wildcardDomain" class="hint">通配符域名只能使用 DNS-01</p>
+          <p v-if="wildcardDomain" class="hint">{{ t('通配符域名只能使用 DNS-01') }}</p>
           <n-select
             v-if="challenge === 'dns_01'"
             v-model:value="dnsCredentialId"
             :options="dnsOptions"
-            placeholder="选择 DNS 凭据"
+            :placeholder="t('选择 DNS 凭据')"
             class="dns-select"
           />
         </div>
         <div v-else>
-          <span class="k">验证</span>{{ challenge === 'dns_01' ? 'DNS-01（使用已有 DNS 凭据）' : 'HTTP-01（走本机 nginx 80 端口）' }}
+          <span class="k">{{ t('验证') }}</span>{{ challenge === 'dns_01' ? t('DNS-01（使用已有 DNS 凭据）') : t('HTTP-01（走本机 nginx 80 端口）') }}
         </div>
         <div>
-          <span class="k">续期</span>到期前 30 天自动续，失败后可手动重试<template
+          <span class="k">{{ t('续期') }}</span>{{ t('到期前 30 天自动续，失败后可手动重试') }}<template
             v-if="mismatchActive"
-          >；证书与绑定域名不符时不自动续期（不为旧域名续期），请为新域名重新申请</template>
+          >{{ t('；证书与绑定域名不符时不自动续期（不为旧域名续期），请为新域名重新申请') }}</template>
         </div>
       </div>
       <p
         v-if="mismatchActive && authStore.isAdmin && domainBound"
         class="hint"
       >
-        将为当前绑定的 {{ acmeDomain }} 重新签发并替换旧证书
+        {{ t('将为当前绑定的 {domain} 重新签发并替换旧证书', { domain: acmeDomain ?? '' }) }}
       </p>
-      <n-alert v-if="lastError !== null" type="error" title="上次续期失败" :closable="false">
+      <n-alert v-if="lastError !== null" type="error" :title="t('上次续期失败')" :closable="false">
         {{ lastError }}
       </n-alert>
       <div v-if="authStore.isAdmin" class="acme-actions">
@@ -619,7 +628,7 @@ function onSelectTile(mode: HttpsMode): void {
           :disabled="requesting"
           @click="onRetry"
         >
-          重试续期
+          {{ t('重试续期') }}
         </n-button>
         <n-button
           v-if="canEnableAcme"
@@ -628,7 +637,7 @@ function onSelectTile(mode: HttpsMode): void {
           :disabled="requesting || retrying"
           @click="applyMode('acme')"
         >
-          启用 Let's Encrypt
+          {{ t("启用 Let's Encrypt") }}
         </n-button>
         <n-button
           v-if="showAcmeRequest"
@@ -637,7 +646,7 @@ function onSelectTile(mode: HttpsMode): void {
           :disabled="!domainBound || retrying || (challenge === 'dns_01' && dnsCredentialId === null)"
           @click="onRequest"
         >
-          申请证书
+          {{ t('申请证书') }}
         </n-button>
       </div>
       <p v-if="requesting || retrying" class="wait-hint">{{ waitHint }}</p>

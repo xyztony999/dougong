@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormItemRule, FormRules } from 'naive-ui'
 import { passwordChange, userList } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { t } from '@/i18n'
 import { formatDateTime } from '@/utils/format'
 import TotpBindModal from './components/TotpBindModal.vue'
 import TotpDisableModal from './components/TotpDisableModal.vue'
@@ -25,21 +26,21 @@ const pwdFormRef = ref<FormInst | null>(null)
 const pwdForm = ref<PwdFormData>({ oldPassword: '', newPassword: '', confirmPassword: '' })
 const pwdSaving = ref(false)
 
-const pwdRules: FormRules = {
-  oldPassword: { required: true, message: '请输入旧密码', trigger: 'blur' },
+const pwdRules = computed<FormRules>(() => ({
+  oldPassword: { required: true, message: t('请输入旧密码'), trigger: 'blur' },
   newPassword: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 8, message: '密码长度至少 8 位（A10）', trigger: 'blur' }
+    { required: true, message: t('请输入新密码'), trigger: 'blur' },
+    { min: 8, message: t('密码长度至少 8 位（A10）'), trigger: 'blur' }
   ],
   confirmPassword: [
-    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    { required: true, message: t('请再次输入新密码'), trigger: 'blur' },
     {
       trigger: 'blur',
       validator: (_rule: FormItemRule, value: string): true | Error =>
-        value === pwdForm.value.newPassword ? true : new Error('两次输入的密码不一致')
+        value === pwdForm.value.newPassword ? true : new Error(t('两次输入的密码不一致'))
     }
   ]
-}
+}))
 
 async function onPwdSubmit(): Promise<void> {
   await pwdFormRef.value?.validate()
@@ -50,7 +51,7 @@ async function onPwdSubmit(): Promise<void> {
       newPassword: pwdForm.value.newPassword
     })
     // api FR-12：保留当前会话，吊销其他会话
-    message.success('密码已修改，其他会话已下线')
+    message.success(t('密码已修改，其他会话已下线'))
     pwdForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
     pwdFormRef.value?.restoreValidation()
   } catch {
@@ -105,7 +106,7 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <n-card title="修改密码">
+    <n-card :title="t('修改密码')">
       <n-form
         ref="pwdFormRef"
         :model="pwdForm"
@@ -113,13 +114,13 @@ onMounted(() => {
         label-placement="top"
         style="max-width: 420px"
       >
-        <n-form-item label="旧密码" path="oldPassword">
+        <n-form-item :label="t('旧密码')" path="oldPassword">
           <n-input v-model:value="pwdForm.oldPassword" type="password" show-password-on="click" />
         </n-form-item>
-        <n-form-item label="新密码" path="newPassword">
-          <n-input v-model:value="pwdForm.newPassword" type="password" show-password-on="click" placeholder="至少 8 位" />
+        <n-form-item :label="t('新密码')" path="newPassword">
+          <n-input v-model:value="pwdForm.newPassword" type="password" show-password-on="click" :placeholder="t('至少 8 位')" />
         </n-form-item>
-        <n-form-item label="确认新密码" path="confirmPassword">
+        <n-form-item :label="t('确认新密码')" path="confirmPassword">
           <n-input v-model:value="pwdForm.confirmPassword" type="password" show-password-on="click" />
         </n-form-item>
         <div class="actions">
@@ -129,31 +130,31 @@ onMounted(() => {
               pwdFormRef?.restoreValidation()
             "
           >
-            取消
+            {{ t('取消') }}
           </n-button>
-          <n-button type="primary" :loading="pwdSaving" @click="onPwdSubmit">保存</n-button>
+          <n-button type="primary" :loading="pwdSaving" @click="onPwdSubmit">{{ t('保存') }}</n-button>
         </div>
       </n-form>
     </n-card>
 
-    <n-card title="TOTP 两步验证">
+    <n-card :title="t('TOTP 两步验证')">
       <div class="totp-row">
         <template v-if="totpEnabled === null">
-          <n-tag size="small" :bordered="false">检测中</n-tag>
+          <n-tag size="small" :bordered="false">{{ t('检测中') }}</n-tag>
         </template>
         <template v-else-if="totpEnabled">
-          <n-tag type="success" size="small" :bordered="false">已启用</n-tag>
+          <n-tag type="success" size="small" :bordered="false">{{ t('已启用') }}</n-tag>
           <span v-if="totpConfirmedAt !== null" class="bind-time">
-            绑定时间：{{ formatDateTime(totpConfirmedAt) }}
+            {{ t('绑定时间：{time}', { time: formatDateTime(totpConfirmedAt) }) }}
           </span>
-          <n-button size="small" @click="showDisable = true">解绑</n-button>
+          <n-button size="small" @click="showDisable = true">{{ t('解绑') }}</n-button>
         </template>
         <template v-else>
-          <n-tag size="small">未启用</n-tag>
-          <n-button size="small" type="primary" @click="showBind = true">开始绑定</n-button>
+          <n-tag size="small">{{ t('未启用') }}</n-tag>
+          <n-button size="small" type="primary" @click="showBind = true">{{ t('开始绑定') }}</n-button>
         </template>
       </div>
-      <p class="hint">绑定后登录需在密码之后输入认证器动态码（两步式）；解绑需输入登录密码确认。</p>
+      <p class="hint">{{ t('绑定后登录需在密码之后输入认证器动态码（两步式）；解绑需输入登录密码确认。') }}</p>
     </n-card>
 
     <totp-bind-modal v-model:show="showBind" @enabled="onTotpEnabled" />

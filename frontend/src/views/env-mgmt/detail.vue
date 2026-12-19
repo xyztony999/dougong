@@ -30,6 +30,7 @@ import {
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useEnvStore } from '@/stores/env'
+import { t } from '@/i18n'
 import { ENV_TYPE } from '@/types/enums'
 import type { EnvType } from '@/types/enums'
 import type {
@@ -148,7 +149,7 @@ async function onApplyRestart(): Promise<void> {
   applyRestarting.value = true
   try {
     await envServiceOp('restart', envType.value)
-    message.success('已执行')
+    message.success(t('已执行'))
     applyAlert.value = null
     await loadProfile()
   } catch (e) {
@@ -265,28 +266,30 @@ watch(envType, (t, old) => {
 function handleEnvError(e: unknown): void {
   if (!(e instanceof ApiError)) return
   if (e.is('ENV_001')) {
-    message.error('包管理器不可用')
+    message.error(t('包管理器不可用'))
     return
   }
   if (e.is('ENV_003')) {
     const data = e.data as Record<string, unknown> | null
     // taskScope 区分挡路的是环境任务还是包操作任务（文案与 Drawer 定位随之不同）
     const kind = data?.taskScope === 'package' ? 'package' : 'env'
-    message.error(kind === 'package' ? '该环境已有包操作任务进行中' : '该环境已有环境任务进行中')
+    message.error(
+      kind === 'package' ? t('该环境已有包操作任务进行中') : t('该环境已有环境任务进行中')
+    )
     const taskId = data?.taskId
     if (typeof taskId === 'number') openTaskDrawer(kind, taskId)
     return
   }
   if (e.is('ENV_004')) {
-    message.error('环境未安装')
+    message.error(t('环境未安装'))
     void loadProfile()
     return
   }
   if (e.is('ENV_006')) {
     const reason = (e.data as Record<string, unknown> | null)?.reason
     dialog.error({
-      title: '服务操作失败',
-      content: typeof reason === 'string' ? reason : '服务端未返回原因'
+      title: t('服务操作失败'),
+      content: typeof reason === 'string' ? reason : t('服务端未返回原因')
     })
     return
   }
@@ -306,7 +309,7 @@ async function onServiceOp(op: EnvServiceOp): Promise<void> {
   serviceBusy.value = op
   try {
     await envServiceOp(op, envType.value)
-    message.success('已执行')
+    message.success(t('已执行'))
     await loadProfile()
   } catch (e) {
     handleEnvError(e)
@@ -338,7 +341,7 @@ function requestSaveFile(): void {
   if (!authStore.isAdmin) return
   if (fileId.value === '' || selectedFile.value?.exists !== true || fileTooLarge.value) return
   if (contentByteLength(fileContent.value) > ENV_CONFIG_FILE_MAX_BYTES) {
-    message.error('内容超过 1 MB 上限，无法保存')
+    message.error(t('内容超过 1 MB 上限，无法保存'))
     return
   }
   if (envType.value === 'docker') {
@@ -395,7 +398,7 @@ async function onInstall(version?: string): Promise<void> {
   installing.value = true
   try {
     const res = await envInstall(envType.value, version)
-    message.success(version ? '切换任务已创建' : '任务已创建')
+    message.success(version ? t('切换任务已创建') : t('任务已创建'))
     drawerKind.value = 'env'
     drawerShow.value = true
     await store.refreshAfterWrite()
@@ -421,7 +424,7 @@ async function onUninstall(): Promise<void> {
   uninstalling.value = true
   try {
     const res = await envUninstall(envType.value)
-    message.success('卸载任务已创建')
+    message.success(t('卸载任务已创建'))
     uninstallShow.value = false
     drawerKind.value = 'env'
     drawerShow.value = true
@@ -451,7 +454,7 @@ async function onMajorUpgrade(): Promise<void> {
   majoring.value = true
   try {
     const res = await envMajorUpgrade(envType.value, version)
-    message.success('跨大版本升级任务已创建')
+    message.success(t('跨大版本升级任务已创建'))
     majorShow.value = false
     drawerKind.value = 'env'
     drawerShow.value = true
@@ -483,7 +486,7 @@ async function onPurge(): Promise<void> {
   purging.value = true
   try {
     const res = await envUninstallPurge(envType.value, purgeConfirmName.value)
-    message.success('卸载并删除数据的任务已创建')
+    message.success(t('卸载并删除数据的任务已创建'))
     purgeShow.value = false
     drawerKind.value = 'env'
     drawerShow.value = true
@@ -537,7 +540,7 @@ onUnmounted(() => {
 <template>
   <div v-if="envType !== null" class="page">
     <div class="crumb">
-      <n-button text @click="router.push('/env')">环境管理</n-button>
+      <n-button text @click="router.push('/env')">{{ t('环境管理') }}</n-button>
       <span class="crumb-sep">/</span>
       <span>{{ item?.displayName || ENV_TYPE[envType].label }}</span>
     </div>
@@ -547,9 +550,9 @@ onUnmounted(() => {
            ~41px，绝对定位的转圈下半被滚动容器裁成半弧（用户实测「等待圈只有一半」）；
            给加载态一个最小高度让转圈完整可见，加载完成即移除 -->
       <div v-if="loading && profile === null" class="spin-spacer" aria-hidden="true"></div>
-      <n-result v-if="loadError && profile === null" status="error" title="加载失败">
+      <n-result v-if="loadError && profile === null" status="error" :title="t('加载失败')">
         <template #footer>
-          <n-button type="primary" @click="loadProfile">重试</n-button>
+          <n-button type="primary" @click="loadProfile">{{ t('重试') }}</n-button>
         </template>
       </n-result>
 
@@ -564,39 +567,39 @@ onUnmounted(() => {
             <div class="hero-meta">
               <template v-if="item.installed === true">
                 <span class="chip mono" :title="item.version ?? ''">
-                  {{ shortEnvVersion(item.version) || '已安装' }}
+                  {{ shortEnvVersion(item.version) || t('已安装') }}
                 </span>
                 <span v-if="item.unitName !== ''" class="chip">
                   <span class="dot" :class="item.serviceRunning ? 'on' : 'off'"></span>
-                  {{ item.serviceRunning ? '运行中' : '已停止' }}
+                  {{ item.serviceRunning ? t('运行中') : t('已停止') }}
                 </span>
                 <span v-if="item.unitName !== ''" class="chip">
-                  自启{{ item.serviceEnabled ? '开' : '关' }}
+                  {{ item.serviceEnabled ? t('自启开') : t('自公关') }}
                 </span>
               </template>
-              <span v-else-if="item.installed === false" class="chip">未安装</span>
-              <span v-else class="chip">状态未知</span>
+              <span v-else-if="item.installed === false" class="chip">{{ t('未安装') }}</span>
+              <span v-else class="chip">{{ t('状态未知') }}</span>
             </div>
           </div>
           <div v-if="authStore.isAdmin" class="hero-actions">
             <template v-if="hasService && item.installed === true">
               <n-button-group size="small">
-                <n-button :loading="serviceBusy === 'start'" @click="onServiceOp('start')">启动</n-button>
+                <n-button :loading="serviceBusy === 'start'" @click="onServiceOp('start')">{{ t('启动') }}</n-button>
                 <n-popconfirm @positive-click="onServiceOp('stop')">
                   <template #trigger>
-                    <n-button :loading="serviceBusy === 'stop'">停止</n-button>
+                    <n-button :loading="serviceBusy === 'stop'">{{ t('停止') }}</n-button>
                   </template>
-                  确认停止该服务？运行中的服务将被中断。
+                  {{ t('确认停止该服务？运行中的服务将被中断。') }}
                 </n-popconfirm>
                 <n-popconfirm @positive-click="onServiceOp('restart')">
                   <template #trigger>
-                    <n-button :loading="serviceBusy === 'restart'">重启</n-button>
+                    <n-button :loading="serviceBusy === 'restart'">{{ t('重启') }}</n-button>
                   </template>
-                  确认重启该服务？服务将短暂中断。
+                  {{ t('确认重启该服务？服务将短暂中断。') }}
                 </n-popconfirm>
               </n-button-group>
               <label class="autostart">
-                <span>自启</span>
+                <span>{{ t('自启') }}</span>
                 <n-switch
                   :value="item.serviceEnabled === true"
                   :loading="serviceBusy === 'enable' || serviceBusy === 'disable'"
@@ -605,7 +608,7 @@ onUnmounted(() => {
               </label>
             </template>
             <n-button v-if="item.installed === true" size="small" type="error" ghost @click="uninstallShow = true">
-              卸载
+              {{ t('卸载') }}
             </n-button>
             <n-button
               v-if="item.installed === true && envType === 'mysql'"
@@ -614,57 +617,57 @@ onUnmounted(() => {
               ghost
               @click="openPurge"
             >
-              卸载并删除数据
+              {{ t('卸载并删除数据') }}
             </n-button>
             <n-popconfirm v-else-if="item.installed === false" @positive-click="onInstall()">
               <template #trigger>
-                <n-button size="small" type="primary" :loading="installing">安装</n-button>
+                <n-button size="small" type="primary" :loading="installing">{{ t('安装') }}</n-button>
               </template>
-              将安装 {{ item.displayName }}，大约几分钟。
+              {{ t('将安装 {name}，大约几分钟。', { name: item.displayName }) }}
             </n-popconfirm>
           </div>
         </header>
 
         <n-tabs v-model:value="tab" type="line" animated class="tabs">
-          <n-tab-pane v-if="hasService" name="service" tab="服务">
+          <n-tab-pane v-if="hasService" name="service" :tab="t('服务')">
             <n-alert v-if="item.installed !== true" type="info" :closable="false">
-              安装后可在这里启停服务。
+              {{ t('安装后可在这里启停服务。') }}
             </n-alert>
             <div v-else class="stat-grid">
               <div class="stat">
-                <div class="stat-k">单元</div>
+                <div class="stat-k">{{ t('单元') }}</div>
                 <div class="stat-v mono">{{ item.unitName || '—' }}</div>
               </div>
               <div class="stat">
-                <div class="stat-k">运行</div>
+                <div class="stat-k">{{ t('运行') }}</div>
                 <div class="stat-v" :class="{ live: item.serviceRunning }">
                   <span class="dot" :class="item.serviceRunning ? 'on' : 'off'"></span>
-                  {{ item.serviceRunning ? '运行中' : '已停止' }}
+                  {{ item.serviceRunning ? t('运行中') : t('已停止') }}
                 </div>
               </div>
               <div class="stat">
-                <div class="stat-k">开机自启</div>
-                <div class="stat-v">{{ item.serviceEnabled ? '开' : '关' }}</div>
+                <div class="stat-k">{{ t('开机自启') }}</div>
+                <div class="stat-v">{{ item.serviceEnabled ? t('开') : t('关') }}</div>
               </div>
             </div>
           </n-tab-pane>
 
-          <n-tab-pane v-if="(profile?.settings.length ?? 0) > 0" name="settings" tab="常用配置">
+          <n-tab-pane v-if="(profile?.settings.length ?? 0) > 0" name="settings" :tab="t('常用配置')">
             <!-- 保存生效失败警示条（与「配置文件」页签共用同一状态；只读无保存入口不可达） -->
             <n-alert v-if="applyAlert !== null" type="error" class="apply-alert" :title="applyAlert.title">
               <div v-if="applyAlert.reason" class="apply-reason">{{ applyAlert.reason }}</div>
               <div class="apply-actions">
                 <n-popconfirm v-if="authStore.isAdmin" @positive-click="onApplyRestart">
                   <template #trigger>
-                    <n-button size="small" type="primary" :loading="applyRestarting">重启服务</n-button>
+                    <n-button size="small" type="primary" :loading="applyRestarting">{{ t('重启服务') }}</n-button>
                   </template>
-                  确认重启 {{ item.displayName }}？服务将短暂中断。
+                  {{ t('确认重启 {name}？服务将短暂中断。', { name: item.displayName }) }}
                 </n-popconfirm>
-                <n-button size="small" @click="clearApplyAlert">稍后处理</n-button>
+                <n-button size="small" @click="clearApplyAlert">{{ t('稍后处理') }}</n-button>
               </div>
             </n-alert>
             <n-alert v-if="item.installed !== true" type="info" :closable="false">
-              安装后可改这些常用项。
+              {{ t('安装后可改这些常用项。') }}
             </n-alert>
             <div v-else class="sheet">
               <div v-for="s in profile?.settings ?? []" :key="s.key" class="sheet-row">
@@ -687,7 +690,7 @@ onUnmounted(() => {
                       size="small"
                       :show-button="false"
                       :disabled="!authStore.isAdmin"
-                      placeholder="只填数字"
+                      :placeholder="t('只填数字')"
                       @update:value="(v: number | null) => (settingsForm[s.key] = v === null ? '' : String(v))"
                     />
                     <span class="num-unit" aria-hidden="true">{{ unitLabel(s) }}</span>
@@ -709,32 +712,32 @@ onUnmounted(() => {
                   :disabled="settingsChanged.length === 0"
                   @click="onSaveSettings"
                 >
-                  保存配置
+                  {{ t('保存配置') }}
                 </n-button>
               </div>
             </div>
           </n-tab-pane>
 
-          <n-tab-pane v-if="(profile?.configFiles.length ?? 0) > 0" name="files" tab="配置文件">
+          <n-tab-pane v-if="(profile?.configFiles.length ?? 0) > 0" name="files" :tab="t('配置文件')">
             <n-alert v-if="applyAlert !== null" type="error" class="apply-alert" :title="applyAlert.title">
               <div v-if="applyAlert.reason" class="apply-reason">{{ applyAlert.reason }}</div>
               <div class="apply-actions">
                 <n-popconfirm v-if="authStore.isAdmin" @positive-click="onApplyRestart">
                   <template #trigger>
-                    <n-button size="small" type="primary" :loading="applyRestarting">重启服务</n-button>
+                    <n-button size="small" type="primary" :loading="applyRestarting">{{ t('重启服务') }}</n-button>
                   </template>
-                  确认重启 {{ item.displayName }}？服务将短暂中断。
+                  {{ t('确认重启 {name}？服务将短暂中断。', { name: item.displayName }) }}
                 </n-popconfirm>
-                <n-button size="small" @click="clearApplyAlert">稍后处理</n-button>
+                <n-button size="small" @click="clearApplyAlert">{{ t('稍后处理') }}</n-button>
               </div>
             </n-alert>
             <n-alert
               v-if="fileTooLarge"
               type="warning"
               class="file-too-large"
-              title="文件大小超过读取上限 1 MB，无法在面板中打开"
+              :title="t('文件大小超过读取上限 1 MB，无法在面板中打开')"
             >
-              请在服务器上直接查看和修改。
+              {{ t('请在服务器上直接查看和修改。') }}
             </n-alert>
             <div class="editor">
               <div class="editor-bar">
@@ -753,7 +756,7 @@ onUnmounted(() => {
                   :loading="savingFile"
                   @click="requestSaveFile"
                 >
-                  保存文件
+                  {{ t('保存文件') }}
                 </n-button>
               </div>
               <n-spin :show="fileLoading">
@@ -763,25 +766,25 @@ onUnmounted(() => {
                   :rows="22"
                   class="mono editor-body"
                   :disabled="!authStore.isAdmin || selectedFile?.exists !== true || fileTooLarge"
-                  placeholder="文件不存在或尚未安装"
+                  :placeholder="t('文件不存在或尚未安装')"
                 />
               </n-spin>
             </div>
           </n-tab-pane>
 
-          <n-tab-pane name="versions" tab="版本">
+          <n-tab-pane name="versions" :tab="t('版本')">
             <div class="ver-banner">
               <div>
-                <div class="stat-k">当前版本</div>
+                <div class="stat-k">{{ t('当前版本') }}</div>
                 <div class="stat-v mono" :title="item.version ?? ''">
                   {{ shortEnvVersion(item.version) || item.version || '—' }}
                 </div>
                 <div v-if="versionsMeta?.upgradeAvailable === true" class="upgrade-hint">
                   <!-- 升级提示（规格 4.2）：--dg-warn 语义 chip（版本号等宽）+ 一行说明 -->
                   <span class="chip warn mono">
-                    有新版本可升{{ versionsMeta.latest ? `：${versionsMeta.latest}` : '' }}
+                    {{ versionsMeta.latest ? t('有新版本可升：{version}', { version: versionsMeta.latest }) : t('有新版本可升') }}
                   </span>
-                  <span class="upgrade-note">检测基于本机包索引，升级会先刷新索引</span>
+                  <span class="upgrade-note">{{ t('检测基于本机包索引，升级会先刷新索引') }}</span>
                 </div>
               </div>
               <n-popconfirm
@@ -789,17 +792,17 @@ onUnmounted(() => {
                 @positive-click="onInstall()"
               >
                 <template #trigger>
-                  <n-button size="small" :loading="installing">升级到最新</n-button>
+                  <n-button size="small" :loading="installing">{{ t('升级到最新') }}</n-button>
                 </template>
-                将把 {{ item.displayName }} 升级到仓库最新版，大约几分钟。
+                {{ t('将把 {name} 升级到仓库最新版，大约几分钟。', { name: item.displayName }) }}
               </n-popconfirm>
             </div>
             <n-spin :show="versionsLoading">
-              <n-empty v-if="versions.length === 0" description="仓库里没有读到版本，可以直接升级到最新。" />
+              <n-empty v-if="versions.length === 0" :description="t('仓库里没有读到版本，可以直接升级到最新。')" />
               <ul v-else class="ver-list">
                 <li v-for="row in versions" :key="row.version" class="ver-row" :class="{ current: row.current }">
                   <span class="ver-id">{{ row.version }}</span>
-                  <n-tag v-if="row.current" type="success" size="small" :bordered="false">当前</n-tag>
+                  <n-tag v-if="row.current" type="success" size="small" :bordered="false">{{ t('当前') }}</n-tag>
                   <!-- 切换确认：据服务端 relation 写明新旧关系（null 不虚构）；older 对
                        数据库类环境额外提示数据格式风险 -->
                   <n-popconfirm
@@ -807,9 +810,9 @@ onUnmounted(() => {
                     @positive-click="onInstall(row.version)"
                   >
                     <template #trigger>
-                      <n-button size="tiny" :disabled="installing">切换</n-button>
+                      <n-button size="tiny" :disabled="installing">{{ t('切换') }}</n-button>
                     </template>
-                    <div>将切换到 {{ row.version }}，大约几分钟。</div>
+                    <div>{{ t('将切换到 {version}，大约几分钟。', { version: row.version }) }}</div>
                     <div v-if="switchRelationNote(row.relation, envType) !== ''" class="switch-note">
                       {{ switchRelationNote(row.relation, envType) }}
                     </div>
@@ -818,9 +821,9 @@ onUnmounted(() => {
               </ul>
             </n-spin>
             <div v-if="authStore.isAdmin && envType === 'mysql' && item.installed === true" class="major-box">
-              <div class="stat-k">跨大版本升级</div>
-              <p class="sheet-hint">同大版本请用上面的「切换」。跨到另一个大版本用这个动作。</p>
-              <n-button size="small" @click="openMajor">跨大版本升级</n-button>
+              <div class="stat-k">{{ t('跨大版本升级') }}</div>
+              <p class="sheet-hint">{{ t('同大版本请用上面的「切换」。跨到另一个大版本用这个动作。') }}</p>
+              <n-button size="small" @click="openMajor">{{ t('跨大版本升级') }}</n-button>
             </div>
           </n-tab-pane>
 
@@ -829,7 +832,7 @@ onUnmounted(() => {
           <n-tab-pane
             v-if="profile?.packageSupported === true"
             name="packages"
-            tab="包与扩展"
+            :tab="t('包与扩展')"
             display-directive="show:lazy"
           >
             <env-package-pane
@@ -858,26 +861,26 @@ onUnmounted(() => {
     <n-modal
       v-model:show="majorShow"
       preset="card"
-      title="跨大版本升级"
+      :title="t('跨大版本升级')"
       style="width: 480px"
       :mask-closable="false"
     >
       <n-alert type="warning" style="margin-bottom: 12px">
-        <div>升级过程中数据库会重启，正在使用的连接会断开。</div>
-        <div>不能降级。升上去之后，面板不能把它降回现在的大版本。</div>
-        <div>面板不会自动备份。请先自行备份数据。</div>
+        <div>{{ t('升级过程中数据库会重启，正在使用的连接会断开。') }}</div>
+        <div>{{ t('不能降级。升上去之后，面板不能把它降回现在的大版本。') }}</div>
+        <div>{{ t('面板不会自动备份。请先自行备份数据。') }}</div>
       </n-alert>
-      <n-input v-model:value="majorVersion" placeholder="目标版本，例如 8.4.3" />
+      <n-input v-model:value="majorVersion" :placeholder="t('目标版本，例如 8.4.3')" />
       <template #footer>
         <n-space justify="end">
-          <n-button @click="majorShow = false">取消</n-button>
+          <n-button @click="majorShow = false">{{ t('取消') }}</n-button>
           <n-button
             type="primary"
             :disabled="majorVersion.trim() === ''"
             :loading="majoring"
             @click="onMajorUpgrade"
           >
-            确认升级
+            {{ t('确认升级') }}
           </n-button>
         </n-space>
       </template>
@@ -886,19 +889,19 @@ onUnmounted(() => {
     <n-modal
       v-model:show="purgeShow"
       preset="card"
-      title="卸载并删除数据"
+      :title="t('卸载并删除数据')"
       style="width: 480px"
       :mask-closable="false"
     >
       <n-alert type="warning" style="margin-bottom: 12px">
-        这不是普通卸载。普通卸载会留下数据和配置。这里会卸掉包装，并删除这个实例的数据目录和配置文件。删除后数据找不回来。
+        {{ t('这不是普通卸载。普通卸载会留下数据和配置。这里会卸掉包装，并删除这个实例的数据目录和配置文件。删除后数据找不回来。') }}
       </n-alert>
-      <n-input v-model:value="purgeConfirmName" :placeholder="`输入 ${item?.displayName ?? ''} 确认`" />
+      <n-input v-model:value="purgeConfirmName" :placeholder="t('输入 {name} 确认', { name: item?.displayName ?? '' })" />
       <template #footer>
         <n-space justify="end">
-          <n-button @click="purgeShow = false">取消</n-button>
+          <n-button @click="purgeShow = false">{{ t('取消') }}</n-button>
           <n-button type="error" :disabled="!purgeOk" :loading="purging" @click="onPurge">
-            确认删除
+            {{ t('确认删除') }}
           </n-button>
         </n-space>
       </template>
@@ -907,19 +910,19 @@ onUnmounted(() => {
     <n-modal
       v-model:show="uninstallShow"
       preset="card"
-      title="卸载环境"
+      :title="t('卸载环境')"
       style="width: 480px"
       :mask-closable="false"
     >
       <n-alert type="warning" style="margin-bottom: 12px">
-        卸载 {{ item?.displayName }} 会立即停用对应功能，配置和数据目录会保留。
+        {{ t('卸载 {name} 会立即停用对应功能，配置和数据目录会保留。', { name: item?.displayName ?? '' }) }}
       </n-alert>
-      <n-input v-model:value="uninstallConfirmName" :placeholder="`输入 ${item?.displayName ?? ''} 确认`" />
+      <n-input v-model:value="uninstallConfirmName" :placeholder="t('输入 {name} 确认', { name: item?.displayName ?? '' })" />
       <template #footer>
         <n-space justify="end">
-          <n-button @click="uninstallShow = false">取消</n-button>
+          <n-button @click="uninstallShow = false">{{ t('取消') }}</n-button>
           <n-button type="error" :disabled="!uninstallOk" :loading="uninstalling" @click="onUninstall">
-            确认卸载
+            {{ t('确认卸载') }}
           </n-button>
         </n-space>
       </template>
@@ -930,17 +933,17 @@ onUnmounted(() => {
     <n-modal
       v-model:show="dockerConfirmShow"
       preset="card"
-      title="保存 Docker 配置"
+      :title="t('保存 Docker 配置')"
       style="width: 460px"
       :mask-closable="false"
     >
       <n-alert type="warning">
-        保存后会自动重启 Docker，正在运行的容器会中断（除非已启用 live-restore）。
+        {{ t('保存后会自动重启 Docker，正在运行的容器会中断（除非已启用 live-restore）。') }}
       </n-alert>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="dockerConfirmShow = false">取消</n-button>
-          <n-button type="primary" :loading="savingFile" @click="onDockerConfirm">确认保存</n-button>
+          <n-button @click="dockerConfirmShow = false">{{ t('取消') }}</n-button>
+          <n-button type="primary" :loading="savingFile" @click="onDockerConfirm">{{ t('确认保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>

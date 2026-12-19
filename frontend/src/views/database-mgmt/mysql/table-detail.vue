@@ -17,6 +17,7 @@ import { NButton, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { rowDelete, rowList, tableStructure } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import type { RowCellValue, TableRow, TableStructureData } from '@/types/database'
@@ -189,7 +190,7 @@ async function onDeleteRow(row: TableRow): Promise<void> {
       table: tableName.value,
       pkValue: pk
     })
-    message.success('行已删除')
+    message.success(t('行已删除'))
     void loadRows()
   } catch (e) {
     toastDbm(e)
@@ -209,7 +210,7 @@ function disabledWithTip(label: string): VNode {
           null,
           h(NButton, { size: 'small', disabled: true }, { default: () => label })
         ),
-      default: () => NO_SINGLE_PK_TOOLTIP
+      default: () => NO_SINGLE_PK_TOOLTIP()
     }
   )
 }
@@ -225,19 +226,19 @@ const dataColumns = computed<DataTableColumns<TableRow>>(() => {
   }))
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 140,
       fixed: 'right',
       render: (row) => {
         if (!singlePk.value || pkValueOf(row) === null) {
-          return [disabledWithTip('编辑'), disabledWithTip('删除')]
+          return [disabledWithTip(t('编辑')), disabledWithTip(t('删除'))]
         }
         return [
           h(
             NButton,
             { size: 'small', onClick: () => openEdit(row) },
-            { default: () => '编辑' }
+            { default: () => t('编辑') }
           ),
           h(
             NPopconfirm,
@@ -247,9 +248,9 @@ const dataColumns = computed<DataTableColumns<TableRow>>(() => {
                 h(
                   NButton,
                   { size: 'small', type: 'error', ghost: true },
-                  { default: () => '删除' }
+                  { default: () => t('删除') }
                 ),
-              default: () => `确认删除该行（${pkColumn.value}=${pkValueOf(row)}）？不可恢复。`
+              default: () => t('确认删除该行（{pk}={value}）？不可恢复。', { pk: pkColumn.value ?? '', value: pkValueOf(row) ?? '' })
             }
           )
         ]
@@ -268,11 +269,11 @@ function rowKey(row: TableRow): number {
 
 /** ---- Tab 2 结构（元数据两角色全等；key=引擎原值开放字符串，PRI 高亮） ---- */
 
-const structureColumns: DataTableColumns<TableStructureData['columns'][number]> = [
-  { title: '列名', key: 'column', width: 180 },
-  { title: '类型', key: 'type', width: 180 },
+const structureColumns = computed<DataTableColumns<TableStructureData['columns'][number]>>(() => [
+  { title: t('列名'), key: 'column', width: 180 },
+  { title: t('类型'), key: 'type', width: 180 },
   {
-    title: '可空',
+    title: t('可空'),
     key: 'nullable',
     width: 80,
     render: (row) =>
@@ -283,7 +284,7 @@ const structureColumns: DataTableColumns<TableStructureData['columns'][number]> 
       )
   },
   {
-    title: '键',
+    title: t('键'),
     key: 'key',
     width: 80,
     render: (row) =>
@@ -295,16 +296,16 @@ const structureColumns: DataTableColumns<TableStructureData['columns'][number]> 
             { default: () => row.key }
           )
   },
-  { title: '默认', key: 'default', width: 140, render: (row) => row.default ?? '—' },
-  { title: '额外', key: 'extra', width: 140, render: (row) => (row.extra === '' ? '—' : row.extra) },
+  { title: t('默认'), key: 'default', width: 140, render: (row) => row.default ?? '—' },
+  { title: t('额外'), key: 'extra', width: 140, render: (row) => (row.extra === '' ? '—' : row.extra) },
   {
-    title: '注释',
+    title: t('注释'),
     key: 'comment',
     width: 200,
     ellipsis: { tooltip: true },
     render: (row) => row.comment ?? '—'
   }
-]
+])
 
 /** ---- Tab 切换懒加载（结构首次进入拉取；数据浏览 admin 首次进入拉取） ---- */
 
@@ -329,7 +330,7 @@ watch(governable, (v) => {
 
 onMounted(() => {
   if (instance.value === null) {
-    message.error('实例档案不存在（可能已被移除），已返回实例清单')
+    message.error(t('实例档案不存在（可能已被移除），已返回实例清单'))
     void router.replace('/databases')
     return
   }
@@ -346,41 +347,41 @@ onMounted(() => {
           <EngineTag :engine="instance.engine" />
           <span class="identity">{{ identityText(instance) }}</span>
           <ConnStateTag :conn-state="instance.connState" />
-          <n-tag size="small" :bordered="false">库 {{ database }}</n-tag>
-          <n-tag size="small" :bordered="false" type="info">表 {{ tableName }}</n-tag>
+          <n-tag size="small" :bordered="false">{{ t('库 {name}', { name: database }) }}</n-tag>
+          <n-tag size="small" :bordered="false" type="info">{{ t('表 {name}', { name: tableName }) }}</n-tag>
           <n-tooltip v-if="structure !== null && !structure.singlePk">
             <template #trigger>
-              <n-tag size="small" :bordered="false">无单列主键——行级编辑/删除不可用</n-tag>
+              <n-tag size="small" :bordered="false">{{ t('无单列主键——行级编辑/删除不可用') }}</n-tag>
             </template>
-            {{ NO_SINGLE_PK_TOOLTIP }}
+            {{ NO_SINGLE_PK_TOOLTIP() }}
           </n-tooltip>
         </template>
         <span class="spacer" />
         <n-button text size="small" @click="router.push('/databases')">
-          返回实例清单
+          {{ t('返回实例清单') }}
         </n-button>
       </div>
     </n-card>
 
-    <n-alert v-if="instance !== null && !governable" type="warning" title="实例无法管理">
+    <n-alert v-if="instance !== null && !governable" type="warning" :title="t('实例无法管理')">
       {{
         instance.connState !== 'reachable'
-          ? '实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。'
-          : '实例未配置账号密码——请先在实例清单配置账号密码后再管理。'
+          ? t('实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。')
+          : t('实例未配置账号密码——请先在实例清单配置账号密码后再管理。')
       }}
     </n-alert>
 
     <n-card size="small">
       <n-tabs v-model:value="tabValue" type="line">
         <!-- Tab 1 数据浏览（admin 专属数据内容；readonly 负空间不请求 rowList） -->
-        <n-tab-pane name="data" tab="数据浏览">
+        <n-tab-pane name="data" :tab="t('数据浏览')">
           <template v-if="authStore.isAdmin">
             <div class="toolbar">
-              <n-button size="small" :loading="rowsLoading" @click="loadRows()">刷新</n-button>
+              <n-button size="small" :loading="rowsLoading" @click="loadRows()">{{ t('刷新') }}</n-button>
               <n-button size="small" type="primary" :disabled="structure === null" @click="insertShow = true">
-                插入一行
+                {{ t('插入一行') }}
               </n-button>
-              <span class="meta">快照时间 {{ formatDateTime(rowsGeneratedAt) }}</span>
+              <span class="meta">{{ t('快照时间 {time}', { time: formatDateTime(rowsGeneratedAt) }) }}</span>
             </div>
             <n-data-table
               :columns="dataColumns"
@@ -391,7 +392,7 @@ onMounted(() => {
               :max-height="480"
             >
               <template #empty>
-                <n-empty description="该表暂无数据" class="empty" />
+                <n-empty :description="t('该表暂无数据')" class="empty" />
               </template>
             </n-data-table>
             <div class="pager">
@@ -404,19 +405,19 @@ onMounted(() => {
                 @update:page="onPageChange"
                 @update:page-size="onPageSizeChange"
               >
-                <template #prefix>共 {{ total }} 行</template>
+                <template #prefix>{{ t('共 {n} 行', { n: total }) }}</template>
               </n-pagination>
             </div>
           </template>
           <!-- readonly 数据内容负空间（Q6/I-11：NEmpty 呈现，非禁用置灰；无分页器） -->
-          <n-empty v-else description="数据内容仅管理员可见" class="empty" />
+          <n-empty v-else :description="t('数据内容仅管理员可见')" class="empty" />
         </n-tab-pane>
 
         <!-- Tab 2 结构（元数据两角色全等，只读呈现无操作列） -->
-        <n-tab-pane name="structure" tab="结构">
+        <n-tab-pane name="structure" :tab="t('结构')">
           <n-spin :show="structureLoading">
             <div class="meta-line">
-              快照时间 {{ formatDateTime(structure?.generatedAt ?? null) }}
+              {{ t('快照时间 {time}', { time: formatDateTime(structure?.generatedAt ?? null) }) }}
             </div>
             <n-data-table
               :columns="structureColumns"
@@ -426,7 +427,7 @@ onMounted(() => {
               size="small"
             >
               <template #empty>
-                <n-empty description="暂无结构数据" class="empty" />
+                <n-empty :description="t('暂无结构数据')" class="empty" />
               </template>
             </n-data-table>
           </n-spin>

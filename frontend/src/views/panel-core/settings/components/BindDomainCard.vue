@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { FormInst, FormItemRule, FormRules } from 'naive-ui'
 import { configUpdate } from '@/api/panel'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelStore } from '@/stores/panel'
 import { CONFIG_EFFECT_MODE, dictItem } from '@/types/enums'
@@ -57,10 +58,10 @@ const rules: FormRules = {
       trigger: ['blur', 'input'],
       validator: (_rule: FormItemRule, value: string): true | Error => {
         if (value === '') return true
-        if (value.length > 253) return new Error('域名长度超过 253 字符')
+        if (value.length > 253) return new Error(t('域名长度超过 253 字符'))
         return hostNamePattern.test(value)
           ? true
-          : new Error('填主机名即可，不要带 http:// 或路径')
+          : new Error(t('填主机名即可，不要带 http:// 或路径'))
       }
     }
   ]
@@ -87,7 +88,7 @@ async function onBindConfirm(): Promise<void | false> {
     await configUpdate({ bindDomain: domain })
     // 先记本地态再刷新：IP 访问时刷新会被 HostGuard 404，警示条仍须显示
     noticeDomain.value = domain
-    message.success('已绑定，立即生效')
+    message.success(t('已绑定，立即生效'))
     bindConfirmShow.value = false
     await panelStore.loadConfig()
   } catch {
@@ -104,7 +105,7 @@ async function onUnbind(): Promise<void> {
   try {
     await configUpdate({ bindDomain: null })
     noticeDomain.value = null
-    message.success('已解绑')
+    message.success(t('已解绑'))
     await panelStore.loadConfig()
   } catch {
     // 拦截器已提示
@@ -115,22 +116,22 @@ async function onUnbind(): Promise<void> {
 </script>
 
 <template>
-  <n-card id="panel-bind-domain-card" title="访问域名">
+  <n-card id="panel-bind-domain-card" :title="t('访问域名')">
     <template #header-extra>
       <n-tag :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>
 
     <div class="bind-hero" :class="{ bound: bound !== null }">
-      <div class="bind-kicker">当前</div>
+      <div class="bind-kicker">{{ t('当前') }}</div>
       <div v-if="bound !== null" class="bind-value">
         <span class="mono">{{ bound }}</span>
-        <n-tag type="info" size="small" :bordered="false">已绑定</n-tag>
+        <n-tag type="info" size="small" :bordered="false">{{ t('已绑定') }}</n-tag>
       </div>
-      <div v-else class="bind-value muted">未绑定 · IP 和任意域名都可打开面板</div>
+      <div v-else class="bind-value muted">{{ t('未绑定 · IP 和任意域名都可打开面板') }}</div>
     </div>
 
-    <n-alert v-if="noticeHost !== null" type="warning" title="请改用域名访问" class="bound-notice">
-      <div>IP 直连和其他域名已被拒绝（404）。请通过下面地址访问面板：</div>
+    <n-alert v-if="noticeHost !== null" type="warning" :title="t('请改用域名访问')" class="bound-notice">
+      <div>{{ t('IP 直连和其他域名已被拒绝（404）。请通过下面地址访问面板：') }}</div>
       <a :href="boundAccessUrl" class="bound-link mono">{{ boundAccessUrl }}</a>
     </n-alert>
 
@@ -155,30 +156,30 @@ async function onUnbind(): Promise<void> {
             :loading="binding"
             @click="onBindRequest"
           >
-            绑定
+            {{ t('绑定') }}
           </n-button>
           <n-popconfirm v-if="authStore.isAdmin && bound !== null" @positive-click="onUnbind">
-            解绑后 IP 和任意域名都能打开面板，确认？
+            {{ t('解绑后 IP 和任意域名都能打开面板，确认？') }}
             <template #trigger>
-              <n-button :loading="unbinding">解绑</n-button>
+              <n-button :loading="unbinding">{{ t('解绑') }}</n-button>
             </template>
           </n-popconfirm>
         </div>
       </n-form-item>
     </n-form>
-    <p class="hint">绑定后只能用这个域名打开面板，IP 和其他域名返回 404。</p>
+    <p class="hint">{{ t('绑定后只能用这个域名打开面板，IP 和其他域名返回 404。') }}</p>
 
     <n-modal
       v-model:show="bindConfirmShow"
       preset="dialog"
       type="warning"
-      title="绑定域名"
-      positive-text="确认绑定"
-      negative-text="取消"
+      :title="t('绑定域名')"
+      :positive-text="t('确认绑定')"
+      :negative-text="t('取消')"
       :mask-closable="false"
       @positive-click="onBindConfirm"
     >
-      绑定后只能用这个域名打开面板。确认域名已经解析到本机。
+      {{ t('绑定后只能用这个域名打开面板。确认域名已经解析到本机。') }}
     </n-modal>
   </n-card>
 </template>

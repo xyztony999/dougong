@@ -81,7 +81,7 @@ describe('② 四类操作二次确认补齐（触发只开弹层，确认才执
     const seg = detailTemplate.slice(Math.max(0, idx - 400), idx)
     expect(seg).toContain('n-popconfirm')
     expect(seg.indexOf('@positive-click')).toBeGreaterThan(seg.indexOf('n-popconfirm') - 1)
-    expect(detailTemplate).toContain('将把 {{ item.displayName }} 升级到仓库最新版，大约几分钟。')
+    expect(detailTemplate).toContain("{{ t('将把 {name} 升级到仓库最新版，大约几分钟。', { name: item.displayName }) }}")
   })
 
   it('「切换」经 NPopconfirm 且确认携带目标版本（onInstall(row.version)）', () => {
@@ -97,12 +97,12 @@ describe('② 四类操作二次确认补齐（触发只开弹层，确认才执
 describe('③ 切换确认文案据 versions[].relation（W-10）', () => {
   it('模板按 switchRelationNote(row.relation, envType) 出新旧关系文案', () => {
     expect(detailTemplate).toContain('switchRelationNote(row.relation, envType)')
-    expect(detailTemplate).toContain('将切换到 {{ row.version }}，大约几分钟。')
+    expect(detailTemplate).toContain("{{ t('将切换到 {version}，大约几分钟。', { version: row.version }) }}")
   })
 
   it('meta 层文案：newer/same/older 三态 + older 对数据库类加数据格式风险提示', () => {
-    expect(metaSource).toContain("if (relation === 'newer') return '这一版比当前版本新。'")
-    expect(metaSource).toContain("if (relation === 'same') return '这一版与当前版本相同。'")
+    expect(metaSource).toContain("if (relation === 'newer') return t('这一版比当前版本新。')")
+    expect(metaSource).toContain("if (relation === 'same') return t('这一版与当前版本相同。')")
     expect(metaSource).toContain('注意：这一版比当前版本旧。')
     expect(metaSource).toContain('降级可能导致数据格式不兼容，请先备份。')
     expect(metaSource).toMatch(/envType === 'mysql' \|\| envType === 'redis' \|\| envType === 'mongodb'/)
@@ -126,7 +126,7 @@ describe('④ 保存生效结果（D-25：保存成功与配置生效是两件�
     expect(failedSeg).not.toContain('message.success')
     expect(detailTemplate).toContain('稍后处理')
     expect(detailTemplate).toContain('@positive-click="onApplyRestart"')
-    expect(detailTemplate).toContain('确认重启 {{ item.displayName }}？服务将短暂中断。')
+    expect(detailTemplate).toContain("{{ t('确认重启 {name}？服务将短暂中断。', { name: item.displayName }) }}")
   })
 
   it('警示条标题按 action 区分（reload/restart；I-06 订正口径）', () => {
@@ -145,7 +145,7 @@ describe('④ 保存生效结果（D-25：保存成功与配置生效是两件�
   it('applied/skipped 文案落位（按 reload/restart 区分；skipped 说明服务端原因）', () => {
     expect(metaSource).toContain("'已保存，服务已重新加载'")
     expect(metaSource).toContain("'已保存，服务已重启'")
-    expect(metaSource).toMatch(/已保存。\$\{reason\}/)
+    expect(metaSource).toContain("t('已保存。{reason}', { reason })")
   })
 
   it('响应类型带 apply（EnvApplyResult：outcome/action/reason/unit）', () => {

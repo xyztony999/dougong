@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { NButton, NPopconfirm } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
+import { t } from '@/i18n'
 import { instanceRemove, instanceRescan } from '@/api/database'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -42,12 +43,12 @@ const store = useDbStore()
 
 /** ---- 查询条件（api 4.1.4 instance/list query：engine eq 筛选，含「全部」） ---- */
 
-const engineOptions: SelectOption[] = [
+const engineOptions = computed<SelectOption[]>(() => [
   ...(Object.keys(DB_ENGINE) as DbEngine[]).map((v) => ({
     label: DB_ENGINE[v].label,
     value: v
   }))
-]
+])
 
 function onEngineFilter(v: DbEngine | null): void {
   store.setEngineFilter(v)
@@ -98,7 +99,7 @@ async function onRemove(row: DbInstanceItem): Promise<void> {
   removingId.value = row.id
   try {
     await instanceRemove(row.id)
-    message.success('已移除（实例和数据不受影响）')
+    message.success(t('已移除（实例和数据不受影响）'))
     void store.loadList()
   } catch (e) {
     toastDbm(e) // DBM_016 在途 → 提示稍后重试（第 1 节）
@@ -139,10 +140,10 @@ function stopAnd(fn: () => void): (e: MouseEvent) => void {
 
 const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
   const base: DataTableColumns<DbInstanceItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '引擎', key: 'engine', width: 110, render: (row) => engineTag(row.engine) },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('引擎'), key: 'engine', width: 110, render: (row) => engineTag(row.engine) },
     {
-      title: '实例标识',
+      title: t('实例标识'),
       key: 'identity',
       width: 240,
       fixed: 'left',
@@ -163,22 +164,22 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
         return h('div', { class: 'identity-cell' }, nodes)
       }
     },
-    { title: '连接方式', key: 'connMode', width: 100, render: (row) => connModeTag(row.connMode) },
+    { title: t('连接方式'), key: 'connMode', width: 100, render: (row) => connModeTag(row.connMode) },
     {
-      title: '版本',
+      title: t('版本'),
       key: 'version',
       width: 120,
       render: (row) => row.version ?? '—' // 探测初期如实为空（api 4.1.1）
     },
-    { title: '连接状态', key: 'connState', width: 110, render: (row) => connStateTag(row.connState) },
+    { title: t('连接状态'), key: 'connState', width: 110, render: (row) => connStateTag(row.connState) },
     {
-      title: '账号密码',
+      title: t('账号密码'),
       key: 'credentialsSet',
       width: 100,
       render: (row) => credentialsTag(row.credentialsSet)
     },
     {
-      title: '发现时间',
+      title: t('发现时间'),
       key: 'discoveredAt',
       width: 180,
       render: (row) => formatDateTime(row.discoveredAt)
@@ -186,7 +187,7 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 330,
       fixed: 'right',
@@ -202,7 +203,7 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
               disabled: removing,
               onClick: stopAnd(() => openCredentials(row))
             },
-            { default: () => '配置账号密码' }
+            { default: () => t('配置账号密码') }
           ),
           h(
             NPopconfirm,
@@ -219,10 +220,10 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
                     loading: removing,
                     onClick: stopAnd(() => undefined)
                   },
-                  { default: () => '移除' }
+                  { default: () => t('移除') }
                 ),
               default: () =>
-                '确认移除？仅取消面板管理，不会卸载数据库或删除数据。'
+                t('确认移除？仅取消面板管理，不会卸载数据库或删除数据。')
             }
           ),
           h(
@@ -231,7 +232,7 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
               size: 'small',
               onClick: stopAnd(() => navigateToManage(row))
             },
-            { default: () => '查看' }
+            { default: () => t('查看') }
           )
         ]
         // v1.5 高级管理入口（PageSpec 4.1/6.8，admin only）：mysql/mariadb→phpMyAdmin、
@@ -244,7 +245,7 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
     })
   } else {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -252,7 +253,7 @@ const columns = computed<DataTableColumns<DbInstanceItem>>(() => {
         h(
           NButton,
           { size: 'small', onClick: stopAnd(() => navigateToManage(row)) },
-          { default: () => '查看' }
+          { default: () => t('查看') }
         )
     })
   }
@@ -285,30 +286,30 @@ onMounted(() => {
           clearable
           :options="engineOptions"
           class="ctrl-engine"
-          placeholder="引擎（空=全部）"
+          :placeholder="t('引擎（空=全部）')"
           @update:value="onEngineFilter"
         />
         <!-- 工具栏（admin only）：重新探测/刷新；readonly 无工具栏（readonly 文档 4.1：进入页面即拉取） -->
         <template v-if="authStore.isAdmin">
-          <n-button :loading="rescanLoading" @click="onRescan">重新探测</n-button>
-          <n-button :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
+          <n-button :loading="rescanLoading" @click="onRescan">{{ t('重新探测') }}</n-button>
+          <n-button :loading="store.listLoading" @click="store.loadList()">{{ t('刷新') }}</n-button>
         </template>
       </div>
     </n-card>
 
-    <n-card size="small" title="实例清单">
+    <n-card size="small" :title="t('实例清单')">
       <template #header-extra>
         <span class="meta">
-          共 {{ store.items.length }} 个实例 · 数据生成于 {{ formatDateTime(store.generatedAt) }}
+          {{ t('共 {n} 个实例 · 数据生成于 {time}', { n: store.items.length, time: formatDateTime(store.generatedAt) }) }}
         </span>
       </template>
       <!-- v1.4 F1/F2 图例说明行：TCP 优先纳管口径（D-21）+ 状态色语义（仅连通性） -->
       <div class="legend">
-        {{ TCP_FIRST_LEGEND }}
+        {{ TCP_FIRST_LEGEND() }}
         <span class="legend-state">
-          <n-tag type="success" size="small" :bordered="false">可达</n-tag>
-          <n-tag type="warning" size="small" :bordered="false">不可达</n-tag>
-          仅反映连通性，不代表账号密码正确
+          <n-tag type="success" size="small" :bordered="false">{{ t('可达') }}</n-tag>
+          <n-tag type="warning" size="small" :bordered="false">{{ t('不可达') }}</n-tag>
+          {{ t('仅反映连通性，不代表账号密码正确') }}
         </span>
       </div>
       <n-data-table
@@ -321,10 +322,10 @@ onMounted(() => {
       >
         <!-- 空态（R-15 发现哲学：未发现任何实例；admin 可手动重新探测） -->
         <template #empty>
-          <n-empty description="未发现 MySQL、MariaDB、Redis、MongoDB 或 PostgreSQL 实例" class="empty">
+          <n-empty :description="t('未发现 MySQL、MariaDB、Redis、MongoDB 或 PostgreSQL 实例')" class="empty">
             <template v-if="authStore.isAdmin" #extra>
               <n-button size="small" :loading="rescanLoading" @click="onRescan">
-                手动重新探测
+                {{ t('手动重新探测') }}
               </n-button>
             </template>
           </n-empty>

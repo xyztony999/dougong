@@ -7,6 +7,7 @@
  * files 页（上传/移动/解压）与 trash 页（还原）共用。
  */
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { conflictLabel } from '@/types/file'
 import type { ConflictEntry, ConflictStrategy } from '@/types/file'
 
@@ -45,9 +46,9 @@ function onCancel(): void {
 </script>
 
 <template>
-  <n-modal :show="show" preset="card" title="冲突决策" style="width: 480px" :mask-closable="false">
+  <n-modal :show="show" preset="card" :title="t('冲突决策')" style="width: 480px" :mask-closable="false">
     <div class="body">
-      <p class="hint">目标位置存在同名条目（服务端未做任何改动，选择处理方式后重试）：</p>
+      <p class="hint">{{ t('目标位置存在同名条目（服务端未做任何改动，选择处理方式后重试）：') }}</p>
       <ul class="list">
         <li v-for="(c, i) in payload?.conflicts ?? []" :key="i" class="item">
           {{ conflictLabel(c) }}
@@ -56,9 +57,9 @@ function onCancel(): void {
     </div>
     <template #footer>
       <div class="footer">
-        <n-button @click="onCancel">取消（放弃）</n-button>
-        <n-button v-if="payload?.allowSkip === true" @click="onSkip">跳过全部</n-button>
-        <n-button type="primary" @click="onOverwrite">覆盖全部</n-button>
+        <n-button @click="onCancel">{{ t('取消（放弃）') }}</n-button>
+        <n-button v-if="payload?.allowSkip === true" @click="onSkip">{{ t('跳过全部') }}</n-button>
+        <n-button type="primary" @click="onOverwrite">{{ t('覆盖全部') }}</n-button>
       </div>
     </template>
   </n-modal>

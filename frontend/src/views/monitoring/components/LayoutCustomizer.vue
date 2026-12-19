@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ReorderTwoOutline } from '@vicons/ionicons5'
+import { t } from '@/i18n'
 import { useMonitorStore } from '@/stores/monitoring'
 import {
   MONITOR_CARDS,
@@ -73,15 +74,17 @@ function commit(): void {
 }
 
 function cardLabel(card: DraftCard): string {
-  if (card.kind === 'note') return card.title?.trim() || '说明卡'
+  if (card.kind === 'note') return card.title?.trim() || t('说明卡')
   if (card.kind === 'shortcut') return shortcutLabel(card.target)
-  return MONITOR_CARDS.find((c) => c.id === card.id)?.label ?? card.id
+  const label = MONITOR_CARDS.find((c) => c.id === card.id)?.label
+  return label !== undefined ? label : card.id
 }
 
 function cardHint(card: DraftCard): string {
-  if (card.kind === 'note') return '说明卡'
-  if (card.kind === 'shortcut') return '快捷入口'
-  return MONITOR_CARDS.find((c) => c.id === card.id)?.hint ?? ''
+  if (card.kind === 'note') return t('说明卡')
+  if (card.kind === 'shortcut') return t('快捷入口')
+  const hint = MONITOR_CARDS.find((c) => c.id === card.id)?.hint
+  return hint !== undefined ? hint : ''
 }
 
 const noteTitle = ref('')
@@ -114,19 +117,19 @@ function addNote(): void {
   const title = noteTitle.value.trim()
   const body = noteBody.value.trim()
   if (title === '') {
-    noteError.value = '请填写标题'
+    noteError.value = t('请填写标题')
     return
   }
   if (runeCount(title) > MONITOR_NOTE_TITLE_MAX) {
-    noteError.value = `标题最多 ${MONITOR_NOTE_TITLE_MAX} 个字`
+    noteError.value = t('标题最多 {max} 个字', { max: MONITOR_NOTE_TITLE_MAX })
     return
   }
   if (runeCount(body) > MONITOR_NOTE_BODY_MAX) {
-    noteError.value = `正文最多 ${MONITOR_NOTE_BODY_MAX} 个字`
+    noteError.value = t('正文最多 {max} 个字', { max: MONITOR_NOTE_BODY_MAX })
     return
   }
   if (noteCount.value >= MONITOR_NOTE_MAX) {
-    noteError.value = `说明卡最多 ${MONITOR_NOTE_MAX} 张`
+    noteError.value = t('说明卡最多 {max} 张', { max: MONITOR_NOTE_MAX })
     return
   }
   draft.value.cards.push({
@@ -164,7 +167,8 @@ function removeCard(index: number): void {
 }
 
 function moduleLabel(id: MonitorModuleID): string {
-  return MONITOR_MODULES.find((m) => m.id === id)?.label ?? id
+  const label = MONITOR_MODULES.find((m) => m.id === id)?.label
+  return label !== undefined ? label : id
 }
 
 /** 排序：from 位置的卡移动到 to（越界忽略）；顺序即展示顺序 */
@@ -198,13 +202,13 @@ function onDrop(i: number): void {
   <n-modal
     :show="props.show"
     preset="card"
-    title="概览自定义"
+    :title="t('概览自定义')"
     class="customizer"
     style="width: 480px; max-width: calc(100vw - 48px)"
     :content-style="{ maxHeight: 'calc(100vh - 180px)', overflow: 'auto' }"
     @update:show="(v: boolean) => emit('update:show', v)"
   >
-    <div class="section-title">卡片（顺序即展示顺序，拖拽或用箭头调整）</div>
+    <div class="section-title">{{ t('卡片（顺序即展示顺序，拖拽或用箭头调整）') }}</div>
     <ul class="card-list">
       <li
         v-for="(card, i) in draft.cards"
@@ -225,7 +229,7 @@ function onDrop(i: number): void {
             size="tiny"
             quaternary
             :disabled="i === 0"
-            aria-label="上移"
+            :aria-label="t('上移')"
             @click="move(i, i - 1)"
           >
             ↑
@@ -234,7 +238,7 @@ function onDrop(i: number): void {
             size="tiny"
             quaternary
             :disabled="i === draft.cards.length - 1"
-            aria-label="下移"
+            :aria-label="t('下移')"
             @click="move(i, i + 1)"
           >
             ↓
@@ -245,7 +249,7 @@ function onDrop(i: number): void {
             quaternary
             @click="removeCard(i)"
           >
-            删除
+            {{ t('删除') }}
           </n-button>
           <n-switch
             :value="!card.hidden"
@@ -256,12 +260,12 @@ function onDrop(i: number): void {
       </li>
     </ul>
     <div class="add-block">
-      <div class="section-title">添加说明卡</div>
+      <div class="section-title">{{ t('添加说明卡') }}</div>
       <n-input
         v-model:value="noteTitle"
         size="small"
         :maxlength="MONITOR_NOTE_TITLE_MAX"
-        placeholder="标题"
+        :placeholder="t('标题')"
       />
       <n-input
         v-model:value="noteBody"
@@ -270,31 +274,31 @@ function onDrop(i: number): void {
         size="small"
         :rows="3"
         :maxlength="MONITOR_NOTE_BODY_MAX"
-        placeholder="正文，可空"
+        :placeholder="t('正文，可空')"
       />
       <div class="add-row">
         <span v-if="noteError !== ''" class="form-error">{{ noteError }}</span>
         <n-button size="small" :disabled="noteCount >= MONITOR_NOTE_MAX" @click="addNote">
-          添加说明卡
+          {{ t('添加说明卡') }}
         </n-button>
       </div>
     </div>
     <div class="add-block">
-      <div class="section-title">添加快捷入口</div>
+      <div class="section-title">{{ t('添加快捷入口') }}</div>
       <div class="add-row">
         <n-select
           v-model:value="shortcutTarget"
           size="small"
           class="shortcut-select"
           :options="shortcutOptions"
-          placeholder="选择页面"
+          :placeholder="t('选择页面')"
         />
         <n-button size="small" :disabled="shortcutTarget === null" @click="addShortcut">
-          添加
+          {{ t('添加') }}
         </n-button>
       </div>
     </div>
-    <div class="section-title">统计条模块入口</div>
+    <div class="section-title">{{ t('统计条模块入口') }}</div>
     <ul class="module-list">
       <li v-for="m in draft.modules" :key="m.id" class="module-row">
         <span class="card-label">{{ moduleLabel(m.id) }}</span>
@@ -307,7 +311,7 @@ function onDrop(i: number): void {
     </ul>
     <template #footer>
       <div class="footer">
-        <n-button type="primary" @click="emit('update:show', false)">完成</n-button>
+        <n-button type="primary" @click="emit('update:show', false)">{{ t('完成') }}</n-button>
       </div>
     </template>
   </n-modal>

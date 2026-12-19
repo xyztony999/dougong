@@ -10,17 +10,18 @@
  */
 import { configUpdate, entryPathRegenerate } from '@/api/panel'
 import type { EntryPathRegeneratedData, PanelConfigDetail, PanelConfigUpdateReq } from '@/types/panel'
+import { translatedRecord } from '@/i18n'
 import { joinBase } from '@/utils/base'
 
 export type EntryPathChange = 'enabled' | 'regenerated' | 'disabled'
 
 /** 动作完成后的提示（新页面挂载时展示；v1.5 追加依赖方自动同步一句——后端配置变更
  * 通知完成，前端无对应 Action，同步失败不影响入口路径变更，api D-P21） */
-export const ENTRY_PATH_DONE_TEXT: Readonly<Record<EntryPathChange, string>> = {
+export const ENTRY_PATH_DONE_TEXT: Readonly<Record<EntryPathChange, string>> = translatedRecord({
   enabled: '安全入口已开启，变更已记入审计。依赖入口路径的功能（如数据库工具）会自动同步，无需重装',
   regenerated: '已重新生成，变更已记入审计。依赖入口路径的功能（如数据库工具）会自动同步，无需重装',
   disabled: '安全入口已关闭，变更已记入审计。依赖入口路径的功能（如数据库工具）会自动同步，无需重装'
-}
+})
 
 const CHANGE_KEY = 'panel.entryPath.change'
 /** 记录的有效期：新页面没有紧接着打开（比如加载失败，过了很久才再进设置页），就不再当作刚发生 */

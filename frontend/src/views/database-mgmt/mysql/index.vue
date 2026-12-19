@@ -24,6 +24,7 @@ import {
   mysqlStatus
 } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import { GRANT_LEVEL, dictItem } from '@/types/enums'
@@ -77,11 +78,12 @@ const credentialsShow = ref(false)
 
 function handlePasswordSyncError(): void {
   dialog.error({
-    title: '密码已修改，但面板保存的账号密码同步失败',
-    content:
-      '实例密码已修改成功，但面板保存的账号密码同步失败（数据库不会回滚）——请立即重新配置账号密码，否则后续管理将不可用。',
-    positiveText: '重新配置账号密码',
-    negativeText: '稍后处理',
+    title: t('密码已修改，但面板保存的账号密码同步失败'),
+    content: t(
+      '实例密码已修改成功，但面板保存的账号密码同步失败（数据库不会回滚）——请立即重新配置账号密码，否则后续管理将不可用。'
+    ),
+    positiveText: t('重新配置账号密码'),
+    negativeText: t('稍后处理'),
     onPositiveClick: () => {
       credentialsShow.value = true
     }
@@ -97,7 +99,7 @@ async function onRootPassword(newPassword: string): Promise<void> {
   passwordSubmitting.value = true
   try {
     await mysqlRootPassword({ instanceId: instanceId.value, newPassword })
-    message.success('root 密码已修改，面板账号密码已同步')
+    message.success(t('root 密码已修改，面板账号密码已同步'))
     // v1.6 工具联动提示（PageSpec 5.5，api v2.5 D-29）：告知「已部署的数据库工具下次
     // 打开时将自动使用新密码」；后台通知为服务端行为（保存返回前已同步执行），零新增调用。
     // DBM_019 分支不追加（面板侧账号密码未同步，工具侧不应换用）
@@ -172,7 +174,7 @@ async function onExport(row: DbDatabaseItem): Promise<void> {
   exportingDb.value = row.name
   try {
     await backupExport(instanceId.value, row.name)
-    message.success('导出已开始下载，动作已记入审计')
+    message.success(t('导出已开始下载，动作已记入审计'))
   } catch (e) {
     toastDbm(e)
   } finally {
@@ -193,7 +195,7 @@ function onImport(row: DbDatabaseItem): void {
 async function onDeleteDatabase(row: DbDatabaseItem): Promise<void> {
   try {
     await databaseDelete(instanceId.value, row.name)
-    message.success(`数据库 ${row.name} 已删除（不可逆）`)
+    message.success(t('数据库 {name} 已删除（不可逆）', { name: row.name }))
     void loadDatabases()
   } catch (e) {
     toastDbm(e)
@@ -202,9 +204,9 @@ async function onDeleteDatabase(row: DbDatabaseItem): Promise<void> {
 
 const dbColumns = computed<DataTableColumns<DbDatabaseItem>>(() => {
   const cols: DataTableColumns<DbDatabaseItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '库名', key: 'name', width: 240 },
-    { title: '字符集', key: 'charset', width: 140 }
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('库名'), key: 'name', width: 240 },
+    { title: t('字符集'), key: 'charset', width: 140 }
   ]
   // v1.4 F3：操作列两角色均渲染——「浏览」入口可见（Q6 元数据）；
   // readonly 仅浏览（导出/导入/删除负空间，readonly 文档 6.1）
@@ -212,11 +214,11 @@ const dbColumns = computed<DataTableColumns<DbDatabaseItem>>(() => {
     h(
       NButton,
       { size: 'small', onClick: () => navigateToBrowse(row) },
-      { default: () => '浏览' }
+      { default: () => t('浏览') }
     )
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 320,
       fixed: 'right',
@@ -235,7 +237,7 @@ const dbColumns = computed<DataTableColumns<DbDatabaseItem>>(() => {
               loading: exportingDb.value === row.name,
               onClick: () => void onExport(row)
             },
-            { default: () => '导出' }
+            { default: () => t('导出') }
           ),
           h(
             NButton,
@@ -244,7 +246,7 @@ const dbColumns = computed<DataTableColumns<DbDatabaseItem>>(() => {
               disabled: busy,
               onClick: () => onImport(row)
             },
-            { default: () => '导入' }
+            { default: () => t('导入') }
           ),
           h(
             NPopconfirm,
@@ -254,9 +256,9 @@ const dbColumns = computed<DataTableColumns<DbDatabaseItem>>(() => {
                 h(
                   NButton,
                   { size: 'small', type: 'error', ghost: true, disabled: busy },
-                  { default: () => '删除' }
+                  { default: () => t('删除') }
                 ),
-              default: () => `不可逆：${row.name} 连同库内数据一并删除，确认？`
+              default: () => t('不可逆：{name} 连同库内数据一并删除，确认？', { name: row.name })
             }
           )
         ]
@@ -264,7 +266,7 @@ const dbColumns = computed<DataTableColumns<DbDatabaseItem>>(() => {
     })
   } else {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 100,
       fixed: 'right',
@@ -316,7 +318,7 @@ const grantShow = ref(false)
 async function onDeleteUser(row: DbUserItem): Promise<void> {
   try {
     await dbuserDelete(instanceId.value, row.username, row.host)
-    message.success(`用户 ${row.username}@${row.host} 已删除（既有授权一并回收）`)
+    message.success(t('用户 {username}@{host} 已删除（既有授权一并回收）', { username: row.username, host: row.host }))
     void loadUsers()
   } catch (e) {
     toastDbm(e)
@@ -325,14 +327,14 @@ async function onDeleteUser(row: DbUserItem): Promise<void> {
 
 const userColumns = computed<DataTableColumns<DbUserItem>>(() => {
   const cols: DataTableColumns<DbUserItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '用户名', key: 'username', width: 180 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('用户名'), key: 'username', width: 180 },
     { title: 'host', key: 'host', width: 140 },
-    { title: '授权概况', key: 'grants', render: (row) => grantsCell(row) }
+    { title: t('授权概况'), key: 'grants', render: (row) => grantsCell(row) }
   ]
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 160,
       fixed: 'right',
@@ -346,7 +348,7 @@ const userColumns = computed<DataTableColumns<DbUserItem>>(() => {
               grantShow.value = true
             }
           },
-          { default: () => '授权管理' }
+          { default: () => t('授权管理') }
         ),
         h(
           NPopconfirm,
@@ -356,10 +358,10 @@ const userColumns = computed<DataTableColumns<DbUserItem>>(() => {
               h(
                 NButton,
                 { size: 'small', type: 'error', ghost: true },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
             default: () =>
-              `确认删除用户 ${row.username}@${row.host}？其既有授权将一并回收。`
+              t('确认删除用户 {username}@{host}？其既有授权将一并回收。', { username: row.username, host: row.host })
           }
         )
       ]
@@ -417,8 +419,8 @@ const statusRows = computed<StatusRow[]>(() => {
   }))
 })
 
-const processColumns: DataTableColumns<MysqlProcessItem> = [
-  { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+const processColumns = computed<DataTableColumns<MysqlProcessItem>>(() => [
+  { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
   { title: 'id', key: 'id', width: 90 },
   { title: 'user', key: 'user', width: 110 },
   { title: 'host', key: 'host', width: 170, ellipsis: { tooltip: true } },
@@ -427,7 +429,7 @@ const processColumns: DataTableColumns<MysqlProcessItem> = [
   { title: 'time(s)', key: 'timeSec', width: 90 },
   { title: 'state', key: 'state', width: 140, ellipsis: { tooltip: true }, render: (row) => row.state ?? '—' },
   { title: 'info', key: 'info', ellipsis: { tooltip: true }, render: (row) => row.info ?? '—' }
-]
+])
 
 function processRowKey(row: MysqlProcessItem): number {
   return row.id
@@ -438,7 +440,7 @@ function processRowKey(row: MysqlProcessItem): number {
 onMounted(() => {
   if (instance.value === null) {
     // 守卫正常不可达兜底（如档案在页面驻留期间被移除）：返回列表 + toast（DBM_002 语义）
-    message.error('实例档案不存在（可能已被移除），已返回实例清单')
+    message.error(t('实例档案不存在（可能已被移除），已返回实例清单'))
     void router.replace('/databases')
     return
   }
@@ -455,9 +457,9 @@ onMounted(() => {
           <EngineTag :engine="instance.engine" />
           <span class="identity">{{ identityText(instance) }}</span>
           <ConnStateTag :conn-state="instance.connState" />
-          <span class="muted">版本 {{ instance.version ?? '—' }}</span>
+          <span class="muted">{{ t('版本 {version}', { version: instance.version ?? '—' }) }}</span>
           <span class="muted">
-            账号密码
+            {{ t('账号密码') }}
             <CredentialsTag :credentials-set="instance.credentialsSet" />
           </span>
         </template>
@@ -467,7 +469,7 @@ onMounted(() => {
           size="small"
           @click="passwordShow = true"
         >
-          修改 root 密码
+          {{ t('修改 root 密码') }}
         </n-button>
       </div>
     </n-card>
@@ -476,17 +478,17 @@ onMounted(() => {
     <n-alert
       v-if="instance !== null && instance.connState === 'unreachable'"
       type="warning"
-      title="实例不可达——管理操作将无法执行（实例启停请前往服务管理）"
+      :title="t('实例不可达——管理操作将无法执行（实例启停请前往服务管理）')"
     />
     <!-- DBM_004 引导（admin：直达 5.1 弹窗；readonly：待管理员配置标注） -->
     <n-alert
       v-else-if="instance !== null && !instance.credentialsSet"
       type="info"
-      :title="authStore.isAdmin ? '实例未配置账号密码——管理和查看暂不可用' : '待管理员配置账号密码（配置后可管理和查看）'"
+      :title="authStore.isAdmin ? t('实例未配置账号密码——管理和查看暂不可用') : t('待管理员配置账号密码（配置后可管理和查看）')"
     >
       <template v-if="authStore.isAdmin" #default>
         <n-button size="small" type="primary" @click="credentialsShow = true">
-          配置账号密码
+          {{ t('配置账号密码') }}
         </n-button>
       </template>
     </n-alert>
@@ -494,17 +496,17 @@ onMounted(() => {
     <n-card size="small">
       <n-tabs v-model:value="tabValue" type="line">
         <!-- Tab 1 数据库（readonly 无工具栏与操作列） -->
-        <n-tab-pane name="databases" tab="数据库">
+        <n-tab-pane name="databases" :tab="t('数据库')">
           <div v-if="authStore.isAdmin" class="toolbar">
             <n-button type="primary" size="small" @click="createDbShow = true">
-              新建数据库
+              {{ t('新建数据库') }}
             </n-button>
             <n-button size="small" :loading="databasesLoading" @click="loadDatabases()">
-              刷新
+              {{ t('刷新') }}
             </n-button>
           </div>
           <div v-else class="meta-line">
-            快照时间 {{ formatDateTime(databasesGeneratedAt) }}
+            {{ t('快照时间 {time}', { time: formatDateTime(databasesGeneratedAt) }) }}
           </div>
           <n-data-table
             :columns="dbColumns"
@@ -514,21 +516,21 @@ onMounted(() => {
             :row-key="(row: DbDatabaseItem) => row.name"
           >
             <template #empty>
-              <n-empty description="实例内暂无数据库" class="empty" />
+              <n-empty :description="t('实例内暂无数据库')" class="empty" />
             </template>
           </n-data-table>
           <div v-if="authStore.isAdmin" class="meta-line">
-            快照时间 {{ formatDateTime(databasesGeneratedAt) }}
+            {{ t('快照时间 {time}', { time: formatDateTime(databasesGeneratedAt) }) }}
           </div>
         </n-tab-pane>
 
         <!-- Tab 2 用户（readonly 无工具栏与操作列；无密码字段 I-02） -->
-        <n-tab-pane name="users" tab="用户">
+        <n-tab-pane name="users" :tab="t('用户')">
           <div v-if="authStore.isAdmin" class="toolbar">
             <n-button type="primary" size="small" @click="createUserShow = true">
-              新建用户
+              {{ t('新建用户') }}
             </n-button>
-            <n-button size="small" :loading="usersLoading" @click="loadUsers()">刷新</n-button>
+            <n-button size="small" :loading="usersLoading" @click="loadUsers()">{{ t('刷新') }}</n-button>
           </div>
           <n-data-table
             :columns="userColumns"
@@ -538,18 +540,18 @@ onMounted(() => {
             :row-key="(row: DbUserItem) => `${row.username}@${row.host}`"
           >
             <template #empty>
-              <n-empty description="实例内暂无数据库用户" class="empty" />
+              <n-empty :description="t('实例内暂无数据库用户')" class="empty" />
             </template>
           </n-data-table>
           <div class="meta-line">
-            快照时间 {{ formatDateTime(usersGeneratedAt) }}
+            {{ t('快照时间 {time}', { time: formatDateTime(usersGeneratedAt) }) }}
           </div>
         </n-tab-pane>
 
         <!-- Tab 3 状态与进程（两视角全等，只读观测） -->
-        <n-tab-pane name="observe" tab="状态与进程">
+        <n-tab-pane name="observe" :tab="t('状态与进程')">
           <n-spin :show="statusLoading">
-            <n-card size="small" title="状态概览" class="observe-card">
+            <n-card size="small" :title="t('状态概览')" class="observe-card">
               <n-descriptions
                 v-if="status !== null"
                 :column="2"
@@ -557,20 +559,20 @@ onMounted(() => {
                 bordered
                 size="small"
               >
-                <n-descriptions-item label="版本">
+                <n-descriptions-item :label="t('版本')">
                   {{ status.version }}
                 </n-descriptions-item>
                 <n-descriptions-item v-for="row in statusRows" :key="row.key" :label="row.label">
                   {{ row.value }}
                 </n-descriptions-item>
               </n-descriptions>
-              <n-empty v-else-if="!statusLoading" description="暂无状态数据" class="empty" />
+              <n-empty v-else-if="!statusLoading" :description="t('暂无状态数据')" class="empty" />
             </n-card>
           </n-spin>
-          <n-card size="small" title="进程列表" class="observe-card">
+          <n-card size="small" :title="t('进程列表')" class="observe-card">
             <template #header-extra>
               <span class="meta">
-                共 {{ processes.length }} 条 · 快照时间 {{ formatDateTime(processesGeneratedAt) }}
+                {{ t('共 {n} 条 · 快照时间 {time}', { n: processes.length, time: formatDateTime(processesGeneratedAt) }) }}
               </span>
             </template>
             <div class="toolbar">
@@ -579,7 +581,7 @@ onMounted(() => {
                 :loading="processesLoading"
                 @click="loadProcesslist()"
               >
-                刷新
+                {{ t('刷新') }}
               </n-button>
             </div>
             <n-data-table
@@ -591,7 +593,7 @@ onMounted(() => {
               :max-height="420"
             >
               <template #empty>
-                <n-empty description="当前无连接进程" class="empty" />
+                <n-empty :description="t('当前无连接进程')" class="empty" />
               </template>
             </n-data-table>
           </n-card>
@@ -613,7 +615,7 @@ onMounted(() => {
     />
     <password-set-modal
       v-model:show="passwordShow"
-      title="修改 root 密码"
+      :title="t('修改 root 密码')"
       :submitting="passwordSubmitting"
       @submit="onRootPassword"
     />

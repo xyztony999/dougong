@@ -14,10 +14,11 @@
  */
 import type { NavFailure, NavFailureKind } from '@/stores/navigation'
 import { useNavigationStore } from '@/stores/navigation'
+import { translatedRecord } from '@/i18n'
 import { withBase } from '@/utils/base'
 
-/** 用户可见文案（栈文案规约：无 emoji、无感叹号，说清结果与下一步）。 */
-export const NAV_TEXT = {
+/** 用户可见文案（栈文案规约：无 emoji、无感叹号，说清结果与下一步；getter 跟随界面语言）。 */
+export const NAV_TEXT = translatedRecord({
   loading: '正在加载页面…',
   network: '页面没加载出来。请检查网络后再点一次',
   reloaded: '面板已更新，页面已重新打开',
@@ -26,7 +27,7 @@ export const NAV_TEXT = {
   staleRefresh: '刷新页面',
   staleCancel: '取消',
   other: '页面打开出错。请刷新后重试'
-} as const
+} as const)
 
 /** 同一目标两次自动重新加载之间至少间隔这么久（防循环）。 */
 export const STALE_RELOAD_WINDOW_MS = 30_000

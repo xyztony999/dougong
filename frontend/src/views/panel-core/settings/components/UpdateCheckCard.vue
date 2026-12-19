@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { configUpdate, updateCheckRun } from '@/api/panel'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelStore } from '@/stores/panel'
 import { CONFIG_EFFECT_MODE, dictItem } from '@/types/enums'
@@ -18,14 +19,14 @@ const effectTag = computed(() => dictItem(CONFIG_EFFECT_MODE, props.detail.updat
 
 /** Popconfirm 文案随当前开关态切换（开启→关闭确认 / 关闭→开启确认） */
 const switchTip = computed(() =>
-  enabled.value ? '关闭后完全禁止外呼' : '开启后可手动检查新版本，面板不会自动外呼'
+  enabled.value ? t('关闭后完全禁止外呼') : t('开启后可手动检查新版本，面板不会自动外呼')
 )
 
 /** 开关变更（admin + NPopconfirm 确认；readonly 渲染禁用开关，状态可见） */
 async function onToggle(): Promise<void> {
   try {
     await configUpdate({ updateCheck: !enabled.value })
-    message.success('开关已保存，变更已记入审计')
+    message.success(t('开关已保存，变更已记入审计'))
     result.value = null
     await panelStore.loadConfig()
   } catch {
@@ -55,13 +56,13 @@ const checkedAtText = computed(() =>
 </script>
 
 <template>
-  <n-card title="更新检查">
+  <n-card :title="t('更新检查')">
     <template #header-extra>
       <n-tag :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>
 
     <div class="switch-row">
-      <span>启用更新检查</span>
+      <span>{{ t('启用更新检查') }}</span>
       <n-popconfirm v-if="authStore.isAdmin" @positive-click="onToggle">
         {{ switchTip }}
         <template #trigger>
@@ -70,20 +71,20 @@ const checkedAtText = computed(() =>
       </n-popconfirm>
       <n-switch v-else :value="enabled" disabled />
     </div>
-    <p class="hint">默认关闭；开启后仅在手动点击「检查更新」时发起一次外呼，面板自身不会自动外呼。</p>
+    <p class="hint">{{ t('默认关闭；开启后仅在手动点击「检查更新」时发起一次外呼，面板自身不会自动外呼。') }}</p>
 
     <!-- 仅 admin 且开关开启时可用（api 权限矩阵 + I-P05 双重门控）；readonly 无此按钮（负空间） -->
     <div v-if="authStore.isAdmin" class="actions">
-      <n-button :disabled="!enabled" :loading="checking" @click="onCheck">检查更新</n-button>
+      <n-button :disabled="!enabled" :loading="checking" @click="onCheck">{{ t('检查更新') }}</n-button>
     </div>
 
     <!-- 内联结果区（过程数据不落库/不落本地存储，PageSpec 第 8 节 #4） -->
     <div v-if="result !== null" class="result">
       <n-tag v-if="result.updateAvailable" type="info" :bordered="false">
-        有新版本：{{ result.latestVersion }}
+        {{ t('有新版本：{version}', { version: result.latestVersion ?? '' }) }}
       </n-tag>
-      <n-tag v-else type="success" :bordered="false">已是最新</n-tag>
-      <span class="checked-at">检查于 {{ checkedAtText }}</span>
+      <n-tag v-else type="success" :bordered="false">{{ t('已是最新') }}</n-tag>
+      <span class="checked-at">{{ t('检查于 {time}', { time: checkedAtText }) }}</span>
     </div>
   </n-card>
 </template>

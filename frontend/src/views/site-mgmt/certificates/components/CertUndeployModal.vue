@@ -12,6 +12,7 @@ import { ApiError } from '@/api/http'
 import type { CertItem, SiteRollbackData } from '@/types/site'
 import { isSiteRollbackData } from '@/types/site'
 import { CERT_ERROR_TEXT } from '@/types/site'
+import { t } from '@/i18n'
 import { siteActionError } from '../../errors'
 import RollbackDiffModal from '../../components/RollbackDiffModal.vue'
 
@@ -37,14 +38,14 @@ const form = ref<{ siteId: string | null }>({ siteId: null })
 
 const siteOptions = computed<SelectOption[]>(() =>
   (props.cert?.referencedSites ?? []).map((s) => ({
-    label: `${s.serverNames.join(', ')}（${s.siteId}）`,
+    label: t('{sites}（{siteId}）', { sites: s.serverNames.join(', '), siteId: s.siteId }),
     value: s.siteId
   }))
 )
 
-const rules: FormRules = {
-  siteId: [{ required: true, message: '请选择引用站点', trigger: ['blur', 'change'] }]
-}
+const rules = computed<FormRules>(() => ({
+  siteId: [{ required: true, message: t('请选择引用站点'), trigger: ['blur', 'change'] }]
+}))
 
 function resetForm(): void {
   form.value = { siteId: null }
@@ -62,14 +63,14 @@ async function onSubmit(): Promise<void> {
   undeploying.value = true
   try {
     await certUndeploy(props.cert.id, form.value.siteId)
-    message.success('已解除部署，站点恢复部署前原证书引用')
+    message.success(t('已解除部署，站点恢复部署前原证书引用'))
     show.value = false
     resetForm()
     emit('done')
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.is('CERT_006')) {
-        message.error('该站点当前未部署此证书（CERT_006），请刷新列表确认引用关系')
+        message.error(t('该站点当前未部署此证书（CERT_006），请刷新列表确认引用关系'))
         return
       }
       if (e.is('SITE_003')) {
@@ -97,32 +98,32 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="解除部署"
+:title="t('解除部署')"
     style="width: 520px"
     :mask-closable="false"
     @update:show="onClose"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
-      <n-form-item label="证书">
+      <n-form-item :label="t('证书')">
         <span class="cert-label">{{ cert?.primaryDomain ?? '—' }}</span>
       </n-form-item>
-      <n-form-item label="引用站点" path="siteId">
+      <n-form-item :label="t('引用站点')" path="siteId">
         <n-select
           v-model:value="form.siteId"
           filterable
           clearable
           :options="siteOptions"
-          placeholder="选择站点"
+          :placeholder="t('选择站点')"
         />
       </n-form-item>
       <n-alert type="info" :show-icon="true">
-        将恢复该站点为部署前原证书引用（接管不破坏：解除部署=回到面板接入前状态）。
+        {{ t('将恢复该站点为部署前原证书引用（接管不破坏：解除部署=回到面板接入前状态）。') }}
       </n-alert>
     </n-form>
     <template #footer>
       <div class="footer">
-        <n-button :disabled="undeploying" @click="show = false">取消</n-button>
-        <n-button type="warning" :loading="undeploying" @click="onSubmit">解除部署</n-button>
+        <n-button :disabled="undeploying" @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="warning" :loading="undeploying" @click="onSubmit">{{ t('解除部署') }}</n-button>
       </div>
     </template>
     <rollback-diff-modal :data="rollback" @close="rollback = null" />

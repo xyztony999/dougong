@@ -6,6 +6,7 @@
  * ready 帧可选 target（托管会话承载对象，D-12）；帧解析白名单同步（PageSpec 第 3 节实现前置——
  * 未同步时服务端预告帧/容器会话首帧会被误判违规而断开）。
  */
+import { t } from '@/i18n'
 import { isTerminalEndReason, isTerminalIdentitySource } from './enums'
 import type { TerminalEndReason, TerminalIdentitySource } from './enums'
 
@@ -291,14 +292,20 @@ export function needsPasteConfirm(
 /** 确认弹窗正文（PageSpec 4.4：单行超长只显示字符数；多行显示行数+字符数） */
 export function pasteConfirmText(metrics: TerminalPasteMetrics): string {
   if (metrics.lines <= 1) {
-    return `即将向终端粘贴 ${metrics.chars} 个字符的内容。多行文本会被逐行执行，请确认内容无误。`
+    return t('即将向终端粘贴 {chars} 个字符的内容。多行文本会被逐行执行，请确认内容无误。', {
+      chars: metrics.chars
+    })
   }
-  return `即将向终端粘贴 ${metrics.lines} 行、${metrics.chars} 个字符的内容。多行文本会被逐行执行，请确认内容无误。`
+  return t('即将向终端粘贴 {lines} 行、{chars} 个字符的内容。多行文本会被逐行执行，请确认内容无误。', {
+    lines: metrics.lines,
+    chars: metrics.chars
+  })
 }
 
 /** 弹窗内操作方式说明（Gate 1 W-07 裁定：回车不绑定「继续粘贴」，弹窗内写明） */
-export const PASTE_CONFIRM_HINT =
-  '只有点击「继续粘贴」才会粘贴；按 Esc 或关闭此窗口都不会粘贴。'
+export function pasteConfirmHint(): string {
+  return t('只有点击「继续粘贴」才会粘贴；按 Esc 或关闭此窗口都不会粘贴。')
+}
 
 /** ---- 空闲临期预告（v1.2 D-10：预告条本地逐秒倒计时） ---- */
 
@@ -317,14 +324,18 @@ export function formatIdleRemaining(seconds: number): string {
   if (s >= 60) {
     const m = Math.floor(s / 60)
     const rest = s % 60
-    return rest === 0 ? `${m} 分` : `${m} 分 ${rest} 秒`
+    return rest === 0
+      ? t('{minutes} 分', { minutes: m })
+      : t('{minutes} 分 {seconds} 秒', { minutes: m, seconds: rest })
   }
-  return `${s} 秒`
+  return t('{seconds} 秒', { seconds: s })
 }
 
 /** 非激活标签标题后缀（PageSpec 第 6 节：「{m} 分钟后断开」，逐分钟刷新） */
 export function idleTabSuffix(remainingSeconds: number): string {
-  return `${Math.max(1, Math.ceil(remainingSeconds / 60))} 分钟后断开`
+  return t('{minutes} 分钟后断开', {
+    minutes: Math.max(1, Math.ceil(remainingSeconds / 60))
+  })
 }
 
 /** ---- 握手失败详情（尽力而为通道） ---- */
@@ -361,29 +372,34 @@ export function parseHandshakeFailure(reason: string): TerminalHandshakeFailure 
 export function terminalErrorText(code: string, data: unknown): string {
   if (code === 'TERM_001') {
     if (isRecord(data) && typeof data.limit === 'number' && typeof data.current === 'number') {
-      return `已达并发上限（${data.current}/${data.limit}），请先关闭其他终端会话`
+      return t('已达并发上限（{current}/{limit}），请先关闭其他终端会话', {
+        current: data.current,
+        limit: data.limit
+      })
     }
-    return '已达并发上限，请先关闭其他终端会话'
+    return t('已达并发上限，请先关闭其他终端会话')
   }
   switch (code) {
     case 'TERM_002':
-      return '指定的系统用户不存在'
+      return t('指定的系统用户不存在')
     case 'TERM_003':
-      return '指定的系统用户无可登录 shell'
+      return t('指定的系统用户无可登录 shell')
     case 'TERM_004':
-      return '终端进程创建失败，请稍后重试'
+      return t('终端进程创建失败，请稍后重试')
     case 'TERM_005':
-      return '参数校验失败：请检查身份来源与系统用户选择'
+      return t('参数校验失败：请检查身份来源与系统用户选择')
     case 'TERM_006':
-      return '审计服务暂不可用，会话未建立'
+      return t('审计服务暂不可用，会话未建立')
     case 'AUTH_003':
-      return '终端连接被拒绝：非同源请求'
+      return t('终端连接被拒绝：非同源请求')
     case 'AUTH_008':
-      return '权限不足：只读角色禁止使用 Web 终端'
+      return t('权限不足：只读角色禁止使用 Web 终端')
     default:
-      return '终端连接失败：连接被拒绝或网络不可达'
+      return t('终端连接失败：连接被拒绝或网络不可达')
   }
 }
 
 /** TERM_007 候选清单失败文案（对话框 NAlert + 重试；不显示虚构数据，api 3.4） */
-export const TERM_007_TEXT = '系统用户列表读取失败，无法提供候选清单'
+export function term007Text(): string {
+  return t('系统用户列表读取失败，无法提供候选清单')
+}

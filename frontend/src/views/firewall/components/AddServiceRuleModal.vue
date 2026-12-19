@@ -10,6 +10,7 @@
 import { computed, ref, watch } from 'vue'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { FIREWALL_RULE_ACTION } from '@/types/enums'
+import { t } from '@/i18n'
 import type { FirewallRuleAction } from '@/types/enums'
 import { isValidCidr } from '../cidr'
 
@@ -65,24 +66,27 @@ const serviceOptions = computed<SelectOption[]>(() =>
 )
 
 /** 处理方式固定三值（api D-15；不提供限速放行） */
-const actionOptions: SelectOption[] = (['allow', 'deny', 'reject'] as FirewallRuleAction[]).map(
-  (v) => ({ label: `${FIREWALL_RULE_ACTION[v].label}（${v}）`, value: v })
+const actionOptions = computed<SelectOption[]>(() =>
+  (['allow', 'deny', 'reject'] as FirewallRuleAction[]).map((v) => ({
+    label: t('{action}（{value}）', { action: FIREWALL_RULE_ACTION[v].label, value: v }),
+    value: v
+  }))
 )
 
 /** 服务必选（未选择时「添加」禁用，PageSpec 5.5） */
 const submitDisabled = computed(() => form.value.service === null)
 
-const rules: FormRules = {
-  service: [{ required: true, message: '请从列表中选择一个服务', trigger: ['blur', 'change'] }],
+const rules = computed<FormRules>(() => ({
+  service: [{ required: true, message: t('请从列表中选择一个服务'), trigger: ['blur', 'change'] }],
   source: [
     {
       // 空=任意来源（D-14 缺省语义）；非空须为合法 IPv4/IPv6 网段（FW_002 预校验）
       validator: (_rule, value: string) => value === '' || isValidCidr(value),
-      message: '须为合法 IPv4/IPv6 网段（如 10.0.0.0/8 或 2001:db8::/32）',
+      message: t('须为合法 IPv4/IPv6 网段（如 10.0.0.0/8 或 2001:db8::/32）'),
       trigger: ['blur', 'input']
     }
   ]
-}
+}))
 
 function onInputSource(value: string): void {
   form.value.source = value
@@ -105,13 +109,13 @@ async function onSubmit(): Promise<void> {
   <n-modal
     v-model:show="show"
     preset="card"
-    title="添加服务规则"
+    :title="t('添加服务规则')"
     style="width: 520px"
     :mask-closable="false"
   >
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
       <n-form-item
-        label="服务"
+        :label="t('服务')"
         path="service"
         :validation-status="fieldServiceError !== null ? 'error' : undefined"
         :feedback="fieldServiceError ?? undefined"
@@ -120,28 +124,28 @@ async function onSubmit(): Promise<void> {
           v-model:value="form.service"
           :options="serviceOptions"
           filterable
-          placeholder="请选择服务"
+          :placeholder="t('请选择服务')"
         />
       </n-form-item>
       <n-form-item
-        label="来源限制"
+        :label="t('来源限制')"
         path="source"
         :validation-status="fieldSourceError !== null ? 'error' : undefined"
         :feedback="fieldSourceError ?? undefined"
       >
-        <n-input :value="form.source" placeholder="留空=任意来源" @update:value="onInputSource" />
+        <n-input :value="form.source" :placeholder="t('留空=任意来源')" @update:value="onInputSource" />
       </n-form-item>
-      <n-form-item label="处理方式" path="action">
+      <n-form-item :label="t('处理方式')" path="action">
         <n-select v-model:value="form.action" :options="actionOptions" />
       </n-form-item>
     </n-form>
     <!-- 表单底部灰字说明（api D-14 双写口径的用户可知会项） -->
-    <div class="hint">规则写入默认区域 {{ zone }}，同时写入永久配置并立即生效。</div>
+    <div class="hint">{{ t('规则写入默认区域 {zone}，同时写入永久配置并立即生效。', { zone }) }}</div>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="props.submitting" @click="show = false">取消</n-button>
+        <n-button :disabled="props.submitting" @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :disabled="submitDisabled" :loading="props.submitting" @click="onSubmit">
-          添加
+          {{ t('添加') }}
         </n-button>
       </div>
     </template>

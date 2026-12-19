@@ -20,6 +20,7 @@ import { NButton, NPopconfirm, NSpin, NSwitch, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
 import { backupJobDelete, backupJobDisable, backupJobEnable, backupJobRun } from '@/api/cron'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useCronStore } from '@/stores/cron'
 import {
@@ -84,13 +85,13 @@ function sourceCell(row: BackupJobListItem): ReturnType<typeof h> {
     row.sourceSummary.map((s, i) => {
       const dict = dictItem(BACKUP_SOURCE_TYPE, s.type)
       if (s.type === 'database' && s.engine === null) {
-        const tip = s.ref === '' ? '实例已移除' : `实例已移除（${s.ref}）`
+        const tip = s.ref === '' ? t('实例已移除') : t('实例已移除（{ref}）', { ref: s.ref })
         return h(
           NTooltip,
           { key: i },
           {
             trigger: () =>
-              h(NTag, { type: 'default', size: 'small', bordered: false }, { default: () => '实例已移除' }),
+              h(NTag, { type: 'default', size: 'small', bordered: false }, { default: () => t('实例已移除') }),
             default: () => tip
           }
         )
@@ -102,7 +103,7 @@ function sourceCell(row: BackupJobListItem): ReturnType<typeof h> {
         refText === ''
           ? `${enginePrefix}${dict.label}`.trim()
           : s.type === 'site_dir'
-            ? `目录 ${refText.length > 18 ? `${refText.slice(0, 18)}…` : refText}`
+            ? t('目录 {path}', { path: refText.length > 18 ? `${refText.slice(0, 18)}…` : refText })
             : `${enginePrefix} ${refText}`.trim()
       return h(
         NTooltip,
@@ -126,13 +127,13 @@ function sourceCell(row: BackupJobListItem): ReturnType<typeof h> {
  * 停用任务 nextFireAt 恒 null（D-16）→ 列内灰字「已停用，不调度」。
  */
 function scheduleCell(row: BackupJobListItem): ReturnType<typeof h> {
-  if (row.enabled === false) return h('span', { class: 'muted' }, '已停用，不调度')
+  if (row.enabled === false) return h('span', { class: 'muted' }, t('已停用，不调度'))
   const inner = h('span', { class: 'mono' }, row.scheduleCron)
   if (row.nextFireAt === null) return inner
   return h(
     NTooltip,
     null,
-    { trigger: () => inner, default: () => `下次执行：${formatDateTime(row.nextFireAt)}` }
+    { trigger: () => inner, default: () => t('下次执行：{time}', { time: formatDateTime(row.nextFireAt) }) }
   )
 }
 
@@ -142,15 +143,12 @@ function scheduleCell(row: BackupJobListItem): ReturnType<typeof h> {
  * 开关受控 `:value`（不 v-model 直改）：请求期间 loading、失败回原值（行内其余按钮同禁）。
  * readonly=NTag 只读（负空间：无开关无停用确认弹窗）。
  */
-const DISABLE_CONFIRM_TEXT =
-  '停用后该任务不再按时自动备份（手动立即备份不受影响），直到重新启用。确认停用？'
-
 function enabledCell(row: BackupJobListItem): ReturnType<typeof h> {
   const enabled = row.enabled === true
   const tag = h(
     NTag,
     { type: enabled ? 'success' : 'default', size: 'small', bordered: false },
-    { default: () => (enabled ? '已启用' : '已停用') }
+    { default: () => (enabled ? t('已启用') : t('已停用')) }
   )
   if (!authStore.isAdmin) return tag
   const busy = rowBusy(row)
@@ -171,13 +169,17 @@ function enabledCell(row: BackupJobListItem): ReturnType<typeof h> {
       },
       onPositiveClick: () => void onDisable(row)
     },
-    { trigger: () => sw, default: () => DISABLE_CONFIRM_TEXT }
+    {
+      trigger: () => sw,
+      default: () =>
+        t('停用后该任务不再按时自动备份（手动立即备份不受影响），直到重新启用。确认停用？')
+    }
   )
 }
 
 /** 最近执行列：状态 colorTag + finishedAt 相对时间灰字；null=从未执行（D-11 派生） */
 function lastRunCell(row: BackupJobListItem): ReturnType<typeof h> {
-  if (row.lastRun === null) return h('span', { class: 'muted' }, '从未执行')
+  if (row.lastRun === null) return h('span', { class: 'muted' }, t('从未执行'))
   return h('div', { class: 'last-run' }, [
     statusTag(BACKUP_RUN_STATUS, row.lastRun.status),
     h('span', { class: 'muted meta-inline' }, formatRelative(row.lastRun.finishedAt))
@@ -186,12 +188,12 @@ function lastRunCell(row: BackupJobListItem): ReturnType<typeof h> {
 
 const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
   const base: DataTableColumns<BackupJobListItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '名称', key: 'name', width: 160, ellipsis: { tooltip: true } },
-    { title: '状态', key: 'enabled', width: 110, render: enabledCell },
-    { title: '备份源', key: 'sourceSummary', width: 220, render: sourceCell },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('名称'), key: 'name', width: 160, ellipsis: { tooltip: true } },
+    { title: t('状态'), key: 'enabled', width: 110, render: enabledCell },
+    { title: t('备份源'), key: 'sourceSummary', width: 220, render: sourceCell },
     {
-      title: '目标',
+      title: t('目标'),
       key: 'target',
       width: 180,
       render: (row) =>
@@ -201,17 +203,17 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
         ])
     },
     {
-      title: '保留份数',
+      title: t('保留份数'),
       key: 'retentionCount',
       width: 90,
-      render: (row) => `${row.retentionCount} 份`
+      render: (row) => t('{count} 份', { count: row.retentionCount })
     },
-    { title: '调度', key: 'scheduleCron', width: 140, render: scheduleCell },
-    { title: '最近执行', key: 'lastRun', width: 170, render: lastRunCell }
+    { title: t('调度'), key: 'scheduleCron', width: 140, render: scheduleCell },
+    { title: t('最近执行'), key: 'lastRun', width: 170, render: lastRunCell }
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 220,
       fixed: 'right',
@@ -230,8 +232,12 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
               null,
               {
                 trigger: () =>
-                  h(NButton, { size: 'small', type: 'primary', ghost: true, disabled: true }, { default: () => '立即备份' }),
-                default: () => '执行中'
+                  h(
+                    NButton,
+                    { size: 'small', type: 'primary', ghost: true, disabled: true },
+                    { default: () => t('立即备份') }
+                  ),
+                default: () => t('执行中')
               }
             )
           : h(
@@ -244,7 +250,7 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
                 disabled: busy && !runInFlight,
                 onClick: () => void onRunNow(row)
               },
-              { default: () => '立即备份' }
+              { default: () => t('立即备份') }
             )
         return h('div', { class: 'row-actions' }, [
           runBtn,
@@ -255,7 +261,7 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
               disabled: busy,
               onClick: () => store.openBackupForm(row)
             },
-            { default: () => '编辑' }
+            { default: () => t('编辑') }
           ),
           h(
             NPopconfirm,
@@ -265,10 +271,11 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
                 h(
                   NButton,
                   { size: 'small', type: 'error', ghost: true, loading: delInFlight, disabled: busy && !delInFlight },
-                  { default: () => '删除' }
+                  { default: () => t('删除') }
                 ),
               // FR-09 不级联语义的用户可知会项（PageSpec 4.2.3 原文）
-              default: () => '确认删除该备份任务？既有执行历史与产物将保留（按保留份数自然轮转）。'
+              default: () =>
+                t('确认删除该备份任务？既有执行历史与产物将保留（按保留份数自然轮转）。')
             }
           )
         ])
@@ -277,7 +284,7 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
   } else {
     // readonly（v1.1 负空间修订）：操作列仅「详情」（只读抽屉入口；立即备份/编辑/删除不渲染）
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 80,
       fixed: 'right',
@@ -285,7 +292,7 @@ const jobColumns = computed<DataTableColumns<BackupJobListItem>>(() => {
         h(
           NButton,
           { size: 'small', text: true, type: 'primary', onClick: () => openJobInfo(row) },
-          { default: () => '详情' }
+          { default: () => t('详情') }
         )
     })
   }
@@ -305,7 +312,7 @@ async function onRunNow(row: BackupJobListItem): Promise<void> {
   store.setInFlight(key)
   try {
     const { runId } = await backupJobRun({ jobId: row.id })
-    message.success(`已开始备份（执行记录 #${runId}）`)
+    message.success(t('已开始备份（执行记录 #{id}）', { id: runId }))
     activeTab.value = 'runs' // 自动切换到备份历史 Tab（第 2 节纪律表）
     await store.loadRuns()
     store.markHighlight(runId) // 新记录行浅蓝高亮 10s
@@ -328,7 +335,7 @@ async function onDelete(row: BackupJobListItem): Promise<void> {
   store.setInFlight(key)
   try {
     await backupJobDelete({ jobId: row.id })
-    message.success('备份任务已删除（执行历史与产物保留至自身轮转）')
+    message.success(t('备份任务已删除（执行历史与产物保留至自身轮转）'))
     await store.loadBackupJobs()
   } catch (e) {
     if (e instanceof ApiError && e.is('CB_004')) {
@@ -357,7 +364,7 @@ async function onEnable(row: BackupJobListItem): Promise<void> {
   store.setInFlight(key)
   try {
     await backupJobEnable({ jobId: row.id })
-    message.success('已启用')
+    message.success(t('已启用'))
     await store.loadBackupJobs() // 启用状态列/下次执行随之刷新（第 2 节纪律表）
   } catch (e) {
     if (e instanceof ApiError && e.is('CB_004')) {
@@ -376,7 +383,7 @@ async function onDisable(row: BackupJobListItem): Promise<void> {
   store.setInFlight(key)
   try {
     await backupJobDisable({ jobId: row.id })
-    message.success('已停用')
+    message.success(t('已停用'))
     await store.loadBackupJobs()
   } catch (e) {
     if (e instanceof ApiError && e.is('CB_004')) {
@@ -404,11 +411,17 @@ const statusFilter = ref<BackupRunStatus | null>(store.listParams.status)
 const triggerFilter = ref<BackupTrigger | null>(store.listParams.trigger)
 const range = ref<[number, number] | null>(null)
 
-const statusOptions: SelectOption[] = (Object.keys(BACKUP_RUN_STATUS) as BackupRunStatus[]).map(
-  (v) => ({ label: BACKUP_RUN_STATUS[v].label, value: v })
+const statusOptions = computed<SelectOption[]>(() =>
+  (Object.keys(BACKUP_RUN_STATUS) as BackupRunStatus[]).map((v) => ({
+    label: BACKUP_RUN_STATUS[v].label,
+    value: v
+  }))
 )
-const triggerOptions: SelectOption[] = (Object.keys(BACKUP_TRIGGER) as BackupTrigger[]).map(
-  (v) => ({ label: BACKUP_TRIGGER[v].label, value: v })
+const triggerOptions = computed<SelectOption[]>(() =>
+  (Object.keys(BACKUP_TRIGGER) as BackupTrigger[]).map((v) => ({
+    label: BACKUP_TRIGGER[v].label,
+    value: v
+  }))
 )
 
 /**
@@ -422,7 +435,7 @@ const jobFilterOptions = computed<SelectOption[]>(() => {
   }))
   const current = jobIdFilter.value
   if (current !== null && !store.backupJobItems.some((j) => j.id === current)) {
-    options.unshift({ label: `#${current}（任务已删）`, value: current, disabled: false })
+    options.unshift({ label: t('#{id}（任务已删）', { id: current }), value: current, disabled: false })
   }
   return options
 })
@@ -442,28 +455,28 @@ function jobDeleted(jobId: number): boolean {
   return store.backupJobItems.some((j) => j.id === jobId) === false
 }
 
-const runColumns: DataTableColumns<BackupRunListItem> = [
-  { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+const runColumns = computed<DataTableColumns<BackupRunListItem>>(() => [
+  { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
   {
-    title: '任务',
+    title: t('任务'),
     key: 'jobName',
     width: 150,
     render: (row) =>
       h('div', { class: 'job-cell' }, [
         h('span', null, row.jobName),
         jobDeleted(row.jobId)
-          ? h('span', { class: 'muted meta-inline' }, '任务已删')
+          ? h('span', { class: 'muted meta-inline' }, t('任务已删'))
           : null
       ])
   },
   {
-    title: '触发方式',
+    title: t('触发方式'),
     key: 'trigger',
     width: 100,
     render: (row) => statusTag(BACKUP_TRIGGER, row.trigger)
   },
   {
-    title: '状态',
+    title: t('状态'),
     key: 'status',
     width: 110,
     render: (row) =>
@@ -472,22 +485,23 @@ const runColumns: DataTableColumns<BackupRunListItem> = [
         row.status === 'running' ? h(NSpin, { size: 12 }) : null // running 行附 loading 图标
       ])
   },
-  { title: '开始时间', key: 'startedAt', width: 170, render: (row) => formatDateTime(row.startedAt) },
+  { title: t('开始时间'), key: 'startedAt', width: 170, render: (row) => formatDateTime(row.startedAt) },
   {
-    title: '耗时',
+    title: t('耗时'),
     key: 'durationMs',
     width: 100,
-    render: (row) => (row.status === 'running' ? h('span', { class: 'muted' }, '—') : formatDurationMs(row.durationMs))
+    render: (row) =>
+      row.status === 'running' ? h('span', { class: 'muted' }, '—') : formatDurationMs(row.durationMs)
   },
   {
-    title: '产物大小',
+    title: t('产物大小'),
     key: 'artifactSize',
     width: 110,
     align: 'right',
     render: (row) => formatBytes(row.artifactSize)
   },
   {
-    title: '操作',
+    title: t('操作'),
     key: 'actions',
     width: 100,
     fixed: 'right',
@@ -500,11 +514,10 @@ const runColumns: DataTableColumns<BackupRunListItem> = [
           type: 'primary',
           onClick: () => store.openRunDetail(row.id)
         },
-        { default: () => '详情' }
+        { default: () => t('详情') }
       )
   }
-]
-
+])
 const runScrollX = 1000
 
 function runRowKey(row: BackupRunListItem): number {
@@ -545,7 +558,7 @@ onUnmounted(() => {
     <n-card size="small">
       <n-tabs v-model:value="activeTab" type="line">
         <!-- Tab 1 备份任务（4.2.1 工具条 + 4.2.2 表格） -->
-        <n-tab-pane name="jobs" tab="备份任务">
+        <n-tab-pane name="jobs" :tab="t('备份任务')">
           <div class="controls-row">
             <!-- 新建入口 admin 专属（readonly 负空间：按钮不渲染） -->
             <n-button
@@ -554,9 +567,9 @@ onUnmounted(() => {
               :disabled="store.hasInFlight"
               @click="store.openBackupForm(null)"
             >
-              新建备份任务
+              {{ t('新建备份任务') }}
             </n-button>
-            <n-button :loading="store.backupJobLoading" @click="store.loadBackupJobs()">刷新</n-button>
+            <n-button :loading="store.backupJobLoading" @click="store.loadBackupJobs()">{{ t('刷新') }}</n-button>
           </div>
           <n-data-table
             :columns="jobColumns"
@@ -566,13 +579,13 @@ onUnmounted(() => {
             :row-key="jobRowKey"
           >
             <template #empty>
-              <n-empty description="暂无备份任务" class="empty" />
+              <n-empty :description="t('暂无备份任务')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 2 备份历史（4.2.4：筛选 + remote 分页；无自动轮询） -->
-        <n-tab-pane name="runs" tab="备份历史">
+        <n-tab-pane name="runs" :tab="t('备份历史')">
           <div class="controls-row">
             <n-select
               v-model:value="jobIdFilter"
@@ -580,21 +593,21 @@ onUnmounted(() => {
               filterable
               :options="jobFilterOptions"
               class="ctrl-filter"
-              placeholder="任务（空=全部）"
+              :placeholder="t('任务（空=全部）')"
             />
             <n-select
               v-model:value="statusFilter"
               clearable
               :options="statusOptions"
               class="ctrl-filter"
-              placeholder="状态（空=全部）"
+              :placeholder="t('状态（空=全部）')"
             />
             <n-select
               v-model:value="triggerFilter"
               clearable
               :options="triggerOptions"
               class="ctrl-filter"
-              placeholder="触发方式（空=全部）"
+              :placeholder="t('触发方式（空=全部）')"
             />
             <n-date-picker
               v-model:value="range"
@@ -602,7 +615,7 @@ onUnmounted(() => {
               clearable
               class="ctrl-range"
             />
-            <n-button :loading="store.runLoading" @click="store.loadRuns()">刷新</n-button>
+            <n-button :loading="store.runLoading" @click="store.loadRuns()">{{ t('刷新') }}</n-button>
           </div>
           <n-data-table
             remote
@@ -615,7 +628,7 @@ onUnmounted(() => {
             :pagination="pagination"
           >
             <template #empty>
-              <n-empty description="暂无备份执行记录" class="empty" />
+              <n-empty :description="t('暂无备份执行记录')" class="empty" />
             </template>
           </n-data-table>
         </n-tab-pane>

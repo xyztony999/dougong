@@ -2,6 +2,7 @@
  * account-auth 业务类型 —— 与 api-account-auth.md v1.0/v1.1 请求/响应字段逐字对齐（F02）。
  * 字段名以 API 文档接口详情为准（camelCase，如 session list 的 current 布尔）。
  */
+import { t, translatedRecord } from '@/i18n'
 import type {
   AuditCategory,
   AuditResult,
@@ -35,13 +36,13 @@ export type AuthErrorCode =
 export type TransportErrorCode = 'NETWORK_ERROR' | 'BAD_RESPONSE' | 'NOT_FOUND'
 
 /** 拦截器统一提示文案（PageSpec 第 1 节错误处理分流；页面专属码由页面处理，不在此列） */
-export const AUTH_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const AUTH_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   AUTH_003: '安全校验失败（CSRF），请刷新页面后重试',
   AUTH_008: '权限不足：只读角色禁止变更操作',
   AUTH_009: '面板已初始化，无需重复初始化',
   AUTH_010: '系统需保留至少一个管理员账户',
   AUTH_014: '不能删除当前登录账户'
-}
+})
 
 /** ---- 通用数据结构 ---- */
 
@@ -57,10 +58,11 @@ export interface LoginResultData {
   user: SessionUser
 }
 
-/** GET /auth/init/check（api 4.4.4） */
+/** GET /auth/init/check（api 4.4.4；v2.7 additive +lang 面板全局默认界面语言，未登录页渲染用） */
 export interface InitCheckData {
   initialized: boolean
   allowWizard: boolean
+  lang: 'zh-CN' | 'en-US'
 }
 
 /** GET /auth/session/current（api 4.2.4；未登录返回 AUTH_001 非错误流） */
@@ -238,7 +240,7 @@ export function extractLoginTicket(v: unknown): string | null {
 /** AUTH_012 fields 拼接为可读文案 */
 export function fieldErrorsToText(v: unknown): string | null {
   if (!isFieldErrorList(v) || v.length === 0) return null
-  return v.map((f) => `${f.field}: ${f.message}`).join('；')
+  return v.map((f) => `${f.field}: ${f.message}`).join(t('；'))
 }
 
 /** RATE_LIMITED data.retryAfterSeconds（访问频次超限等待秒数；缺失/非法返回 null） */

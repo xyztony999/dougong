@@ -7,6 +7,7 @@
  * 治理页/浏览页摘要条复用同一助手自动获益）；F1：redundantSocketTag 冗余 Socket 标注（D-21）。
  */
 import { h } from 'vue'
+import { t } from '@/i18n'
 import { NTag, NTooltip } from 'naive-ui'
 import type { VNode } from 'vue'
 import {
@@ -50,16 +51,16 @@ export function connStateTag(connState: string): VNode {
   const d = dictItem(INSTANCE_CONN_STATE, connState)
   return withTooltip(
     tag(d.label, d.tag === 'warning' ? 'warning' : 'success'),
-    CONN_STATE_TOOLTIP
+    CONN_STATE_TOOLTIP()
   )
 }
 
 /** 凭据 Tag（credentialsSet 布尔：true=已配置 green / false=未配置 gray）+ NTooltip 语义（v1.4 F2） */
 export function credentialsTag(credentialsSet: boolean): VNode {
-  const d = boolTag(credentialsSet, '已配置', '未配置')
+  const d = boolTag(credentialsSet, t('已配置'), t('未配置'))
   return withTooltip(
     tag(d.label, d.tag === 'success' ? 'success' : 'default'),
-    CREDENTIALS_TOOLTIP
+    CREDENTIALS_TOOLTIP()
   )
 }
 
@@ -68,7 +69,7 @@ export function credentialsTag(credentialsSet: boolean): VNode {
  * 保留+标注，保守清理口径不做凭据自动迁移；NTag(gray)+NTooltip 引导改配 TCP 行后手动移除）。
  */
 export function redundantSocketTag(): VNode {
-  return withTooltip(tag('冗余 Socket', 'default'), REDUNDANT_SOCKET_TOOLTIP)
+  return withTooltip(tag(t('冗余 Socket'), 'default'), REDUNDANT_SOCKET_TOOLTIP())
 }
 
 /**

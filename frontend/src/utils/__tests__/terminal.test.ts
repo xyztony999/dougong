@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import {
   FRAME_DATA_LIMIT,
   formatIdleRemaining,
@@ -7,14 +8,20 @@ import {
   needsPasteConfirm,
   parseHandshakeFailure,
   parseServerFrame,
+  pasteConfirmHint,
   pasteConfirmText,
   pasteMetrics,
   splitUtf8Input,
+  term007Text,
   terminalErrorText
 } from '@/types/terminal'
 import type { TerminalPasteMetrics } from '@/types/terminal'
 import { base64ToBytes, bytesToBase64 } from '@/utils/terminal'
 import { isTerminalEndReason, isTerminalIdentitySource, TERMINAL_END_REASON, TERMINAL_IDENTITY_SOURCE } from '@/types/enums'
+
+afterEach(() => {
+  resetLang()
+})
 
 describe('terminal base64 编解码（D-01 帧 data 通道）', () => {
   it('控制字符/ANSI 转义/UTF-8 多字节/emoji 字节往返一致', () => {
@@ -377,5 +384,40 @@ describe('terminalErrorText（PageSpec 第 1/5 节文案）', () => {
 
   it('未知码兜底', () => {
     expect(terminalErrorText('UNKNOWN', null)).toBe('终端连接失败：连接被拒绝或网络不可达')
+  })
+
+  it('en-US：文案函数与提示常量按当前语言取值（占位符插值保留语义）', () => {
+    setLang('en-US')
+    expect(pasteConfirmText({ lines: 1, chars: 5000 })).toBe(
+      'About to paste 5000 characters into the terminal. Multi-line text runs line by line; make sure the content is correct.'
+    )
+    expect(pasteConfirmText({ lines: 42, chars: 5000 })).toBe(
+      'About to paste 42 lines and 5000 characters into the terminal. Multi-line text runs line by line; make sure the content is correct.'
+    )
+    expect(pasteConfirmHint()).toBe(
+      'Pasting happens only when you click "Paste anyway"; pressing Esc or closing this dialog will not paste.'
+    )
+    expect(formatIdleRemaining(300)).toBe('5 min')
+    expect(formatIdleRemaining(291)).toBe('4 min 51 s')
+    expect(formatIdleRemaining(59)).toBe('59 s')
+    expect(idleTabSuffix(291)).toBe('Disconnects in 5 min')
+    expect(terminalErrorText('TERM_001', { limit: 5, current: 5 })).toBe(
+      'Concurrency limit reached (5/5). Close other terminal sessions first'
+    )
+    expect(terminalErrorText('TERM_001', null)).toBe(
+      'Concurrency limit reached. Close other terminal sessions first'
+    )
+    expect(terminalErrorText('TERM_004', null)).toBe(
+      'Failed to create the terminal process. Try again later'
+    )
+    expect(terminalErrorText('AUTH_008', null)).toBe(
+      'Permission denied: read-only accounts cannot use the terminal'
+    )
+    expect(terminalErrorText('UNKNOWN', null)).toBe(
+      'Terminal connection failed: connection refused or network unreachable'
+    )
+    expect(term007Text()).toBe(
+      'Failed to load the system user list; no candidates available'
+    )
   })
 })

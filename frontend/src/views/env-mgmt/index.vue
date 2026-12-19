@@ -18,6 +18,7 @@ import { useEnvStore } from '@/stores/env'
 import { PACKAGE_MANAGER_FAMILY, dictItem } from '@/types/enums'
 import type { EnvItem } from '@/types/env'
 import { formatTime } from '@/utils/format'
+import { t } from '@/i18n'
 import EnvTaskDrawer from './components/EnvTaskDrawer.vue'
 import { installedLabel } from './envMeta'
 import EnvLogo from './EnvLogo.vue'
@@ -60,7 +61,7 @@ async function onInstall(item: EnvItem): Promise<void> {
   installing.value = item.envType
   try {
     const res = await envInstall(item.envType)
-    message.success(res.action === 'upgrade' ? '升级任务已创建' : '安装任务已创建')
+    message.success(res.action === 'upgrade' ? t('升级任务已创建') : t('安装任务已创建'))
     await store.refreshAfterWrite()
     viewRunningTask(res.taskId)
   } catch (e) {
@@ -74,14 +75,16 @@ async function onInstall(item: EnvItem): Promise<void> {
 function handleEnvError(e: unknown): void {
   if (!(e instanceof ApiError)) return
   if (e.is('ENV_001')) {
-    message.error('包管理器不可用（未检出 apt/dnf/yum）——无法安装/卸载')
+    message.error(t('包管理器不可用（未检出 apt/dnf/yum）——无法安装/卸载'))
     return
   }
   if (e.is('ENV_003')) {
     const data = e.data as Record<string, unknown> | null
     // taskScope 区分挡路的是环境任务还是包操作任务（文案与 Drawer 定位随之不同）
     const kind = data?.taskScope === 'package' ? 'package' : 'env'
-    message.error(kind === 'package' ? '该环境已有包操作任务进行中' : '该环境已有环境任务进行中')
+    message.error(
+      kind === 'package' ? t('该环境已有包操作任务进行中') : t('该环境已有环境任务进行中')
+    )
     const taskId = data?.taskId
     if (typeof taskId === 'number') {
       drawerKind.value = kind
@@ -94,7 +97,7 @@ function handleEnvError(e: unknown): void {
     return
   }
   if (e.is('ENV_004')) {
-    message.error('环境未安装')
+    message.error(t('环境未安装'))
     void store.loadList()
     return
   }
@@ -105,10 +108,10 @@ function handleEnvError(e: unknown): void {
 
 const channelTag = computed(() => {
   if (!store.channel.available) {
-    return { text: '包管理器不可用（安装/卸载已禁用）', type: 'warning' as const }
+    return { text: t('包管理器不可用（安装/卸载已禁用）'), type: 'warning' as const }
   }
   const label = store.channel.family != null ? dictItem(PACKAGE_MANAGER_FAMILY, store.channel.family).label : ''
-  return { text: `包管理器：${label}`, type: 'success' as const }
+  return { text: t('包管理器：{manager}', { manager: label }), type: 'success' as const }
 })
 
 /** 卡片实况渲染辅助（v1.1 三态 ⚠️A9：installed=null 仅条目级真错误显橙——通道级
@@ -117,10 +120,10 @@ const channelTag = computed(() => {
 function installedText(item: EnvItem): { text: string; type: 'default' | 'success' | 'warning'; title: string } {
   if (item.installed === null) {
     return store.channel.available
-      ? { text: '探测不可用', type: 'warning', title: '' }
-      : { text: '未探测', type: 'default', title: '' }
+      ? { text: t('探测不可用'), type: 'warning', title: '' }
+      : { text: t('未探测'), type: 'default', title: '' }
   }
-  if (!item.installed) return { text: '未安装', type: 'default', title: '' }
+  if (!item.installed) return { text: t('未安装'), type: 'default', title: '' }
   return { text: installedLabel(item.version), type: 'success', title: item.version ?? '' }
 }
 
@@ -146,7 +149,9 @@ function upgradeMark(item: EnvItem): { latest: string; title: string } | null {
   const latest = verdict.latest ?? ''
   return {
     latest,
-    title: `仓库有更新的版本${latest !== '' ? ` ${latest}` : ''}；到「设置」的「版本」栏可升级。面板不会自动升级。`
+    title: t('仓库有更新的版本{version}；到「设置」的「版本」栏可升级。面板不会自动升级。', {
+      version: latest !== '' ? ` ${latest}` : ''
+    })
   }
 }
 
@@ -170,20 +175,20 @@ onUnmounted(() => {
     <n-card size="small">
       <div class="head-row">
         <n-tag :type="channelTag.type" size="small">{{ channelTag.text }}</n-tag>
-        <span class="meta">探测于 {{ formatTime(store.generatedAt) }}</span>
+        <span class="meta">{{ t('探测于 {time}', { time: formatTime(store.generatedAt) }) }}</span>
         <div class="spacer"></div>
-        <n-button size="small" :loading="store.listLoading" @click="store.loadList()">刷新</n-button>
-        <n-button size="small" @click="openTasks">任务记录</n-button>
+        <n-button size="small" :loading="store.listLoading" @click="store.loadList()">{{ t('刷新') }}</n-button>
+        <n-button size="small" @click="openTasks">{{ t('任务记录') }}</n-button>
       </div>
       <n-alert
         v-if="store.listError"
         type="error"
         closable
         style="margin-top: 8px"
-        title="环境状态加载失败"
+        :title="t('环境状态加载失败')"
       >
-        环境列表加载失败，请重试。
-        <n-button size="tiny" @click="store.loadList()">重试</n-button>
+        {{ t('环境列表加载失败，请重试。') }}
+        <n-button size="tiny" @click="store.loadList()">{{ t('重试') }}</n-button>
       </n-alert>
     </n-card>
 
@@ -202,15 +207,15 @@ onUnmounted(() => {
           <env-logo :env-type="item.envType" :size="40" />
           <div class="env-name">{{ item.displayName }}</div>
           <div class="tile-status">
-            <span v-if="item.runningTaskId !== null" class="chip warn">任务进行中</span>
+            <span v-if="item.runningTaskId !== null" class="chip warn">{{ t('任务进行中') }}</span>
             <template v-if="item.installed !== false && item.unitName !== ''">
               <template v-if="item.serviceRunning !== null">
                 <span class="dot" :class="dotClass(item)"></span>
-                <span class="status-text">{{ item.serviceRunning ? '运行中' : '已停止' }}</span>
+                <span class="status-text">{{ item.serviceRunning ? t('运行中') : t('已停止') }}</span>
                 <span class="status-text sep">·</span>
-                <span class="status-text">自启{{ item.serviceEnabled ? '开' : '关' }}</span>
+                <span class="status-text">{{ item.serviceEnabled ? t('自启开') : t('自公关') }}</span>
               </template>
-              <span v-else class="status-text">服务状态未知</span>
+              <span v-else class="status-text">{{ t('服务状态未知') }}</span>
             </template>
           </div>
         </div>
@@ -228,7 +233,7 @@ onUnmounted(() => {
             class="chip warn"
             :title="upgradeMark(item)?.title"
           >
-            有新版本可升
+            {{ t('有新版本可升') }}
           </span>
         </div>
         <div class="tile-foot" @click.stop>
@@ -239,7 +244,7 @@ onUnmounted(() => {
             type="primary"
             @click="viewRunningTask(item.runningTaskId ?? 0)"
           >
-            查看任务
+            {{ t('查看任务') }}
           </n-button>
           <template v-if="authStore.isAdmin && store.channel.available">
             <n-button
@@ -248,15 +253,15 @@ onUnmounted(() => {
               type="primary"
               @click="router.push(`/env/${item.envType}`)"
             >
-              设置
+              {{ t('设置') }}
             </n-button>
             <n-popconfirm v-else-if="item.installed === false" @positive-click="onInstall(item)">
               <template #trigger>
                 <n-button size="small" type="primary" :loading="installing === item.envType">
-                  安装
+                  {{ t('安装') }}
                 </n-button>
               </template>
-              将安装 {{ item.displayName }}，大约几分钟。
+              {{ t('将安装 {name}，大约几分钟。', { name: item.displayName }) }}
             </n-popconfirm>
           </template>
         </div>

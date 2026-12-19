@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { CONFIG_EFFECT_MODE, dictItem } from '@/types/enums'
 import type { PanelConfigDetail } from '@/types/panel'
 import { copyText } from '@/utils/clipboard'
+import { t } from '@/i18n'
 import {
   ENTRY_PATH_DONE_TEXT,
   createBrowserEntryPathDeps,
@@ -75,22 +76,22 @@ onMounted(() => {
 
 async function onCopy(text: string): Promise<void> {
   const ok = await copyText(text)
-  if (ok) message.success('已复制')
-  else message.error('复制失败，请手动选择复制')
+  if (ok) message.success(t('已复制'))
+  else message.error(t('复制失败，请手动选择复制'))
 }
 </script>
 
 <template>
-  <n-card title="安全入口">
+  <n-card :title="t('安全入口')">
     <template #header-extra>
       <n-tag :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>
 
     <div class="switch-row">
-      <span>启用安全入口</span>
+      <span>{{ t('启用安全入口') }}</span>
       <!-- 1→0：NPopconfirm 确认「关闭后任意路径均可访问面板」 -->
       <n-popconfirm v-if="enabled && authStore.isAdmin" @positive-click="onDisable">
-        关闭后任意路径均可访问面板，确认关闭？
+        {{ t('关闭后任意路径均可访问面板，确认关闭？') }}
         <template #trigger>
           <n-switch :value="true" />
         </template>
@@ -103,23 +104,21 @@ async function onCopy(text: string): Promise<void> {
         @update:value="onEnableRequest"
       />
     </div>
-    <p class="hint">
-      开启后，没带这段路径的访问会返回 404。改完立即生效。
-    </p>
+    <p class="hint">{{ t('开启后，没带这段路径的访问会返回 404。改完立即生效。') }}</p>
 
     <!-- 当前入口路径：enabled 时展示，readonly 完整可见 -->
     <div v-if="enabled && currentFullPath !== ''" class="path-box">
-      <span class="path-label">当前入口路径</span>
+      <span class="path-label">{{ t('当前入口路径') }}</span>
       <n-code :code="currentFullPath" class="path-code" />
-      <n-button size="small" @click="onCopy(currentFullPath)">复制</n-button>
+      <n-button size="small" @click="onCopy(currentFullPath)">{{ t('复制') }}</n-button>
     </div>
 
     <!-- 重新生成：仅 admin 且已启用 -->
     <div v-if="authStore.isAdmin && enabled" class="actions">
       <n-popconfirm @positive-click="onRegenerate">
-        旧路径立即失效，未保存新路径将无法访问，确认重新生成？
+        {{ t('旧路径立即失效，未保存新路径将无法访问，确认重新生成？') }}
         <template #trigger>
-          <n-button type="warning" ghost :loading="regenerating">重新生成路径</n-button>
+          <n-button type="warning" ghost :loading="regenerating">{{ t('重新生成路径') }}</n-button>
         </template>
       </n-popconfirm>
     </div>
@@ -129,28 +128,28 @@ async function onCopy(text: string): Promise<void> {
       v-model:show="enableConfirmShow"
       preset="dialog"
       type="warning"
-      title="开启安全入口"
-      positive-text="开启"
-      negative-text="取消"
+      :title="t('开启安全入口')"
+      :positive-text="t('开启')"
+      :negative-text="t('取消')"
       :mask-closable="false"
       @positive-click="onEnableConfirm"
     >
-      开启后，没带这段路径的访问会返回 404。先把路径存好。
+      {{ t('开启后，没带这段路径的访问会返回 404。先把路径存好。') }}
     </n-modal>
 
     <!-- 路径大字展示 Modal -->
     <n-modal
       v-model:show="pathModalShow"
       preset="card"
-      title="安全入口路径"
+      :title="t('安全入口路径')"
       :mask-closable="false"
       style="width: 560px"
     >
-      <p class="modal-warn">把这段路径存好。没带它的访问会返回 404。</p>
+      <p class="modal-warn">{{ t('把这段路径存好。没带它的访问会返回 404。') }}</p>
       <n-code :code="pathModalValue" class="path-modal-code" />
       <template #footer>
         <div class="actions">
-          <n-button type="primary" @click="onCopy(pathModalValue)">复制</n-button>
+          <n-button type="primary" @click="onCopy(pathModalValue)">{{ t('复制') }}</n-button>
         </div>
       </template>
     </n-modal>

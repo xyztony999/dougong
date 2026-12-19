@@ -13,6 +13,7 @@ import { useMessage } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { jobCreate, jobUpdate } from '@/api/cron'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useCronStore } from '@/stores/cron'
 import { isFieldErrorList } from '@/types/auth'
 import { CB_ERROR_TEXT, cronValidateErrors } from '@/types/cron'
@@ -50,15 +51,17 @@ const picker = reactive<CronPickerState>(newJobPicker())
 /** 程序化填控件期间不回写 expr（含还原失败时的默认每天 0 点） */
 let ignorePickerWrite = false
 
-const repeatOptions: { label: string; value: CronPickMode }[] = [
-  { label: '每天', value: 'daily' },
-  { label: '每小时', value: 'hourly' },
-  { label: '每周', value: 'weekly' },
-  { label: '每月', value: 'monthly' },
-  { label: '每隔 N 分钟', value: 'everyN' }
-]
+const repeatOptions = computed<{ label: string; value: CronPickMode }[]>(() => [
+  { label: t('每天'), value: 'daily' },
+  { label: t('每小时'), value: 'hourly' },
+  { label: t('每周'), value: 'weekly' },
+  { label: t('每月'), value: 'monthly' },
+  { label: t('每隔 N 分钟'), value: 'everyN' }
+])
 const weekdayOptions = WEEKDAY_OPTIONS
-const everyNOptions = EVERY_N_MINUTES.map((n) => ({ label: `${n} 分钟`, value: n }))
+const everyNOptions = computed(() =>
+  EVERY_N_MINUTES.map((n) => ({ label: t('{n} 分钟', { n }), value: n }))
+)
 
 const exprRef = computed(() => form.expr)
 const preview = useExprValidate(exprRef)
@@ -131,10 +134,10 @@ watch(show, (open) => {
   formRef.value?.restoreValidation()
 })
 
-const rules: FormRules = {
-  expr: { required: true, message: '请输入表达式', trigger: 'blur' },
-  command: { required: true, message: '请输入命令', trigger: 'blur' }
-}
+const rules = computed<FormRules>(() => ({
+  expr: { required: true, message: t('请输入表达式'), trigger: 'blur' },
+  command: { required: true, message: t('请输入命令'), trigger: 'blur' }
+}))
 
 /** 预览为提交前置（PageSpec 5.1：未通过校验禁止保存按钮） */
 const canSave = computed(
@@ -158,10 +161,10 @@ async function onSave(): Promise<void> {
   try {
     if (editing.value === null) {
       await jobCreate(payload)
-      message.success('任务已创建')
+      message.success(t('任务已创建'))
     } else {
       await jobUpdate({ jobKey: editing.value.jobKey, ...payload })
-      message.success('任务已保存')
+      message.success(t('任务已保存'))
     }
     show.value = false
     emit('changed') // 重拉 jobList（crontab 实况已变，PageSpec 第 2 节纪律）
@@ -178,7 +181,7 @@ function handleError(e: unknown): void {
   if (e.is('CB_002')) {
     const errors = cronValidateErrors(e.data)
     serverErrors.value.expr =
-      errors.length > 0 ? errors.join('；') : CB_ERROR_TEXT['CB_002']
+      errors.length > 0 ? errors.join(t('；')) : CB_ERROR_TEXT['CB_002']
     return
   }
   if (e.is('CB_001')) {
@@ -190,7 +193,7 @@ function handleError(e: unknown): void {
     if (serverErrors.value.expr === null && serverErrors.value.command === null) {
       message.error(
         fields.length > 0
-          ? fields.map((f) => `${f.field}: ${f.message}`).join('；')
+          ? fields.map((f) => `${f.field}: ${f.message}`).join(t('；'))
           : CB_ERROR_TEXT['CB_001']
       )
     }
@@ -212,7 +215,7 @@ function handleError(e: unknown): void {
   <n-modal
     v-model:show="show"
     preset="card"
-    :title="editing === null ? '新建任务' : '编辑任务'"
+    :title="editing === null ? t('新建任务') : t('编辑任务')"
     style="width: 560px"
     :mask-closable="false"
   >
@@ -223,7 +226,7 @@ function handleError(e: unknown): void {
       label-placement="top"
       :show-require-mark="true"
     >
-      <n-form-item label="表达式" path="expr" :feedback="serverErrors.expr ?? undefined">
+      <n-form-item :label="t('表达式')" path="expr" :feedback="serverErrors.expr ?? undefined">
         <div class="expr-editor">
           <n-tabs
             :value="exprMode"
@@ -232,18 +235,18 @@ function handleError(e: unknown): void {
             class="expr-tabs"
             @update:value="onExprMode"
           >
-            <n-tab-pane name="manual" tab="填写表达式">
+            <n-tab-pane name="manual" :tab="t('填写表达式')">
               <n-input
                 v-model:value="form.expr"
                 class="mono-input"
-                placeholder="五段式（分 时 日 月 周），支持 * , - /步进 与标准宏（保存时归一化为五段）"
+                :placeholder="t('五段式（分 时 日 月 周），支持 * , - /步进 与标准宏（保存时归一化为五段）')"
                 clearable
               />
             </n-tab-pane>
-            <n-tab-pane name="picker" tab="按时间选择">
+            <n-tab-pane name="picker" :tab="t('按时间选择')">
               <div class="picker">
                 <div class="picker-row">
-                  <span class="picker-label">重复方式</span>
+                  <span class="picker-label">{{ t('重复方式') }}</span>
                   <n-select
                     v-model:value="picker.mode"
                     :options="repeatOptions"
@@ -251,17 +254,17 @@ function handleError(e: unknown): void {
                   />
                 </div>
                 <div v-if="picker.mode === 'weekly'" class="picker-row">
-                  <span class="picker-label">星期</span>
+                  <span class="picker-label">{{ t('星期') }}</span>
                   <n-select
                     v-model:value="picker.weekdays"
                     multiple
                     :options="weekdayOptions"
-                    placeholder="选择星期"
+                    :placeholder="t('选择星期')"
                     class="picker-week"
                   />
                 </div>
                 <div v-if="picker.mode === 'monthly'" class="picker-row">
-                  <span class="picker-label">日</span>
+                  <span class="picker-label">{{ t('日') }}</span>
                   <n-input-number
                     v-model:value="picker.day"
                     :min="1"
@@ -272,7 +275,7 @@ function handleError(e: unknown): void {
                 </div>
                 <div v-if="picker.mode !== 'everyN'" class="picker-row">
                   <template v-if="picker.mode !== 'hourly'">
-                    <span class="picker-label">时</span>
+                    <span class="picker-label">{{ t('时') }}</span>
                     <n-input-number
                       v-model:value="picker.hour"
                       :min="0"
@@ -281,7 +284,7 @@ function handleError(e: unknown): void {
                       class="picker-num"
                     />
                   </template>
-                  <span class="picker-label">分</span>
+                  <span class="picker-label">{{ t('分') }}</span>
                   <n-input-number
                     v-model:value="picker.minute"
                     :min="0"
@@ -291,7 +294,7 @@ function handleError(e: unknown): void {
                   />
                 </div>
                 <div v-else class="picker-row">
-                  <span class="picker-label">间隔</span>
+                  <span class="picker-label">{{ t('间隔') }}</span>
                   <n-select
                     v-model:value="picker.everyN"
                     :options="everyNOptions"
@@ -310,7 +313,7 @@ function handleError(e: unknown): void {
         :description="preview.description.value"
       />
       <n-form-item
-        label="命令"
+        :label="t('命令')"
         path="command"
         class="field-gap"
         :feedback="serverErrors.command ?? undefined"
@@ -320,18 +323,18 @@ function handleError(e: unknown): void {
           type="textarea"
           :rows="2"
           class="mono-input"
-          placeholder="原样写入 root crontab"
+          :placeholder="t('原样写入 root crontab')"
         />
       </n-form-item>
-      <n-form-item label="备注（可空）" path="remark">
-        <n-input v-model:value="form.remark" placeholder="空=不写备注注释行" clearable />
+      <n-form-item :label="t('备注（可空）')" path="remark">
+        <n-input v-model:value="form.remark" :placeholder="t('空=不写备注注释行')" clearable />
       </n-form-item>
     </n-form>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="submitting" @click="show = false">取消</n-button>
+        <n-button :disabled="submitting" @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :disabled="!canSave" :loading="submitting" @click="onSave()">
-          保存
+          {{ t('保存') }}
         </n-button>
       </div>
     </template>

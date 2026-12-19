@@ -6,6 +6,7 @@
  * - 回收站 entryType 为内联两值域 file/directory（api 4.1.1 CHECK，与 file_type 三值不同——symlink 删除归 file）；
  * - v1.2：trash/list +source/+sourceRef（来源标记 D-19）；FILE_016 仅进程内契约返回、前端无映射不虚构文案。
  */
+import { t, translatedRecord } from '@/i18n'
 import type { ArchiveFormat, FileEntryType } from './enums'
 
 /** ---- 投影条目（entry/list items，api 4.2.1 字段清单） ---- */
@@ -158,8 +159,13 @@ export function normalizeChmodData(d: EntryChmodData): EntryChmodData {
   }
 }
 
-/** FILE_011（递归 chmod 清点超上限）兜底文案（PageSpec 4.4.4/第 1 节；data.reason 优先） */
-export const CHMOD_RECURSIVE_LIMIT_TEXT = '目录内条目超过 50000 项，无法一次性应用，请分目录操作'
+/**
+ * FILE_011（递归 chmod 清点超上限）兜底文案（PageSpec 4.4.4/第 1 节；data.reason 优先）。
+ * 原导出字符串常量改为函数：文案须在调用期按当前语言求值（i18n 约定）。
+ */
+export function chmodRecursiveLimitText(): string {
+  return t('目录内条目超过 50000 项，无法一次性应用，请分目录操作')
+}
 
 /**
  * chmod 成功结果反馈文案（PageSpec 4.4.4）：
@@ -168,17 +174,21 @@ export const CHMOD_RECURSIVE_LIMIT_TEXT = '目录内条目超过 50000 项，无
 export function chmodResultSummary(d: EntryChmodData): string {
   const data = normalizeChmodData(d)
   if (data.failedCount > 0) {
-    return `已生效 ${data.appliedCount} 项，跳过 ${data.skippedCount} 项（符号链接），失败 ${data.failedCount} 项`
+    return t('已生效 {applied} 项，跳过 {skipped} 项（符号链接），失败 {failed} 项', {
+      applied: data.appliedCount,
+      skipped: data.skippedCount,
+      failed: data.failedCount
+    })
   }
   if (data.recursive) {
-    return `已应用到目录内全部内容：${data.appliedCount} 项`
+    return t('已应用到目录内全部内容：{count} 项', { count: data.appliedCount })
   }
-  return '权限已修改'
+  return t('权限已修改')
 }
 
 /** 部分失败明细行（页面级 NAlert 呈现，至多 20 条：路径 + 原因） */
 export function chmodFailureLines(failures: ChmodFailureItem[]): string[] {
-  return failures.map((f) => `${f.path}：${f.reason}`)
+  return failures.map((f) => t('{path}：{reason}', { path: f.path, reason: f.reason }))
 }
 
 export interface EntryChownData {
@@ -236,10 +246,10 @@ export interface TrashItem {
 }
 
 /** 回收站来源编码 → 展示名（v1.2 D-19/PageSpec 第 3 节局部常量：说人话，不显示英文原值） */
-export const TRASH_ENTRY_SOURCES: Readonly<Record<string, string>> = {
+export const TRASH_ENTRY_SOURCES: Readonly<Record<string, string>> = translatedRecord({
   file_manager: '文件管理',
   site_mgmt: '站点管理'
-}
+})
 
 /**
  * 「来源」列文本（PageSpec 4A.2）：file_manager → 灰字「文件管理」；site_mgmt → 「站点管理」，
@@ -291,7 +301,7 @@ export interface ConflictEntry {
 
 /** 冲突项展示文案（名称或路径，二者皆缺降级占位） */
 export function conflictLabel(c: ConflictEntry): string {
-  return c.path ?? c.name ?? '未知条目'
+  return c.path ?? c.name ?? t('未知条目')
 }
 
 /** ApiError.data（unknown）→ ConflictEntry[] 收窄 */
@@ -326,33 +336,33 @@ export function fsReason(d: unknown): string | null {
 export type EntrySortField = 'name' | 'size' | 'mtime'
 export type EntrySortOrder = 'asc' | 'desc'
 
-export const ENTRY_SORT_FIELD: Readonly<Record<EntrySortField, string>> = {
+export const ENTRY_SORT_FIELD: Readonly<Record<EntrySortField, string>> = translatedRecord({
   name: '名称',
   size: '大小',
   mtime: '修改时间'
-}
+})
 
-export const ENTRY_SORT_ORDER: Readonly<Record<EntrySortOrder, string>> = {
+export const ENTRY_SORT_ORDER: Readonly<Record<EntrySortOrder, string>> = translatedRecord({
   asc: '升序',
   desc: '降序'
-}
+})
 
 /** 冲突策略（api 3.4 ON_CONFLICT：ask 默认；还原仅 ask|overwrite，D-07） */
 export type ConflictStrategy = 'ask' | 'overwrite' | 'skip'
 
-export const CONFLICT_STRATEGY: Readonly<Record<ConflictStrategy, string>> = {
+export const CONFLICT_STRATEGY: Readonly<Record<ConflictStrategy, string>> = translatedRecord({
   ask: '逐项询问',
   overwrite: '覆盖',
   skip: '跳过'
-}
+})
 
 /** 回收站条目类型（api 4.1.1 内联 CHECK 两值，与 file_type 值域不同） */
 export type TrashEntryType = 'file' | 'directory'
 
-export const TRASH_ENTRY_TYPE: Readonly<Record<TrashEntryType, string>> = {
+export const TRASH_ENTRY_TYPE: Readonly<Record<TrashEntryType, string>> = translatedRecord({
   file: '文件',
   directory: '目录'
-}
+})
 
 /** 新建类型（api 4.2.4 create req：type=file|directory 两值，无 symlink） */
 export type CreateEntryType = 'file' | 'directory'
@@ -366,7 +376,7 @@ export const UPLOAD_CHUNK_SIZE = 5 * 1024 * 1024
  * FILE_005（冲突决策 Modal）与 FILE_006（编辑页拒绝进入）为行为分支不经本表 toast；
  * FILE_002 页面横幅 / FILE_003 自动刷新 / FILE_004 warning 等在页面处理路径引用本表。
  */
-export const FILE_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const FILE_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   FILE_001: '参数非法',
   FILE_002: '该路径不受管理（越界或命中排除目录）',
   FILE_003: '条目不存在（可能已被删除）',
@@ -383,4 +393,4 @@ export const FILE_ERROR_TEXT: Readonly<Record<string, string>> = {
   FILE_014: '回收站条目不存在或已处理',
   FILE_015: '参数非法',
   FILE_017: '目录超出打包下载上限'
-}
+})

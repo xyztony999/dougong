@@ -35,6 +35,7 @@ import {
 import type { CertItem, SiteRollbackData } from '@/types/site'
 import { fieldOfString, isCertSitesData, isSiteRollbackData } from '@/types/site'
 import { formatDateTime, formatTime } from '@/utils/format'
+import { t } from '@/i18n'
 import { siteActionError } from '../errors'
 import RollbackDiffModal from '../components/RollbackDiffModal.vue'
 import CertDeployModal from './components/CertDeployModal.vue'
@@ -54,14 +55,18 @@ const dialog = useDialog()
 
 /** ---- 查询条件（api cert/list 真实参数 source/status） ---- */
 
-const sourceOptions: SelectOption[] = (Object.keys(CERT_SOURCE) as CertSource[]).map((v) => ({
-  label: CERT_SOURCE[v].label,
-  value: v
-}))
-const statusOptions: SelectOption[] = (Object.keys(CERT_STATUS) as CertStatus[]).map((v) => ({
-  label: CERT_STATUS[v].label,
-  value: v
-}))
+const sourceOptions = computed<SelectOption[]>(() =>
+  (Object.keys(CERT_SOURCE) as CertSource[]).map((v) => ({
+    label: CERT_SOURCE[v].label,
+    value: v
+  }))
+)
+const statusOptions = computed<SelectOption[]>(() =>
+  (Object.keys(CERT_STATUS) as CertStatus[]).map((v) => ({
+    label: CERT_STATUS[v].label,
+    value: v
+  }))
+)
 
 const sourceFilter = computed<CertSource | null>({
   get: () => certsStore.sourceFilter,
@@ -131,20 +136,22 @@ async function onInstallToPanel(row: CertItem): Promise<void> {
   panelInstallingId.value = row.id
   try {
     await certDeployToPanel({ certId: row.id })
-    message.success(PANEL_CERT_INSTALL_TOAST)
+    message.success(t(PANEL_CERT_INSTALL_TOAST))
     onPanelWriteDone()
   } catch (e) {
     if (e instanceof ApiError && e.is('CERT_001')) {
-      message.error('证书不存在，请刷新后重试')
+      message.error(t('证书不存在，请刷新后重试'))
       onPanelWriteDone()
       return
     }
     if (e instanceof ApiError && e.is('PANEL_015')) {
       // 固定两态单句按发起行判态（Gate 1 W-07：不依赖 data 两值非空）
       message.error(
-        certCoversDomain(row.domains, panelBindDomain.value)
-          ? PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE
-          : PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH
+        t(
+          certCoversDomain(row.domains, panelBindDomain.value)
+            ? PANEL_CERT_DEPLOY_DENIED_TEXT_UNUSABLE
+            : PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH
+        )
       )
       return
     }
@@ -162,7 +169,7 @@ async function onDetachFromPanel(row: CertItem): Promise<void> {
   panelDetachingId.value = row.id
   try {
     await certDetach()
-    message.success(PANEL_CERT_DETACH_TOAST)
+    message.success(t(PANEL_CERT_DETACH_TOAST))
     onPanelWriteDone()
   } catch (e) {
     handleRowError(e)
@@ -180,8 +187,8 @@ async function onViewCert(certId: number): Promise<void> {
     certsStore.statusFilter = null
     await certsStore.loadList()
     cert = certsStore.items.find((c) => c.id === certId) ?? null
-    if (cert !== null) message.info('已有证书不在当前筛选结果中，已清除筛选')
-    else message.warning('未在证书清单中找到该证书（可能已被删除）')
+    if (cert !== null) message.info(t('已有证书不在当前筛选结果中，已清除筛选'))
+    else message.warning(t('未在证书清单中找到该证书（可能已被删除）'))
   }
   if (cert !== null) detailCert.value = cert
 }
@@ -192,20 +199,20 @@ const renewingId = ref<number | null>(null)
 
 async function onRenew(row: CertItem): Promise<void> {
   renewingId.value = row.id
-  const loadingMsg = message.loading('正在向 ACME 服务申请，最长约 2 分钟…', { duration: 0 })
+  const loadingMsg = message.loading(t('正在向 ACME 服务申请，最长约 2 分钟…'), { duration: 0 })
   try {
     await certRenew(row.id)
-    message.success('证书已更新并重新部署')
+    message.success(t('证书已更新并重新部署'))
     onWriteDone()
   } catch (e) {
     if (e instanceof ApiError && e.is('CERT_004')) {
-      const reason = fieldOfString(e.data, 'reason') ?? '（服务端未返回原因）'
-const wasValid = row.status === 'valid'
+      const reason = fieldOfString(e.data, 'reason') ?? t('（服务端未返回原因）')
+      const wasValid = row.status === 'valid'
       dialog.error({
-        title: '更新失败',
+        title: t('更新失败'),
         content: wasValid
-          ? `${reason}\n（原证书仍有效，面板已记录失败原因）`
-          : `${reason}\n（证书保持「续期失败」状态，可修正后重试）`
+          ? t('{reason}\n（原证书仍有效，面板已记录失败原因）', { reason })
+          : t('{reason}\n（证书保持「续期失败」状态，可修正后重试）', { reason })
       })
       onWriteDone() // 刷新 lastError（FR-24）
       return
@@ -222,7 +229,9 @@ const wasValid = row.status === 'valid'
 async function onDelete(row: CertItem): Promise<void> {
   try {
     await certDelete(row.id)
-    message.success(row.source === 'acme' ? '证书与托管文件已删除' : '已解除面板管理（源站证书文件未动）')
+    message.success(
+      row.source === 'acme' ? t('证书与托管文件已删除') : t('已解除面板管理（源站证书文件未动）')
+    )
     onWriteDone()
   } catch (e) {
     if (e instanceof ApiError && e.is('CERT_005')) {
@@ -257,9 +266,9 @@ function handleRowError(e: unknown): void {
 
 const columns = computed<DataTableColumns<CertItem>>(() => {
   const base: DataTableColumns<CertItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     {
-      title: '主域名',
+      title: t('主域名'),
       key: 'primaryDomain',
       width: 180,
       fixed: 'left',
@@ -278,17 +287,17 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
                 h(
                   NTag,
                   { size: 'small', type: 'info', bordered: false },
-                  { default: () => '已安装到面板' }
+                  { default: () => t('已安装到面板') }
                 )
               ]),
-            default: () => '这张证书当前正被面板 HTTPS 使用'
+            default: () => t('这张证书当前正被面板 HTTPS 使用')
           })
         }
         return link
       }
     },
     {
-      title: '域名',
+      title: t('域名'),
       key: 'domains',
       width: 160,
       render: (row): VNode => {
@@ -306,9 +315,9 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
         return h(NTooltip, null, { trigger: () => h('span', { class: 'domain-tags' }, tags), default: () => full })
       }
     },
-    { title: '签发者', key: 'issuer', width: 140, render: (row) => (row.issuer !== '' ? row.issuer : '—') },
+    { title: t('签发者'), key: 'issuer', width: 140, render: (row) => (row.issuer !== '' ? row.issuer : '—') },
     {
-      title: '来源',
+      title: t('来源'),
       key: 'source',
       width: 90,
       render: (row) =>
@@ -319,13 +328,13 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
         )
     },
     {
-      title: '挑战方式',
+      title: t('挑战方式'),
       key: 'challenge',
       width: 110,
       render: (row) => (row.challenge != null ? dictItem(ACME_CHALLENGE, row.challenge).label : '—')
     },
     {
-      title: '状态',
+      title: t('状态'),
       key: 'status',
       width: 120,
       render: (row) => {
@@ -342,18 +351,18 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
         return tag
       }
     },
-    { title: '有效期至', key: 'notAfter', width: 180, render: (row) => formatDateTime(row.notAfter ?? null) },
+    { title: t('有效期至'), key: 'notAfter', width: 180, render: (row) => formatDateTime(row.notAfter ?? null) },
     {
-      title: '引用站点',
+      title: t('引用站点'),
       key: 'referencedSites',
       width: 120,
       render: (row) => {
         if (row.referencedSites.length === 0) return '—'
         const full = row.referencedSites
-          .map((s) => `${s.serverNames.join(', ')}（${s.siteId}）`)
+          .map((s) => t('{sites}（{siteId}）', { sites: s.serverNames.join(', '), siteId: s.siteId }))
           .join('\n')
         return h(NTooltip, null, {
-          trigger: () => h('span', null, `${row.referencedSites.length} 站`),
+          trigger: () => h('span', null, t('{n} 站', { n: row.referencedSites.length })),
           default: () => h('span', { class: 'ref-list' }, full)
         })
       }
@@ -361,7 +370,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
   ]
   if (authStore.isAdmin) {
     base.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 330,
       fixed: 'right',
@@ -381,7 +390,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
               disabled: state.disabled || panelInstallingId.value !== null,
               loading: panelInstallingId.value === row.id
             },
-            { default: () => '安装到面板' }
+            { default: () => t('安装到面板') }
           )
           const installTrigger =
             state.tooltip !== null
@@ -394,7 +403,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
             h(
               NPopconfirm,
               { onPositiveClick: () => void onInstallToPanel(row) },
-              { trigger: () => installTrigger, default: () => PANEL_INSTALL_ROW_CONFIRM_TEXT }
+              { trigger: () => installTrigger, default: () => t(PANEL_INSTALL_ROW_CONFIRM_TEXT) }
             )
           )
         }
@@ -415,16 +424,18 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
                       loading: panelDetachingId.value === row.id,
                       disabled: panelInstallingId.value !== null
                     },
-                    { default: () => '从面板解除' }
+                    { default: () => t('从面板解除') }
                   ),
                 default: () =>
+                  t(
                   '解除后面板 HTTPS 将关闭（不换用自签证书）；这条证书记录与文件都不受影响。重启面板服务前，面板仍按启动时的方式提供服务'
+                )
               }
             )
           )
         }
         buttons.push(
-          h(NButton, { size: 'small', type: 'primary', ghost: true, onClick: () => openDeploy(row) }, { default: () => '部署' })
+          h(NButton, { size: 'small', type: 'primary', ghost: true, onClick: () => openDeploy(row) }, { default: () => t('部署') })
         )
         buttons.push(
           h(
@@ -434,15 +445,20 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
               disabled: row.referencedSites.length === 0,
               onClick: () => openUndeploy(row)
             },
-            { default: () => '解除部署' }
+            { default: () => t('解除部署') }
           )
         )
         // v1.2「更新证书」（acme 行、非 pending/expired；renew_failed 行同按钮承载——D-18）
         if (row.source === 'acme' && row.status !== 'pending' && row.status !== 'expired') {
           const confirmText =
             row.status === 'renew_failed'
-              ? `上次失败原因：${row.lastError != null && row.lastError !== '' ? row.lastError : '（无记录）'}。将重新发起 ACME 续期（同步等待 ≤2 分钟）。`
-              : '立即向 ACME 续期并替换部署，约 1~2 分钟（DNS-01 自动管理 TXT 记录）。'
+              ? t('上次失败原因：{reason}。将重新发起 ACME 续期（同步等待 ≤2 分钟）。', {
+                  reason:
+                    row.lastError != null && row.lastError !== ''
+                      ? row.lastError
+                      : t('（无记录）')
+                })
+              : t('立即向 ACME 续期并替换部署，约 1~2 分钟（DNS-01 自动管理 TXT 记录）。')
           buttons.push(
             h(
               NPopconfirm,
@@ -452,7 +468,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
                   h(
                     NButton,
                     { size: 'small', type: 'warning', ghost: true, loading: renewingId.value === row.id },
-                    { default: () => '更新证书' }
+                    { default: () => t('更新证书') }
                   ),
                 default: () => confirmText
               }
@@ -471,11 +487,12 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
                   h(
                     NButton,
                     { size: 'small', type: 'warning', ghost: true, onClick: () => openReplace(row) },
-                    { default: () => '替换证书文件' }
+                    { default: () => t('替换证书文件') }
                   ),
                 default: () =>
-                  '导入证书无自动续签（面板不持有其签发账户）：到期前上传新文件替换；' +
-                  '或点右上「申请证书」以 ACME 重新签发，即获得自动续期能力'
+                  t(
+                    '导入证书无自动续签（面板不持有其签发账户）：到期前上传新文件替换；或点右上「申请证书」以 ACME 重新签发，即获得自动续期能力'
+                  )
               }
             )
           )
@@ -486,14 +503,14 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
             { onPositiveClick: () => void onDelete(row) },
             {
               trigger: () =>
-                h(NButton, { size: 'small', type: 'error', ghost: true }, { default: () => '删除' }),
+                h(NButton, { size: 'small', type: 'error', ghost: true }, { default: () => t('删除') }),
               default: () =>
                 row.source === 'acme'
-                  ? '将删除证书与托管文件及其续期任务，确认删除？'
+                  ? t('将删除证书与托管文件及其续期任务，确认删除？')
                   : row.referencedSites.length === 0
                     ? // v1.4 D-23/A2：零引用的手动导入记录（含面板自有配置历史误导入的重复记录）——只删记录
-                      '这条证书记录当前没有任何站点引用，删除只会从面板移除这条记录，不影响任何文件。确认删除？'
-                    : '仅解除面板管理关系，不删除源站证书文件，确认删除？'
+                      t('这条证书记录当前没有任何站点引用，删除只会从面板移除这条记录，不影响任何文件。确认删除？')
+                    : t('仅解除面板管理关系，不删除源站证书文件，确认删除？')
             }
           )
         )
@@ -541,29 +558,31 @@ onUnmounted(() => {
           clearable
           :options="sourceOptions"
           class="ctrl"
-          placeholder="来源（空=全部）"
+          :placeholder="t('来源（空=全部）')"
         />
         <n-select
           v-model:value="statusFilter"
           clearable
           :options="statusOptions"
           class="ctrl"
-          placeholder="状态（空=全部）"
+          :placeholder="t('状态（空=全部）')"
         />
         <n-button type="primary" :loading="certsStore.listLoading" @click="certsStore.loadList()">
-          刷新
+          {{ t('刷新') }}
         </n-button>
         <div class="spacer"></div>
         <n-button v-if="authStore.isAdmin" type="primary" @click="requestShow = true">
-          申请证书
+          {{ t('申请证书') }}
         </n-button>
-        <n-button v-if="authStore.isAdmin" @click="credentialsShow = true">DNS 凭证</n-button>
+        <n-button v-if="authStore.isAdmin" @click="credentialsShow = true">{{ t('DNS 凭证') }}</n-button>
       </div>
     </n-card>
 
-    <n-card size="small" title="证书列表">
+    <n-card size="small" :title="t('证书列表')">
       <template #header-extra>
-        <span class="meta"> 共 {{ certsStore.items.length }} 张 · 生成于 {{ formatTime(certsStore.generatedAt) }} </span>
+        <span class="meta">
+          {{ t('共 {n} 张 · 生成于 {time}', { n: certsStore.items.length, time: formatTime(certsStore.generatedAt) }) }}
+        </span>
       </template>
       <n-data-table
         :columns="columns"
@@ -574,7 +593,7 @@ onUnmounted(() => {
         :row-class-name="rowClassName"
       >
         <template #empty>
-          <n-empty description="未匹配到证书" class="empty" />
+          <n-empty :description="t('未匹配到证书')" class="empty" />
         </template>
       </n-data-table>
     </n-card>
@@ -612,13 +631,13 @@ onUnmounted(() => {
     <n-modal
       :show="referencedCert !== null"
       preset="card"
-      title="证书仍被站点引用"
+      :title="t('证书仍被站点引用')"
       style="width: 520px"
       @update:show="(v: boolean) => { if (!v) referencedCert = null }"
     >
       <template v-if="referencedCert !== null">
         <n-alert type="warning" :show-icon="true" class="ref-alert">
-          以下站点仍在引用该证书（CERT_005）。请先解除部署，再执行删除——面板不提供强制删除。
+          {{ t('以下站点仍在引用该证书（CERT_005）。请先解除部署，再执行删除——面板不提供强制删除。') }}
         </n-alert>
         <ul class="ref-sites">
           <li v-for="site in referencedCert.referencedSites" :key="site.siteId" class="ref-site">
@@ -629,7 +648,7 @@ onUnmounted(() => {
       </template>
       <template #footer>
         <div class="footer">
-          <n-button @click="referencedCert = null">关闭</n-button>
+          <n-button @click="referencedCert = null">{{ t('关闭') }}</n-button>
           <n-button
             type="warning"
             @click="
@@ -642,7 +661,7 @@ onUnmounted(() => {
               }
             "
           >
-            去解除部署
+            {{ t('去解除部署') }}
           </n-button>
         </div>
       </template>

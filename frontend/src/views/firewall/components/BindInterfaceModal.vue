@@ -8,6 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { SelectOption } from 'naive-ui'
+import { t } from '@/i18n'
 
 const show = defineModel<boolean>('show', { default: false })
 
@@ -55,7 +56,7 @@ function onSubmit(): void {
   <n-modal
     v-model:show="show"
     preset="card"
-    title="调整网卡所属区域"
+    :title="t('调整网卡所属区域')"
     style="width: 480px"
     :mask-closable="false"
   >
@@ -63,20 +64,20 @@ function onSubmit(): void {
       {{ serverError }}
     </n-alert>
     <n-form label-placement="top">
-      <n-form-item label="网卡">
+      <n-form-item :label="t('网卡')">
         <span class="iface-name">{{ target.name }}</span>
       </n-form-item>
-      <n-form-item label="目标区域">
-        <n-select v-model:value="zone" :options="options" filterable placeholder="请选择区域" />
+      <n-form-item :label="t('目标区域')">
+        <n-select v-model:value="zone" :options="options" filterable :placeholder="t('请选择区域')" />
       </n-form-item>
     </n-form>
     <!-- 表单底部灰字说明（api D-18 双写口径的用户可知会项） -->
-    <div class="hint">调整后该网卡的连接按目标区域的规则处理，同时写入永久配置并立即生效。</div>
+    <div class="hint">{{ t('调整后该网卡的连接按目标区域的规则处理，同时写入永久配置并立即生效。') }}</div>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="props.submitting" @click="show = false">取消</n-button>
+        <n-button :disabled="props.submitting" @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :disabled="submitDisabled" :loading="props.submitting" @click="onSubmit">
-          调整
+          {{ t('调整') }}
         </n-button>
       </div>
     </template>

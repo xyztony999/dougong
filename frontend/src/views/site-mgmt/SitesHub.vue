@@ -12,6 +12,7 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NTabPane, NTabs } from 'naive-ui'
+import { t } from '@/i18n'
 import SiteListPane from './index.vue'
 import AppProjectsPane from '@/views/app-mgmt/AppProjectsPane.vue'
 
@@ -30,15 +31,15 @@ const active = ref<SitesTab>(tabFromQuery(route.query.tab))
 watch(
   () => route.query.tab,
   (v) => {
-    const t = tabFromQuery(v)
-    if (t !== active.value) active.value = t
+    const tab = tabFromQuery(v)
+    if (tab !== active.value) active.value = tab
   }
 )
 
 function onTabChange(name: string) {
-  const t = tabFromQuery(name)
-  if (t === tabFromQuery(route.query.tab)) return
-  void router.replace({ query: { ...route.query, tab: t === 'site' ? undefined : t } })
+  const tab = tabFromQuery(name)
+  if (tab === tabFromQuery(route.query.tab)) return
+  void router.replace({ query: { ...route.query, tab: tab === 'site' ? undefined : tab } })
 }
 </script>
 
@@ -50,13 +51,13 @@ function onTabChange(name: string) {
          不带 key 时切换分栏会被当成同一个组件原地改属性——面板的 setup 不会重跑，后切的
          分栏会沿用先挂载的那个运行时的仓库与表单初始值，轮询也不会随卸载清理。 -->
     <NTabs v-model:value="active" type="line" @update:value="onTabChange">
-      <NTabPane key="site" name="site" tab="网站" display-directive="if">
+      <NTabPane key="site" name="site" :tab="t('网站')" display-directive="if">
         <SiteListPane />
       </NTabPane>
-      <NTabPane key="python" name="python" tab="Python 项目" display-directive="if">
+      <NTabPane key="python" name="python" :tab="t('Python 项目')" display-directive="if">
         <AppProjectsPane runtime="python" />
       </NTabPane>
-      <NTabPane key="node" name="node" tab="Node 项目" display-directive="if">
+      <NTabPane key="node" name="node" :tab="t('Node 项目')" display-directive="if">
         <AppProjectsPane runtime="node" />
       </NTabPane>
     </NTabs>

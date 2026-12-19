@@ -10,6 +10,7 @@
 import { computed, ref, watch } from 'vue'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { FIREWALL_RULE_ACTION, FIREWALL_RULE_PROTOCOL } from '@/types/enums'
+import { t } from '@/i18n'
 import type { FirewallRuleAction, FirewallRuleProtocol } from '@/types/enums'
 import { isValidCidr } from '../cidr'
 
@@ -65,14 +66,17 @@ watch(show, (visible) => {
   formRef.value?.restoreValidation()
 })
 
-const protocolOptions: SelectOption[] = (Object.keys(FIREWALL_RULE_PROTOCOL) as FirewallRuleProtocol[]).map(
-  (v) => ({ label: FIREWALL_RULE_PROTOCOL[v].label, value: v })
+const protocolOptions = computed<SelectOption[]>(() =>
+  (Object.keys(FIREWALL_RULE_PROTOCOL) as FirewallRuleProtocol[]).map((v) => ({
+    label: FIREWALL_RULE_PROTOCOL[v].label,
+    value: v
+  }))
 )
 
 /** 动作下拉：仅列服务端权威支持面（PageSpec 5.1；firewalld 环境仅 allow——FW_004 正常 UI 不可达） */
 const actionOptions = computed<SelectOption[]>(() =>
   props.supportedActions.map((v) => ({
-    label: `${FIREWALL_RULE_ACTION[v].label}（${v}）`,
+    label: t('{action}（{value}）', { action: FIREWALL_RULE_ACTION[v].label, value: v }),
     value: v
   }))
 )
@@ -82,33 +86,33 @@ const actionOptions = computed<SelectOption[]>(() =>
 const PORT_PATTERN = /^([1-9]\d{0,4})(-([1-9]\d{0,4}))?$/
 
 function portError(value: string): string | null {
-  if (!PORT_PATTERN.test(value)) return '端口格式：80 或 8080-8090'
+  if (!PORT_PATTERN.test(value)) return t('端口格式：80 或 8080-8090')
   const segs = value.split('-').map(Number)
-  if (segs.some((n) => n < 1 || n > 65535)) return '端口须在 1-65535 范围内'
-  if (segs.length === 2 && segs[1] !== undefined && segs[1] < segs[0]) return '端口段须 N≤M'
+  if (segs.some((n) => n < 1 || n > 65535)) return t('端口须在 1-65535 范围内')
+  if (segs.length === 2 && segs[1] !== undefined && segs[1] < segs[0]) return t('端口段须 N≤M')
   return null
 }
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   port: [
     {
       required: true,
       validator: (_rule, value: string) => portError(value) === null,
-      message: '端口格式：80 或 8080-8090（1-65535，N≤M）',
+      message: t('端口格式：80 或 8080-8090（1-65535，N≤M）'),
       trigger: ['blur', 'input']
     }
   ],
-  protocol: [{ required: true, message: '请选择协议', trigger: ['blur', 'change'] }],
+  protocol: [{ required: true, message: t('请选择协议'), trigger: ['blur', 'change'] }],
   source: [
     {
       // 空=任意来源（D-05 缺省语义）；非空须为合法 IPv4/IPv6 CIDR（FW_002 预校验）
       validator: (_rule, value: string) => value === '' || isValidCidr(value),
-      message: '须为合法 IPv4/IPv6 CIDR（如 10.0.0.0/8 或 2001:db8::/32）',
+      message: t('须为合法 IPv4/IPv6 CIDR（如 10.0.0.0/8 或 2001:db8::/32）'),
       trigger: ['blur', 'input']
     }
   ],
-  action: [{ required: true, message: '请选择动作', trigger: ['blur', 'change'] }]
-}
+  action: [{ required: true, message: t('请选择动作'), trigger: ['blur', 'change'] }]
+}))
 
 function onInputPort(value: string): void {
   form.value.port = value
@@ -136,7 +140,7 @@ async function onSubmit(): Promise<void> {
   <n-modal
     v-model:show="show"
     preset="card"
-    title="添加端口规则"
+    :title="t('添加端口规则')"
     style="width: 520px"
     :mask-closable="false"
   >
@@ -146,29 +150,29 @@ async function onSubmit(): Promise<void> {
       :rules="rules"
       label-placement="top"
     >
-      <n-form-item label="端口" path="port" :validation-status="fieldPortError !== null ? 'error' : undefined" :feedback="fieldPortError ?? undefined">
-        <n-input :value="form.port" placeholder="80 或 8080-8090" @update:value="onInputPort" />
+      <n-form-item :label="t('端口')" path="port" :validation-status="fieldPortError !== null ? 'error' : undefined" :feedback="fieldPortError ?? undefined">
+        <n-input :value="form.port" :placeholder="t('80 或 8080-8090')" @update:value="onInputPort" />
       </n-form-item>
-      <n-form-item label="协议" path="protocol">
+      <n-form-item :label="t('协议')" path="protocol">
         <n-select v-model:value="form.protocol" :options="protocolOptions" />
       </n-form-item>
-      <n-form-item label="来源限制" path="source" :validation-status="fieldSourceError !== null ? 'error' : undefined" :feedback="fieldSourceError ?? undefined">
+      <n-form-item :label="t('来源限制')" path="source" :validation-status="fieldSourceError !== null ? 'error' : undefined" :feedback="fieldSourceError ?? undefined">
         <n-input
           :value="form.source"
-          placeholder="留空=任意来源"
+          :placeholder="t('留空=任意来源')"
           @update:value="onInputSource"
         />
       </n-form-item>
-      <n-form-item label="动作" path="action">
-        <n-select v-model:value="form.action" :options="actionOptions" placeholder="请选择动作" />
+      <n-form-item :label="t('动作')" path="action">
+        <n-select v-model:value="form.action" :options="actionOptions" :placeholder="t('请选择动作')" />
       </n-form-item>
     </n-form>
     <!-- 表单底部灰字说明（api D-08 双写口径的用户可知会项） -->
-    <div class="hint">规则经当前后端即时生效（firewalld 环境同时写入永久配置与运行态）</div>
+    <div class="hint">{{ t('规则经当前后端即时生效（firewalld 环境同时写入永久配置与运行态）') }}</div>
     <template #footer>
       <div class="modal-footer">
-        <n-button :disabled="props.submitting" @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="props.submitting" @click="onSubmit">添加</n-button>
+        <n-button :disabled="props.submitting" @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="props.submitting" @click="onSubmit">{{ t('添加') }}</n-button>
       </div>
     </template>
   </n-modal>

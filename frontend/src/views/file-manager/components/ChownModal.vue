@@ -9,6 +9,7 @@ import { useMessage } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import { entryChown, systemAccountsList } from '@/api/file'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import type { FileEntry } from '@/types/file'
 import { fileActionError } from '../errors'
 
@@ -59,14 +60,14 @@ watch(show, (v) => {
 async function onSubmit(): Promise<void> {
   if (props.entry === null) return
   if ((ownerUser.value === null || ownerUser.value === '') && (ownerGroup.value === null || ownerGroup.value === '')) {
-    feedback.value = '属主用户与属主组至少填一项'
+    feedback.value = t('属主用户与属主组至少填一项')
     return
   }
   feedback.value = null
   saving.value = true
   try {
     const data = await entryChown(props.entry.path, ownerUser.value ?? undefined, ownerGroup.value ?? undefined)
-    message.success('属主已修改')
+    message.success(t('属主已修改'))
     show.value = false
     emit('done', data.path, data.ownerUser, data.ownerGroup)
   } catch (e) {
@@ -87,12 +88,12 @@ async function onSubmit(): Promise<void> {
   <n-modal
     :show="show"
     preset="card"
-    title="属主"
+    :title="t('属主')"
     style="width: 440px"
     :mask-closable="false"
     @update:show="(v: boolean) => (show = v)"
   >
-    <div class="current">当前属主：{{ currentText }}</div>
+    <div class="current">{{ t('当前属主：{owner}', { owner: currentText }) }}</div>
     <div class="fields">
       <n-select
         v-model:value="ownerUser"
@@ -100,7 +101,7 @@ async function onSubmit(): Promise<void> {
         :loading="accountsLoading"
         clearable
         filterable
-        placeholder="属主用户（可清空）"
+        :placeholder="t('属主用户（可清空）')"
       />
       <n-select
         v-model:value="ownerGroup"
@@ -108,15 +109,15 @@ async function onSubmit(): Promise<void> {
         :loading="accountsLoading"
         clearable
         filterable
-        placeholder="属主组（可清空）"
+        :placeholder="t('属主组（可清空）')"
       />
     </div>
     <div v-if="feedback !== null" class="feedback">{{ feedback }}</div>
-    <div class="note">只作用于目标本身，不递归；候选项实时读取自系统。</div>
+    <div class="note">{{ t('只作用于目标本身，不递归；候选项实时读取自系统。') }}</div>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="onSubmit">保存</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
+        <n-button type="primary" :loading="saving" @click="onSubmit">{{ t('保存') }}</n-button>
       </div>
     </template>
   </n-modal>

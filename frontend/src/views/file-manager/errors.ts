@@ -4,6 +4,7 @@
  * AUTH_001/002/003/008 已由 http 拦截器全局分流（返回 null 不重复提示）。
  */
 import type { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { FILE_ERROR_TEXT, fsReason, scopeReason } from '@/types/file'
 
 export interface FileActionErrorInfo {
@@ -20,7 +21,7 @@ export function fileActionError(e: ApiError): FileActionErrorInfo | null {
     const reason = scopeReason(e.data)
     return {
       level: 'error',
-      text: reason !== null ? `该路径不受管理（${reason}）` : FILE_ERROR_TEXT['FILE_002'],
+      text: reason !== null ? t('该路径不受管理（{reason}）', { reason }) : FILE_ERROR_TEXT['FILE_002'],
       refreshAfter: false
     }
   }
@@ -28,7 +29,7 @@ export function fileActionError(e: ApiError): FileActionErrorInfo | null {
     const reason = fsReason(e.data)
     return {
       level: 'error',
-      text: reason !== null ? `文件系统错误：${reason}` : FILE_ERROR_TEXT['FILE_013'],
+      text: reason !== null ? t('文件系统错误：{reason}', { reason }) : FILE_ERROR_TEXT['FILE_013'],
       refreshAfter: false
     }
   }

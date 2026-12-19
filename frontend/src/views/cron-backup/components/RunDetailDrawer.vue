@@ -18,6 +18,7 @@ import { NButton } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { backupRunDownload } from '@/api/cron'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useCronStore } from '@/stores/cron'
 import { BACKUP_RUN_STATUS, BACKUP_SOURCE_TYPE, BACKUP_TRIGGER, dictItem } from '@/types/enums'
@@ -146,9 +147,9 @@ async function onDownload(file: BackupRunFile): Promise<void> {
 
 const fileColumns = computed<DataTableColumns<BackupRunFile>>(() => {
   const cols: DataTableColumns<BackupRunFile> = [
-    { title: '文件名', key: 'name', render: (row) => h('span', { class: 'mono' }, row.name) },
+    { title: t('文件名'), key: 'name', render: (row) => h('span', { class: 'mono' }, row.name) },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'size',
       width: 110,
       align: 'right',
@@ -157,7 +158,7 @@ const fileColumns = computed<DataTableColumns<BackupRunFile>>(() => {
   ]
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 90,
       render: (row) =>
@@ -168,7 +169,7 @@ const fileColumns = computed<DataTableColumns<BackupRunFile>>(() => {
             loading: store.isInFlight(`backup-download:${detail.value?.id}:${row.name}`),
             onClick: () => void onDownload(row)
           },
-          { default: () => '下载' }
+          { default: () => t('下载') }
         )
     })
   }
@@ -182,26 +183,26 @@ function fileRowKey(row: BackupRunFile): string {
 
 <template>
   <n-drawer v-model:show="show" :width="640" placement="right">
-    <n-drawer-content :title="`备份执行详情 #${detail?.id ?? '…'}`" closable>
+    <n-drawer-content :title="t('备份执行详情 #{id}', { id: detail?.id ?? '…' })" closable>
       <template v-if="detail !== null">
         <!-- Card 1 执行信息（状态/任务名/触发/起止/耗时；running 附轮询提示） -->
-        <n-card size="small" title="执行信息" class="detail-card">
+        <n-card size="small" :title="t('执行信息')" class="detail-card">
           <div class="info-row">
-            <span class="label">状态</span>
+            <span class="label">{{ t('状态') }}</span>
             <n-tag v-if="statusDict !== null" :type="statusDict.tag" size="small" :bordered="false">
               {{ statusDict.label }}
             </n-tag>
             <span v-if="detail.status === 'running'" class="meta">
-              <n-spin :size="12" class="inline-spin" /> 每 5 秒自动刷新
+              <n-spin :size="12" class="inline-spin" /> {{ t('每 5 秒自动刷新') }}
             </span>
           </div>
           <div class="info-row">
-            <span class="label">任务</span>
+            <span class="label">{{ t('任务') }}</span>
             <span>{{ detail.jobName }}</span>
-            <span class="meta">（快照）</span>
+            <span class="meta">{{ t('（快照）') }}</span>
           </div>
           <div class="info-row">
-            <span class="label">触发方式</span>
+            <span class="label">{{ t('触发方式') }}</span>
             <n-tag
               v-if="triggerDict !== null"
               :type="triggerDict.tag"
@@ -212,21 +213,21 @@ function fileRowKey(row: BackupRunFile): string {
             </n-tag>
           </div>
           <div class="info-row">
-            <span class="label">开始时间</span>
+            <span class="label">{{ t('开始时间') }}</span>
             <span>{{ formatDateTime(detail.startedAt) }}</span>
           </div>
           <div class="info-row">
-            <span class="label">结束时间</span>
+            <span class="label">{{ t('结束时间') }}</span>
             <span>{{ formatDateTime(detail.finishedAt) }}</span>
           </div>
           <div class="info-row">
-            <span class="label">耗时</span>
+            <span class="label">{{ t('耗时') }}</span>
             <span>{{ formatDurationMs(detail.durationMs) }}</span>
           </div>
         </n-card>
 
         <!-- Card 2 备份源明细（执行时源清单快照；database 项前置引擎显示名 v0.7；失败源 red 标注） -->
-        <n-card size="small" title="备份源明细" class="detail-card">
+        <n-card size="small" :title="t('备份源明细')" class="detail-card">
           <div v-for="(s, i) in detail.sources" :key="i" class="info-row" :class="{ 'failed-source': sourceFailed(s.ref) }">
             <n-tag :type="sourceDict(s.type).tag" size="small" :bordered="false">
               {{ sourceDict(s.type).label }}
@@ -236,13 +237,13 @@ function fileRowKey(row: BackupRunFile): string {
               {{ engineDisplayLabel(s.engine) }}
             </span>
             <span v-if="s.ref !== ''" class="mono">{{ sourceRefText(s.ref) }}</span>
-            <span v-if="sourceFailed(s.ref)" class="failed-mark">失败源</span>
+            <span v-if="sourceFailed(s.ref)" class="failed-mark">{{ t('失败源') }}</span>
           </div>
-          <n-empty v-if="detail.sources.length === 0" description="无源清单" class="empty" />
+          <n-empty v-if="detail.sources.length === 0" :description="t('无源清单')" class="empty" />
         </n-card>
 
         <!-- Card 3 产物清单（success 表+下载 / failure NAlert / running NSpin，I-04） -->
-        <n-card size="small" title="产物清单" class="detail-card">
+        <n-card size="small" :title="t('产物清单')" class="detail-card">
           <template v-if="detail.status === 'success'">
             <n-data-table
               size="small"
@@ -252,27 +253,27 @@ function fileRowKey(row: BackupRunFile): string {
             />
             <!-- MongoDB 归档还原提示（v1.1：mongodump 归档不在本轮还原范围，D-17） -->
             <div v-if="hasMongoArchive" class="meta artifact-meta">
-              MongoDB 归档为 mongodump 格式，恢复需在服务器上使用 mongorestore，面板暂不提供还原。
+              {{ t('MongoDB 归档为 mongodump 格式，恢复需在服务器上使用 mongorestore，面板暂不提供还原。') }}
             </div>
             <div class="meta artifact-meta">
-              产物总大小 {{ formatBytes(detail.artifactSize) }} · 产物路径
+              {{ t('产物总大小 {size} · 产物路径', { size: formatBytes(detail.artifactSize) }) }}
               <span class="mono">{{ detail.artifactPath ?? '—' }}</span>
             </div>
             <!-- readonly 负空间：下载按钮不渲染（ADR-018 禁上传下载），指引文案不虚构操作路径 -->
-            <div v-if="!authStore.isAdmin" class="meta">产物下载需管理员权限</div>
+            <div v-if="!authStore.isAdmin" class="meta">{{ t('产物下载需管理员权限') }}</div>
           </template>
           <n-alert v-else-if="detail.status === 'failure'" type="error">
-            执行失败：{{ detail.errorMessage ?? '未知原因' }}
+            {{ t('执行失败：{reason}', { reason: detail.errorMessage ?? t('未知原因') }) }}
           </n-alert>
           <div v-else class="running-block">
             <n-spin size="small" />
-            <span class="meta">备份执行中，每 5 秒自动刷新</span>
+            <span class="meta">{{ t('备份执行中，每 5 秒自动刷新') }}</span>
           </div>
         </n-card>
       </template>
       <div v-else class="loading-block">
         <n-spin size="small" />
-        <span class="meta">加载执行详情…</span>
+        <span class="meta">{{ t('加载执行详情…') }}</span>
       </div>
     </n-drawer-content>
   </n-drawer>

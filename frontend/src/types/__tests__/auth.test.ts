@@ -5,13 +5,20 @@
  * - extractRetryAfterSeconds（RATE_LIMITED data 收窄，登录页 scope=auth 倒计时数据源）；
  * - USERNAME_PATTERN（api I-10）锚点。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resetLang, setLang } from '@/i18n'
 import {
+  AUTH_ERROR_TEXT,
   USERNAME_PATTERN,
   extractRetryAfterSeconds,
+  fieldErrorsToText,
   usernameCheckConclusion,
   usernameCheckTrigger
 } from '../auth'
+
+afterEach(() => {
+  resetLang()
+})
 
 describe('usernameCheckTrigger（失焦查重触发判定）', () => {
   it('空值不查', () => {
@@ -74,5 +81,39 @@ describe('USERNAME_PATTERN（api I-10）', () => {
     expect(USERNAME_PATTERN.test('a'.repeat(33))).toBe(false)
     expect(USERNAME_PATTERN.test('a b')).toBe(false)
     expect(USERNAME_PATTERN.test('用户')).toBe(false)
+  })
+})
+
+describe('AUTH_ERROR_TEXT + fieldErrorsToText i18n（随语言切换）', () => {
+  it('zh-CN：错误文案与分隔符保持原样', () => {
+    expect(AUTH_ERROR_TEXT.AUTH_003).toBe('安全校验失败（CSRF），请刷新页面后重试')
+    expect(AUTH_ERROR_TEXT.AUTH_014).toBe('不能删除当前登录账户')
+    expect(
+      fieldErrorsToText([
+        { field: 'username', message: 'too short' },
+        { field: 'password', message: 'required' }
+      ])
+    ).toBe('username: too short；password: required')
+  })
+
+  it('en-US：错误文案表与字段错误分隔符取英文', () => {
+    setLang('en-US')
+    expect(AUTH_ERROR_TEXT.AUTH_003).toBe(
+      'Security check failed (CSRF). Refresh the page and try again.'
+    )
+    expect(AUTH_ERROR_TEXT.AUTH_008).toBe(
+      'Permission denied: the read-only role cannot make changes.'
+    )
+    expect(AUTH_ERROR_TEXT.AUTH_009).toBe(
+      'The panel is already initialized, no need to initialize it again.'
+    )
+    expect(AUTH_ERROR_TEXT.AUTH_010).toBe('At least one admin account must be kept.')
+    expect(AUTH_ERROR_TEXT.AUTH_014).toBe('You cannot delete the currently logged-in account.')
+    expect(
+      fieldErrorsToText([
+        { field: 'username', message: 'too short' },
+        { field: 'password', message: 'required' }
+      ])
+    ).toBe('username: too short; password: required')
   })
 })

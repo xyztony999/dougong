@@ -10,6 +10,7 @@ import { computed, h, ref, watch } from 'vue'
 import { NTag, NTooltip } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import { instanceList } from '@/api/database'
+import { t } from '@/i18n'
 import type { DbInstanceItem } from '@/types/database'
 import { DB_ENGINE, dictItem } from '@/types/enums'
 import type { DbEngine } from '@/types/enums'
@@ -65,7 +66,10 @@ watch(show, (v) => {
 
 const options = computed<SelectOption[]>(() =>
   candidates.value.map((it) => ({
-    label: `${instanceIdentityText(it)}（${dictItem(DB_ENGINE, it.engine).label}）`,
+    label: t('{identity}（{engine}）', {
+      identity: instanceIdentityText(it),
+      engine: dictItem(DB_ENGINE, it.engine).label
+    }),
     value: it.id,
     disabled: !it.credentialsSet,
     credentialsSet: it.credentialsSet
@@ -80,8 +84,9 @@ function renderLabel(option: SelectOption): ReturnType<typeof h> {
       NTooltip,
       null,
       {
-        trigger: () => h('span', { style: 'opacity: 0.55' }, `${label} · 未配置账号密码`),
-        default: () => '请先到数据库管理配置账号密码'
+        trigger: () =>
+          h('span', { style: 'opacity: 0.55' }, t('{label} · 未配置账号密码', { label })),
+        default: () => t('请先到数据库管理配置账号密码')
       }
     )
   }
@@ -90,7 +95,7 @@ function renderLabel(option: SelectOption): ReturnType<typeof h> {
     h(
       NTag,
       { type: 'success', size: 'small', bordered: false, style: 'margin-left: 8px' },
-      { default: () => '已配置账号密码' }
+      { default: () => t('已配置账号密码') }
     )
   ])
 }
@@ -114,28 +119,28 @@ function onConfirm(): void {
         v-model:value="selected"
         :options="options"
         :render-label="renderLabel"
-        placeholder="选择目标实例"
+        :placeholder="t('选择目标实例')"
         :disabled="loadError"
       />
       <div v-if="anyUnready" class="hint">
-        未配置账号密码的实例不可选——
-        <router-link to="/databases">到数据库管理配置账号密码</router-link>
+        {{ t('未配置账号密码的实例不可选——') }}
+        <router-link to="/databases">{{ t('到数据库管理配置账号密码') }}</router-link>
       </div>
-      <n-alert v-if="loadError" type="error" style="margin-top: 10px" title="实例清单加载失败">
-        <n-button size="tiny" @click="load">重试</n-button>
+      <n-alert v-if="loadError" type="error" style="margin-top: 10px" :title="t('实例清单加载失败')">
+        <n-button size="tiny" @click="load">{{ t('重试') }}</n-button>
       </n-alert>
       <n-empty
         v-if="!loading && !loadError && candidates.length === 0"
-        description="未发现目标引擎实例（可到数据库管理重新探测）"
+        :description="t('未发现目标引擎实例（可到数据库管理重新探测）')"
         size="small"
         style="margin-top: 10px"
       />
     </n-spin>
     <template #footer>
       <div class="footer">
-        <n-button @click="show = false">取消</n-button>
+        <n-button @click="show = false">{{ t('取消') }}</n-button>
         <n-button type="primary" :disabled="selected === null" @click="onConfirm">
-          {{ okText ?? '确定' }}
+          {{ okText ?? t('确定') }}
         </n-button>
       </div>
     </template>

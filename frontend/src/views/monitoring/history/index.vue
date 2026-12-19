@@ -2,6 +2,7 @@
 import { computed, onMounted, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
+import { t } from '@/i18n'
 import { useMonitorStore } from '@/stores/monitoring'
 import TrendChart from '../components/TrendChart.vue'
 import type { MetricSeries } from '@/types/monitoring'
@@ -18,16 +19,24 @@ const store = useMonitorStore()
 const message = useMessage()
 
 /** 控件条选项（字典单一事实源 enums.ts，PageSpec 第 3 节） */
-const windowOptions: SelectOption[] = (Object.keys(METRIC_WINDOW) as MetricWindow[]).map(
-  (value) => ({ label: METRIC_WINDOW[value].label, value })
+const windowOptions = computed<SelectOption[]>(() =>
+  (Object.keys(METRIC_WINDOW) as MetricWindow[]).map((value) => ({
+    label: METRIC_WINDOW[value].label,
+    value
+  }))
 )
-const dimensionOptions: SelectOption[] = (Object.keys(METRIC_DIMENSION) as MetricDimension[]).map(
-  (value) => ({ label: METRIC_DIMENSION[value].label, value })
+const dimensionOptions = computed<SelectOption[]>(() =>
+  (Object.keys(METRIC_DIMENSION) as MetricDimension[]).map((value) => ({
+    label: METRIC_DIMENSION[value].label,
+    value
+  }))
 )
-const scopeOptions: SelectOption[] = (Object.keys(METRIC_SCOPE) as MetricScope[]).map((value) => ({
-  label: METRIC_SCOPE[value].label,
-  value
-}))
+const scopeOptions = computed<SelectOption[]>(() =>
+  (Object.keys(METRIC_SCOPE) as MetricScope[]).map((value) => ({
+    label: METRIC_SCOPE[value].label,
+    value
+  }))
+)
 
 /** v-model 桥接 store 参数（切换即查；scope 离开 cpu 时由 store 重置为 total，D-04） */
 const windowModel = computed<MetricWindow>({
@@ -52,12 +61,17 @@ const startTimeText = computed(() =>
     ? formatDateTime(store.trendData.startTime)
     : null
 )
+const startHintText = computed(() =>
+  startTimeText.value === null
+    ? null
+    : t('数据自 {time} 起（重启后历史清零，缓冲保留 24 小时）', { time: startTimeText.value })
+)
 
 /** MON_001~003 兜底提示（正常 UI 由选择器约束不可达，R-14 服务端兜底；store 无 Message 上下文） */
 watch(
   () => store.trendError,
   (msg) => {
-    if (msg !== null) message.error(msg)
+    if (msg !== null) message.error(t(msg))
   }
 )
 
@@ -72,36 +86,36 @@ onMounted(() => {
     <!-- 控件条（查询条件：参数变更即触发 metricsHistory 拉取） -->
     <n-card size="small">
       <div class="controls-row">
-        <span class="ctrl-label">时间窗口</span>
+        <span class="ctrl-label">{{ t('时间窗口') }}</span>
         <n-select v-model:value="windowModel" :options="windowOptions" class="ctrl" />
-        <span class="ctrl-label">指标维度</span>
+        <span class="ctrl-label">{{ t('指标维度') }}</span>
         <n-select v-model:value="dimensionModel" :options="dimensionOptions" class="ctrl" />
         <template v-if="isCpu">
-          <span class="ctrl-label">统计方式</span>
+          <span class="ctrl-label">{{ t('统计方式') }}</span>
           <n-select v-model:value="scopeModel" :options="scopeOptions" class="ctrl ctrl-scope" />
         </template>
         <n-button type="primary" :loading="store.trendLoading" @click="store.loadTrend()">
-          刷新
+          {{ t('刷新') }}
         </n-button>
       </div>
     </n-card>
 
     <!-- 趋势图：断线=数据缺失（connectNulls=false）；partial/startTime 清零边界呈现 -->
-    <n-card title="历史趋势" size="small" :loading="store.trendLoading && store.trendData === null">
+    <n-card :title="t('历史趋势')" size="small" :loading="store.trendLoading && store.trendData === null">
       <template #header-extra>
         <n-tag v-if="store.trendData?.partial === true" type="warning" size="small" :bordered="false">
-          窗口内存在缺失时段
+          {{ t('窗口内存在缺失时段') }}
         </n-tag>
       </template>
       <div class="chart-wrap">
         <TrendChart :series="chartSeries" />
         <!-- 空态：series=[] 或 startTime=null（MON_004 语义同空态处理） -->
         <div v-if="store.trendEmpty" class="empty-overlay">
-          <n-empty description="重启后暂无历史数据" />
+          <n-empty :description="t('重启后暂无历史数据')" />
         </div>
       </div>
-      <div v-if="startTimeText !== null" class="start-hint">
-        数据自 {{ startTimeText }} 起（重启后历史清零，缓冲保留 24 小时）
+      <div v-if="startHintText !== null" class="start-hint">
+        {{ startHintText }}
       </div>
     </n-card>
   </div>

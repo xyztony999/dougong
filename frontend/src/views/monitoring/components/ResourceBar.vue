@@ -21,6 +21,7 @@ import { instanceList } from '@/api/database'
 import { containerList } from '@/api/docker'
 import { appList } from '@/api/app'
 import { envList } from '@/api/env'
+import { t } from '@/i18n'
 
 const router = useRouter()
 
@@ -87,13 +88,13 @@ function go(path: string): void {
         :key="c.key"
         type="button"
         class="cell"
-        :title="`查看${c.label}`"
+        :title="t('查看{label}', { label: t(c.label) })"
         @click="go(c.path)"
       >
         <span class="num">{{ display(c.count) }}</span>
         <span class="lab">
           <n-icon :component="c.icon" :size="14" class="lab-icon" />
-          {{ c.label }}
+          {{ t(c.label) }}
         </span>
       </button>
     </div>

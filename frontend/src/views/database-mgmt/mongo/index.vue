@@ -23,6 +23,7 @@ import {
   mongoUserList
 } from '@/api/database'
 import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDbStore } from '@/stores/database'
 import { MONGO_ROLE, dictItem } from '@/types/enums'
@@ -98,15 +99,15 @@ const statusItems = computed(() => {
   const s = status.value
   if (s === null) return []
   return [
-    { label: '版本', value: s.version },
-    { label: '运行时长（秒）', value: String(s.uptimeSec) },
-    { label: '当前连接数', value: String(s.connectionsCurrent) },
-    { label: '可用连接数', value: String(s.connectionsAvailable) },
-    { label: '常驻内存', value: `${s.memResidentMb} MB` },
-    { label: 'insert 计数', value: String(s.opInsert) },
-    { label: 'query 计数', value: String(s.opQuery) },
-    { label: 'update 计数', value: String(s.opUpdate) },
-    { label: 'delete 计数', value: String(s.opDelete) }
+    { label: t('版本'), value: s.version },
+    { label: t('运行时长（秒）'), value: String(s.uptimeSec) },
+    { label: t('当前连接数'), value: String(s.connectionsCurrent) },
+    { label: t('可用连接数'), value: String(s.connectionsAvailable) },
+    { label: t('常驻内存'), value: `${s.memResidentMb} MB` },
+    { label: t('insert 计数'), value: String(s.opInsert) },
+    { label: t('query 计数'), value: String(s.opQuery) },
+    { label: t('update 计数'), value: String(s.opUpdate) },
+    { label: t('delete 计数'), value: String(s.opDelete) }
   ]
 })
 
@@ -140,7 +141,7 @@ function navigateToBrowse(row: MongoDatabaseItem): void {
 async function onDeleteDatabase(row: MongoDatabaseItem): Promise<void> {
   try {
     await mongoDatabaseDrop({ instanceId: instanceId.value, database: row.name })
-    message.success(`数据库 ${row.name} 已删除（连同全部集合与文档，不可逆）`)
+    message.success(t('数据库 {name} 已删除（连同全部集合与文档，不可逆）', { name: row.name }))
     void loadDatabases()
   } catch (e) {
     toastDbm(e) // DBM_028 系统库保护（服务端硬校验兜底）/DBM_007 不存在 等
@@ -149,27 +150,27 @@ async function onDeleteDatabase(row: MongoDatabaseItem): Promise<void> {
 
 const dbColumns = computed<DataTableColumns<MongoDatabaseItem>>(() => {
   const cols: DataTableColumns<MongoDatabaseItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '库名', key: 'name', width: 240 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('库名'), key: 'name', width: 240 },
     {
-      title: '大小',
+      title: t('大小'),
       key: 'sizeBytes',
       width: 140,
       align: 'right',
       render: (row) => formatBytes(row.sizeBytes)
     },
-    { title: '集合数', key: 'collections', width: 120, align: 'right' }
+    { title: t('集合数'), key: 'collections', width: 120, align: 'right' }
   ]
   // 操作列：「浏览集合」两角色可见；「删除库」admin only（readonly 整列仅浏览入口）
   const browseBtn = (row: MongoDatabaseItem): import('vue').VNode =>
     h(
       NButton,
       { size: 'small', onClick: () => navigateToBrowse(row) },
-      { default: () => '浏览集合' }
+      { default: () => t('浏览集合') }
     )
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 280,
       fixed: 'right',
@@ -195,10 +196,10 @@ const dbColumns = computed<DataTableColumns<MongoDatabaseItem>>(() => {
                     h(
                       NButton,
                       { size: 'small', type: 'error', ghost: true, disabled: true },
-                      { default: () => '删除库' }
+                      { default: () => t('删除库') }
                     )
                   ),
-                default: () => '系统库（admin/config/local）不可删除'
+                default: () => t('系统库（admin/config/local）不可删除')
               }
             )
           )
@@ -212,10 +213,10 @@ const dbColumns = computed<DataTableColumns<MongoDatabaseItem>>(() => {
                   h(
                     NButton,
                     { size: 'small', type: 'error', ghost: true },
-                    { default: () => '删除库' }
+                    { default: () => t('删除库') }
                   ),
                 default: () =>
-                  `不可逆：连同库内全部集合与文档移除（dropDatabase）${row.name}，确认？`
+                  t('不可逆：连同库内全部集合与文档移除（dropDatabase）{name}，确认？', { name: row.name })
               }
             )
           )
@@ -225,7 +226,7 @@ const dbColumns = computed<DataTableColumns<MongoDatabaseItem>>(() => {
     })
   } else {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 120,
       fixed: 'right',
@@ -276,7 +277,7 @@ async function onDeleteUser(row: MongoUserItem): Promise<void> {
   deletingUser.value = row.username
   try {
     await mongoUserDelete({ instanceId: instanceId.value, username: row.username })
-    message.success(`用户 ${row.username} 已删除（其全部库级角色一并回收）`)
+    message.success(t('用户 {username} 已删除（其全部库级角色一并回收）', { username: row.username }))
     void loadUsers()
   } catch (e) {
     toastDbm(e) // DBM_009 不存在如实提示
@@ -305,10 +306,10 @@ function roleTags(roles: MongoUserItem['roles']): import('vue').VNode[] {
 
 const userColumns = computed<DataTableColumns<MongoUserItem>>(() => {
   const cols: DataTableColumns<MongoUserItem> = [
-    { title: '序号', key: 'index', width: 60, render: (_row, index) => index + 1 },
-    { title: '用户名', key: 'username', width: 200 },
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('用户名'), key: 'username', width: 200 },
     {
-      title: '认证机制',
+      title: t('认证机制'),
       key: 'mechanisms',
       width: 150,
       render: (row) =>
@@ -317,14 +318,14 @@ const userColumns = computed<DataTableColumns<MongoUserItem>>(() => {
           : row.mechanisms.join(' / ')
     },
     {
-      title: '角色概况',
+      title: t('角色概况'),
       key: 'roles',
       render: (row) => h('div', { class: 'role-list' }, roleTags(row.roles))
     }
   ]
   if (authStore.isAdmin) {
     cols.push({
-      title: '操作',
+      title: t('操作'),
       key: 'actions',
       width: 200,
       fixed: 'right',
@@ -332,7 +333,7 @@ const userColumns = computed<DataTableColumns<MongoUserItem>>(() => {
         h(
           NButton,
           { size: 'small', onClick: () => openRoleManage(row) },
-          { default: () => '角色管理' }
+          { default: () => t('角色管理') }
         ),
         h(
           NPopconfirm,
@@ -348,10 +349,10 @@ const userColumns = computed<DataTableColumns<MongoUserItem>>(() => {
                   disabled: deletingUser.value !== null,
                   loading: deletingUser.value === row.username
                 },
-                { default: () => '删除' }
+                { default: () => t('删除') }
               ),
             default: () =>
-              `删除用户 ${row.username}？其全部库级角色将一并回收。`
+              t('删除用户 {username}？其全部库级角色将一并回收。', { username: row.username })
           }
         )
       ]
@@ -373,16 +374,16 @@ onMounted(() => {
         <EngineTag :engine="instance.engine" />
         <span class="identity">{{ identityText(instance) }}</span>
         <ConnStateTag :connState="instance.connState" />
-        <span class="meta">版本 {{ instance.version ?? '—' }}</span>
+        <span class="meta">{{ t('版本 {version}', { version: instance.version ?? '—' }) }}</span>
       </div>
     </n-card>
 
     <!-- unreachable / 未配置账号密码前置横幅（I-05 前置链呈现层；DBM_003/004 语义） -->
-    <n-alert v-if="!governable" type="warning" title="实例无法管理">
+    <n-alert v-if="!governable" type="warning" :title="t('实例无法管理')">
       {{
         instance.connState !== 'reachable'
-          ? '实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。'
-          : '实例未配置账号密码——请先在实例清单配置账号密码后再管理。'
+          ? t('实例连接不可达——管理和查看操作将无法执行（实例启停请前往服务管理）。')
+          : t('实例未配置账号密码——请先在实例清单配置账号密码后再管理。')
       }}
     </n-alert>
 
@@ -391,7 +392,7 @@ onMounted(() => {
     <n-card size="small">
       <n-tabs v-model:value="tabValue" type="line" :disabled="!governable">
         <!-- Tab 1 状态概览（两视角全等） -->
-        <n-tab-pane name="status" tab="状态概览">
+        <n-tab-pane name="status" :tab="t('状态概览')">
           <n-spin :show="statusLoading">
             <n-descriptions
               v-if="statusItems.length > 0"
@@ -404,16 +405,15 @@ onMounted(() => {
                 {{ it.value }}
               </n-descriptions-item>
             </n-descriptions>
-            <n-empty v-else description="暂无状态数据" size="small" style="padding: 24px 0" />
+            <n-empty v-else :description="t('暂无状态数据')" size="small" style="padding: 24px 0" />
           </n-spin>
         </n-tab-pane>
 
         <!-- Tab 2 数据库（v1.4 可管理清单 ADR-031：浏览集合两角色+删除库 admin；无独立建库入口） -->
-        <n-tab-pane name="databases" tab="数据库">
+        <n-tab-pane name="databases" :tab="t('数据库')">
           <div class="meta-row">
             <span class="meta" v-if="databasesGeneratedAt !== null">
-              共 {{ databases.length }} 个库 · 快照 {{ formatDateTime(databasesGeneratedAt) }} ·
-              MongoDB 库随首集合写入产生（建库经集合清单页「新建集合」达成）
+              {{ t('共 {n} 个库 · 快照 {time} · MongoDB 库随首集合写入产生（建库经集合清单页「新建集合」达成）', { n: databases.length, time: formatDateTime(databasesGeneratedAt) }) }}
             </span>
           </div>
           <n-data-table
@@ -425,16 +425,16 @@ onMounted(() => {
             size="small"
           >
             <template #empty>
-              <n-empty description="实例内暂无数据库（MongoDB 库随首文档写入产生）" size="small" />
+              <n-empty :description="t('实例内暂无数据库（MongoDB 库随首文档写入产生）')" size="small" />
             </template>
           </n-data-table>
         </n-tab-pane>
 
         <!-- Tab 3 用户（admin 工具栏+操作列；readonly 负空间） -->
-        <n-tab-pane name="users" tab="用户">
+        <n-tab-pane name="users" :tab="t('用户')">
           <div class="meta-row">
             <span class="meta" v-if="usersGeneratedAt !== null">
-              共 {{ users.length }} 个用户 · 快照 {{ formatDateTime(usersGeneratedAt) }}
+              {{ t('共 {n} 个用户 · 快照 {time}', { n: users.length, time: formatDateTime(usersGeneratedAt) }) }}
             </span>
             <div class="spacer"></div>
             <n-button
@@ -443,7 +443,7 @@ onMounted(() => {
               type="primary"
               @click="createUserShow = true"
             >
-              新建用户
+              {{ t('新建用户') }}
             </n-button>
           </div>
           <n-data-table
@@ -454,7 +454,7 @@ onMounted(() => {
             size="small"
           >
             <template #empty>
-              <n-empty description="实例内暂无用户" size="small" />
+              <n-empty :description="t('实例内暂无用户')" size="small" />
             </template>
           </n-data-table>
         </n-tab-pane>

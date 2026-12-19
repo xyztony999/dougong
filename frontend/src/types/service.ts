@@ -8,6 +8,7 @@
  *   v1.2 +canViewLogs——admin 恒 true，readonly=未命中应用单元前缀，D-12）。
  * 无分页（D-02 全量返回，total=过滤后条数）；generatedAt=投影生成时刻（数据新旧可辨识）。
  */
+import { translatedRecord } from '@/i18n'
 import type { ServiceActiveState, UnitType } from './enums'
 
 /** 列表条目（list items；不含 description——单点 detail 承载，载荷考虑） */
@@ -72,7 +73,7 @@ export interface ServiceUnitFailResult {
  * 001/002/004/005=「参数非法」兜底（正常 UI 由控件与权威布尔约束不可达）；
  * 003/006/007/008 为行为分支文案（SVC_007 Modal / SVC_008 页面横幅在其处理路径引用）。
  */
-export const SVC_ERROR_TEXT: Readonly<Record<string, string>> = {
+export const SVC_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   SVC_001: '参数非法',
   SVC_002: '参数非法',
   SVC_003: '该服务已不存在（可能已被卸载）',
@@ -81,7 +82,7 @@ export const SVC_ERROR_TEXT: Readonly<Record<string, string>> = {
   SVC_006: '操作仍在执行，请稍后刷新列表确认结果',
   SVC_007: '操作失败',
   SVC_008: 'systemd 不可用，无法获取服务列表'
-}
+})
 
 /** ---- 服务日志（v0.7 C3，api 4.1.4 GET /services/unit/logs） ---- */
 

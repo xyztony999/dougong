@@ -12,6 +12,7 @@
  */
 import { computed } from 'vue'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
+import { t } from '@/i18n'
 import type { DbToolTaskItem } from '@/types/dbtool'
 import type { DbToolTaskStatus, DbToolType } from '@/types/enums'
 import { useDbtoolStore } from '@/stores/dbtool'
@@ -31,9 +32,9 @@ const store = useDbtoolStore()
 /** 安装成功放行提示（v1.2，PageSpec 4.1/4.3）：install succeeded 且工具档案 autoCreated=true
  * （终态跃迁重拉 dbtoolList 后 findByType 取最新投影）；既有面板域块形态不渲染 */
 const installReadyText = computed(() => {
-  const t = store.currentTask
-  if (t === null) return null
-  return installReadyAlertText(t, store.findByType(t.toolType), window.location.hostname)
+  const task = store.currentTask
+  if (task === null) return null
+  return installReadyAlertText(task, store.findByType(task.toolType), window.location.hostname)
 })
 
 /** 失败原因引导（v1.2，api D-22 reason 细分）：端口占用→释放端口后重试；
@@ -51,7 +52,7 @@ function onFilterStatus(v: string | null): void {
 
 <template>
   <n-drawer v-model:show="show" :width="760" placement="right">
-    <n-drawer-content closable title="工具部署任务">
+    <n-drawer-content closable :title="t('工具部署任务')">
       <!-- 筛选区（api task/list 真实参数 toolType/status，含「全部」=clearable） -->
       <div class="filters">
         <n-select
@@ -59,7 +60,7 @@ function onFilterStatus(v: string | null): void {
           clearable
           :value="store.taskFilter.toolType"
           :options="toolTypeOptions"
-          placeholder="全部工具"
+          :placeholder="t('全部工具')"
           @update:value="onFilterToolType"
         />
         <n-select
@@ -67,10 +68,10 @@ function onFilterStatus(v: string | null): void {
           clearable
           :value="store.taskFilter.status"
           :options="statusOptions"
-          placeholder="全部状态"
+          :placeholder="t('全部状态')"
           @update:value="onFilterStatus"
         />
-        <n-button size="small" :loading="store.tasksLoading" @click="store.loadTasks(1)">刷新</n-button>
+        <n-button size="small" :loading="store.tasksLoading" @click="store.loadTasks(1)">{{ t('刷新') }}</n-button>
       </div>
 
       <!-- 在途提示（手动刷新口径，PageSpec 4.2） -->
@@ -80,7 +81,7 @@ function onFilterStatus(v: string | null): void {
         :show-icon="true"
         style="margin-bottom: 10px"
       >
-        有任务进行中，手动刷新查看进度（详情区每 5 秒自动刷新，直到任务结束）。
+        {{ t('有任务进行中，手动刷新查看进度（详情区每 5 秒自动刷新，直到任务结束）。') }}
       </n-alert>
 
       <n-data-table
@@ -92,12 +93,12 @@ function onFilterStatus(v: string | null): void {
         :max-height="240"
       >
         <template #empty>
-          <n-empty description="暂无工具部署任务" size="small" />
+          <n-empty :description="t('暂无工具部署任务')" size="small" />
         </template>
       </n-data-table>
 
       <!-- 详情区 -->
-      <n-divider>任务详情</n-divider>
+      <n-divider>{{ t('任务详情') }}</n-divider>
       <template v-if="store.currentTask !== null">
         <!-- 安装成功放行提示（v1.2：install succeeded 且 autoCreated=true，详情区顶部；
              readonly 同等呈现——纯信息无操作；outputTail 内后端放行提示文本如实呈现 D-19⑦） -->
@@ -105,12 +106,12 @@ function onFilterStatus(v: string | null): void {
           {{ installReadyText }}
         </n-alert>
         <n-descriptions label-placement="left" :column="2" size="small" bordered>
-          <n-descriptions-item label="任务">
+          <n-descriptions-item :label="t('任务')">
             #{{ store.currentTask.id }}
             {{ dictItem(DB_TOOL_TYPE, store.currentTask.toolType).label }}
             {{ dictItem(DB_TOOL_TASK_ACTION, store.currentTask.action).label }}
           </n-descriptions-item>
-          <n-descriptions-item label="状态">
+          <n-descriptions-item :label="t('状态')">
             <n-tag
               :type="dictItem(DB_TOOL_TASK_STATUS, store.currentTask.status).tag"
               size="small"
@@ -124,17 +125,17 @@ function onFilterStatus(v: string | null): void {
               style="margin-left: 8px"
             />
           </n-descriptions-item>
-          <n-descriptions-item label="实例">
+          <n-descriptions-item :label="t('实例')">
             {{ store.currentTask.instanceId ?? '—' }}
           </n-descriptions-item>
-          <n-descriptions-item label="发起者">{{ store.currentTask.requestedBy }}</n-descriptions-item>
-          <n-descriptions-item label="发起时间">
+          <n-descriptions-item :label="t('发起者')">{{ store.currentTask.requestedBy }}</n-descriptions-item>
+          <n-descriptions-item :label="t('发起时间')">
             {{ formatDateTime(store.currentTask.createdAt) }}
           </n-descriptions-item>
-          <n-descriptions-item label="开始时间">
+          <n-descriptions-item :label="t('开始时间')">
             {{ formatDateTime(store.currentTask.startedAt) }}
           </n-descriptions-item>
-          <n-descriptions-item label="结束时间">
+          <n-descriptions-item :label="t('结束时间')">
             {{ formatDateTime(store.currentTask.finishedAt) }}
           </n-descriptions-item>
         </n-descriptions>
@@ -147,26 +148,26 @@ function onFilterStatus(v: string | null): void {
         >
           {{ store.currentTask.error }}
           <div v-if="failureGuide === 'release-port'" class="error-guide">
-            请释放端口后重试。
+            {{ t('请释放端口后重试。') }}
           </div>
           <div v-if="failureGuide === 'site-landing'" class="error-guide">
-            请到站点管理调整域名配置后重试——
-            <router-link to="/sites">前往站点管理</router-link>
+            {{ t('请到站点管理调整域名配置后重试——') }}
+            <router-link to="/sites">{{ t('前往站点管理') }}</router-link>
           </div>
         </n-alert>
-        <div class="tail-head">运行日志（最近 200 行，用于排查问题）</div>
-        <pre class="tail">{{ store.currentTask.outputTail || '（暂无输出）' }}</pre>
+        <div class="tail-head">{{ t('运行日志（最近 200 行，用于排查问题）') }}</div>
+        <pre class="tail">{{ store.currentTask.outputTail || t('（暂无输出）') }}</pre>
         <div class="detail-actions">
           <n-button
             size="small"
             :loading="store.detailLoading"
             @click="store.currentTask && store.loadTaskDetail(store.currentTask.id)"
           >
-            刷新详情
+            {{ t('刷新详情') }}
           </n-button>
         </div>
       </template>
-      <n-empty v-else description="从上方任务列表点击 ID 查看" size="small" />
+      <n-empty v-else :description="t('从上方任务列表点击 ID 查看')" size="small" />
     </n-drawer-content>
   </n-drawer>
 </template>
