@@ -228,19 +228,20 @@ describe('HTTPS 待重启三处呈现（A-P3/F6：页面级横幅 + 卡顶警示
   })
 })
 
-describe('后端路由注册（跨层契约，api-panel-core.md v3.4 §3.3：两接口均落在 admin+CSRF 变更组）', () => {
+describe('后端路由注册（跨层契约，api-panel-core.md v3.4 §3.3 + v2.12：两接口均落在 CSRF + panel.cert 变更组）', () => {
   const routes = backendRoutes('panel')
   const routesSource = readFileSync(path.join(BACKEND_API, 'panel', 'routes.go'), 'utf8')
 
-  it('POST /panel/cert/deploy 已注册，certDeployToPanel 调用的正是它（write 组）', () => {
+  it('POST /panel/cert/deploy 已注册，certDeployToPanel 调用的正是它（CSRF + panel.cert 组）', () => {
     expect(routes.has('/panel/cert/deploy'), '后端没有注册 /panel/cert/deploy').toBe(true)
     expect(bodyOf(panelApiSource, 'certDeployToPanel')).toContain("'/panel/cert/deploy'")
-    expect(routesSource).toContain('write.POST("/cert/deploy", m.h.CertDeploy)')
+    expect(routesSource).toContain('cert := sess.Group("", middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermPanelCert))')
+    expect(routesSource).toContain('cert.POST("/cert/deploy", m.h.CertDeploy)')
   })
 
-  it('POST /panel/cert/detach 已注册，certDetach 调用的正是它（write 组）', () => {
+  it('POST /panel/cert/detach 已注册，certDetach 调用的正是它（CSRF + panel.cert 组）', () => {
     expect(routes.has('/panel/cert/detach'), '后端没有注册 /panel/cert/detach').toBe(true)
     expect(bodyOf(panelApiSource, 'certDetach')).toContain("'/panel/cert/detach'")
-    expect(routesSource).toContain('write.POST("/cert/detach", m.h.CertDetach)')
+    expect(routesSource).toContain('cert.POST("/cert/detach", m.h.CertDetach)')
   })
 })

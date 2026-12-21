@@ -11,6 +11,9 @@
  * v0.7.1（PageSpec v1.8 4.2.10）：第五页签「包与扩展」（仅 profile.packageSupported
  * 时渲染——Linux 上的 PHP-FPM / Python / Node）承载于 EnvPackagePane；任务 Drawer
  * 增「环境任务 / 包任务」类型切换，「已有任务进行中」按 ENV_003 的 taskScope 分流文案。
+ * v1.9（PageSpec v1.9 4.2.11；api v1.11 D-33~D-36）：php_fpm 新增第六页签「PHP 版本」
+ * （EnvPhpVersionsPane）；已装版本 ≥2 时「常用配置 / 配置文件 / 包与扩展」页签顶部与
+ * 头部呈现版本切换器（phpVersion 寻址，「版本」「PHP 版本」两页签不受影响）。
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -52,7 +55,9 @@ import {
   switchRelationNote
 } from './envMeta'
 import EnvLogo from './EnvLogo.vue'
+import ConfigHistoryDrawer from './components/ConfigHistoryDrawer.vue'
 import EnvPackagePane from './components/EnvPackagePane.vue'
+import EnvPhpVersionsPane from './components/EnvPhpVersionsPane.vue'
 import EnvTaskDrawer from './components/EnvTaskDrawer.vue'
 import { envTaskColumns, envTypeOptions, statusOptions } from './taskColumns'
 
@@ -71,10 +76,47 @@ const envType = computed<EnvType | null>(() => {
 const profile = ref<EnvProfileData | null>(null)
 const loading = ref(false)
 const loadError = ref(false)
-const tab = ref<'service' | 'settings' | 'files' | 'versions' | 'packages'>('service')
+const tab = ref<'service' | 'settings' | 'files' | 'versions' | 'packages' | 'php-versions'>('service')
 
 const item = computed<EnvItem | null>(() => profile.value?.item ?? null)
 const hasService = computed(() => profile.value?.hasService === true)
+
+/** ---- v1.9 PHP 多版本切换器（php_fpm 且已装 ≥2 时渲染；缺省=默认版本） ---- */
+
+const selectedPhpVersion = ref<string | null>(null)
+
+/** 当前请求寻址的 phpVersion（仅 php_fpm 多版本〔已装 ≥2〕时显式传；缺省=服务端默认版本，单版本保持既有行为） */
+function phpVersionParam(): string | undefined {
+  if (envType.value !== 'php_fpm') return undefined
+  if (installedPhpVersions.value.length < 2) return undefined
+  return selectedPhpVersion.value !== null && selectedPhpVersion.value !== ''
+    ? selectedPhpVersion.value
+    : undefined
+}
+
+const installedPhpVersions = computed(() => {
+  const list = (profile.value?.phpVersions ?? []).filter((v) => v.installed)
+  return [...list].sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }))
+})
+
+const versionSwitcherVisible = computed(
+  () => envType.value === 'php_fpm' && installedPhpVersions.value.length >= 2
+)
+
+const phpVersionOptions = computed(() =>
+  installedPhpVersions.value.map((v) => ({
+    label: v.default ? t('{version}（默认）', { version: v.version }) : v.version,
+    value: v.version
+  }))
+)
+
+async function onPhpVersionChange(value: string | null): Promise<void> {
+  if (value === selectedPhpVersion.value) return
+  selectedPhpVersion.value = value ?? null
+  clearApplyAlert()
+  await loadProfile()
+  if (tab.value === 'files') await loadFile()
+}
 
 /** ---- 常用配置（行式表单；只提交改动过的项） ---- */
 
@@ -108,6 +150,13 @@ const selectedFile = computed(
 const fileTooLarge = computed(() => selectedFile.value?.tooLarge === true)
 
 const dockerConfirmShow = ref(false)
+
+/** ---- v1.10 配置历史回看（4.2.6a；两角色只读可用） ---- */
+const historyShow = ref(false)
+/** 保存成功后递增，抽屉打开时重拉清单 */
+const historyReloadTick = ref(0)
+/** 保存响应 historyRecorded=false 时的提示行（不影响已保存的配置；下次保存/切换环境重置） */
+const historyNotice = ref(false)
 
 /** ---- 版本 ---- */
 
@@ -148,7 +197,7 @@ async function onApplyRestart(): Promise<void> {
   if (envType.value === null) return
   applyRestarting.value = true
   try {
-    await envServiceOp('restart', envType.value)
+    await envServiceOp('restart', envType.value, phpVersionParam())
     message.success(t('已执行'))
     applyAlert.value = null
     await loadProfile()
@@ -186,13 +235,28 @@ async function loadProfile(): Promise<void> {
   loading.value = true
   loadError.value = false
   try {
-    profile.value = await envProfile(envType.value)
+    const data = await envProfile(envType.value, phpVersionParam())
+    profile.value = data
+    // v1.11：php_fpm 落定当前查看的 PHP 版本（缺省/已卸载则回落解析到的版本或默认版本）
+    if (envType.value === 'php_fpm') {
+      const installed = data.phpVersions.filter((v) => v.installed).map((v) => v.version)
+      if (
+        selectedPhpVersion.value === null ||
+        !installed.includes(selectedPhpVersion.value)
+      ) {
+        selectedPhpVersion.value =
+          data.phpVersion ?? data.defaultPhpVersion ?? installed[0] ?? null
+      }
+    } else {
+      selectedPhpVersion.value = null
+    }
     if (isRuntimeEnv(envType.value) || !hasService.value) {
       if (tab.value === 'service') tab.value = (profile.value.settings.length > 0 ? 'settings' : 'versions')
     }
     // 停在「包与扩展」而该环境不再提供包管理（如换到非 Linux 构建）→ 回到「版本」，
     // 不让页签组停在一个已不存在的页签上
     if (tab.value === 'packages' && profile.value.packageSupported !== true) tab.value = 'versions'
+    if (tab.value === 'php-versions' && envType.value !== 'php_fpm') tab.value = 'versions'
   } catch {
     loadError.value = true
   } finally {
@@ -216,7 +280,7 @@ async function loadFile(): Promise<void> {
   }
   fileLoading.value = true
   try {
-    const data = await envConfigFile(envType.value, fileId.value)
+    const data = await envConfigFile(envType.value, fileId.value, phpVersionParam())
     fileContent.value = data.content
     filePath.value = data.path
   } catch {
@@ -255,9 +319,12 @@ watch(tab, (t) => {
 watch(envType, (t, old) => {
   if (t !== null && t !== old) {
     clearApplyAlert()
+    historyNotice.value = false
+    historyShow.value = false
     versions.value = []
     versionsMeta.value = null
     fileId.value = ''
+    selectedPhpVersion.value = null
     tab.value = 'service'
     void loadProfile()
   }
@@ -308,7 +375,7 @@ async function onServiceOp(op: EnvServiceOp): Promise<void> {
   if (envType.value === null) return
   serviceBusy.value = op
   try {
-    await envServiceOp(op, envType.value)
+    await envServiceOp(op, envType.value, phpVersionParam())
     message.success(t('已执行'))
     await loadProfile()
   } catch (e) {
@@ -325,8 +392,10 @@ async function onSaveSettings(): Promise<void> {
   if (Object.keys(values).length === 0) return
   savingSettings.value = true
   try {
-    const res = await envSaveSettings(envType.value, values)
+    const res = await envSaveSettings(envType.value, values, phpVersionParam())
     handleApplyResult(res.apply)
+    historyNotice.value = res.historyRecorded === false
+    if (historyShow.value) historyReloadTick.value += 1
     await loadProfile() // 当前值以服务端回读为准，脏检查基线随之重置
   } catch (e) {
     handleEnvError(e)
@@ -356,8 +425,15 @@ async function doSaveFile(): Promise<void> {
   if (envType.value === null || fileId.value === '') return
   savingFile.value = true
   try {
-    const res = await envSaveConfigFile(envType.value, fileId.value, fileContent.value)
+    const res = await envSaveConfigFile(
+      envType.value,
+      fileId.value,
+      fileContent.value,
+      phpVersionParam()
+    )
     handleApplyResult(res.apply)
+    historyNotice.value = res.historyRecorded === false
+    if (historyShow.value) historyReloadTick.value += 1
     await loadProfile()
   } catch (e) {
     handleEnvError(e)
@@ -391,6 +467,12 @@ function openTaskDrawer(kind: 'env' | 'package', taskId?: number): void {
 /** 「包与扩展」页签的任务引导（ENV_011 → 包任务；ENV_003 按作用域） */
 function onPackageViewTask(taskId: number, kind: 'env' | 'package'): void {
   openTaskDrawer(kind, taskId)
+}
+
+/** PHP 版本任务终态 / 发起后：重拉设置页 profile 与环境全景（默认版本与已装版本集合） */
+function onPhpVersionsChanged(): void {
+  void loadProfile()
+  void store.loadList()
 }
 
 async function onInstall(version?: string): Promise<void> {
@@ -581,6 +663,15 @@ onUnmounted(() => {
               <span v-else class="chip">{{ t('状态未知') }}</span>
             </div>
           </div>
+          <div v-if="versionSwitcherVisible" class="ver-switch ver-switch--head">
+            <n-select
+              size="small"
+              :value="selectedPhpVersion"
+              :options="phpVersionOptions"
+              style="width: 140px"
+              @update:value="onPhpVersionChange"
+            />
+          </div>
           <div v-if="authStore.isAdmin" class="hero-actions">
             <template v-if="hasService && item.installed === true">
               <n-button-group size="small">
@@ -653,6 +744,16 @@ onUnmounted(() => {
           </n-tab-pane>
 
           <n-tab-pane v-if="(profile?.settings.length ?? 0) > 0" name="settings" :tab="t('常用配置')">
+            <div v-if="versionSwitcherVisible" class="ver-switch-bar">
+              <span class="ver-switch-label">{{ t('当前查看的 PHP 版本') }}</span>
+              <n-select
+                size="small"
+                :value="selectedPhpVersion"
+                :options="phpVersionOptions"
+                style="width: 140px"
+                @update:value="onPhpVersionChange"
+              />
+            </div>
             <!-- 保存生效失败警示条（与「配置文件」页签共用同一状态；只读无保存入口不可达） -->
             <n-alert v-if="applyAlert !== null" type="error" class="apply-alert" :title="applyAlert.title">
               <div v-if="applyAlert.reason" class="apply-reason">{{ applyAlert.reason }}</div>
@@ -666,6 +767,9 @@ onUnmounted(() => {
                 <n-button size="small" @click="clearApplyAlert">{{ t('稍后处理') }}</n-button>
               </div>
             </n-alert>
+            <div v-if="historyNotice" class="history-notice">
+              {{ t('本次保存的历史快照未留存（不影响已保存的配置）') }}
+            </div>
             <n-alert v-if="item.installed !== true" type="info" :closable="false">
               {{ t('安装后可改这些常用项。') }}
             </n-alert>
@@ -719,6 +823,16 @@ onUnmounted(() => {
           </n-tab-pane>
 
           <n-tab-pane v-if="(profile?.configFiles.length ?? 0) > 0" name="files" :tab="t('配置文件')">
+            <div v-if="versionSwitcherVisible" class="ver-switch-bar">
+              <span class="ver-switch-label">{{ t('当前查看的 PHP 版本') }}</span>
+              <n-select
+                size="small"
+                :value="selectedPhpVersion"
+                :options="phpVersionOptions"
+                style="width: 140px"
+                @update:value="onPhpVersionChange"
+              />
+            </div>
             <n-alert v-if="applyAlert !== null" type="error" class="apply-alert" :title="applyAlert.title">
               <div v-if="applyAlert.reason" class="apply-reason">{{ applyAlert.reason }}</div>
               <div class="apply-actions">
@@ -731,6 +845,9 @@ onUnmounted(() => {
                 <n-button size="small" @click="clearApplyAlert">{{ t('稍后处理') }}</n-button>
               </div>
             </n-alert>
+            <div v-if="historyNotice" class="history-notice">
+              {{ t('本次保存的历史快照未留存（不影响已保存的配置）') }}
+            </div>
             <n-alert
               v-if="fileTooLarge"
               type="warning"
@@ -757,6 +874,14 @@ onUnmounted(() => {
                   @click="requestSaveFile"
                 >
                   {{ t('保存文件') }}
+                </n-button>
+                <!-- v1.10：历史版本（两角色只读可用；文件不存在时禁用） -->
+                <n-button
+                  size="small"
+                  :disabled="fileId === '' || selectedFile?.exists !== true"
+                  @click="historyShow = true"
+                >
+                  {{ t('历史版本') }}
                 </n-button>
               </div>
               <n-spin :show="fileLoading">
@@ -835,20 +960,57 @@ onUnmounted(() => {
             :tab="t('包与扩展')"
             display-directive="show:lazy"
           >
+            <div v-if="versionSwitcherVisible" class="ver-switch-bar">
+              <span class="ver-switch-label">{{ t('当前查看的 PHP 版本') }}</span>
+              <n-select
+                size="small"
+                :value="selectedPhpVersion"
+                :options="phpVersionOptions"
+                style="width: 140px"
+                @update:value="onPhpVersionChange"
+              />
+            </div>
             <env-package-pane
               :key="envType"
               :env-type="envType"
               :installed="item.installed"
               :service-running="item.serviceRunning"
               :restarting="serviceBusy === 'restart'"
+              :php-version="envType === 'php_fpm' ? selectedPhpVersion : null"
               @view-task="onPackageViewTask"
               @open-history="openTaskDrawer('package')"
               @restart-service="onServiceOp('restart')"
             />
           </n-tab-pane>
+
+          <!-- PHP 版本（v1.9 4.2.11）：仅 php_fpm 渲染；不抢默认、不参与多版本切换器 -->
+          <n-tab-pane
+            v-if="envType === 'php_fpm'"
+            name="php-versions"
+            :tab="t('PHP 版本')"
+            display-directive="show:lazy"
+          >
+            <env-php-versions-pane
+              :key="envType"
+              @view-task="(id: number) => openTaskDrawer('env', id)"
+              @changed="onPhpVersionsChanged"
+            />
+          </n-tab-pane>
         </n-tabs>
       </template>
     </n-spin>
+
+    <!-- 配置历史版本抽屉（v1.10 4.2.6a；两角色只读可用；无恢复/导出/下载按钮） -->
+    <config-history-drawer
+      v-if="envType !== null"
+      v-model:show="historyShow"
+      :env-type="envType"
+      :file-id="fileId"
+      :file-label="selectedFile?.label ?? fileId"
+      :php-version="phpVersionParam() ?? null"
+      :current-content="fileContent"
+      :reload-tick="historyReloadTick"
+    />
 
     <env-task-drawer
       v-model:show="drawerShow"
@@ -1043,6 +1205,19 @@ onUnmounted(() => {
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
+}
+.ver-switch--head {
+  flex: none;
+}
+.ver-switch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ver-switch-label {
+  font-size: 12px;
+  color: var(--dg-text-3);
 }
 .autostart {
   display: inline-flex;
@@ -1263,5 +1438,11 @@ onUnmounted(() => {
   .sheet-control {
     justify-content: flex-start;
   }
+}
+.history-notice {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dg-text-3);
+  margin-bottom: 8px;
 }
 </style>

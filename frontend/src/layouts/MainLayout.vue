@@ -34,6 +34,7 @@ import {
   PeopleOutline,
   PersonCircleOutline,
   PersonOutline,
+  PieChartOutline,
   PowerOutline,
   PulseOutline,
   ServerOutline,
@@ -108,6 +109,8 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   files: FolderOutline,
   folder: FolderOutline,
   trash: TrashOutline,
+  // v0.8.1 B3 磁盘配额菜单项（/files/quota；后端菜单登记 icon 键为 quota，未命中兜底 AppsOutline）
+  quota: PieChartOutline,
   // site-mgmt 菜单项（后端模块 todo：「网站管理」globe /「SSL 证书」lock 预置映射，同上兜底口径）
   globe: GlobeOutline,
   lock: LockClosedOutline,
@@ -138,7 +141,10 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   // db-tools 菜单项（main.go 登记 icon=dbtool；两角色下发——ADR-018 目录/任务可看，
   // 工具访问整体 admin 专属 ⚠️A10：readonly 操作面不渲染+工具路径 gating 不可达）
   dbtool: ConstructOutline,
-  k8s: ServerOutline
+  k8s: ServerOutline,
+  // v0.8.1 B4 角色管理菜单项（/roles；icon 键 role/roles 兜底映射，未命中仍兜底 AppsOutline）
+  role: ShieldCheckmarkOutline,
+  roles: ShieldCheckmarkOutline
 }
 
 function resolveIcon(name: string): Component {

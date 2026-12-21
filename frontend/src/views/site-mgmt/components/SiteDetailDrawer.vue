@@ -24,30 +24,81 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
-import type { DataTableColumns, FormInst, FormRules } from 'naive-ui'
+import type { DataTableColumns, FormInst, FormRules, SelectOption } from 'naive-ui'
 import {
   logTail,
+  phpPoolsList,
   proxyUpdate,
   siteDetail as fetchSiteDetail,
   siteDisable,
   siteEnable,
+  sitePhpSwitch,
   siteSecurityHeaders,
+  siteTls,
   siteUpdate
 } from '@/api/site'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
-import { CERT_STATUS, SITE_ENABLED, SITE_ORIGIN, dictItem } from '@/types/enums'
-import type { SiteLogType } from '@/types/enums'
-import type { LogTailData, SiteBlock, SiteDetail, SiteRollbackData } from '@/types/site'
+import { useSitesStore } from '@/stores/site'
+import {
+  CERT_STATUS,
+  SITE_ENABLED,
+  SITE_ORIGIN,
+  TLS_CIPHER_PRESET,
+  TLS_PROTOCOL,
+  WEB_SERVER,
+  dictItem
+} from '@/types/enums'
+import type { SiteLogType, TlsCipherPreset, TlsProtocol, WebServer } from '@/types/enums'
+import type {
+  LogTailData,
+  PhpPoolItem,
+  PhpVersionOption,
+  SiteBlock,
+  SiteDetail,
+  SiteRollbackData,
+  SiteSecurityHeaderItem,
+  TlsState
+} from '@/types/site'
 import {
   applyToggleResult,
   currentBlockOf,
+  hasCapability,
   isSiteRollbackData,
-  securityHeadersState,
-  securityHeadersToast
+  sitePhpText,
+  siteWebServerOf,
+  sortPhpVersions,
+  webServerCapabilities,
+  webServersOrFallback
 } from '@/types/site'
 import { t } from '@/i18n'
 import { siteActionError } from '../errors'
+import {
+  TLS_PROTOCOL_ORDER,
+  buildTlsRequest,
+  cipherPresetHint,
+  cipherPresetText,
+  emptyTlsFormErrors,
+  hasTlsFormErrors,
+  ocspPrereqText,
+  orderedTlsProtocols,
+  securityHeaderControl,
+  securityHeaderFieldErrors,
+  securityHeaderFormFromDetail,
+  securityHeaderItemsOf,
+  securityHeaderLabel,
+  securityHeaderOptions,
+  securityHeaderPayload,
+  securityHeadersSaveToast,
+  tlsFieldErrors,
+  tlsFormFromState,
+  tlsProtocolsSourceHint,
+  validateSecurityHeaderRows,
+  validateTlsForm,
+  type SecurityHeaderFormRow,
+  type TlsFormErrors,
+  type TlsFormState
+} from '../webServerMeta'
 import RollbackDiffModal from './RollbackDiffModal.vue'
 
 const props = defineProps<{
@@ -68,11 +119,28 @@ const show = defineModel<boolean>('show', { default: false })
 
 const router = useRouter()
 const authStore = useAuthStore()
+const sitesStore = useSitesStore()
 const message = useMessage()
 const dialog = useDialog()
 
 const detail = ref<SiteDetail | null>(null)
 const detailLoading = ref(false)
+
+/** ---- v3.6 多 Web 服务器能力矩阵（后端探测结果以服务端下发为准；旧后端兜底 nginx） ---- */
+const backendList = computed(() =>
+  webServersOrFallback(sitesStore.webServers, sitesStore.nginxAvailable)
+)
+const webServer = computed<WebServer>(() =>
+  detail.value === null ? 'nginx' : siteWebServerOf(detail.value)
+)
+const caps = computed(() => webServerCapabilities(backendList.value, webServer.value))
+const isNginx = computed(() => webServer.value === 'nginx')
+const canBasicEdit = computed(
+  () => authStore.isAdmin && isNginx.value && hasCapability(caps.value, 'basic_edit')
+)
+const canProxyEdit = computed(
+  () => authStore.isAdmin && detail.value !== null && detail.value.proxy !== null && hasCapability(caps.value, 'proxy_update')
+)
 /** SITE_002 站点不存在（面板外改动） */
 const detailNotFound = ref(false)
 /**
@@ -94,6 +162,9 @@ async function loadDetail(): Promise<void> {
     // 迟到响应按 siteId 比对丢弃（不写入已切换/关闭的 Drawer）
     if (!show.value || currentSiteId.value !== siteId) return
     detail.value = data
+    selectedTargetKey.value = null
+    initSecurityForms(data)
+    if (authStore.isAdmin) void loadPoolOptions()
     // operList「日志」便捷入口：定位日志 Card（PageSpec 4.1）——一次性滚动锚点
     if (scrollLogOnce) {
       scrollLogOnce = false
@@ -298,34 +369,366 @@ function goSource(): void {
   void router.push(`/sites/${encodeURIComponent(currentSiteId.value)}/source`)
 }
 
-/** ---- 安全响应头 Card（v1.4 D-27；作用于当前所选 server 块） ---- */
+/** ---- 安全响应头 Card（v3.6 D-33 逐项自定义；作用于当前所选 server 块，仅 nginx） ---- */
 
 const shToggling = ref(false)
-/** SITE_015：站点未启用 HTTPS（内联提示；开关受控于 detail 未变更=自动回弹） */
+/** SITE_015：站点未启用 HTTPS（内联提示；HSTS 开关回弹） */
 const shNotHttps = ref(false)
+const shRows = ref<SecurityHeaderFormRow[]>([])
+const shErrors = ref<Record<string, string>>({})
+const shGeneralError = ref('')
 
-const shState = computed(() =>
-  detail.value !== null ? securityHeadersState(detail.value.securityHeaders) : null
+/** 当前站点是否已启用 HTTPS（以 detail.tls 是否为对象判断；非 nginx 恒为 false） */
+const httpsEnabled = computed(() => {
+  const d = detail.value
+  if (d === null || !isNginx.value) return false
+  return d.tls !== null && typeof d.tls === 'object' && d.tls.https === true
+})
+
+/** 只读角色呈现当前真实状态（value=null 显示「—」，不拿默认值冒充已写入） */
+const shReadonlyRows = computed<SiteSecurityHeaderItem[]>(() =>
+  detail.value === null ? [] : securityHeaderItemsOf(detail.value.securityHeaders)
 )
 
-async function onSecurityHeaders(target: boolean): Promise<void> {
-  if (detail.value === null) return
-  const siteId = currentSiteId.value // 作用于当前所选块（边界③：securityHeaders 本就是块级状态）
-  shToggling.value = true
+function initSecurityForms(data: SiteDetail): void {
+  shRows.value = securityHeaderFormFromDetail(data.securityHeaders)
+  shErrors.value = {}
+  shGeneralError.value = ''
   shNotHttps.value = false
+  const tls = data.tls !== null && typeof data.tls === 'object' ? data.tls : null
+  tlsForm.value = tls !== null ? tlsFormFromState(tls) : null
+  tlsErrors.value = emptyTlsFormErrors()
+  tlsNoHttps.value = false
+  ocspError.value = ''
+  tlsGeneralError.value = ''
+}
+
+function shSelectOptions(name: string): SelectOption[] {
+  return securityHeaderOptions(name).map((v) => ({ label: v, value: v }))
+}
+
+function onShToggle(row: SecurityHeaderFormRow, value: boolean): void {
+  if (row.manual) return
+  row.enabled = value
+}
+
+async function onSecurityHeaders(): Promise<void> {
+  if (detail.value === null || !isNginx.value) return
+  const siteId = currentSiteId.value // 作用于当前所选块（边界③：securityHeaders 本就是块级状态）
+  shNotHttps.value = false
+  shGeneralError.value = ''
+  const checked = validateSecurityHeaderRows(shRows.value)
+  shErrors.value = checked.rows
+  if (Object.keys(checked.rows).length > 0) return
+  shToggling.value = true
   try {
-    const data = await siteSecurityHeaders(siteId, target)
-    message.success(securityHeadersToast(data.enabled, data.applied, data.removed, data.kept))
+    const data = await siteSecurityHeaders(siteId, securityHeaderPayload(shRows.value))
+    message.success(securityHeadersSaveToast(data))
     emit('list-changed')
-    await loadDetail() // 状态读时推导（D-27）——以重读详情为准
+    await loadDetail() // 状态读时推导（D-33）——以重读详情为准
   } catch (e) {
     if (e instanceof ApiError && e.is('SITE_015')) {
       shNotHttps.value = true
+      const hsts = shRows.value.find((r) => r.name === 'Strict-Transport-Security')
+      if (hsts !== undefined) hsts.enabled = false
+      return
+    }
+    if (e instanceof ApiError && e.is('AUTH_012')) {
+      const fe = securityHeaderFieldErrors(e.data, shRows.value)
+      shErrors.value = fe.rows
+      if (fe.general !== null) shGeneralError.value = fe.general
       return
     }
     handleWriteError(e)
   } finally {
     shToggling.value = false
+  }
+}
+
+/** ---- TLS 与 OCSP Card（v3.6 D-34；仅 nginx 且已启用 HTTPS 可编辑；作用于当前所选 server 块） ---- */
+
+const tlsForm = ref<TlsFormState | null>(null)
+const tlsErrors = ref<TlsFormErrors>(emptyTlsFormErrors())
+const tlsSaving = ref(false)
+const tlsNoHttps = ref(false)
+const ocspError = ref('')
+const tlsGeneralError = ref('')
+
+const tlsRaw = computed<TlsState | null>(() => {
+  const d = detail.value
+  if (d === null || !isNginx.value) return null
+  return d.tls !== null && typeof d.tls === 'object' ? d.tls : null
+})
+
+const tlsCipherOptions = computed<SelectOption[]>(() => {
+  const opts: SelectOption[] = (
+    ['default', 'modern', 'intermediate', 'custom'] as TlsCipherPreset[]
+  ).map((v) => ({
+    label: dictItem(TLS_CIPHER_PRESET, v).label,
+    value: v
+  }))
+  if (tlsRaw.value?.cipherPreset === 'config') {
+    opts.unshift({ label: cipherPresetText('config'), value: 'config' })
+  }
+  return opts
+})
+
+const tlsSaveDisabled = computed(
+  () =>
+    tlsSaving.value ||
+    tlsForm.value === null ||
+    tlsForm.value.protocols.length === 0
+)
+
+function protocolChecked(p: TlsProtocol): boolean {
+  return tlsForm.value !== null && tlsForm.value.protocols.includes(p)
+}
+
+function onProtocolToggle(p: TlsProtocol, checked: boolean): void {
+  if (tlsForm.value === null || !authStore.isAdmin) return
+  const set = new Set<TlsProtocol>(tlsForm.value.protocols)
+  if (checked) set.add(p)
+  else set.delete(p)
+  tlsForm.value.protocols = TLS_PROTOCOL_ORDER.filter((x) => set.has(x))
+  tlsErrors.value.protocols = null
+}
+
+function onCipherPresetChange(value: TlsCipherPreset | 'config'): void {
+  if (tlsForm.value === null) return
+  tlsForm.value.cipherPreset = value
+  tlsErrors.value.cipherPreset = null
+  if (value !== 'custom') tlsErrors.value.cipherString = null
+}
+
+function onOcspToggle(value: boolean): void {
+  if (tlsForm.value === null || !authStore.isAdmin) return
+  tlsForm.value.ocspStapling = value
+  ocspError.value = ''
+}
+
+const ocspSummaryText = computed(() => {
+  const tls = tlsRaw.value
+  if (tls === null) return ''
+  const o = tls.ocspStapling
+  const parts: string[] = []
+  parts.push(o.enabled ? t('OCSP 装订已开启') : t('OCSP 装订未开启'))
+  parts.push(o.verify ? t('verify 已开启') : t('verify 未开启'))
+  parts.push(
+    o.trustedCertificate !== null && o.trustedCertificate !== ''
+      ? t('trusted_certificate：{path}', { path: o.trustedCertificate })
+      : t('trusted_certificate：未设置')
+  )
+  parts.push(o.resolverConfigured ? t('resolver：已配置') : t('resolver：未配置'))
+  return parts.join(' · ')
+})
+
+const readonlyTlsProtocolsText = computed(() => {
+  const tls = tlsRaw.value
+  if (tls === null) return '—'
+  const list = orderedTlsProtocols(tls.protocols)
+  if (list.length === 0) return '—'
+  return list.map((p) => dictItem(TLS_PROTOCOL, p).label).join(t('、'))
+})
+
+const readonlyCipherText = computed(() => {
+  const tls = tlsRaw.value
+  if (tls === null) return '—'
+  if (tls.cipherPreset === 'custom' || tls.cipherPreset === 'config') {
+    const raw = tls.cipherString !== null && tls.cipherString !== '' ? tls.cipherString : ''
+    const presetLabel = cipherPresetText(tls.cipherPreset)
+    return raw !== '' ? `${presetLabel}（${raw}）` : presetLabel
+  }
+  return cipherPresetText(tls.cipherPreset)
+})
+
+async function onSaveTls(): Promise<void> {
+  if (detail.value === null || tlsForm.value === null || !isNginx.value || !authStore.isAdmin) return
+  const siteId = currentSiteId.value
+  tlsNoHttps.value = false
+  ocspError.value = ''
+  tlsGeneralError.value = ''
+  const checked = validateTlsForm(tlsForm.value)
+  tlsErrors.value = checked
+  if (hasTlsFormErrors(checked)) return
+  tlsSaving.value = true
+  try {
+    await siteTls(buildTlsRequest(siteId, tlsForm.value))
+    message.success(t('TLS 与 OCSP 设置已保存并生效'))
+    emit('list-changed')
+    await loadDetail()
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.is('SITE_027')) {
+        tlsNoHttps.value = true
+        return
+      }
+      if (e.is('SITE_028')) {
+        ocspError.value = ocspPrereqText(e.data)
+        if (tlsForm.value !== null) {
+          tlsForm.value.ocspStapling = tlsRaw.value?.ocspStapling.enabled ?? false
+        }
+        return
+      }
+      if (e.is('AUTH_012')) {
+        const fe = tlsFieldErrors(e.data)
+        const any = fe.protocols !== null || fe.cipherPreset !== null || fe.cipherString !== null
+        if (any) {
+          tlsErrors.value = fe
+        } else {
+          tlsGeneralError.value = siteActionError(e)?.text ?? t('参数校验失败')
+        }
+        return
+      }
+    }
+    handleWriteError(e)
+  } finally {
+    tlsSaving.value = false
+  }
+}
+
+/** ---- PHP 版本 Card（v3.5 4.5.1；读时推导 + 切换入口） ---- */
+
+const poolList = ref<PhpPoolItem[]>([])
+const poolVersions = ref<PhpVersionOption[]>([])
+const poolVersionSourceAvailable = ref(true)
+const poolsLoading = ref(false)
+const poolOptionsError = ref('')
+const selectedTargetKey = ref<string | null>(null)
+const phpSwitching = ref(false)
+
+/** PHP 站点判定：phpVersion / phpPool 非空或自定义 / 不一致标记（非 PHP / 非 nginx 站点不渲染 Card） */
+const phpCardVisible = computed(() => {
+  const d = detail.value
+  if (d === null || !isNginx.value) return false
+  return (
+    d.phpVersion !== null ||
+    d.phpPool !== null ||
+    d.phpCustom === true ||
+    d.phpInconsistent === true
+  )
+})
+
+/** PHP 站点切换：phpCustom（非约定形态）不提供一键切换 */
+const phpSwitchAvailable = computed(
+  () =>
+    authStore.isAdmin &&
+    detail.value !== null &&
+    isNginx.value &&
+    detail.value.phpCustom !== true
+)
+
+const phpCurrentText = computed(() =>
+  detail.value === null ? '' : sitePhpText(detail.value.phpVersion, detail.value.phpPool)
+)
+
+/** 目标 PHP 版本 · pool 选项（只列已装版本分组的 pool；默认版本置顶；label=版本 · pool（socket）） */
+const phpPoolOptionItems = computed<Array<{ key: string; label: string; pool: PhpPoolItem }>>(() => {
+  const ordered = sortPhpVersions(poolVersions.value)
+  const out: Array<{ key: string; label: string; pool: PhpPoolItem }> = []
+  for (const v of ordered) {
+    const versionPools = poolList.value.filter((p) => p.phpVersion === v.version)
+    for (const p of versionPools) {
+      out.push({
+        key: `${p.phpVersion}|${p.name}`,
+        label: t('{version} · {pool}（{socket}）', {
+          version: p.phpVersion ?? '',
+          pool: p.name,
+          socket: p.socket
+        }),
+        pool: p
+      })
+    }
+  }
+  return out
+})
+
+const phpPoolOptions = computed(() =>
+  phpPoolOptionItems.value.map((o) => ({ label: o.label, value: o.key }))
+)
+
+const selectedTargetLabel = computed(
+  () => phpPoolOptionItems.value.find((o) => o.key === selectedTargetKey.value)?.label ?? ''
+)
+
+const phpSwitchConfirmText = computed(() => {
+  const d = detail.value
+  if (d === null) return ''
+  return t(
+    '将把该站点（{site}）的 PHP 请求从 {from} 切换到 {to}，并重新加载 nginx；站点会短暂中断。',
+    {
+      site: d.serverNames[0] ?? currentSiteId.value,
+      from: phpCurrentText.value !== '' ? phpCurrentText.value : t('当前配置'),
+      to: selectedTargetLabel.value
+    }
+  )
+})
+
+async function loadPoolOptions(): Promise<void> {
+  poolsLoading.value = true
+  poolOptionsError.value = ''
+  try {
+    const data = await phpPoolsList()
+    poolList.value = data.pools ?? []
+    poolVersions.value = data.phpVersions ?? []
+    poolVersionSourceAvailable.value = data.versionSourceAvailable !== false
+  } catch (e) {
+    poolList.value = []
+    poolVersions.value = []
+    poolVersionSourceAvailable.value = false
+    poolOptionsError.value = e instanceof ApiError ? e.message : t('加载失败')
+  } finally {
+    poolsLoading.value = false
+  }
+}
+
+async function onPhpSwitch(): Promise<void> {
+  if (!authStore.isAdmin || detail.value === null) return
+  const target = phpPoolOptionItems.value.find((o) => o.key === selectedTargetKey.value)
+  if (target === undefined || phpSwitching.value) return
+  const siteId = currentSiteId.value
+  phpSwitching.value = true
+  try {
+    const data = await sitePhpSwitch({
+      siteId,
+      phpVersion: target.pool.phpVersion ?? undefined,
+      pool: target.pool.name
+    })
+    message.success(
+      t('已将站点切换到 PHP {version} · pool {pool}', {
+        version: data.phpVersion,
+        pool: data.pool
+      })
+    )
+    if ((data.warnings ?? []).some((w) => w.kind === 'service_not_running')) {
+      message.warning(
+        t('目标版本 PHP-FPM 服务当前未运行，切换已保存但站点暂不可用；请到环境管理启动该版本服务')
+      )
+    }
+    selectedTargetKey.value = null
+    emit('list-changed')
+    await loadDetail()
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.is('SITE_009') || e.is('SITE_025')) {
+        const info = siteActionError(e)
+        message.error(info !== null ? info.text : e.message)
+        void loadPoolOptions()
+        return
+      }
+      if (e.is('SITE_026')) {
+        message.error(t('该站点没有使用 PHP-FPM，无需切换 PHP 版本'))
+        return
+      }
+      if (e.is('SITE_004')) {
+        handleWriteError(e)
+        emit('list-changed')
+        await loadDetail()
+        return
+      }
+    }
+    handleWriteError(e)
+  } finally {
+    phpSwitching.value = false
   }
 }
 
@@ -402,7 +805,7 @@ const currentBlockIndex = computed(() => {
 const isMultiBlock = computed(() => (detail.value?.blocks.length ?? 0) > 1)
 /** 任一写请求进行中（边界⑤：清单区切换禁用；只读的 detail 重载不禁用——迟到响应按 siteId 丢弃） */
 const writeBusy = computed(
-  () => toggling.value || infoSaving.value || proxySaving.value || shToggling.value
+  () => toggling.value || infoSaving.value || proxySaving.value || shToggling.value || phpSwitching.value || tlsSaving.value
 )
 
 /** 顶部启停确认文案：单块条目沿用「该站点」口径；多块条目明示只作用于当前选中的块 */
@@ -428,6 +831,14 @@ function selectBlock(siteId: string): void {
   editingInfo.value = false
   editingProxy.value = false
   shNotHttps.value = false
+  shRows.value = []
+  shErrors.value = {}
+  shGeneralError.value = ''
+  tlsForm.value = null
+  tlsErrors.value = emptyTlsFormErrors()
+  tlsNoHttps.value = false
+  ocspError.value = ''
+  tlsGeneralError.value = ''
   logData.value = null
   void loadDetail()
   void loadLog()
@@ -447,6 +858,14 @@ watch([show, () => props.siteId], ([open]) => {
     detail.value = null
     detailNotFound.value = false
     shNotHttps.value = false
+    shRows.value = []
+    shErrors.value = {}
+    shGeneralError.value = ''
+    tlsForm.value = null
+    tlsErrors.value = emptyTlsFormErrors()
+    tlsNoHttps.value = false
+    ocspError.value = ''
+    tlsGeneralError.value = ''
     editingInfo.value = false
     editingProxy.value = false
     logData.value = null
@@ -466,13 +885,16 @@ watch([show, () => props.siteId], ([open]) => {
           <span class="drawer-header__title" :title="currentSiteId">
             {{ detail?.serverNames.join(', ') ?? t('站点详情') }}
           </span>
-          <!-- v1.4 来源 tag（两角色；旧版建站并列标注） -->
+          <!-- v1.4 来源 tag（两角色；旧版建站并列标注）+ v3.6 Web 服务器 tag -->
           <template v-if="detail !== null">
             <n-tag :type="dictItem(SITE_ORIGIN, detail.origin).tag" size="small" :bordered="false">
               {{ dictItem(SITE_ORIGIN, detail.origin).label }}
             </n-tag>
             <n-tag v-if="detail.origin === 'panel' && detail.legacy" size="small" :bordered="true">
               {{ t('旧版建站') }}
+            </n-tag>
+            <n-tag :type="dictItem(WEB_SERVER, webServer).tag" size="small" :bordered="false">
+              {{ dictItem(WEB_SERVER, webServer).label }}
             </n-tag>
           </template>
           <!-- admin：开关呈现「当前所选块」的启停（确认弹层 + 响应值回写该块）；readonly 只读 tag -->
@@ -551,11 +973,11 @@ watch([show, () => props.siteId], ([open]) => {
             </div>
           </div>
 
-          <!-- Card 1：基本信息 -->
+          <!-- Card 1：基本信息（v3.6：Apache/Caddy 能力位 basic_edit=false，不提供编辑） -->
           <n-card size="small" :title="t('基本信息')">
             <template #header-extra>
               <n-button
-                v-if="authStore.isAdmin && !editingInfo"
+                v-if="canBasicEdit && !editingInfo"
                 size="tiny"
                 @click="startEditInfo"
               >
@@ -570,6 +992,12 @@ watch([show, () => props.siteId], ([open]) => {
                 {{ detail.listen.join(', ') }}
               </n-descriptions-item>
               <n-descriptions-item :label="t('根目录')">{{ detail.root }}</n-descriptions-item>
+              <n-descriptions-item :label="t('Web 服务器')">
+                <n-tag :type="dictItem(WEB_SERVER, webServer).tag" size="small" :bordered="false">
+                  {{ dictItem(WEB_SERVER, webServer).label }}
+                </n-tag>
+                <span class="muted"> · {{ t('建站后不可修改') }}</span>
+              </n-descriptions-item>
               <n-descriptions-item :label="t('来源文件')">
                 <span class="mono">{{ detail.sourceFile }}</span>
               </n-descriptions-item>
@@ -604,7 +1032,7 @@ watch([show, () => props.siteId], ([open]) => {
           <n-card size="small" :title="t('反向代理')">
             <template #header-extra>
               <n-button
-                v-if="authStore.isAdmin && detail.proxy !== null && !editingProxy"
+                v-if="canProxyEdit && !editingProxy"
                 size="tiny"
                 @click="startEditProxy"
               >
@@ -706,53 +1134,320 @@ watch([show, () => props.siteId], ([open]) => {
             </n-alert>
           </n-card>
 
-          <!-- Card 4：安全响应头（v1.4 D-27；admin 开关，readonly 只读 tag） -->
+          <!-- Card 4：安全响应头（v3.6 逐项自定义 D-33；仅 nginx；readonly 只读呈现无控件无保存） -->
           <n-card size="small" :title="t('安全响应头')">
-            <div class="sh-row">
-              <n-tooltip v-if="shState !== null && shState.manual" placement="top">
-                <template #trigger>
-                  <n-tag type="success" size="small" :bordered="false">{{ t('已开启（手工配置）') }}</n-tag>
-                </template>
-                {{ t('已存在手工编写的 HSTS 响应头，面板未改动它。') }}
-              </n-tooltip>
-              <n-tag
-                v-else-if="shState !== null"
-                :type="detail.securityHeaders.enabled ? 'success' : 'default'"
-                size="small"
-                :bordered="false"
-              >
-                {{ shState.label }}
-              </n-tag>
-              <template v-if="authStore.isAdmin && detail !== null">
-                <n-popconfirm @positive-click="onSecurityHeaders(!detail.securityHeaders.enabled)">
-                  <template #trigger>
-                    <n-switch
+            <div v-if="!isNginx" class="muted">
+              {{ t('当前 Web 服务器不支持安全响应头设置') }}
+            </div>
+            <template v-else>
+              <n-alert v-if="shNotHttps" type="warning" :show-icon="true" class="card-alert">
+                {{ t('该站点未启用 HTTPS，无法开启 HSTS') }}
+              </n-alert>
+              <n-alert v-if="shGeneralError !== ''" type="error" :show-icon="true" class="card-alert">
+                {{ shGeneralError }}
+              </n-alert>
+              <!-- admin：四项逐项编辑（固定顺序） -->
+              <div v-if="authStore.isAdmin" class="sh-rows">
+                <div v-for="row in shRows" :key="row.name" class="sh-item">
+                  <div class="sh-item-head">
+                    <div class="sh-name">
+                      <span class="sh-cn">{{ securityHeaderLabel(row.name) }}</span>
+                      <span class="sh-en">{{ row.name }}</span>
+                    </div>
+                    <div class="sh-controls">
+                      <n-tag v-if="row.manual" size="small" :bordered="false">
+                        {{ t('手工配置（保留）') }}
+                      </n-tag>
+                      <n-tag v-else-if="row.managed" size="small" :bordered="false" type="info">
+                        {{ t('面板管理') }}
+                      </n-tag>
+                      <n-tooltip
+                        v-if="row.name === 'Strict-Transport-Security' && !httpsEnabled"
+                        placement="top"
+                      >
+                        <template #trigger>
+                          <n-switch
+                            size="small"
+                            :value="row.enabled"
+                            :disabled="row.manual || !httpsEnabled"
+                            @update:value="(v: boolean) => onShToggle(row, v)"
+                          />
+                        </template>
+                        {{ t('该站点未启用 HTTPS，无法开启 HSTS') }}
+                      </n-tooltip>
+                      <n-switch
+                        v-else
+                        size="small"
+                        :value="row.enabled"
+                        :disabled="row.manual"
+                        @update:value="(v: boolean) => onShToggle(row, v)"
+                      />
+                    </div>
+                  </div>
+                  <div class="sh-value">
+                    <n-input
+                      v-if="securityHeaderControl(row.name) === 'text'"
+                      v-model:value="row.value"
                       size="small"
-                      :value="detail.securityHeaders.enabled"
-                      :loading="shToggling"
-                      :disabled="shToggling"
+                      :disabled="row.manual"
                     />
-                  </template>
+                    <n-select
+                      v-else
+                      v-model:value="row.value"
+                      size="small"
+                      :disabled="row.manual"
+                      :options="shSelectOptions(row.name)"
+                    />
+                    <div v-if="row.manual" class="sh-manual-hint">
+                      {{ t('检测到手工编写的同名响应头，面板不会修改或移除它') }}
+                    </div>
+                    <div v-if="shErrors[row.name] !== undefined" class="sh-error">
+                      {{ shErrors[row.name] }}
+                    </div>
+                  </div>
+                </div>
+                <div class="sh-hint">
                   {{
-                    detail.securityHeaders.enabled
-                      ? t('将移除面板添加的安全响应头并重载 nginx；手工编写的同名响应头会保留。')
-                      : t('将向该站点添加安全响应头并重载 nginx。')
+                    t('保存后将为该站点写入所选的安全响应头并重载 nginx。仅支持这 4 项；若某路径规则（location）内自行声明了 add_header，该路径的响应不继承站点级响应头。')
                   }}
-                </n-popconfirm>
-              </template>
-            </div>
-            <div class="sh-hint">
-              {{
-                t('开启后将为该站点添加 4 项安全响应头（强制 HTTPS 访问 / 禁止类型嗅探 / 防嵌入页面 / 来源策略）。若某路径规则（location）内自行声明了 add_header，该路径的响应不继承站点级响应头。')
-              }}
-            </div>
-            <n-alert v-if="shNotHttps" type="warning" :show-icon="true" class="card-alert">
-              {{ t('该站点未启用 HTTPS，无法开启安全响应头。') }}
-            </n-alert>
+                </div>
+                <div class="sh-actions">
+                  <n-button size="small" type="primary" :loading="shToggling" @click="onSecurityHeaders">
+                    {{ t('保存安全响应头') }}
+                  </n-button>
+                </div>
+              </div>
+              <!-- readonly：逐项只读呈现 -->
+              <div v-else class="sh-rows">
+                <div v-for="row in shReadonlyRows" :key="row.name" class="sh-item">
+                  <div class="sh-item-head">
+                    <div class="sh-name">
+                      <span class="sh-cn">{{ securityHeaderLabel(row.name) }}</span>
+                      <span class="sh-en">{{ row.name }}</span>
+                    </div>
+                    <div class="sh-controls">
+                      <n-tag
+                        size="small"
+                        :bordered="false"
+                        :type="row.enabled ? 'success' : 'default'"
+                      >
+                        {{ row.enabled ? t('已启用') : t('未启用') }}
+                      </n-tag>
+                      <n-tag
+                        v-if="row.managed === false && row.value !== null && row.value !== ''"
+                        size="small"
+                        :bordered="false"
+                      >
+                        {{ t('手工配置') }}
+                      </n-tag>
+                    </div>
+                  </div>
+                  <div class="sh-value">
+                    <span class="mono">{{ row.value !== null && row.value !== '' ? row.value : '—' }}</span>
+                  </div>
+                </div>
+                <div class="sh-hint">
+                  {{
+                    t('保存后将为该站点写入所选的安全响应头并重载 nginx。仅支持这 4 项；若某路径规则（location）内自行声明了 add_header，该路径的响应不继承站点级响应头。')
+                  }}
+                </div>
+              </div>
+            </template>
           </n-card>
 
-          <!-- Card 5：location 清单（只读） -->
-          <n-card size="small" :title="t('location 清单')">
+          <!-- Card 5：TLS 与 OCSP（v3.6 D-34；仅 nginx 且已启用 HTTPS 可编辑） -->
+          <n-card size="small" :title="t('TLS 与 OCSP')">
+            <div v-if="!isNginx" class="muted">
+              {{ t('当前 Web 服务器不支持 TLS 与 OCSP 设置') }}
+            </div>
+            <template v-else-if="tlsRaw === null">
+              <n-alert type="info" :show-icon="true">
+                {{
+                  t(
+                    '该站点未启用 HTTPS，无法配置 TLS 或开启 OCSP 装订；请先在证书页部署证书并启用 443 ssl 监听'
+                  )
+                }}
+              </n-alert>
+            </template>
+            <template v-else>
+              <n-alert v-if="tlsNoHttps" type="warning" :show-icon="true" class="card-alert">
+                {{ t('该站点未启用 HTTPS，无法配置 TLS 或开启 OCSP 装订') }}
+              </n-alert>
+              <n-alert v-if="tlsGeneralError !== ''" type="error" :show-icon="true" class="card-alert">
+                {{ tlsGeneralError }}
+              </n-alert>
+              <!-- admin 可编辑 -->
+              <template v-if="authStore.isAdmin && tlsForm !== null">
+                <div class="tls-block">
+                  <div class="tls-label">{{ t('TLS 版本') }}</div>
+                  <div class="tls-checks">
+                    <n-checkbox
+                      v-for="p in TLS_PROTOCOL_ORDER"
+                      :key="p"
+                      :checked="protocolChecked(p)"
+                      :disabled="tlsSaving"
+                      @update:checked="(v: boolean) => onProtocolToggle(p, v)"
+                    >
+                      {{ dictItem(TLS_PROTOCOL, p).label }}
+                    </n-checkbox>
+                  </div>
+                  <div class="tls-hint">{{ tlsProtocolsSourceHint(tlsRaw.protocolsSource) }}</div>
+                  <div v-if="tlsErrors.protocols !== null" class="sh-error">
+                    {{ tlsErrors.protocols }}
+                  </div>
+                  <div v-else-if="tlsForm.protocols.length === 0" class="sh-error">
+                    {{ t('至少保留一个 TLS 版本') }}
+                  </div>
+                </div>
+                <div class="tls-block">
+                  <div class="tls-label">{{ t('加密套件') }}</div>
+                  <n-select
+                    :value="tlsForm.cipherPreset"
+                    size="small"
+                    :options="tlsCipherOptions"
+                    :disabled="tlsSaving"
+                    @update:value="(v: TlsCipherPreset | 'config') => onCipherPresetChange(v)"
+                  />
+                  <div v-if="tlsForm.cipherPreset === 'config'" class="tls-hint mono">
+                    {{ tlsRaw.cipherString ?? '—' }}
+                  </div>
+                  <template v-if="tlsForm.cipherPreset === 'custom'">
+                    <n-input
+                      v-model:value="tlsForm.cipherString"
+                      size="small"
+                      class="tls-cipher-input"
+                      placeholder="ECDHE-ECDSA-AES128-GCM-SHA256:..."
+                      :disabled="tlsSaving"
+                    />
+                    <div v-if="tlsErrors.cipherString !== null" class="sh-error">
+                      {{ tlsErrors.cipherString }}
+                    </div>
+                  </template>
+                  <div v-else class="tls-hint">{{ cipherPresetHint(tlsForm.cipherPreset) }}</div>
+                </div>
+                <div class="tls-block">
+                  <div class="tls-label">{{ t('OCSP 装订') }}</div>
+                  <div class="sh-controls">
+                    <n-switch
+                      :value="tlsForm.ocspStapling"
+                      size="small"
+                      :disabled="tlsSaving"
+                      @update:value="(v: boolean) => onOcspToggle(v)"
+                    />
+                    <span class="tls-hint">{{ ocspSummaryText }}</span>
+                  </div>
+                  <n-alert v-if="ocspError !== ''" type="error" :show-icon="true" class="card-alert">
+                    {{ ocspError }}
+                  </n-alert>
+                  <div class="sh-hint">
+                    {{
+                      t(
+                        '开启后 nginx 会向证书颁发机构获取吊销状态并随握手装订返回；需要已部署证书（完整证书链）且服务器可解析 DNS（已有 resolver 指令，或从 /etc/resolv.conf 读取可用 DNS 服务器）。关闭只会移除 OCSP 装订的两条指令，保留手工配置的受信任证书与 resolver。'
+                      )
+                    }}
+                  </div>
+                </div>
+                <div class="sh-actions">
+                  <n-button
+                    size="small"
+                    type="primary"
+                    :loading="tlsSaving"
+                    :disabled="tlsSaveDisabled"
+                    @click="onSaveTls"
+                  >
+                    {{ t('保存 TLS 与 OCSP 设置') }}
+                  </n-button>
+                </div>
+              </template>
+              <!-- readonly 只读呈现（无控件无保存） -->
+              <template v-else>
+                <n-descriptions :column="1" label-placement="left" bordered size="small">
+                  <n-descriptions-item :label="t('TLS 版本')">
+                    {{ readonlyTlsProtocolsText }}
+                    <span class="tls-hint"> · {{ tlsProtocolsSourceHint(tlsRaw.protocolsSource) }}</span>
+                  </n-descriptions-item>
+                  <n-descriptions-item :label="t('加密套件')">
+                    {{ readonlyCipherText }}
+                  </n-descriptions-item>
+                  <n-descriptions-item :label="t('OCSP 装订')">
+                    {{ ocspSummaryText }}
+                  </n-descriptions-item>
+                </n-descriptions>
+                <div class="sh-hint">
+                  {{
+                    t(
+                      '开启后 nginx 会向证书颁发机构获取吊销状态并随握手装订返回；需要已部署证书（完整证书链）且服务器可解析 DNS（已有 resolver 指令，或从 /etc/resolv.conf 读取可用 DNS 服务器）。关闭只会移除 OCSP 装订的两条指令，保留手工配置的受信任证书与 resolver。'
+                    )
+                  }}
+                </div>
+              </template>
+            </template>
+          </n-card>
+
+          <!-- v1.7 Card：PHP 版本（v3.5 4.5.1；非 PHP-FPM 站点整 Card 不渲染） -->
+          <n-card v-if="phpCardVisible" size="small" :title="t('PHP 版本')">
+            <div class="php-current">
+              <span v-if="phpCurrentText !== ''" class="mono">{{ phpCurrentText }}</span>
+              <span v-else class="muted">{{ t('—（无法推导）') }}</span>
+              <span v-if="phpCurrentText !== ''" class="php-hint">{{ t('由站点的 fastcgi_pass 推导') }}</span>
+            </div>
+            <div v-if="detail.phpInconsistent" class="php-tags">
+              <n-tag type="warning" size="small" :bordered="false">
+                {{ t('多处指向不一致') }}
+              </n-tag>
+              <span class="php-hint">{{ t('请到源码编辑统一，或直接选择目标版本重新切换') }}</span>
+            </div>
+            <div v-if="detail.phpCustom" class="php-tags">
+              <n-tag size="small" :bordered="false">{{ t('自定义') }}</n-tag>
+              <span class="php-hint">{{ t('当前 fastcgi_pass 不是面板约定的形态，不提供一键切换') }}</span>
+            </div>
+            <template v-if="phpSwitchAvailable">
+              <div class="php-switch-row">
+                <n-select
+                  v-model:value="selectedTargetKey"
+                  size="small"
+                  class="php-switch-select"
+                  :options="phpPoolOptions"
+                  :loading="poolsLoading"
+                  :disabled="phpSwitching || !poolVersionSourceAvailable"
+                  :placeholder="t('目标 PHP 版本 · pool')"
+                />
+                <n-popconfirm @positive-click="onPhpSwitch">
+                  <template #trigger>
+                    <n-button
+                      size="small"
+                      type="primary"
+                      :loading="phpSwitching"
+                      :disabled="selectedTargetKey === null || phpSwitching || !poolVersionSourceAvailable"
+                    >
+                      {{ t('切换 PHP 版本') }}
+                    </n-button>
+                  </template>
+                  {{ phpSwitchConfirmText }}
+                </n-popconfirm>
+              </div>
+              <n-alert
+                v-if="!poolVersionSourceAvailable"
+                type="warning"
+                :show-icon="true"
+                class="card-alert"
+              >
+                {{ t('PHP 版本清单读取失败，请稍后刷新重试') }}
+              </n-alert>
+              <n-alert
+                v-else-if="poolOptionsError !== ''"
+                type="error"
+                :show-icon="true"
+                class="card-alert"
+              >
+                {{ poolOptionsError }}
+                <n-button size="tiny" @click="loadPoolOptions">{{ t('重试') }}</n-button>
+              </n-alert>
+            </template>
+          </n-card>
+
+          <!-- Card 6：location 清单（只读；v3.6 仅 nginx 站点渲染） -->
+          <n-card v-if="isNginx" size="small" :title="t('location 清单')">
             <n-data-table
               v-if="detail.locations.length > 0"
               :columns="locationColumns"
@@ -763,8 +1458,8 @@ watch([show, () => props.siteId], ([open]) => {
             <span v-else class="muted">{{ t('—（无 location 块）') }}</span>
           </n-card>
 
-          <!-- Card 6：Raw 块（只读原文；R-07 写回原样保留） -->
-          <n-card size="small" :title="t('Raw 未识别指令块')">
+          <!-- Card 7：Raw 块（只读原文；R-07 写回原样保留；v3.6 仅 nginx 站点渲染） -->
+          <n-card v-if="isNginx" size="small" :title="t('Raw 未识别指令块')">
             <template #header-extra>
               <n-button v-if="authStore.isAdmin" size="tiny" @click="goSource">{{ t('源码编辑') }}</n-button>
             </template>
@@ -778,8 +1473,10 @@ watch([show, () => props.siteId], ([open]) => {
             <span v-else class="muted">{{ t('—（无未识别指令块）') }}</span>
           </n-card>
 
-          <!-- Card 7：日志（两角色可看；行数选择 + 刷新） -->
+          <!-- Card 8：日志（两角色可看；行数选择 + 刷新；v3.6 Apache/Caddy 灰态） -->
           <n-card size="small" :title="t('日志')">
+            <div v-if="!isNginx" class="muted">{{ t('当前 Web 服务器不支持查看日志') }}</div>
+            <template v-else>
             <!-- 滚动定位锚点（operList「日志」便捷入口；零高度不影响布局） -->
             <span ref="logAnchorRef" class="log-anchor"></span>
             <div class="log-controls">
@@ -817,6 +1514,7 @@ watch([show, () => props.siteId], ([open]) => {
             <div v-if="logData !== null && logData.logPath !== ''" class="log-path mono">
               {{ t('路径：{path}', { path: logData.logPath }) }}
             </div>
+            </template>
           </n-card>
         </template>
       </div>
@@ -993,6 +1691,117 @@ watch([show, () => props.siteId], ([open]) => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.sh-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sh-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--dg-line);
+  border-radius: 4px;
+}
+.sh-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sh-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.sh-cn {
+  font-size: 13px;
+  font-weight: 500;
+}
+.sh-en {
+  font-size: 11px;
+  opacity: 0.55;
+  font-family: var(--dg-font-mono);
+}
+.sh-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sh-value {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sh-manual-hint {
+  font-size: 12px;
+  opacity: 0.65;
+}
+.sh-error {
+  font-size: 12px;
+  color: var(--dg-stop);
+}
+.sh-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.tls-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tls-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.tls-checks {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.tls-hint {
+  font-size: 12px;
+  opacity: 0.65;
+  line-height: 1.6;
+}
+.tls-cipher-input {
+  margin-top: 4px;
+}
+.php-current {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.php-hint {
+  font-size: 12px;
+  opacity: 0.6;
+}
+.php-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.php-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.php-switch-select {
+  flex: 1;
+  min-width: 0;
 }
 .sh-hint {
   margin-top: 8px;

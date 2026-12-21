@@ -1,5 +1,5 @@
 /**
- * panel-core api 层 —— 17 Action 与 api-panel-core.md v3.7 接口一一对应（S7，无虚构接口）。
+ * panel-core api 层 —— 21 Action 与 api-panel-core.md v3.8 接口一一对应（S7，无虚构接口）。
  * 命名遵循 Action 定义（PageSpec 第 2 节；v1.1 增量 +certStatus/certRequest/certRetryRenewal，
  * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口；
  * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23；
@@ -8,6 +8,9 @@
  * v3.7 增量（v0.8.0 重发）：+languageGet ↔ GET /panel/language/get、+languageUpdate ↔
  * POST /panel/language/update（D-P27）；appearanceGet 路径统一三段式 GET /panel/appearance/get、
  * appearanceUpdate 接收 {theme?, palette?}（D-P28，三主题）。
+ * v3.8 增量（v0.8.1 B1 在线更新，D-P29~D-P34）：+updateStatus ↔ GET /panel/update/status、
+ * +updateDownload ↔ POST /panel/update/download、+updateInstall ↔ POST /panel/update/install、
+ * +updateRollback ↔ POST /panel/update/rollback；update-check 响应 +canDownload。
  */
 import type {
   CertUploadData,
@@ -23,6 +26,9 @@ import type {
   PanelConfigUpdateReq,
   PanelSessionUpdateData,
   PanelSessionUpdateReq,
+  PanelUpdateActionResult,
+  PanelUpdateConfirmReq,
+  PanelUpdateStatusData,
   PanelVersionData,
   UpdateCheckResultData
 } from '@/types/panel'
@@ -110,13 +116,42 @@ export function menuList(): Promise<MenuListData> {
 
 /** ---- system ---- */
 
-export function versionGet(): Promise<PanelVersionData> {
-  return request<PanelVersionData>('/panel/system/version')
+/** 版本与构建信息（options.silent=true 供重启等待遮罩探测：面板重启中请求失败属预期，不弹全局提示） */
+export function versionGet(options: { silent?: boolean } = {}): Promise<PanelVersionData> {
+  return request<PanelVersionData>('/panel/system/version', { silent: options.silent })
 }
 
 /** 手动触发单次版本检查（I-P05 双重门控：开关开启 + admin 显式触发；无自动重试 D-P09） */
 export function updateCheckRun(): Promise<UpdateCheckResultData> {
   return request<UpdateCheckResultData>('/panel/system/update-check', { method: 'POST' })
+}
+
+/** ---- update（v3.8 新增：面板内在线更新，D-P29~D-P34；ADR-037） ---- */
+
+/**
+ * 更新状态视图（两角色；读时由进程内任务态 + update/ 文件事实派生）。settings 更新 Card 进入拉取、
+ * downloading / verifying / installing 期间每 2s 轮询（silent——失败不弹全局提示）、关于页更新状态行拉取一次。
+ */
+export function updateStatus(options: { silent?: boolean } = {}): Promise<PanelUpdateStatusData> {
+  return request<PanelUpdateStatusData>('/panel/update/status', { silent: options.silent })
+}
+
+/**
+ * 下载并校验最新 release（admin+CSRF；无参，异步受理——响应 data 为更新状态视图，此刻 state=downloading；
+ * 进度与结论经 status 轮询；同步拒绝 PANEL_016 / PANEL_017 由调用方分流）。
+ */
+export function updateDownload(): Promise<PanelUpdateStatusData> {
+  return request<PanelUpdateStatusData>('/panel/update/download', { method: 'POST' })
+}
+
+/** 安装暂存版本并重启（admin+CSRF；version=目标版本号强确认；同步拒绝见 PANEL_016/017/018/021/022/024/025） */
+export function updateInstall(req: PanelUpdateConfirmReq): Promise<PanelUpdateActionResult> {
+  return request<PanelUpdateActionResult>('/panel/update/install', { method: 'POST', body: req })
+}
+
+/** 回滚到上一版并重启（admin+CSRF；version=上一版版本号确认；同步拒绝见 PANEL_016/017/021/022/023/024） */
+export function updateRollback(req: PanelUpdateConfirmReq): Promise<PanelUpdateActionResult> {
+  return request<PanelUpdateActionResult>('/panel/update/rollback', { method: 'POST', body: req })
 }
 
 /** ---- language（v3.7 新增，D-P27：按账号的界面语言偏好） ---- */

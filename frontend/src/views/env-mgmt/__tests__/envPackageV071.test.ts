@@ -133,20 +133,24 @@ describe('① 接口对齐（api 层 7 个 Action ↔ 后端路由，跨层断�
     }
   })
 
-  it('api 层头注释与 Action 数同步（25 个，读 11 / 写 14）', () => {
-    expect(apiSource).toContain('25 Action')
-    // 25 个 Action 由 21 个函数承载：envServiceOp 一个函数覆盖 5 个服务动作
-    const exported = apiSource.match(/^export function env\w+\(/gm) ?? []
-    expect(exported.length).toBe(21)
+  it('api 层头注释与 Action 数同步（v1.12 起 31 个，读 17 / 写 14）', () => {
+    expect(apiSource).toContain('31 Action')
+    // 31 个函数承载 31 Action（envServiceOp 覆盖 5 个服务动作；另含既有跨大版本升级/卸载清数据入口）
+    const exported = apiSource.match(/^export (?:async )?function env\w+\(/gm) ?? []
+    expect(exported.length).toBe(31)
     for (const [name] of ACTIONS) {
       expect(exported, name).toContain(`export function ${name}(`)
     }
   })
 
-  it('install 的 version 省略即不带该键；uninstall 提交 packageNames 数组', () => {
+  it('install 的 version 省略即不带该键；uninstall 提交 packageNames 数组；v1.11 可带 phpVersion', () => {
     const install = bodyOf(apiSource, 'envPackageInstall')
-    expect(install).toContain('body: { envType, manager: opts.manager, packageName, version: opts.version }')
-    expect(bodyOf(apiSource, 'envPackageUninstall')).toContain('body: { envType, manager, packageNames }')
+    expect(install).toContain(
+      'body: { envType, manager: opts.manager, packageName, version: opts.version, phpVersion: opts.phpVersion }'
+    )
+    expect(bodyOf(apiSource, 'envPackageUninstall')).toContain(
+      'body: { envType, manager, packageNames, phpVersion }'
+    )
   })
 
   it('包任务清单筛选参数只有接口真实支持的 envType/manager/status/page/pageSize（不虚构）', () => {
@@ -186,7 +190,7 @@ describe('② 类型层（api v1.9 字段如实）', () => {
 
 describe('③ 页签接入（profile.packageSupported 门控）', () => {
   it('「包与扩展」仅在 packageSupported === true 时渲染；首次进入才挂载、切走保留', () => {
-    expect(detailSource).toContain("ref<'service' | 'settings' | 'files' | 'versions' | 'packages'>('service')")
+    expect(detailSource).toContain("ref<'service' | 'settings' | 'files' | 'versions' | 'packages' | 'php-versions'>('service')")
     expect(detailSource).toMatch(
       /<n-tab-pane\s+v-if="profile\?\.packageSupported === true"\s+name="packages"\s+:tab="t\('包与扩展'\)"\s+display-directive="show:lazy"/
     )

@@ -9,8 +9,9 @@ import { useDialog, useMessage } from 'naive-ui'
 import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { certUndeploy } from '@/api/site'
 import { ApiError } from '@/api/http'
+import { WEB_SERVER, dictItem } from '@/types/enums'
 import type { CertItem, SiteRollbackData } from '@/types/site'
-import { isSiteRollbackData } from '@/types/site'
+import { isSiteRollbackData, normalizeWebServer } from '@/types/site'
 import { CERT_ERROR_TEXT } from '@/types/site'
 import { t } from '@/i18n'
 import { siteActionError } from '../../errors'
@@ -38,7 +39,11 @@ const form = ref<{ siteId: string | null }>({ siteId: null })
 
 const siteOptions = computed<SelectOption[]>(() =>
   (props.cert?.referencedSites ?? []).map((s) => ({
-    label: t('{sites}（{siteId}）', { sites: s.serverNames.join(', '), siteId: s.siteId }),
+    label: t('{sites}（{siteId} · {backend}）', {
+      sites: s.serverNames.join(', '),
+      siteId: s.siteId,
+      backend: dictItem(WEB_SERVER, normalizeWebServer(s.webServer)).label
+    }),
     value: s.siteId
   }))
 )

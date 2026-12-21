@@ -18,7 +18,7 @@ import type {
   PanelCertStatus
 } from './enums'
 
-/** 错误码标识（api 3.4；PANEL_001~PANEL_015，AUTH_* 复用 account-auth 码族；v2.0 +PANEL_007~011、v3.0 +PANEL_013/014、v3.4 +PANEL_015） */
+/** 错误码标识（api 3.4；PANEL_001~PANEL_025，AUTH_* 复用 account-auth 码族；v2.0 +PANEL_007~011、v3.0 +PANEL_013/014、v3.4 +PANEL_015、v3.8 +PANEL_016~025〔在线更新〕） */
 export type PanelErrorCode =
   | 'PANEL_001'
   | 'PANEL_002'
@@ -34,6 +34,16 @@ export type PanelErrorCode =
   | 'PANEL_013'
   | 'PANEL_014'
   | 'PANEL_015'
+  | 'PANEL_016'
+  | 'PANEL_017'
+  | 'PANEL_018'
+  | 'PANEL_019'
+  | 'PANEL_020'
+  | 'PANEL_021'
+  | 'PANEL_022'
+  | 'PANEL_023'
+  | 'PANEL_024'
+  | 'PANEL_025'
 
 /**
  * 拦截器统一提示文案（PageSpec 第 1 节错误处理行文案逐字）。
@@ -41,6 +51,8 @@ export type PanelErrorCode =
  * 由面板证书 Card 页面级处理（PageSpec 5.1 Card 5），避免拦截器无数据双提示。
  * PANEL_015 同样不在此列——固定两态文案（域名不符 / 证书不可用）由安装入口按
  * 发起时所选行判态后内联呈现（panelCertDeployDeniedText，Gate 1 W-07 订正）。
+ * PANEL_016~025（在线更新）亦不在此列——由更新 Card / 确认框页面级分流（PANEL_017/023 须重拉状态、
+ * PANEL_021/024/025 须附 data 逐项呈现），文案见 PANEL_UPDATE_ERROR_TEXT。
  */
 export const PANEL_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   PANEL_001: '监听范围为自定义时必须填写合法的监听地址',
@@ -103,6 +115,15 @@ export interface PanelUpdateCheckConfig {
   effectMode: ConfigEffectMode
 }
 
+/**
+ * 在线更新开关组（v3.8 新增，api D-P29 / I-P11：panel_config.online_update 只读呈现，默认关；
+ * 修改经 config/update 的 onlineUpdate 字段；与 GET /panel/update/status 的 onlineUpdate.enabled 同值）。
+ */
+export interface PanelOnlineUpdateConfig {
+  enabled: boolean
+  effectMode: ConfigEffectMode
+}
+
 export interface PanelLangConfig {
   value: string
   supported: string[]
@@ -149,6 +170,8 @@ export interface PanelConfigDetail {
   bindDomain: PanelBindDomainConfig
   https: PanelHttpsConfig
   updateCheck: PanelUpdateCheckConfig
+  /** v3.8 新增组（D-P29）；旧版后端不下发时为 undefined——页面按「未开启」处理 */
+  onlineUpdate?: PanelOnlineUpdateConfig
   lang: PanelLangConfig
   /** v3.0 扩展：运行值 + 待生效值 + 环境变量锁定态（D-P23） */
   session: PanelSessionConfig
@@ -170,6 +193,8 @@ export interface PanelConfigUpdateReq {
   bindDomain?: string | null
   httpsMode?: HttpsMode
   updateCheck?: boolean
+  /** v3.8 新增：在线更新开关（0/1；携带即整体替换，审计 panel_config_changed field=onlineUpdate） */
+  onlineUpdate?: boolean
   lang?: string
 }
 
@@ -308,6 +333,377 @@ export interface UpdateCheckResultData {
   latestVersion: string | null
   updateAvailable: boolean
   checkedAt: string
+  /** v3.8 additive（D-P34）：=updateAvailable 且 online_update=1——页面据此出现「下载并校验」入口 */
+  canDownload?: boolean
+}
+
+/** ---- 在线更新（v3.8 新增，api D-P29~D-P34；PageSpec panel-core v1.14 Card 8） ---- */
+
+/** panel_update_state：一次性异步任务的进度标注（读时派生、不落库；面板重启后回到 idle） */
+export type PanelUpdateState = 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'failed'
+
+/** 失败发生的阶段（status.error.stage） */
+export type PanelUpdateErrorStage =
+  | 'download'
+  | 'sha256'
+  | 'sigstore'
+  | 'package'
+  | 'executable'
+  | 'rollback_safe'
+  | 'install'
+  | 'guard'
+
+/** 环境预检四项（与 install 的 PANEL_021 判定同源；下载不要求通过） */
+export type PanelUpdateEnvKey = 'linux' | 'systemd' | 'writable' | 'binaryPath'
+
+export interface PanelUpdateMigration {
+  id: string
+  kind: string
+}
+
+/** 五项校验结论（sha256 / Sigstore / 包结构 / 可运行检查 / 回滚安全） */
+export interface PanelUpdateStagedChecks {
+  sha256: boolean
+  sigstore: boolean
+  package: boolean
+  executable: boolean
+  rollbackSafe: boolean
+}
+
+export interface PanelUpdateStaged {
+  version: string
+  sizeBytes: number
+  sha256: string
+  verifiedAt: string
+  checks: PanelUpdateStagedChecks
+}
+
+export interface PanelUpdateProgress {
+  receivedBytes: number
+  /** null=总大小未知（不确定进度） */
+  totalBytes: number | null
+}
+
+/** 仅 failed 时非空；code 为 PANEL_019 / PANEL_020 / PANEL_025 之一，reason 为可直接展示的中文说明 */
+export interface PanelUpdateError {
+  stage: PanelUpdateErrorStage
+  code: string
+  reason: string
+}
+
+export interface PanelUpdateEnvItem {
+  key: PanelUpdateEnvKey
+  ok: boolean
+  reason: string | null
+}
+
+export interface PanelUpdateEnvCheck {
+  supported: boolean
+  items: PanelUpdateEnvItem[]
+}
+
+/** previous=null 表示无上一版文件；available=false 表示已在自动回滚中用掉 */
+export interface PanelUpdatePrevious {
+  version: string
+  available: boolean
+  reason: string | null
+}
+
+/** 配置文件 update.* 的生效值只读透传（downloadBaseUrl 空串=使用 release 资产下载地址） */
+export interface PanelUpdateSource {
+  apiBaseUrl: string
+  downloadBaseUrl: string
+}
+
+/** 最近一次更新结果（读自 update/result.json；无记录为 null） */
+export interface PanelUpdateLastResult {
+  outcome: 'success' | 'rolled_back' | 'failed'
+  fromVersion: string
+  toVersion: string
+  at: string
+  reason: string | null
+}
+
+/** GET /panel/update/status 响应（POST /panel/update/download 受理响应同构，此刻 state=downloading） */
+export interface PanelUpdateStatusData {
+  onlineUpdate: PanelOnlineUpdateConfig
+  currentVersion: string
+  state: PanelUpdateState
+  progress: PanelUpdateProgress | null
+  error: PanelUpdateError | null
+  /** 仅 error.code=PANEL_025 时非空——被判为非纯新增的迁移清单 */
+  migrations: PanelUpdateMigration[] | null
+  /** ready 时必有；failed 且原因为 PANEL_025 时保留供查看；其余 failed 为 null */
+  staged: PanelUpdateStaged | null
+  previous: PanelUpdatePrevious | null
+  envCheck: PanelUpdateEnvCheck
+  source: PanelUpdateSource
+  lastResult: PanelUpdateLastResult | null
+}
+
+/** POST /panel/update/install、/panel/update/rollback 请求体（强确认输入版本号） */
+export interface PanelUpdateConfirmReq {
+  version: string
+}
+
+/** install / rollback 成功响应（守护在宽限期 5s 后重启面板） */
+export interface PanelUpdateActionResult {
+  state: 'installing'
+  fromVersion: string
+  toVersion: string
+  restartExpected: boolean
+}
+
+/**
+ * 在线更新错误文案（PageSpec panel-core 第 1 节 v1.14 新增码；页面级分流——不入拦截器 PANEL_ERROR_TEXT，
+ * 因 PANEL_017/023 须重拉状态、PANEL_021/024/025 须附 data 逐项呈现）。PANEL_019/020 为异步任务失败态，
+ * 正常经 status.error.reason 呈现，此处仅作 reason 缺失时的兜底。
+ */
+export const PANEL_UPDATE_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
+  PANEL_016: '面板内在线更新未开启，请先在面板设置中开启',
+  PANEL_017: '已有更新任务正在进行，请等待其结束',
+  PANEL_018: '没有已校验通过的版本，请先下载并校验',
+  PANEL_019: '安装包校验未通过',
+  PANEL_020: '安装包下载失败',
+  PANEL_021: '当前运行环境不支持在面板内安装',
+  PANEL_022: '输入的版本号不一致，请核对后重新输入',
+  PANEL_023: '没有可回退的版本',
+  PANEL_024: '面板程序替换失败，已恢复原状，面板继续以当前版本运行',
+  PANEL_025: '该版本的数据库变更不能在面板内回退，请在服务器终端执行安装脚本升级'
+})
+
+/** 版本号归一（强确认比对口径，api D-P32：忽略首尾空白与前导 v） */
+export function normalizeVersionInput(input: string): string {
+  return input.trim().replace(/^[vV]/, '')
+}
+
+/** 强确认输入是否与目标版本一致（输入与目标均归一后比对；空输入不匹配） */
+export function versionInputMatches(input: string, expected: string | null | undefined): boolean {
+  if (expected === null || expected === undefined) return false
+  const normalized = normalizeVersionInput(input)
+  return normalized !== '' && normalized === normalizeVersionInput(expected)
+}
+
+/** 任务进行中（downloading / verifying / installing）：期间再次发起一律 PANEL_017，Card 每 2s 轮询 */
+export function updateTaskActive(state: PanelUpdateState | undefined): boolean {
+  return state === 'downloading' || state === 'verifying' || state === 'installing'
+}
+
+/** 「下载并校验」可用：无进行中任务（idle / failed 可发起，ready 可重新下载）；不要求环境预检通过 */
+export function updateCanDownload(state: PanelUpdateState | undefined): boolean {
+  return state === 'idle' || state === 'failed' || state === 'ready'
+}
+
+function allChecksPass(checks: PanelUpdateStagedChecks | null | undefined): boolean {
+  if (checks === null || checks === undefined) return false
+  return (
+    checks.sha256 === true &&
+    checks.sigstore === true &&
+    checks.package === true &&
+    checks.executable === true &&
+    checks.rollbackSafe === true
+  )
+}
+
+/** 「安装并重启」可用：state=ready 且暂存五项结论全为 true 且环境预检通过（PANEL_021 前端预判，服务端为权威） */
+export function updateInstallable(status: PanelUpdateStatusData | null | undefined): boolean {
+  if (status === null || status === undefined) return false
+  return status.state === 'ready' && status.staged !== null && allChecksPass(status.staged?.checks) && status.envCheck?.supported === true
+}
+
+/** 「回退到上一版」可用：上一版存在且可用、无进行中任务（idle / failed）、环境预检通过 */
+export function updateCanRollback(status: PanelUpdateStatusData | null | undefined): boolean {
+  if (status === null || status === undefined) return false
+  return (
+    status.previous?.available === true &&
+    (status.state === 'idle' || status.state === 'failed') &&
+    status.envCheck?.supported === true
+  )
+}
+
+/** 任务失败态文案：优先取 status.error.reason；缺失时按 code 取固定文案（PANEL_019/020/025），再退「更新失败」 */
+export function updateFailureText(status: PanelUpdateStatusData | null | undefined): string | null {
+  if (status === null || status === undefined || status.state !== 'failed') return null
+  const error = status.error
+  if (error !== null && error !== undefined && typeof error.reason === 'string' && error.reason !== '') {
+    return error.reason
+  }
+  const code = typeof error?.code === 'string' ? error.code : ''
+  return PANEL_UPDATE_ERROR_TEXT[code] ?? t('更新失败')
+}
+
+/** 「上一版」行文案（PageSpec Card 8 在线更新区） */
+export function updatePreviousText(previous: PanelUpdatePrevious | null | undefined): string {
+  if (previous === null || previous === undefined) return t('没有上一版')
+  if (previous.available !== true) return t('上一版 {version}（已用掉，不可再回退）', { version: previous.version })
+  return t('上一版 {version}，可回退', { version: previous.version })
+}
+
+/** 「更新来源」下载地址文案（downloadBaseUrl 为空 → 发布页默认地址） */
+export function updateDownloadSourceText(downloadBaseUrl: string | null | undefined): string {
+  return typeof downloadBaseUrl === 'string' && downloadBaseUrl !== '' ? downloadBaseUrl : t('发布页默认地址')
+}
+
+/** 环境预检四项的显示名（固定顺序同接口 items；未知 key 回落原值） */
+export function updateEnvItemLabel(key: string): string {
+  switch (key) {
+    case 'linux':
+      return t('Linux')
+    case 'systemd':
+      return t('面板服务由 systemd 托管')
+    case 'writable':
+      return t('安装位置可写')
+    case 'binaryPath':
+      return t('面板程序路径可定位')
+    default:
+      return key
+  }
+}
+
+/** 环境预检不满足项文案清单（PANEL_021：确认框内逐项展示 ok=false 的 reason） */
+export function updateEnvProblems(
+  envCheck: PanelUpdateEnvCheck | null | undefined
+): Array<{ key: string; label: string; reason: string | null }> {
+  if (envCheck === null || envCheck === undefined || !Array.isArray(envCheck.items)) return []
+  return envCheck.items
+    .filter((item) => item !== null && typeof item === 'object' && item.ok !== true)
+    .map((item) => ({ key: item.key, label: updateEnvItemLabel(item.key), reason: item.reason ?? null }))
+}
+
+/** 五项校验结论显示名 */
+export function updateCheckLabel(check: keyof PanelUpdateStagedChecks): string {
+  switch (check) {
+    case 'sha256':
+      return t('SHA-256 校验')
+    case 'sigstore':
+      return t('签名验证')
+    case 'package':
+      return t('包结构')
+    case 'executable':
+      return t('可运行检查')
+    case 'rollbackSafe':
+      return t('数据库变更可回退')
+  }
+}
+
+/** 非纯新增迁移清单文案（PANEL_025：「编号（类型）」逐条） */
+export function updateMigrationsText(
+  migrations: ReadonlyArray<PanelUpdateMigration> | null | undefined
+): string[] {
+  if (migrations === null || migrations === undefined) return []
+  return migrations.map((m) => (m.kind !== '' ? `${m.id}（${m.kind}）` : m.id))
+}
+
+/** PANEL_021 / PANEL_024 / PANEL_023 的 data.reason 收窄（非法缺失时 null） */
+export function panelDataReason(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null
+  const v = (data as { reason?: unknown }).reason
+  return typeof v === 'string' && v !== '' ? v : null
+}
+
+/** PANEL_025 响应 data.migrations[] 收窄（install 对不可回退暂存版本的同步拒绝；非法缺失为空数组） */
+export function panelDataMigrations(data: unknown): PanelUpdateMigration[] {
+  if (typeof data !== 'object' || data === null) return []
+  const list = (data as { migrations?: unknown }).migrations
+  if (!Array.isArray(list)) return []
+  return list
+    .filter(
+      (m): m is PanelUpdateMigration =>
+        typeof m === 'object' && m !== null && typeof (m as { id?: unknown }).id === 'string'
+    )
+    .map((m) => ({ id: m.id, kind: typeof m.kind === 'string' ? m.kind : '' }))
+}
+
+/** PANEL_021 响应 data.items[] 中 ok=false 的环境条件（确认框内逐项展示） */
+export function panelDataEnvProblems(
+  data: unknown
+): Array<{ key: string; label: string; reason: string | null }> {
+  if (typeof data !== 'object' || data === null) return []
+  const items = (data as { items?: unknown }).items
+  if (!Array.isArray(items)) return []
+  return items
+    .filter((it) => typeof it === 'object' && it !== null && (it as { ok?: unknown }).ok !== true)
+    .map((it) => {
+      const key = (it as { key?: unknown }).key
+      const reason = (it as { reason?: unknown }).reason
+      return {
+        key: typeof key === 'string' ? key : '',
+        label: typeof key === 'string' ? updateEnvItemLabel(key) : '',
+        reason: typeof reason === 'string' && reason !== '' ? reason : null
+      }
+    })
+}
+
+/** 「最近一次结果」文案（PageSpec Card 8；null →「尚无更新记录」） */
+export function updateLastResultText(
+  lastResult: PanelUpdateLastResult | null | undefined,
+  formatTime: (iso: string) => string
+): { tone: 'success' | 'warning' | 'error' | 'default'; text: string } {
+  if (lastResult === null || lastResult === undefined) return { tone: 'default', text: t('尚无更新记录') }
+  const at = formatTime(lastResult.at)
+  switch (lastResult.outcome) {
+    case 'success':
+      return { tone: 'success', text: t('{at} 已更新到 {toVersion}', { at, toVersion: lastResult.toVersion }) }
+    case 'rolled_back':
+      return {
+        tone: 'warning',
+        text: t('{at} 更新到 {toVersion} 后未能启动，已自动回退到 {fromVersion}', {
+          at,
+          toVersion: lastResult.toVersion,
+          fromVersion: lastResult.fromVersion
+        })
+      }
+    default:
+      return {
+        tone: 'error',
+        text: t('{at} 更新到 {toVersion} 后未能启动，自动回退也未成功：{reason}。请在服务器终端重新运行安装脚本', {
+          at,
+          toVersion: lastResult.toVersion,
+          reason: lastResult.reason ?? ''
+        })
+      }
+  }
+}
+
+/** 关于页「更新状态」行文案（仅 rolled_back / failed 呈现；success / null → null） */
+export function aboutUpdateStatusText(
+  lastResult: PanelUpdateLastResult | null | undefined
+): { tone: 'warning' | 'error'; text: string } | null {
+  if (lastResult === null || lastResult === undefined) return null
+  if (lastResult.outcome === 'rolled_back') {
+    return {
+      tone: 'warning',
+      text: t('上次更新到 {toVersion} 未能启动，已自动回退到 {fromVersion}', {
+        toVersion: lastResult.toVersion,
+        fromVersion: lastResult.fromVersion
+      })
+    }
+  }
+  if (lastResult.outcome === 'failed') {
+    return { tone: 'error', text: t('上次更新失败：{reason}', { reason: lastResult.reason ?? '' }) }
+  }
+  return null
+}
+
+/**
+ * 重启等待探测结论（PageSpec Card 8 重启等待遮罩）：恢复后版本等于目标 → 'done'（整页刷新）；
+ * 版本未变 → 按 lastResult 分流：rolled_back → 'rolled_back'、failed → 'failed'、其余（含 null / success
+ * 但版本未变，例如守护尚未重启或另一浏览器会话发起了别的任务）→ 'waiting'（继续探测直至超时）。
+ */
+export function restartProbeOutcome(
+  probedVersion: string | null,
+  targetVersion: string | null,
+  lastResult: PanelUpdateLastResult | null | undefined
+): 'done' | 'rolled_back' | 'failed' | 'waiting' {
+  if (probedVersion !== null && versionInputMatches(probedVersion, targetVersion)) return 'done'
+  if (lastResult === null || lastResult === undefined) return 'waiting'
+  if (lastResult.outcome === 'rolled_back' && versionInputMatches(lastResult.toVersion, targetVersion)) {
+    return 'rolled_back'
+  }
+  if (lastResult.outcome === 'failed' && versionInputMatches(lastResult.toVersion, targetVersion)) {
+    return 'failed'
+  }
+  return 'waiting'
 }
 
 /** ---- 会话时长呈现与预检纯函数（v3.0 Card 7，api D-P23；逻辑入 types 供 vitest 覆盖） ---- */

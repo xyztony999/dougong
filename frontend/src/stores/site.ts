@@ -15,8 +15,10 @@ import type {
   SiteCoverage,
   SiteDuplicate,
   SiteListItem,
-  UnmanagedSiteItem
+  UnmanagedSiteItem,
+  WebServerStatus
 } from '@/types/site'
+import { webServersOrFallback } from '@/types/site'
 
 export const useSitesStore = defineStore('sites', () => {
   /** ---- 站点列表投影（进入页面/筛选变更/写动作成功后拉取） ---- */
@@ -35,6 +37,10 @@ export const useSitesStore = defineStore('sites', () => {
   /** 已移出管理的站点清单（v3.0 D-26：unmanagedItems 随 site/list 返回，弹窗数据源，
    *  不额外发请求；重新纳入等写动作成功后经 loadList 刷新） */
   const unmanagedItems = ref<UnmanagedSiteItem[]>([])
+  /** v3.6 后端探测结果与能力矩阵缓存（每次 siteList 覆盖；并行期旧后端缺省按 nginxAvailable 兜底） */
+  const webServers = ref<WebServerStatus[]>([])
+  /** v3.6 迁移配置弹窗在途态（siteId；防重复提交） */
+  const migratingSiteId = ref<string | null>(null)
 
   async function loadList(): Promise<void> {
     if (listLoading.value) return // 刷新按钮 loading 防抖（service-mgmt 先例）
@@ -47,6 +53,7 @@ export const useSitesStore = defineStore('sites', () => {
       nginxAvailable.value = data.nginxAvailable
       coverage.value = data.coverage
       unmanagedItems.value = data.unmanagedItems
+      webServers.value = webServersOrFallback(data.webServers, data.nginxAvailable)
       loaded.value = true
       // 其余错误（网络等）已由 http 拦截器统一提示；列表保持上一投影（I-06 实况语义由下次成功拉取对齐）
     } finally {
@@ -65,6 +72,10 @@ export const useSitesStore = defineStore('sites', () => {
     return items.value.find((s) => s.blocks.some((b) => b.siteId === siteId)) ?? null
   }
 
+  function setMigratingSiteId(siteId: string | null): void {
+    migratingSiteId.value = siteId
+  }
+
   return {
     items,
     duplicates,
@@ -75,9 +86,12 @@ export const useSitesStore = defineStore('sites', () => {
     enabledFilter,
     coverage,
     unmanagedItems,
+    webServers,
+    migratingSiteId,
     loadList,
     setEnabledFilter,
-    findBySiteId
+    findBySiteId,
+    setMigratingSiteId
   }
 })
 
@@ -88,6 +102,8 @@ export const useCertsStore = defineStore('certs', () => {
   const listLoading = ref(false)
   const sourceFilter = ref<CertSource | null>(null)
   const statusFilter = ref<CertStatus | null>(null)
+  /** v3.6 证书导出在途态（certId；按钮 loading 防抖） */
+  const exportingId = ref<number | null>(null)
 
   async function loadList(): Promise<void> {
     if (listLoading.value) return
@@ -114,14 +130,20 @@ export const useCertsStore = defineStore('certs', () => {
     void loadList()
   }
 
+  function setExportingId(certId: number | null): void {
+    exportingId.value = certId
+  }
+
   return {
     items,
     generatedAt,
     listLoading,
     sourceFilter,
     statusFilter,
+    exportingId,
     loadList,
     setSourceFilter,
-    setStatusFilter
+    setStatusFilter,
+    setExportingId
   }
 })

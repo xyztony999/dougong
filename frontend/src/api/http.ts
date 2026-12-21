@@ -12,7 +12,7 @@
  *   请求要带入口路径前缀（api D-P03，utils/base）
  */
 import type { Envelope } from '@/types/api'
-import { AUTH_ERROR_TEXT, fieldErrorsToText } from '@/types/auth'
+import { AUTH_ERROR_TEXT, fieldErrorsToText, permissionDisplayName } from '@/types/auth'
 import { PANEL_ERROR_TEXT, rateLimitedHint, rateLimitedScope } from '@/types/panel'
 import { t } from '@/i18n'
 import { withBase } from '@/utils/base'
@@ -44,6 +44,9 @@ export interface RequestOptions {
   body?: unknown
   /** true = AUTH_001/002/003 不触发全局跳转与提示（首屏探测/公共认证流/登出容错） */
   silentAuth?: boolean
+  /** true = 任何错误都不触发全局提示与跳转（调用方自行处理——面板重启等待期的版本探测 / 更新状态轮询：
+   *  面板重启中请求失败属预期，不应每 3s 弹一次「网络请求失败」） */
+  silent?: boolean
 }
 
 /** 拼接 query（跳过 undefined/空串/非标量值） */
@@ -99,6 +102,17 @@ function handleGlobalError(err: ApiError, silentAuth: boolean): void {
     return
   }
   if (INTERCEPTOR_TOAST_CODES.has(err.code)) {
+    if (err.code === 'AUTH_008') {
+      // v2.12：权限键守卫拒绝时 data.missingPermission 附缺失权限键——提示缺失权限的可见名称
+      const missing =
+        typeof err.data === 'object' && err.data !== null && 'missingPermission' in err.data
+          ? (err.data as Record<string, unknown>).missingPermission
+          : null
+      if (typeof missing === 'string' && missing !== '') {
+        notifyError(t('权限不足：缺少 {permission}', { permission: permissionDisplayName(missing) }))
+        return
+      }
+    }
     notifyError(AUTH_ERROR_TEXT[err.code] ?? err.message)
     return
   }
@@ -144,11 +158,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     })
   } catch {
     const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
-    handleGlobalError(err, options.silentAuth === true)
+    handleGlobalError(err, options.silentAuth === true || options.silent === true)
     throw err
   }
 
-  return unwrapEnvelope<T>(res, options.silentAuth === true)
+  return unwrapEnvelope<T>(res, options.silentAuth === true || options.silent === true)
 }
 
 /** 响应 → 包络解包（code=0 取 data；否则 ApiError + 全局分流） */

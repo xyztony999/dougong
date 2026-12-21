@@ -32,8 +32,13 @@ import type {
   BackupJobDetailData,
   BackupJobDetailSourceItem,
   BackupJobListData,
+  BackupRestoreDetailData,
+  BackupRestoreListData,
+  BackupRestorePreviewData,
   BackupRunDetailData,
-  BackupSourceRef
+  BackupSourceRef,
+  RestoreBlocker,
+  RestoreSourceBase
 } from '@/types/cron'
 
 /** 单项归一：契约 ref 直通 / 现状字段推导 / 空串降级；非对象缺 type 剔除；engine 缺失→null */
@@ -174,4 +179,175 @@ export function backupableEngine(engine: string): boolean {
  */
 export function backupSocketUnsupported(engine: string, connMode: string): boolean {
   return (engine === 'mongodb' || engine === 'postgres') && connMode === 'socket'
+}
+
+/** ---- v0.8.1 备份还原响应归一（api-cron-backup.md v2.4 §4.4.4；预检 / 清单 / 详情三条读通道） ---- */
+
+function strField(rec: Record<string, unknown>, key: string): string | null {
+  const v = rec[key]
+  return typeof v === 'string' && v !== '' ? v : null
+}
+
+function numField(rec: Record<string, unknown>, key: string): number | null {
+  const v = rec[key]
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function boolField(rec: Record<string, unknown>, key: string, fallback: boolean): boolean {
+  const v = rec[key]
+  return typeof v === 'boolean' ? v : fallback
+}
+
+/**
+ * 还原逐源条目基础字段归一：契约 ref 直通；缺失（后端未产出 ref 的现状分支）时按
+ * path / instanceName·database 推导，无可推导字段 → ''（渲染层降级不虚构）；engine 缺失 → null；
+ * 非对象或缺 type 的条目剔除（协议违规不构造行）。
+ */
+export function normalizeRestoreSourceBase(raw: unknown): RestoreSourceBase | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const rec = raw as Record<string, unknown>
+  const type = strField(rec, 'type')
+  if (type === null) return null
+  const path = strField(rec, 'path')
+  const instanceName = strField(rec, 'instanceName')
+  const instanceId = numField(rec, 'instanceId')
+  const database = strField(rec, 'database')
+  let ref = strField(rec, 'ref')
+  if (ref === null) {
+    if (type === 'site_dir') {
+      ref = path ?? ''
+    } else if (type === 'database') {
+      // 与 normalizeSourceRef（run detail sources 现状分支）同一推导口径
+      const base = instanceName ?? (instanceId !== null ? t('实例 {id}', { id: instanceId }) : null)
+      ref =
+        base === null
+          ? ''
+          : database === null
+            ? t('{base}·全部库', { base })
+            : `${base}·${database}`
+    } else {
+      ref = ''
+    }
+  }
+  return {
+    index: numField(rec, 'index') ?? 0,
+    type,
+    ref,
+    engine: normalizeEngine(rec.engine),
+    path,
+    instanceId,
+    instanceName,
+    database
+  }
+}
+
+function normalizeSourceList<T extends RestoreSourceBase>(
+  raw: unknown,
+  decorate: (rec: Record<string, unknown>, base: RestoreSourceBase) => T
+): T[] {
+  if (!Array.isArray(raw)) return []
+  const out: T[] = []
+  for (const it of raw) {
+    const base = normalizeRestoreSourceBase(it)
+    if (base === null) continue
+    out.push(decorate(it as Record<string, unknown>, base))
+  }
+  return out
+}
+
+function normalizeMessageList(raw: unknown): RestoreBlocker[] {
+  if (!Array.isArray(raw)) return []
+  const out: RestoreBlocker[] = []
+  for (const it of raw) {
+    if (typeof it !== 'object' || it === null) continue
+    const rec = it as Record<string, unknown>
+    const message = typeof rec.message === 'string' ? rec.message : ''
+    if (message === '') continue
+    out.push({
+      code: typeof rec.code === 'string' ? rec.code : '',
+      sourceIndex: numField(rec, 'sourceIndex'),
+      reason: strField(rec, 'reason'),
+      message
+    })
+  }
+  return out
+}
+
+/** GET /cron/backup-restore/preview 归一：sources 逐项过归一器（产物/原位置可用性缺失按 false，不虚构可用） */
+export function normalizeRestorePreview(raw: unknown): BackupRestorePreviewData {
+  const data = raw as BackupRestorePreviewData
+  if (typeof data === 'object' && data !== null) {
+    const rec = data as unknown as Record<string, unknown>
+    data.restorable = boolField(rec, 'restorable', false)
+    data.blockers = normalizeMessageList(data.blockers)
+    data.warnings = normalizeMessageList(data.warnings)
+    data.sources = normalizeSourceList(data.sources, (item, base) => ({
+      ...base,
+      artifactAvailable: boolField(item, 'artifactAvailable', false),
+      targetAvailable: boolField(item, 'targetAvailable', false)
+    }))
+    data.snapshotSpaceBytes = numField(rec, 'snapshotSpaceBytes')
+    data.freeSpaceBytes = numField(rec, 'freeSpaceBytes')
+    data.estimatedDurationSec = numField(rec, 'estimatedDurationSec')
+  }
+  return data
+}
+
+/** GET /cron/backup-restore/list 归一：非数组容忍为空清单；逐条补齐 rollbackOf / summary / 快照可用性 */
+export function normalizeRestoreList(raw: unknown): BackupRestoreListData {
+  const data = raw as BackupRestoreListData
+  if (typeof data === 'object' && data !== null) {
+    const items = Array.isArray(data.items) ? data.items : []
+    data.items = items.map((item) => {
+      const rec = item as unknown as Record<string, unknown>
+      const summary = (typeof rec.summary === 'object' && rec.summary !== null ? rec.summary : {}) as Record<string, unknown>
+      return {
+        ...item,
+        rollbackOf: numField(rec, 'rollbackOf'),
+        summary: {
+          success: numField(summary, 'success') ?? 0,
+          failure: numField(summary, 'failure') ?? 0,
+          skipped: numField(summary, 'skipped') ?? 0
+        },
+        snapshotAvailable: boolField(rec, 'snapshotAvailable', false)
+      }
+    })
+    if (typeof data.total !== 'number') data.total = data.items.length
+  }
+  return data
+}
+
+/** GET /cron/backup-restore/detail 归一：sources 逐项过归一器（artifact / snapshot / error 缺失按 null） */
+export function normalizeRestoreDetail(raw: unknown): BackupRestoreDetailData {
+  const data = raw as BackupRestoreDetailData
+  if (typeof data === 'object' && data !== null) {
+    const rec = data as unknown as Record<string, unknown>
+    data.rollbackOf = numField(rec, 'rollbackOf')
+    data.snapshotAvailable = boolField(rec, 'snapshotAvailable', false)
+    data.canRollback = boolField(rec, 'canRollback', false)
+    data.sources = normalizeSourceList(data.sources, (item, base) => {
+      const artifactRec =
+        typeof item.artifact === 'object' && item.artifact !== null
+          ? (item.artifact as Record<string, unknown>)
+          : null
+      const snapshotRec =
+        typeof item.snapshot === 'object' && item.snapshot !== null
+          ? (item.snapshot as Record<string, unknown>)
+          : null
+      return {
+        ...base,
+        artifact:
+          artifactRec === null
+            ? null
+            : { name: strField(artifactRec, 'name') ?? '', size: numField(artifactRec, 'size') },
+        status: strField(item, 'status') ?? 'pending',
+        error: strField(item, 'error'),
+        snapshot:
+          snapshotRec === null
+            ? null
+            : { size: numField(snapshotRec, 'size'), state: strField(snapshotRec, 'state') ?? '' }
+      }
+    })
+  }
+  return data
 }

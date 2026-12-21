@@ -4,8 +4,9 @@
  * admin 专属——readonly 组件内角色兜底跳回 /files（负空间；Monaco 不加载）；
  * 进入：entryContent（FILE_006 二进制/超 1MiB → warning+返回，D-05；FILE_002/003 → 错误+返回）；
  * 保存：entryContentSave 全量覆盖（I-09）+ Ctrl/Cmd+S 双通道；FILE_011/013 → error 内容保留待重试（N2）；
- * dirty 拦截：路由离开 useDialog confirm + beforeunload（P3；无自动保存/无草稿，OUT-2）；
- * 无版本历史/协同 UI（OUT-2；D-05 最后写者胜）。
+ * v1.4：响应 versionRecorded=true 追加留存版本提示（versionId），false 时 warning 如实告知未生成历史版本；
+ * 头部「版本历史」按钮（admin）→ 4.6 版本面板；恢复成功 → 重拉 entryContent 并替换编辑器内容（dirty 复位）。
+ * dirty 拦截：路由离开 useDialog confirm + beforeunload（P3；无自动保存/无草稿）；
  * Monaco 经动态 import 按需加载（编辑器完整工作区；readonly/未带 path 不触达）。
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -21,6 +22,8 @@ import { useEditorStore } from '@/stores/editor'
 import type { EditorLoadError } from '@/stores/editor'
 import { formatBytes, formatDateTime } from '@/utils/format'
 import { fileActionError } from '../errors'
+import { languageOf } from '../language'
+import VersionHistoryDrawer from '../components/VersionHistoryDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,39 +39,6 @@ const saving = ref(false)
 let editor: MonacoNs.editor.IStandaloneCodeEditor | null = null
 let model: MonacoNs.editor.ITextModel | null = null
 let monacoNs: typeof MonacoNs | null = null
-
-/** 扩展名 → Monaco 语言（局部映射，诚实声明：未识别 → plaintext，PageSpec 第 5 节） */
-const LANGUAGE_MAP: ReadonlyArray<readonly [string, string]> = [
-  ['.ts', 'typescript'],
-  ['.js', 'javascript'],
-  ['.mjs', 'javascript'],
-  ['.go', 'go'],
-  ['.py', 'python'],
-  ['.sh', 'shell'],
-  ['.md', 'markdown'],
-  ['.json', 'json'],
-  ['.yaml', 'yaml'],
-  ['.yml', 'yaml'],
-  ['.conf', 'ini'],
-  ['.ini', 'ini'],
-  ['.sql', 'sql'],
-  ['.css', 'css'],
-  ['.html', 'html'],
-  ['.xml', 'xml'],
-  ['.c', 'c'],
-  ['.h', 'c'],
-  ['.cpp', 'cpp'],
-  ['.java', 'java'],
-  ['.rs', 'rust']
-]
-
-function languageOf(path: string): string {
-  const lower = path.toLowerCase()
-  for (const [ext, lang] of LANGUAGE_MAP) {
-    if (lower.endsWith(ext)) return lang
-  }
-  return 'plaintext'
-}
 
 /**
  * Monaco 按需装配（动态 import，懒加载 chunk；readonly/缺 path 不触达）。
@@ -95,6 +65,23 @@ function onLoadError(kind: EditorLoadError): void {
   void router.back()
 }
 
+/** v1.4 版本历史面板（头部入口；admin） */
+const versionShow = ref(false)
+
+/** 版本恢复成功（changed=true）：重拉 entryContent 并替换编辑器内容（dirty 复位，savedMeta 更新） */
+async function onVersionRestored(): Promise<void> {
+  const target = store.path
+  const err = await store.load(target)
+  if (err !== null) {
+    onLoadError(err)
+    return
+  }
+  if (editor !== null) {
+    editor.setValue(store.content)
+  }
+  store.setDirty(false)
+}
+
 /** 保存（按钮 + Ctrl/Cmd+S 双通道；FILE_011/013 → error 内容保留待重试，api N2） */
 async function onSave(): Promise<void> {
   if (editor === null || saving.value || !store.dirty) return
@@ -102,6 +89,12 @@ async function onSave(): Promise<void> {
   try {
     const data = await entryContentSave(store.path, editor.getValue())
     message.success(t('已保存'))
+    // v1.4：保存前版本留存反馈（不阻断保存事实；versionRecorded=false 如实 warning）
+    if (data.versionRecorded === true && typeof data.versionId === 'number') {
+      message.info(t('已留存保存前的历史版本 #{id}', { id: data.versionId }))
+    } else if (data.versionRecorded === false) {
+      message.warning(t('已保存；本次未能生成历史版本'))
+    }
     store.applySaved(data, editor.getValue())
   } catch (e) {
     if (e instanceof ApiError) {
@@ -237,6 +230,9 @@ onUnmounted(() => {
           <n-tag v-if="store.dirty" type="warning" size="small" :bordered="false">{{ t('未保存') }}</n-tag>
         </div>
         <div class="actions">
+          <n-button v-if="authStore.isAdmin" size="small" @click="versionShow = true">
+            {{ t('版本历史') }}
+          </n-button>
           <n-button size="small" @click="backToList">{{ t('返回列表') }}</n-button>
           <n-button
             size="small"
@@ -256,6 +252,16 @@ onUnmounted(() => {
         <div ref="containerRef" class="editor-container"></div>
       </n-spin>
     </n-card>
+
+    <!-- v1.4 版本历史面板（4.6；admin）——恢复成功后重载内容替换编辑器（dirty 已在确认框提示） -->
+    <version-history-drawer
+      v-if="authStore.isAdmin"
+      v-model:show="versionShow"
+      :path="store.path"
+      :from-editor="true"
+      :dirty="store.dirty"
+      @restored="onVersionRestored"
+    />
   </div>
 </template>
 

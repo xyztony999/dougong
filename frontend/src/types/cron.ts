@@ -1,5 +1,5 @@
 /**
- * cron-backup API 类型 —— 与 api-cron-backup.md v2.1 §4 对齐（唯一事实源）。
+ * cron-backup API 类型 —— 与 api-cron-backup.md v2.4 §4 对齐（唯一事实源）。
  * 三线并存一模块（PageSpec 第 1 节）：
  * - cron_job 通道投影型（零台账 D2 口径-1）：jobList 为 crontab 实况投影，
  *   jobKey=D-01 内容寻址规范串，前端作不透明引用透传（不解析不展示）；
@@ -7,20 +7,26 @@
  *   结构化定义（sourceItems/targetConfig）仅在 detail 下发（v2.0 D-15——编辑
  *   Drawer 回填的唯一来源，v1.0 时代「编辑须整体重选」的实现偏差已消除）；
  * - backup_run 业务流程类：running→success/failure（ADR-016），jobId 弱引用 +
- *   jobName 快照（D-12，任务已删历史仍可读）。
+ *   jobName 快照（D-12，任务已删历史仍可读）；
+ * - restore_run 业务流程类（v2.4，v0.8.1 B1 备份自动还原，ADR-035）：running→
+ *   success/partial/failure；回退=新记录（rollbackOf 指向被回退记录），不回退状态。
  * v2.0 增量（v0.7 迭代，PageSpec admin/readonly v1.1）：list +enabled /
  * sourceSummary[].engine（实例已移除时 null）；启停两动作 enable/disable
  * （D-16 幂等，update 不触碰 enabled）；detail 读接口（两角色，D-15）。
- * 错误码 CB_001~009 文案逐条落 PageSpec 第 1 节错误处理行。
+ * v2.4 增量（PageSpec admin v1.4 / readonly v1.2）：run detail +restorable/restoreCount
+ * （additive）；还原六接口类型（preview / execute / rollback / snapshot-delete / list / detail）。
+ * 错误码 CB_001~015 文案逐条落 PageSpec 第 1 节错误处理行。
  */
-import { translatedRecord } from '@/i18n'
+import { t, translatedRecord } from '@/i18n'
 import type { ListResult } from './api'
 import type {
   BackupRunStatus,
   BackupSourceType,
   BackupTargetType,
   BackupTrigger,
-  CronSource
+  CronSource,
+  RestoreItemStatus,
+  RestoreRunStatus
 } from './enums'
 
 /** ---- cron_job（通道投影型，api 4.3） ---- */
@@ -334,6 +340,13 @@ export interface BackupRunDetailData {
   errorMessage: string | null
   /** 执行时源清单快照（manifest 语义） */
   sources: BackupSourceRef[]
+  /**
+   * v2.4 additive：status=success 且目标类型 ∈ {local, s3}——可发起还原（I-15；rsync 远程目标不回读）。
+   * 执行详情 Drawer「还原此备份」入口的判定依据；后端并行期字段缺失按 false（不虚构可还原）。
+   */
+  restorable?: boolean
+  /** v2.4 additive：以该记录为来源的还原记录数（「已还原 n 次 · 查看记录」链接；缺失按 0） */
+  restoreCount?: number
 }
 
 /** GET /cron/backup-run/download query（file ∈ run.files 清单；流式下载 D-10/D-16） */
@@ -342,13 +355,189 @@ export interface BackupRunDownloadQuery {
   file: string
 }
 
+/** ---- restore_run（业务流程类，api v2.4 §4.4；v0.8.1 备份自动还原，ADR-035） ---- */
+
+/**
+ * 恢复前快照事实标注（api 字段取值约定 available / deleted / expired，非枚举池条目；
+ * 未知值经 dictItem 同款兜底原值呈现）。快照物理路径不外发。
+ */
+export type RestoreSnapshotState = 'available' | 'deleted' | 'expired'
+
+export interface RestoreSnapshot {
+  size: number | null
+  state: RestoreSnapshotState | string
+}
+
+/** 还原逐源条目基础字段（预检 sources 与详情 sources 共用；形态同 run detail sources 的 manifest 语义） */
+export interface RestoreSourceBase {
+  /** 源序号（execute 的 sources 数组取值；1 起） */
+  index: number
+  type: BackupSourceType | string
+  /** 引用（目录路径 / 实例·库）；后端未下发时经 utils/cronback 归一为可推导文本或 '' */
+  ref: string
+  engine: string | null
+  path?: string | null
+  instanceId?: number | null
+  instanceName?: string | null
+  database?: string | null
+}
+
+/** GET /cron/backup-restore/preview 的 sources 条目 */
+export interface RestorePreviewSource extends RestoreSourceBase {
+  /** 产物可用（产物缺失时 false——该行勾选禁用） */
+  artifactAvailable: boolean
+  /** 原位置可用（站点目录存在且为目录 / 数据库实例仍在纳管且引擎一致） */
+  targetAvailable: boolean
+}
+
+/** 预检阻断项（code ∈ {CB_009, CB_013, CB_015}；message 为可直接展示的中文说明） */
+export interface RestoreBlocker {
+  code: string
+  sourceIndex?: number | null
+  reason?: string | null
+  message: string
+}
+
+/** 预检提醒项（code ∈ {backup_running, db_connections_active, long_running}；可继续） */
+export interface RestoreWarning {
+  code: string
+  message: string
+}
+
+/** GET /cron/backup-restore/preview 响应 data（无副作用，不缓存——每次打开重拉，api 4.4.4） */
+export interface BackupRestorePreviewData {
+  runId: number
+  jobId: number
+  jobName: string
+  /** false 时阻断项全量返回（一次看全） */
+  restorable: boolean
+  blockers: RestoreBlocker[]
+  warnings: RestoreWarning[]
+  sources: RestorePreviewSource[]
+  /** 预计快照占用 / 数据目录可用 / 预计耗时（估算值；缺失 null） */
+  snapshotSpaceBytes: number | null
+  freeSpaceBytes: number | null
+  estimatedDurationSec: number | null
+}
+
+/** POST /cron/backup-restore/execute req（强确认：confirmRunId 必须等于 runId，CB_012） */
+export interface BackupRestoreExecuteReq {
+  runId: number
+  confirmRunId: number
+  /** 已选源序号；缺省=全部源 */
+  sources?: number[]
+}
+
+/** execute 成功 data：异步受理，立即返回（进度经还原详情 Drawer 轮询，D-26） */
+export interface BackupRestoreExecuteResult {
+  restoreRunId: number
+}
+
+/** POST /cron/backup-restore/rollback req（强确认：confirmRestoreRunId 必须等于 restoreRunId） */
+export interface BackupRestoreRollbackReq {
+  restoreRunId: number
+  confirmRestoreRunId: number
+}
+
+/** rollback 成功 data：新建一条还原记录（rollbackOf=原记录） */
+export interface BackupRestoreRollbackResult {
+  restoreRunId: number
+}
+
+export interface BackupRestoreSnapshotDeleteReq {
+  restoreRunId: number
+}
+
+/** snapshot-delete 成功 data（无可用快照时幂等成功 removed=0） */
+export interface BackupRestoreSnapshotDeleteResult {
+  restoreRunId: number
+  removed: number
+}
+
+/** 逐源结果汇总（列表「源结果」列） */
+export interface RestoreSummary {
+  success: number
+  failure: number
+  skipped: number
+}
+
+/** GET /cron/backup-restore/list 条目（按 id 倒序；不轮转——量小且审计价值高） */
+export interface BackupRestoreListItem {
+  /** 即 restoreRunId */
+  id: number
+  /** 来源 backup_run.id（弱引用——来源记录被轮转删除后还原记录保留） */
+  runId: number
+  jobId: number
+  jobName: string
+  /** null=手动还原；非空=快照回退，值为被回退的还原记录 id */
+  rollbackOf: number | null
+  status: RestoreRunStatus
+  /** 发起者用户名快照 */
+  requestedBy: string
+  startedAt: string
+  finishedAt: string | null
+  durationMs: number | null
+  summary: RestoreSummary
+  /** 任一源快照 available */
+  snapshotAvailable: boolean
+}
+
+/** GET /cron/backup-restore/list query（公共分页 page/pageSize） */
+export interface BackupRestoreListQuery {
+  jobId?: number
+  runId?: number
+  status?: RestoreRunStatus
+  /** true=仅看回退记录 */
+  rollbackOnly?: boolean
+  from?: string
+  to?: string
+  page: number
+  pageSize: number
+}
+
+export interface BackupRestoreListData extends ListResult<BackupRestoreListItem> {}
+
+/** 还原详情逐源条目（running 态 status 反映当前进度：pending / running 仅出现在 running 记录内） */
+export interface RestoreDetailSource extends RestoreSourceBase {
+  artifact: { name: string; size: number | null } | null
+  status: RestoreItemStatus | string
+  /** 失败原因（failure 时写；error 注明阶段 snapshot / fetch / extract / import） */
+  error: string | null
+  /** 恢复前快照信息；该源未建快照时 null */
+  snapshot: RestoreSnapshot | null
+}
+
+/** GET /cron/backup-restore/detail 响应 data（两角色；running 态 finishedAt 为 null） */
+export interface BackupRestoreDetailData {
+  id: number
+  runId: number
+  jobId: number
+  jobName: string
+  rollbackOf: number | null
+  status: RestoreRunStatus
+  requestedBy: string
+  startedAt: string
+  finishedAt: string | null
+  durationMs: number | null
+  /** 整体失败原因（failure 时写；partial 的逐源原因在 sources[].error） */
+  errorMessage: string | null
+  sources: RestoreDetailSource[]
+  snapshotAvailable: boolean
+  /** 终态且 snapshotAvailable（「回退到还原前」入口判定） */
+  canRollback: boolean
+}
+
 /** ---- 错误文案与 data 收窄（PageSpec 第 1 节错误处理，逐条对应 api 3.4） ---- */
 
 /**
- * CB_001~009（AUTH 码族走全局拦截器不复述）。
+ * CB_001~015（AUTH 码族走全局拦截器不复述）。
  * 001=Dialog/Drawer 字段级（data.fields[]）；002=表达式段位级（data.errors[]）；
  * 003/004/007=实况投影 warning+自动重拉；005=Drawer 名称字段错误；006=执行互斥 warning；
- * 008/009=下载前置校验 warning。
+ * 008/009=下载前置校验 warning；
+ * v2.4 还原族（PageSpec 第 1 节）：010=还原记录不存在（关 Drawer+重拉）；
+ * 011=入口不渲染时的兜底；012=确认输入框字段错误（两场景文案见 restoreConfirmMismatchText）；
+ * 013=互斥 warning（重拉预览 / 回退 Modal 保留）；014=回退兜底（关 Modal+重拉详情）；
+ * 015=预览阻断项逐条呈现（提交时实况变化 → warning + 重拉预览）。
  */
 export const CB_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord({
   CB_001: '参数校验失败',
@@ -359,8 +548,89 @@ export const CB_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord(
   CB_006: '该任务已有备份正在执行，请稍后再试',
   CB_007: '执行记录不存在',
   CB_008: '仅成功的执行记录可下载产物',
-  CB_009: '产物文件已缺失（可能在目标位置被删除），执行记录保留为历史事实'
+  CB_009: '产物文件已缺失（可能在目标位置被删除），执行记录保留为历史事实',
+  CB_010: '还原记录不存在',
+  CB_011: '仅成功的执行记录可还原，且备份产物须在本机目录或对象存储（rsync 远程目标不回读）',
+  CB_012: '输入的编号与要还原的执行记录编号不一致',
+  CB_013: '已有还原正在进行，请等待其结束后再试',
+  CB_014: '恢复前快照已不可用，无法回退',
+  CB_015: '原位置不可用，请重新检查后继续'
 })
+
+/** CB_012 两种场景的确认输入框字段错误文案（execute=执行记录编号 / rollback=还原记录编号） */
+export function restoreConfirmMismatchText(scope: 'execute' | 'rollback'): string {
+  return scope === 'rollback'
+    ? t('输入的编号与要回退的还原记录编号不一致')
+    : CB_ERROR_TEXT['CB_012']
+}
+
+/** ---- 还原呈现纯函数（PageSpec admin v1.4 5.4 / 4.2.5 / 第 6 节；逻辑入 types 供 vitest 覆盖） ---- */
+
+/**
+ * 强确认输入匹配（D-21，不提供「不再询问」）：去首尾空白、可带前导 #，与目标编号数值相等才算匹配。
+ * 非数字、负数、小数一律不匹配。
+ */
+export function confirmIdMatches(input: string, expectedId: number): boolean {
+  const text = input.trim().replace(/^#/, '').trim()
+  if (!/^\d+$/.test(text)) return false
+  return Number(text) === expectedId
+}
+
+/** 列表「源结果」列（4.2.5）：全成功「{n} 个源全部成功」；否则「{s} 成功 · {f} 失败 · {k} 跳过」 */
+export function restoreSummaryText(summary: RestoreSummary): string {
+  const total = summary.success + summary.failure + summary.skipped
+  if (total > 0 && summary.success === total) {
+    return t('{count} 个源全部成功', { count: summary.success })
+  }
+  return t('{success} 成功 · {failure} 失败 · {skipped} 跳过', {
+    success: summary.success,
+    failure: summary.failure,
+    skipped: summary.skipped
+  })
+}
+
+/** 源结果是否需要红色标注（失败数非零） */
+export function restoreSummaryHasFailure(summary: RestoreSummary): boolean {
+  return summary.failure > 0
+}
+
+/** 预览源行是否不可勾选（产物或原位置不可用，5.4 源清单） */
+export function restoreSourceSelectable(source: RestorePreviewSource): boolean {
+  return source.artifactAvailable !== false && source.targetAvailable !== false
+}
+
+/** 预览源行不可选原因（tooltip 说明；可选时 null） */
+export function restoreSourceDisabledReason(source: RestorePreviewSource): string | null {
+  if (source.artifactAvailable === false) return t('备份产物缺失')
+  if (source.targetAvailable === false) return t('原位置不可用')
+  return null
+}
+
+/** 秒数 → 人性化时长（预计耗时 / 单源时限等；≥1 小时 →「N 小时 M 分钟」、≥1 分钟 →「N 分钟」、否则「N 秒」） */
+export function formatSecondsHuman(sec: number | null | undefined): string {
+  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '—'
+  const total = Math.round(sec)
+  if (total < 60) return t('{n} 秒', { n: total })
+  const minutes = Math.floor(total / 60)
+  if (minutes < 60) return t('{n} 分钟', { n: minutes })
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0 ? t('{n} 小时', { n: hours }) : t('{hours} 小时 {minutes} 分钟', { hours, minutes: rest })
+}
+
+/** 快照状态文案（局部常量，PageSpec 第 3 节：可用 / 已删除 / 已过期；未知值原样呈现） */
+export function restoreSnapshotStateText(state: string): string {
+  switch (state) {
+    case 'available':
+      return t('可用')
+    case 'deleted':
+      return t('已删除')
+    case 'expired':
+      return t('已过期')
+    default:
+      return state
+  }
+}
 
 /** CB_002 data.errors[]（段位级错误文案串）收窄 */
 export function isStringArray(v: unknown): v is string[] {

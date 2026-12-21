@@ -35,7 +35,11 @@ vi.mock('@/api/cron', () => ({
   backupJobList: vi.fn(),
   backupJobDetail: vi.fn(),
   backupRunList: vi.fn(),
-  backupRunDetail: vi.fn()
+  backupRunDetail: vi.fn(),
+  // v0.8.1 还原三条读通道（store 同时导入；还原态用例见 cronRestore.test.ts）
+  restoreDetail: vi.fn(),
+  restoreList: vi.fn(),
+  restorePreview: vi.fn()
 }))
 
 import { ApiError } from '@/api/http'

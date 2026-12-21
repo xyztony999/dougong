@@ -3,7 +3,11 @@
  * 各管理器文案、版本标注、代装注记解析——全部无副作用，便于直接测。
  * 原则：面板依赖警示文案、版本新旧关系一律取服务端下发，前端不复制清单、不自行比较版本号。
  */
-import type { EnvPackageTaskDetail, EnvPackageVersionItem } from '@/types/env'
+import type {
+  EnvPackageTaskDetail,
+  EnvPackageUpdateItem,
+  EnvPackageVersionItem
+} from '@/types/env'
 import type { EnvTaskAction, PackageManager, PackageManagerFamily } from '@/types/enums'
 import { PACKAGE_MANAGER } from '@/types/enums'
 import { t } from '@/i18n'
@@ -14,12 +18,15 @@ export const PKG_BATCH_UNINSTALL_MAX = 20
 // npm 系包名白名单（与服务端 packageNamePatterns 同源同值，D-29）。首字符类不含连字符：
 // 首字符恒非 -，杜绝包名被当成命令选项（服务端实现同口径）。
 const NPM_NAME_RE = /^(@[a-z0-9~][a-z0-9-._~]*\/)?[a-z0-9~][a-z0-9-._~]*$/
+// PECL 包名白名单（api v1.12 常量 PECL_NAME_PATTERN；首字符字母杜绝 - 选项注入）
+const PECL_NAME_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/
 
 const packageNamePatterns: Record<PackageManager, RegExp> = {
   pip: /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$/,
   npm: NPM_NAME_RE,
   bun: NPM_NAME_RE,
   pnpm: NPM_NAME_RE,
+  pecl: PECL_NAME_RE,
   distro: /^php([0-9.]+)?-[a-z0-9][a-z0-9.+-]{0,63}$/
 }
 
@@ -43,6 +50,9 @@ export function packageNameRuleText(manager: PackageManager): string {
   }
   if (manager === 'distro') {
     return t('填 PHP 扩展包名，以 php 开头，如 php-redis、php8.3-xdebug')
+  }
+  if (manager === 'pecl') {
+    return t('PECL 扩展包名以字母开头，由字母、数字、点、下划线、连字符组成，最多 64 个字符，如 redis、imagick')
   }
   return t('包名用小写字母、数字、连字符、点、下划线，不以连字符开头；可用 @范围/ 前缀，如 typescript、@vue/cli')
 }
@@ -79,6 +89,9 @@ export function installNoteText(manager: PackageManager): string {
       '经系统包管理器安装 PHP 扩展包，包名形如 php-redis；Ubuntu/Debian 上会连同真实扩展包（phpX.Y-redis）一起安装，清单里显示的是后者'
     )
   }
+  if (manager === 'pecl') {
+    return t('经 PECL 源码编译安装到所选 PHP 版本；面板会自动准备编译依赖，完成提示重启 PHP-FPM 生效')
+  }
   return t('全局安装（-g），不指定版本时装最新版')
 }
 
@@ -87,6 +100,7 @@ export function packageNamePlaceholder(manager: PackageManager): string {
   if (manager === 'pip') return t('如 requests')
   if (manager === 'distro') return t('如 php-xdebug')
   if (manager === 'npm') return t('如 yarn')
+  if (manager === 'pecl') return t('如 redis')
   return t('如 typescript')
 }
 
@@ -191,4 +205,67 @@ export function phpExtEffectText(serviceRunning: boolean | null): string {
 /** 包名本地筛选：大小写不敏感的包含匹配（清单全量下发，筛选不请求服务端） */
 export function matchPackageFilter(name: string, keyword: string): boolean {
   return name.toLowerCase().includes(keyword.trim().toLowerCase())
+}
+
+
+/** ---- v1.12 包管理增强（D-37~D-39） ---- */
+
+/** PECL 通道不可用原因（ENV_016 data.reason）→ 用户可读文案（PageSpec 4.2.10 / 增量错误映射） */
+export function peclUnavailableText(reason: string | null): string {
+  switch (reason) {
+    case 'unsupported_distro':
+      return t('该系统暂不支持 PECL 扩展')
+    case 'version_not_installed':
+      return t('请先安装该 PHP 版本')
+    case 'pecl_tool_missing':
+      return t('PECL 命令不可用')
+    case 'build_tools_missing':
+      return t('缺少编译工具链（cc / make），请先在服务器上安装')
+    default:
+      return reason !== null && reason !== '' ? reason : t('PECL 扩展通道不可用')
+  }
+}
+
+/** 非 Debian/Ubuntu 时 PECL 通道的灰字说明（不可选） */
+export const PECL_UNSUPPORTED_NOTE = '该系统暂不支持 PECL 扩展通道（二期）'
+
+/**
+ * 批量安装 / 批量升级的包名输入解析：按空白、逗号、分号切分（支持逐行输入），去空去重保序。
+ */
+export function parseBatchPackageInput(raw: string): string[] {
+  const parts = raw
+    .split(/[\s,，;；]+/)
+    .map((x) => x.trim())
+    .filter((x) => x !== '')
+  return [...new Set(parts)]
+}
+
+/** 批量输入中不通过白名单的包名（逐项校验；服务端 AUTH_012 field=packageNames 同规则兜底） */
+export function invalidBatchPackages(manager: PackageManager, names: readonly string[]): string[] {
+  return names.filter((n) => !validPackageName(manager, n))
+}
+
+/**
+ * 「检查更新」结果的逐包标注文本（PageSpec 4.2.10 v1.10）：
+ * true=可升级到 {latest} / null=无法判断 / false=已是最新（空白，不渲染）
+ */
+export function upgradeAvailabilityLabel(item: EnvPackageUpdateItem | undefined): string {
+  if (item === undefined) return ''
+  if (item.upgradeAvailable === true) {
+    return t('可升级到 {latest}', { latest: item.latest ?? '' })
+  }
+  if (item.upgradeAvailable === null) return t('无法判断')
+  return ''
+}
+
+/** 检查结果时间说明（PageSpec 4.2.10：distro 标明基于本机包索引；联网通道无此句） */
+export function upgradeCheckNoteText(indexBased: boolean, timeText: string): string {
+  return indexBased
+    ? t('检查于 {time} · 基于本机包索引（升级会先刷新索引）', { time: timeText })
+    : t('检查于 {time}', { time: timeText })
+}
+
+/** 依赖树节点标签：`name` 或 `name@version`（版本为空时只显示名称） */
+export function treeNodeLabel(node: { name: string; version: string }): string {
+  return node.version === '' ? node.name : `${node.name}@${node.version}`
 }

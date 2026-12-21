@@ -22,6 +22,13 @@ import formSource from '../components/DeployFormModal.vue?raw'
 import resultSource from '../components/DeployResultModal.vue?raw'
 import removeSource from '../components/DeployRemoveModal.vue?raw'
 import logSource from '../components/DeployLogDrawer.vue?raw'
+import templateModalSource from '../components/DeployTemplateModal.vue?raw'
+import templateDeleteSource from '../components/DeployTemplateDeleteModal.vue?raw'
+import configModalSource from '../components/DeployConfigModal.vue?raw'
+import upgradeModalSource from '../components/DeployUpgradeModal.vue?raw'
+import backupModalSource from '../components/DeployBackupModal.vue?raw'
+import backupsDrawerSource from '../components/DeployBackupsDrawer.vue?raw'
+import tasksDrawerSource from '../components/DeployTasksDrawer.vue?raw'
 import { ApiError } from '@/api/http'
 import { resetLang, setLang } from '@/i18n'
 import { EN_US_DICT } from '@/i18n/locales/en-US'
@@ -62,8 +69,35 @@ import {
 } from '@/api/deploy'
 import type { DeployTemplateItem, DeployedAppItem } from '@/types/deploy'
 
-const ALL_SOURCES = [indexSource, checkSource, formSource, resultSource, removeSource, logSource]
-const VUE_SOURCES = [indexSource, formSource, resultSource, removeSource, logSource]
+const ALL_SOURCES = [
+  indexSource,
+  checkSource,
+  formSource,
+  resultSource,
+  removeSource,
+  logSource,
+  templateModalSource,
+  templateDeleteSource,
+  configModalSource,
+  upgradeModalSource,
+  backupModalSource,
+  backupsDrawerSource,
+  tasksDrawerSource
+]
+const VUE_SOURCES = [
+  indexSource,
+  formSource,
+  resultSource,
+  removeSource,
+  logSource,
+  templateModalSource,
+  templateDeleteSource,
+  configModalSource,
+  upgradeModalSource,
+  backupModalSource,
+  backupsDrawerSource,
+  tasksDrawerSource
+]
 
 function templateOf(src: string): string {
   return src.slice(src.indexOf('<template>')).replace(/<!--[\s\S]*?-->/g, '')
@@ -96,7 +130,8 @@ function tplFixture(id: string): DeployTemplateItem {
     containerPort: 80,
     defaultHostPort: 8080,
     requiresDatabase: false,
-    databaseEngine: ''
+    databaseEngine: '',
+    source: 'builtin'
   }
 }
 
@@ -118,6 +153,12 @@ function appFixture(patch: Partial<DeployedAppItem> = {}): DeployedAppItem {
     accessUrl: '',
     createdBy: 'admin',
     createdAt: '2026-12-19T02:03:04Z',
+    image: 'wordpress:6-apache',
+    templateImage: 'wordpress:6-apache',
+    upgradeAvailable: false,
+    runningTaskId: null,
+    memoryLimitMb: null,
+    cpuLimit: null,
     ...patch
   }
 }
@@ -352,7 +393,7 @@ describe('② 类型逐字段对齐 api v1.7 §B', () => {
 })
 
 describe('③ 模板固定顺序与 en-US 字典（summary/description 逐字）', () => {
-  it('固定顺序 wordpress → cloudreve → halo → typecho → alist → gitea → wikijs → nextcloud', () => {
+  it('固定顺序 wordpress → cloudreve → halo → typecho → alist → gitea → wikijs → nextcloud + 8 个新增内置模板', () => {
     expect(DEPLOY_TEMPLATE_ORDER).toEqual([
       'wordpress',
       'cloudreve',
@@ -361,15 +402,25 @@ describe('③ 模板固定顺序与 en-US 字典（summary/description 逐字）
       'alist',
       'gitea',
       'wikijs',
-      'nextcloud'
+      'nextcloud',
+      'uptime-kuma',
+      'vaultwarden',
+      'n8n',
+      'ghost',
+      'memos',
+      'syncthing',
+      'nocodb',
+      'freshrss'
     ])
     const shuffled = [
       tplFixture('nextcloud'),
       tplFixture('wordpress'),
+      tplFixture('freshrss'),
       tplFixture('gitea'),
       tplFixture('halo'),
       tplFixture('unknown-app'),
       tplFixture('cloudreve'),
+      tplFixture('n8n'),
       tplFixture('wikijs'),
       tplFixture('typecho'),
       tplFixture('alist')
@@ -383,6 +434,8 @@ describe('③ 模板固定顺序与 en-US 字典（summary/description 逐字）
       'gitea',
       'wikijs',
       'nextcloud',
+      'n8n',
+      'freshrss',
       'unknown-app'
     ])
   })
@@ -412,11 +465,11 @@ describe('③ 模板固定顺序与 en-US 字典（summary/description 逐字）
   })
 
   it('分类与状态标签的中文原文也在字典中（经函数动态 t()）', () => {
-    for (const category of ['blog', 'cloud', 'code', 'knowledge']) {
+    for (const category of ['blog', 'cloud', 'code', 'knowledge', 'tools', 'custom']) {
       expect(() => deployCategoryItem(category)).not.toThrow()
     }
     setLang('en-US')
-    for (const category of ['blog', 'cloud', 'code', 'knowledge']) {
+    for (const category of ['blog', 'cloud', 'code', 'knowledge', 'tools', 'custom']) {
       const item = deployCategoryItem(category)
       expect(item.label).not.toMatch(/[\u4e00-\u9fff]/)
     }
@@ -444,11 +497,13 @@ describe('④ 状态/分类映射、操作启用规则、访问入口、warnings
     expect(deployStatusItem('unavailable').label).toBe(EN_US_DICT['不可用'])
   })
 
-  it('分类映射：blog/cloud/code/knowledge + 未知分类原样 default', () => {
+  it('分类映射：blog/cloud/code/knowledge/tools/custom + 未知分类原样 default', () => {
     expect(deployCategoryItem('blog')).toEqual({ label: '博客', tag: 'info' })
-    expect(deployCategoryItem('cloud')).toEqual({ label: '网盘', tag: 'success' })
+    expect(deployCategoryItem('cloud')).toEqual({ label: '云存储', tag: 'success' })
     expect(deployCategoryItem('code')).toEqual({ label: '代码托管', tag: 'default' })
     expect(deployCategoryItem('knowledge')).toEqual({ label: '知识库', tag: 'warning' })
+    expect(deployCategoryItem('tools')).toEqual({ label: '工具', tag: 'info' })
+    expect(deployCategoryItem('custom')).toEqual({ label: '自定义', tag: 'default' })
     expect(deployCategoryItem('misc')).toEqual({ label: 'misc', tag: 'default' })
   })
 
@@ -668,30 +723,35 @@ describe('⑥ 页面结构与只读负空间', () => {
     expect(indexTemplate.slice(logIdx, logIdx + 120)).not.toContain('auth.isAdmin')
   })
 
-  it('行操作：启动/停止/重启/移除仅在 isAdmin 分支内；日志在共享区（只读仅日志）', () => {
+  it('行操作：启动/停止/重启/修改配置/升级/备份/移除仅在 isAdmin 分支内；日志/备份记录/任务记录两角色可用', () => {
     const fn = fnBody(indexSource, 'function renderActions')
-    expect(fn).toContain('if (auth.isAdmin)')
+    expect(fn).toContain('if (auth.isAdmin && !locked)')
     const logsIdx = fn.indexOf("key: 'logs'")
     expect(logsIdx).toBeGreaterThan(-1)
     const beforeLogs = fn.slice(0, logsIdx)
     const afterLogs = fn.slice(logsIdx)
-    expect(beforeLogs).toContain('if (auth.isAdmin)')
+    expect(beforeLogs).toContain('if (auth.isAdmin && !locked)')
     expect(beforeLogs).toContain("key: 'start'")
     expect(beforeLogs).toContain("key: 'stop'")
     expect(beforeLogs).toContain("key: 'restart'")
-    expect(afterLogs).toContain('if (auth.isAdmin)')
+    expect(beforeLogs).toContain("key: 'config'")
+    expect(beforeLogs).toContain("key: 'upgrade'")
+    expect(beforeLogs).toContain("key: 'backup'")
+    expect(afterLogs).toContain('if (auth.isAdmin && !locked)')
     expect(afterLogs).toContain("key: 'remove'")
+    expect(afterLogs).toContain("key: 'backups'")
+    expect(afterLogs).toContain("key: 'tasks'")
     // 操作守卫：非 admin 不发写请求；两处入口函数同样 isAdmin 门控
     const operate = fnBody(indexSource, 'async function operate')
     expect(operate).toContain('if (!auth.isAdmin || actingKey.value !== null) return')
     expect(fnBody(indexSource, 'function openDeploy')).toContain('if (!auth.isAdmin) return')
-    expect(fnBody(indexSource, 'function openRemove')).toContain('if (!auth.isAdmin) return')
+    expect(fnBody(indexSource, 'function openRemove')).toContain('if (!auth.isAdmin || deployAppLocked(row)) return')
     // 日志打开无角色门控
     expect(fnBody(indexSource, 'function openLogs')).not.toContain('isAdmin')
   })
 
-  it('表格列：应用/状态/访问入口/安装目录/端口/创建时间/操作；空态「还没有部署应用」', () => {
-    for (const title of ['应用', '状态', '访问入口', '安装目录', '端口', '创建时间', '操作']) {
+  it('表格列：应用/状态/访问入口/镜像/安装目录/端口/创建时间/操作；空态「还没有部署应用」', () => {
+    for (const title of ['应用', '状态', '访问入口', '镜像', '安装目录', '端口', '创建时间', '操作']) {
       expect(indexSource, title).toContain(`title: t('${title}')`)
     }
     expect(indexSource).toContain('deployStatusItem(row.status)')

@@ -8,37 +8,59 @@
  * - 工具栏 admin：新建站点（ok-无可写目录时禁用并说明）/ 重载 nginx（NPopconfirm；
  *   SITE_004 → output 弹窗）；readonly 无管理动作入口（负空间，ADR-018）；
  * - 状态区（两角色）：扫描于 HH:mm:ss + 检测状态 tag + 「已移出的站点 (N)」（N>0）；
- * - operList（admin）：启用/停用、源码编辑、日志 + 「更多 ▾」按来源折叠终点动作
- *   （panel→删除站点 / existing→移出管理；点击仅打开弹窗，不自带执行）；
+ * - operList（admin）：启用/停用、源码编辑（仅 nginx）、日志（仅 nginx）+ 「更多 ▾」
+ *   （v1.8：nginx 且 loaded=false 行额外提供「迁移到已加载目录」；按来源折叠终点动作
+ *   panel→删除站点 / existing→移出管理；点击仅打开弹窗，不自带执行）；
+ * - v1.8 多 Web 服务器（v3.6 D-35）：列表「Web 服务器」列 + 状态区后端探测摘要 + 空态三态；
+ *   Apache/Caddy 站点按服务端能力矩阵隐藏/禁用不支持入口（源码编辑 / 日志等）；
  * - 列表为当次扫描投影（D-01 无缓存：刷新即重新 siteList）；写动作成功后重拉列表。
  */
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
 import { NAlert, NButton, NDropdown, NEmpty, NPopconfirm, NTag, NTooltip } from 'naive-ui'
-import type { DataTableColumns, SelectOption } from 'naive-ui'
+import type { DataTableColumns, DropdownOption, SelectOption } from 'naive-ui'
 import type { VNode } from 'vue'
 import { nginxReload, siteDisable, siteEnable } from '@/api/site'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useSitesStore } from '@/stores/site'
-import { CERT_STATUS, INCLUDE_COVERAGE_STATUS, SITE_ENABLED, SITE_ORIGIN, SITE_TYPE, dictItem } from '@/types/enums'
+import {
+  CERT_STATUS,
+  INCLUDE_COVERAGE_STATUS,
+  SITE_ENABLED,
+  SITE_ORIGIN,
+  SITE_TYPE,
+  WEB_SERVER,
+  dictItem
+} from '@/types/enums'
 import type { SiteEnabled } from '@/types/enums'
 import type { SiteListItem, SiteRollbackData } from '@/types/site'
 import {
+  allBackendsUnavailable,
   coverageAlert as coverageAlertOf,
   coverageSummaryLines,
   fieldOfString,
+  hasCapability,
   isSiteRollbackData,
   loadedTag,
-  otherLoadedDirsNotice
+  nginxUnavailableOthersAvailable,
+  otherLoadedDirsNotice,
+  siteListPhpCell,
+  siteWebServerOf,
+  webServerCapabilities,
+  webServerReasonText,
+  webServerStatusTooltip,
+  webServersOrFallback
 } from '@/types/site'
 import { t } from '@/i18n'
 import { formatTime } from '@/utils/format'
 import { siteActionError } from './errors'
+import PhpPoolDrawer from './components/PhpPoolDrawer.vue'
 import RollbackDiffModal from './components/RollbackDiffModal.vue'
 import SiteCreateModal from './components/SiteCreateModal.vue'
 import SiteDetailDrawer from './components/SiteDetailDrawer.vue'
+import SiteMigrateModal from './components/SiteMigrateModal.vue'
 import SiteRemoveModal from './components/SiteRemoveModal.vue'
 import UnmanagedSitesModal from './components/UnmanagedSitesModal.vue'
 
@@ -88,6 +110,29 @@ const removeShow = ref(false)
 const removeTarget = ref<{ siteId: string; primaryDomain: string } | null>(null)
 const unmanagedShow = ref(false)
 
+/** ---- v1.8 迁移配置到已加载目录（D-36） ---- */
+const migrateShow = ref(false)
+const migrateTarget = ref<{ siteId: string; primaryDomain: string; sourceFile: string } | null>(null)
+/** rollback_failed 等需常驻强提示的错误（NAlert error 可关闭） */
+const migrateFatal = ref<string | null>(null)
+
+function openMigrate(row: SiteListItem): void {
+  migrateTarget.value = {
+    siteId: row.blocks[0]?.siteId ?? '',
+    primaryDomain: row.serverNames[0] ?? '',
+    sourceFile: row.sourceFile
+  }
+  migrateShow.value = true
+}
+
+function onMigrateFatal(text: string): void {
+  migrateFatal.value = text
+}
+
+function goSourceFromMigrate(siteId: string): void {
+  void router.push(`/sites/${encodeURIComponent(siteId)}/source`)
+}
+
 /** operList「更多 ▾」与 Drawer 底部动作共用：target 取聚合组内首块 siteId（预检按同文件同域名全集聚合） */
 function openRemove(row: SiteListItem): void {
   removeTarget.value = {
@@ -122,9 +167,33 @@ const coverageDict = computed(() =>
 const coverageSummary = computed(() =>
   store.coverage !== null ? coverageSummaryLines(store.coverage) : []
 )
-/** ok-无可写目录 → 新建站点禁用（SITE_020 前置呈现） */
+/** v1.8 后端探测结果（旧后端缺省按 nginxAvailable 兜底） */
+const backendList = computed(() => webServersOrFallback(store.webServers, store.nginxAvailable))
+/** 全部后端不可用 → 整页空态引导卡 */
+const allDown = computed(() => allBackendsUnavailable(store.webServers, store.nginxAvailable))
+/** nginx 不可用但 Apache/Caddy 至少一个可用 → 不渲染空态，顶部 info 提示条 */
+const nginxDownOthersUp = computed(() =>
+  nginxUnavailableOthersAvailable(store.webServers, store.nginxAvailable)
+)
+const otherBackendAvailable = computed(() =>
+  backendList.value.some((w) => w.type !== 'nginx' && w.available)
+)
+const nginxAvailableNow = computed(
+  () => backendList.value.find((w) => w.type === 'nginx')?.available ?? store.nginxAvailable
+)
+const backendReasonsText = computed(() =>
+  backendList.value
+    .filter((w) => !w.available)
+    .map((w) => `${dictItem(WEB_SERVER, w.type).label}：${webServerReasonText(w.reason)}`)
+    .join(t('；'))
+)
+/** ok-无可写目录且无其他可用后端 → 新建站点禁用（SITE_020 前置呈现） */
 const createBlocked = computed(
-  () => store.coverage !== null && store.coverage.status === 'ok' && store.coverage.writableDir === null
+  () =>
+    store.coverage !== null &&
+    store.coverage.status === 'ok' &&
+    store.coverage.writableDir === null &&
+    !otherBackendAvailable.value
 )
 
 /** ---- SITE_003 / SITE_004 共用分流 ---- */
@@ -324,6 +393,17 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
       render: (row) => row.listen.join(' / ')
     },
     {
+      // v3.6：站点所属 Web 服务器（nginx / Apache / Caddy）
+      title: t('Web 服务器'),
+      key: 'webServer',
+      width: 110,
+      render: (row) => {
+        const ws = siteWebServerOf(row)
+        const d = dictItem(WEB_SERVER, ws)
+        return h(NTag, { type: d.tag, size: 'small', bordered: false }, { default: () => d.label })
+      }
+    },
+    {
       title: t('根目录'),
       key: 'root',
       width: 180,
@@ -350,6 +430,19 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
         )
     },
     {
+      // v3.5：PHP 版本读时推导列（PHP {phpVersion} · pool {phpPool} / 自定义 / —）
+      title: t('PHP'),
+      key: 'php',
+      width: 170,
+      render: (row) => {
+        const cell = siteListPhpCell(row)
+        if (cell.custom) {
+          return h(NTag, { size: 'small', bordered: false }, { default: () => cell.label })
+        }
+        return h('span', { class: cell.label === '—' ? 'cell-php-empty' : 'cell-php' }, cell.label)
+      }
+    },
+    {
       title: t('来源'),
       key: 'origin',
       width: 130,
@@ -367,10 +460,12 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
     base.push({
       title: t('操作'),
       key: 'actions',
-      width: 260,
+      width: 280,
       fixed: 'right',
       render: (row) => {
         const buttons: VNode[] = []
+        // v3.6 能力矩阵按站点后端约束入口（nginx 全能力；Apache/Caddy 仅面板片段能力）
+        const rowCaps = webServerCapabilities(backendList.value, siteWebServerOf(row))
         // 启用/停用按行当前 enabled 二选一渲染
         buttons.push(
           row.enabled === 'enabled'
@@ -397,33 +492,45 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
                 }
               )
         )
-        buttons.push(
-          h(
-            NButton,
-            {
-              size: 'small',
-              onClick: () => void router.push(`/sites/${encodeURIComponent(row.blocks[0]?.siteId ?? '')}/source`)
-            },
-            { default: () => t('源码编辑') }
+        if (hasCapability(rowCaps, 'source_edit')) {
+          buttons.push(
+            h(
+              NButton,
+              {
+                size: 'small',
+                onClick: () => void router.push(`/sites/${encodeURIComponent(row.blocks[0]?.siteId ?? '')}/source`)
+              },
+              { default: () => t('源码编辑') }
+            )
           )
-        )
-        buttons.push(
-          h(NButton, { size: 'small', onClick: () => openDetail(row, true) }, { default: () => t('日志') })
-        )
+        }
+        if (hasCapability(rowCaps, 'log_tail')) {
+          buttons.push(
+            h(NButton, { size: 'small', onClick: () => openDetail(row, true) }, { default: () => t('日志') })
+          )
+        }
         // v1.4 终点动作折叠进「更多 ▾」：按站点来源只渲染一项（panel→删除站点 /
         // existing→移出管理）；点击仅打开对应弹窗（入口不自带执行，D-25/D-26）
+        // v1.8：nginx 且 loaded=false 的行额外渲染「迁移到已加载目录」（置于终点动作上方）
         const terminalOption =
           row.origin === 'panel'
             ? { key: 'delete', label: t('删除站点') }
             : { key: 'unmanage', label: t('移出管理') }
+        const moreOptions: DropdownOption[] = []
+        if (siteWebServerOf(row) === 'nginx' && row.loaded === false) {
+          moreOptions.push({ key: 'migrate', label: t('迁移到已加载目录') })
+          moreOptions.push({ key: 'migrate-divider', type: 'divider' })
+        }
+        moreOptions.push(terminalOption)
         buttons.push(
           h(
             NDropdown,
             {
-              options: [terminalOption],
+              options: moreOptions,
               trigger: 'click',
               onSelect: (key: string) => {
-                if (key === 'delete' || key === 'unmanage') openRemove(row)
+                if (key === 'migrate') openMigrate(row)
+                else if (key === 'delete' || key === 'unmanage') openRemove(row)
               }
             },
             {
@@ -440,7 +547,7 @@ const columns = computed<DataTableColumns<SiteListItem>>(() => {
 })
 
 /** readonly 视角无 fixed:right 操作列（负空间） */
-const scrollX = computed(() => (authStore.isAdmin ? 1710 : 1470))
+const scrollX = computed(() => (authStore.isAdmin ? 1990 : 1750))
 
 function rowKey(row: SiteListItem): string {
   /** v1.2 聚合键（D-17）：sourceFile+serverNames 全集稳定 */
@@ -448,11 +555,7 @@ function rowKey(row: SiteListItem): string {
 }
 
 const createShow = ref(false)
-
-/** nginx 可用性空态文案：SITE_012 data.reason 如实呈现（不虚构列表） */
-const nginxUnavailableReason = computed(() =>
-  !store.nginxAvailable ? t('nginx 未检出或无法执行 nginx -t。') : ''
-)
+const poolDrawerShow = ref(false)
 
 onMounted(() => {
   void store.loadList()
@@ -461,13 +564,20 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <!-- 空态引导卡（SITE_012 语义；隐藏工具栏与筛选区，R-15 发现哲学） -->
-    <n-card v-if="store.loaded && !store.nginxAvailable" size="small">
-      <n-empty :description="t('未检出 nginx，无可接管站点')" class="empty">
+    <!-- 迁移失败且无法回滚等的常驻强提示（SITE_032 rollback_failed；不静默） -->
+    <n-card v-if="migrateFatal !== null" size="small">
+      <n-alert type="error" :show-icon="true" closable @close="migrateFatal = null">
+        {{ migrateFatal }}
+      </n-alert>
+    </n-card>
+
+    <!-- 空态引导卡（v1.8 三态之全不可用；隐藏工具栏与筛选区，R-15 发现哲学） -->
+    <n-card v-if="store.loaded && allDown" size="small">
+      <n-empty :description="t('未检出可用的 Web 服务器（nginx / Apache / Caddy），无可接管站点')" class="empty">
         <template #extra>
           <div class="empty-hint">
-            {{ nginxUnavailableReason }}
-            {{ t('在本机安装并启动 nginx 后，重新进入本页会自动识别已有站点。') }}
+            <template v-if="backendReasonsText !== ''">{{ backendReasonsText }}。{{ t('请检查 nginx / Apache / Caddy 的安装与配置。') }}</template>
+            {{ t('在本机安装并启动 Web 服务器后，重新进入本页会自动识别已有站点。') }}
           </div>
           <!-- v1.4：已移出的站点入口照常可见（清单属查看类，检测/登记不依赖 nginx 二进制） -->
           <n-button
@@ -503,7 +613,14 @@ onMounted(() => {
       </n-alert>
     </n-card>
 
-    <template v-else>
+    <template v-if="!allDown">
+      <!-- v1.8 三态之二：nginx 不可用但 Apache/Caddy 至少一个可用 → 不渲染整页空态，顶部 info 提示条 -->
+      <n-card v-if="store.loaded && nginxDownOthersUp" size="small">
+        <n-alert type="info" :show-icon="true" closable>
+          {{ t('未检出 nginx：nginx 站点暂不可查看与管理，nginx 专属功能不可用；Apache/Caddy 站点可正常管理') }}
+        </n-alert>
+      </n-card>
+
       <!-- 查询区 + 管理工具栏（readonly 无管理动作入口；刷新与扫描时刻两角色可见） -->
       <n-card size="small">
         <div class="controls-row">
@@ -528,12 +645,14 @@ onMounted(() => {
           <n-button v-else-if="authStore.isAdmin" type="primary" @click="createShow = true">
             {{ t('新建站点') }}
           </n-button>
-          <n-popconfirm v-if="authStore.isAdmin" @positive-click="onReloadNginx">
+          <n-popconfirm v-if="authStore.isAdmin && nginxAvailableNow" @positive-click="onReloadNginx">
             <template #trigger>
               <n-button :loading="reloading">{{ t('重载 nginx') }}</n-button>
             </template>
             {{ t('将平滑重载 nginx 使配置生效。') }}
           </n-popconfirm>
+          <!-- v1.7：PHP-FPM pool 管理入口（查看类，两角色可见；写入口在 Drawer 内仅 admin） -->
+          <n-button @click="poolDrawerShow = true">{{ t('PHP-FPM pool') }}</n-button>
         </div>
       </n-card>
 
@@ -564,6 +683,19 @@ onMounted(() => {
               <span class="tip-lines">
                 <span v-for="(line, i) in coverageSummary" :key="i" class="tip-line">{{ line }}</span>
               </span>
+            </n-tooltip>
+            <!-- v1.8 后端探测摘要：三枚小 tag 固定序 nginx / Apache / Caddy -->
+            <n-tooltip v-for="ws in backendList" :key="ws.type" placement="bottom-end">
+              <template #trigger>
+                <n-tag
+                  :type="ws.available ? dictItem(WEB_SERVER, ws.type).tag : 'default'"
+                  size="small"
+                  :bordered="!ws.available"
+                >
+                  {{ dictItem(WEB_SERVER, ws.type).label }}{{ ws.available ? '' : ` ${t('不可用')}` }}
+                </n-tag>
+              </template>
+              {{ webServerStatusTooltip(ws) }}
             </n-tooltip>
             <!-- v1.4 D-26：N=0 时不渲染 -->
             <n-button
@@ -617,8 +749,22 @@ onMounted(() => {
       @go-certificates="router.push('/certificates')"
     />
 
+    <!-- v1.8 迁移配置到已加载目录确认弹窗（nginx 且 loaded=false 行可用） -->
+    <site-migrate-modal
+      v-model:show="migrateShow"
+      :site-id="migrateTarget?.siteId ?? null"
+      :primary-domain="migrateTarget?.primaryDomain ?? ''"
+      :source-file="migrateTarget?.sourceFile ?? ''"
+      @done="store.loadList()"
+      @go-source="goSourceFromMigrate"
+      @fatal-error="onMigrateFatal"
+    />
+
     <!-- 已移出的站点弹窗（两角色；admin 可重新管理） -->
     <unmanaged-sites-modal v-model:show="unmanagedShow" @changed="store.loadList()" />
+
+    <!-- v1.7 PHP-FPM pool 管理抽屉（两角色只读可见；写入口 admin 专属） -->
+    <php-pool-drawer v-model:show="poolDrawerShow" />
 
     <!-- SITE_003 回滚 diff 弹窗（列表写动作共用） -->
     <rollback-diff-modal :data="rollback" @close="rollback = null" />
@@ -711,6 +857,13 @@ onMounted(() => {
 .cell-mono {
   font-family: var(--dg-font-mono);
   font-size: 12px;
+}
+.cell-php {
+  font-family: var(--dg-font-mono);
+  font-size: 12px;
+}
+.cell-php-empty {
+  opacity: 0.55;
 }
 .empty {
   padding: 32px 0;

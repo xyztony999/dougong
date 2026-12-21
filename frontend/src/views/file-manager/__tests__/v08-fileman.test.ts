@@ -114,9 +114,10 @@ describe('打包下载超限提示', () => {
 })
 
 describe('打包下载只给管理员', () => {
-  it('后端：目录打包下载和单文件下载同在仅管理员的读组', () => {
-    expect(routes).toContain(`adminRead.GET("/entry/download", m.h.Download)`)
-    expect(routes).toContain(`adminRead.GET("/entry/archive-download", m.h.ArchiveDownload)`)
+  it('后端：目录打包下载和单文件下载同受 file.download 权限（v2.12 权限键，readonly 无）', () => {
+    expect(routes).toContain(`download := rg.Group("", middleware.AuthRequired(m.auth),\n\t\tmiddleware.RequirePerm(authsvc.PermFileDownload))`)
+    expect(routes).toContain(`download.GET("/entry/download", m.h.Download)`)
+    expect(routes).toContain(`download.GET("/entry/archive-download", m.h.ArchiveDownload)`)
     expect(routes).not.toContain('both.GET("/entry/archive-download"')
   })
 

@@ -3,15 +3,15 @@ import { computed, ref, watch } from 'vue'
 import { useMessage, useThemeVars } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { CheckmarkOutline } from '@vicons/ionicons5'
-import { userCheck, userCreate } from '@/api/auth'
+import { roleList, userCheck, userCreate } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import { t } from '@/i18n'
-import { PANEL_ROLE } from '@/types/enums'
-import type { PanelRole } from '@/types/enums'
-import type { UserCreateReq } from '@/types/auth'
+import { PANEL_ROLE, dictItem } from '@/types/enums'
+import type { UserCreateReq, RoleItem } from '@/types/auth'
 import {
   USERNAME_PATTERN,
   fieldErrorsToText,
+  isFieldErrorList,
   usernameCheckConclusion,
   usernameCheckTrigger
 } from '@/types/auth'
@@ -47,10 +47,44 @@ const usernameTaken = computed(() => checkState.value === 'taken')
 interface CreateForm {
   username: string
   password: string
-  role: PanelRole
+  /** 内置角色 code（admin / readonly）或自定义角色 code（custom-<id>） */
+  role: string
 }
 
 const form = ref<CreateForm>({ username: '', password: '', role: 'readonly' })
+
+/** ---- v1.10：角色下拉来自 roleList（内置 + 自定义；失败不阻断——降级为内置两角色并可重试） ---- */
+const roles = ref<RoleItem[]>([])
+const rolesLoaded = ref(false)
+const rolesLoading = ref(false)
+const rolesError = ref(false)
+const roleFieldError = ref<string | null>(null)
+
+async function loadRoles(): Promise<void> {
+  if (rolesLoading.value) return
+  rolesLoading.value = true
+  rolesError.value = false
+  try {
+    const data = await roleList()
+    roles.value = data.items
+    rolesLoaded.value = true
+  } catch {
+    rolesError.value = true
+  } finally {
+    rolesLoading.value = false
+  }
+}
+
+watch(show, (visible) => {
+  if (visible && !rolesLoaded.value) void loadRoles()
+})
+
+watch(
+  () => form.value.role,
+  () => {
+    roleFieldError.value = null
+  }
+)
 
 const rules = computed<FormRules>(() => ({
   username: [
@@ -64,12 +98,19 @@ const rules = computed<FormRules>(() => ({
   role: { required: true, message: t('请选择角色'), trigger: 'blur' }
 }))
 
-const roleOptions = computed(() =>
-  (Object.keys(PANEL_ROLE) as PanelRole[]).map((value) => ({
-    label: PANEL_ROLE[value].label,
-    value
+const roleOptions = computed(() => {
+  if (roles.value.length > 0) {
+    return roles.value.map((role) => ({
+      value: role.code,
+      label: role.builtin ? t('{name}（内置）', { name: role.name }) : role.name
+    }))
+  }
+  // roleList 未加载/加载失败：降级为内置两角色（不阻断创建）
+  return (Object.keys(PANEL_ROLE) as Array<keyof typeof PANEL_ROLE>).map((value) => ({
+    value,
+    label: t('{name}（内置）', { name: dictItem(PANEL_ROLE, value).label })
   }))
-)
+})
 
 /** 用户修改用户名后清掉查重结论与行内提示，重新失焦再查（PageSpec 4.1「反馈·已占用」） */
 watch(
@@ -131,6 +172,7 @@ function resetForm(): void {
   form.value = { username: '', password: '', role: 'readonly' }
   checkState.value = 'idle'
   lastChecked.value = null
+  roleFieldError.value = null
   clearUsernameHint()
   formRef.value?.restoreValidation()
 }
@@ -157,8 +199,23 @@ async function onSubmit(): Promise<void> {
         usernameStatus.value = 'error'
         checkState.value = 'idle'
       } else if (e.is('AUTH_012')) {
-        const fields = fieldErrorsToText(e.data)
-        message.error(fields !== null ? t('参数校验失败：{fields}', { fields }) : t('参数校验失败'))
+        if (isFieldErrorList(e.data)) {
+          const others: string[] = []
+          for (const f of e.data) {
+            if (f.field === 'role') {
+              roleFieldError.value = t('角色不存在，请刷新后重试')
+              void loadRoles()
+            } else {
+              others.push(`${f.field}: ${f.message}`)
+            }
+          }
+          if (others.length > 0) {
+            message.error(t('参数校验失败：{fields}', { fields: others.join(t('；')) }))
+          }
+        } else {
+          const fields = fieldErrorsToText(e.data)
+          message.error(fields !== null ? t('参数校验失败：{fields}', { fields }) : t('参数校验失败'))
+        }
       }
       // 其余码已由拦截器提示
     }
@@ -205,10 +262,21 @@ async function onSubmit(): Promise<void> {
           :placeholder="t('至少 8 位')"
         />
       </n-form-item>
-      <n-form-item :label="t('角色')" path="role">
+      <n-form-item
+        :label="t('角色')"
+        path="role"
+        :validation-status="roleFieldError !== null ? 'error' : undefined"
+        :feedback="roleFieldError ?? undefined"
+      >
         <n-select v-model:value="form.role" :options="roleOptions" />
       </n-form-item>
     </n-form>
+    <div v-if="rolesError" class="roles-error">
+      {{ t('角色列表加载失败，当前仅列出内置角色') }}
+      <n-button text type="primary" size="tiny" :loading="rolesLoading" @click="loadRoles">
+        {{ t('重试') }}
+      </n-button>
+    </div>
     <template #footer>
       <div class="footer">
         <n-button @click="show = false">{{ t('取消') }}</n-button>
@@ -231,5 +299,10 @@ async function onSubmit(): Promise<void> {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+.roles-error {
+  font-size: 12px;
+  color: var(--dg-text-3);
+  margin-top: -8px;
 }
 </style>

@@ -15,14 +15,15 @@ import { useDialog, useMessage } from 'naive-ui'
 import { NButton, NModal, NPopconfirm, NTag, NTooltip } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import type { VNode } from 'vue'
-import { certDelete, certRenew } from '@/api/site'
+import { certDelete, certExport, certRenew } from '@/api/site'
 import { certDetach, certDeployToPanel } from '@/api/panel'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useCertsStore, useSitesStore } from '@/stores/site'
 import { usePanelStore } from '@/stores/panel'
-import { ACME_CHALLENGE, CERT_SOURCE, CERT_STATUS, dictItem } from '@/types/enums'
+import { ACME_CHALLENGE, CERT_SOURCE, CERT_STATUS, WEB_SERVER, dictItem } from '@/types/enums'
 import type { CertSource, CertStatus } from '@/types/enums'
+import { certExportErrorText } from '../webServerMeta'
 import {
   PANEL_CERT_DETACH_TOAST,
   PANEL_CERT_DEPLOY_DENIED_TEXT_MISMATCH,
@@ -33,7 +34,7 @@ import {
   panelInstallRowState
 } from '@/types/panel'
 import type { CertItem, SiteRollbackData } from '@/types/site'
-import { fieldOfString, isCertSitesData, isSiteRollbackData } from '@/types/site'
+import { fieldOfString, isCertSitesData, isSiteRollbackData, normalizeWebServer } from '@/types/site'
 import { formatDateTime, formatTime } from '@/utils/format'
 import { t } from '@/i18n'
 import { siteActionError } from '../errors'
@@ -224,6 +225,32 @@ async function onRenew(row: CertItem): Promise<void> {
   }
 }
 
+/** ---- v3.6 导出证书（certExport；非 pending 行 admin；ZIP 含私钥，NPopconfirm 提醒） ---- */
+
+async function onExportCert(row: CertItem): Promise<void> {
+  if (certsStore.exportingId !== null) return
+  certsStore.setExportingId(row.id)
+  try {
+    await certExport(row.id, row.primaryDomain)
+    message.success(t('已导出证书包（含私钥，请妥善保管）'))
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.is('CERT_011')) {
+        message.error(certExportErrorText(e.data))
+        return
+      }
+      if (e.is('CERT_001')) {
+        message.warning(t('证书不存在，请刷新后重试'))
+        onWriteDone()
+        return
+      }
+    }
+    handleRowError(e)
+  } finally {
+    certsStore.setExportingId(null)
+  }
+}
+
 /** ---- 删除（NPopconfirm 强确认，文案区分来源；CERT_005 → 引用清单 Modal） ---- */
 
 async function onDelete(row: CertItem): Promise<void> {
@@ -359,7 +386,14 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
       render: (row) => {
         if (row.referencedSites.length === 0) return '—'
         const full = row.referencedSites
-          .map((s) => t('{sites}（{siteId}）', { sites: s.serverNames.join(', '), siteId: s.siteId }))
+          .map((s) => {
+            const backend = dictItem(WEB_SERVER, normalizeWebServer(s.webServer)).label
+            return t('{sites}（{siteId} · {backend}）', {
+              sites: s.serverNames.join(', '),
+              siteId: s.siteId,
+              backend
+            })
+          })
           .join('\n')
         return h(NTooltip, null, {
           trigger: () => h('span', null, t('{n} 站', { n: row.referencedSites.length })),
@@ -372,7 +406,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
     base.push({
       title: t('操作'),
       key: 'actions',
-      width: 330,
+      width: 380,
       fixed: 'right',
       render: (row) => {
         const buttons: VNode[] = []
@@ -497,6 +531,32 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
             )
           )
         }
+        // v3.6「导出证书」（certExport）：仅非 pending 行渲染；确认框含私钥提醒，确认后 GET blob 下载
+        if (row.status !== 'pending') {
+          buttons.push(
+            h(
+              NPopconfirm,
+              { onPositiveClick: () => void onExportCert(row) },
+              {
+                trigger: () =>
+                  h(
+                    NButton,
+                    {
+                      size: 'small',
+                      secondary: true,
+                      loading: certsStore.exportingId === row.id,
+                      disabled: certsStore.exportingId !== null
+                    },
+                    { default: () => t('导出证书') }
+                  ),
+                default: () =>
+                  t(
+                    '导出包包含证书与私钥（fullchain.pem / privkey.pem / meta.json），请妥善保管，不要通过不安全的渠道传输。'
+                  )
+              }
+            )
+          )
+        }
         buttons.push(
           h(
             NPopconfirm,
@@ -522,7 +582,7 @@ const columns = computed<DataTableColumns<CertItem>>(() => {
 })
 
 /** readonly 视角无 fixed:right 操作列 */
-const scrollX = computed(() => (authStore.isAdmin ? 1490 : 1160))
+const scrollX = computed(() => (authStore.isAdmin ? 1550 : 1160))
 
 /** expiring_soon 行整行橙色浅底（PageSpec 4.2） */
 function rowClassName(row: CertItem): string {

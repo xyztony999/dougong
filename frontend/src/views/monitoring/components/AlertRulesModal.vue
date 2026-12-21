@@ -236,7 +236,7 @@ function kindText(kind: AlertEvent['kind']): string {
 .empty,
 .sub {
   margin: 0 0 8px;
-  color: var(--n-text-color-3, #666);
+  color: var(--dg-text-3);
   font-size: 13px;
   line-height: 1.5;
 }

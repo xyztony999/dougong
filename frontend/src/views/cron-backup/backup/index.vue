@@ -1,16 +1,23 @@
 <script setup lang="ts">
 /**
- * 备份页（PageSpec 4.2，路由 /cron/backup；hybrid·Tab：备份任务 / 备份历史）。
+ * 备份页（PageSpec 4.2，路由 /cron/backup；hybrid·Tab：备份任务 / 备份历史 / 还原记录〔v1.4〕）。
  * Tab1：工具条（新建备份任务 admin / 刷新）+ 任务表（名称/状态列启停开关 admin·NTag readonly/
  * 备份源 Tag 组带引擎显示名/目标/保留份数/调度列停用态「已停用，不调度」/最近执行派生/操作列）。
  * Tab2：历史筛选（任务/状态/触发方式/时间范围 + 刷新，query 一一对应）+ remote 分页表格
  * （耗时与产物大小人性化、running loading 图标、任务已删灰字标——D-12 快照语义）。
+ * Tab3（v1.4，PageSpec 4.2.5）：还原记录筛选（任务/状态/来源执行记录编号/仅看回退/时间范围 + 刷新）+
+ * remote 分页表格（方式 Tag=手动还原 / 回退自 #{rollbackOf}、源结果文案、快照可用 Tag）；两角色可看；
+ * 无自动轮询（进行中结论经还原详情 Drawer 轮询承载）。
  * v0.7（PageSpec v1.1，api v2.0）：状态列受控 NSwitch——开→直接 backupJobEnable、
  * 关→NPopconfirm 确认后才 backupJobDisable（D-16；请求期间开关 loading+行内其余按钮禁用，
  * 失败开关回原值）；停用任务 nextFireAt 恒 null → 调度列「已停用，不调度」（立即备份仍可用）；
  * 备份源 Tag 前置引擎显示名（engine null=实例已移除灰 Tag）；readonly 操作列仅「详情」
  * （只读抽屉，v1.1 起不再整列消失）。
- * readonly 子集（ADR-018 负空间）：无新建按钮、无开关（仅 NTag）、无立即备份/编辑/删除。
+ * v0.8.1（PageSpec v1.4，api v2.4）：执行详情 Drawer「还原此备份」→ 关闭执行详情、打开还原向导
+ * （admin 专属宿主）；受理成功 → 切到「还原记录」Tab 重拉 + 新行浅蓝高亮 10s；「已还原 n 次 · 查看记录」
+ * → 切 Tab 并以来源执行记录编号预填筛选；还原详情 Drawer 两角色可见（回退 / 删除快照入口 admin 专属）。
+ * readonly 子集（ADR-018 负空间）：无新建按钮、无开关（仅 NTag）、无立即备份/编辑/删除；无「还原此备份」
+ * 入口与还原向导；还原详情无回退 / 删除快照入口。
  * 刷新纪律：backupJobRun 成功 → message「已开始备份（#runId）」+ 切历史 Tab 重拉 +
  * 新记录行浅蓝高亮 10s；启停成功 → message + 重拉任务清单；历史列表不自动轮询。
  */
@@ -28,26 +35,30 @@ import {
   BACKUP_SOURCE_TYPE,
   BACKUP_TARGET_TYPE,
   BACKUP_TRIGGER,
+  RESTORE_RUN_STATUS,
   dictItem
 } from '@/types/enums'
-import type { BackupRunStatus, BackupTrigger, DictItem } from '@/types/enums'
-import { CB_ERROR_TEXT } from '@/types/cron'
-import type { BackupJobListItem, BackupRunListItem } from '@/types/cron'
+import type { BackupRunStatus, BackupTrigger, DictItem, RestoreRunStatus } from '@/types/enums'
+import { CB_ERROR_TEXT, restoreSummaryHasFailure, restoreSummaryText } from '@/types/cron'
+import type { BackupJobListItem, BackupRestoreListItem, BackupRunListItem } from '@/types/cron'
 import { engineDisplayLabel, sourceRefText } from '@/utils/cronback'
 import { formatBytes, formatDateTime, formatDurationMs, formatRelative, toIsoUtc } from '@/utils/format'
 import BackupJobDrawer from '../components/BackupJobDrawer.vue'
 import BackupJobDetailDrawer from '../components/BackupJobDetailDrawer.vue'
 import RunDetailDrawer from '../components/RunDetailDrawer.vue'
+import RestoreDetailDrawer from '../components/RestoreDetailDrawer.vue'
+import RestoreWizard from '../components/RestoreWizard.vue'
 
 const store = useCronStore()
 const authStore = useAuthStore()
 const message = useMessage()
 
-/** ---- Tab 框架（懒加载：首次切历史 Tab 拉取；任务 Tab 由进入页面先行拉取） ---- */
-const activeTab = ref<'jobs' | 'runs'>('jobs')
+/** ---- Tab 框架（懒加载：首次切历史 / 还原记录 Tab 拉取；任务 Tab 由进入页面先行拉取） ---- */
+const activeTab = ref<'jobs' | 'runs' | 'restores'>('jobs')
 
 watch(activeTab, (tab) => {
   if (tab === 'runs' && !store.runLoaded) void store.loadRuns()
+  if (tab === 'restores' && !store.restoreLoaded) void store.loadRestores()
 })
 
 /** ---- Tab 1 表格列（4.2.2） ---- */
@@ -539,6 +550,211 @@ const pagination = computed<PaginationProps>(() => ({
   onUpdatePageSize: (pageSize: number) => store.setRunPageSize(pageSize)
 }))
 
+/** ---- Tab 3 还原记录（v1.4，PageSpec 4.2.5：筛选 query 一一对应 + remote 分页；无自动轮询） ---- */
+
+const restoreJobIdFilter = ref<number | null>(store.restoreListParams.jobId)
+const restoreStatusFilter = ref<RestoreRunStatus | null>(store.restoreListParams.status)
+const restoreRunIdFilter = ref<number | null>(store.restoreListParams.runId)
+const restoreRollbackOnly = ref<boolean>(store.restoreListParams.rollbackOnly)
+const restoreRange = ref<[number, number] | null>(null)
+
+const restoreStatusOptions = computed<SelectOption[]>(() =>
+  (Object.keys(RESTORE_RUN_STATUS) as RestoreRunStatus[]).map((v) => ({
+    label: RESTORE_RUN_STATUS[v].label,
+    value: v
+  }))
+)
+
+/** 任务下拉：同 4.2.4（backupJobList 动态装配；已删任务「#{id}」如实） */
+const restoreJobFilterOptions = computed<SelectOption[]>(() => {
+  const options: SelectOption[] = store.backupJobItems.map((j) => ({
+    label: j.name,
+    value: j.id
+  }))
+  const current = restoreJobIdFilter.value
+  if (current !== null && !store.backupJobItems.some((j) => j.id === current)) {
+    options.unshift({ label: t('#{id}（任务已删）', { id: current }), value: current, disabled: false })
+  }
+  return options
+})
+
+/**
+ * 筛选控件 → store（带守卫：store 值已一致时不重拉——「查看记录」链接经 store 改筛选后再同步本地控件，
+ * 避免同一次变更触发两次请求）。
+ */
+watch(restoreJobIdFilter, (v) => {
+  if (store.restoreListParams.jobId !== v) store.setRestoreFilter({ jobId: v })
+})
+watch(restoreStatusFilter, (v) => {
+  if (store.restoreListParams.status !== v) store.setRestoreFilter({ status: v })
+})
+watch(restoreRunIdFilter, (v) => {
+  if (store.restoreListParams.runId !== (v ?? null)) store.setRestoreFilter({ runId: v ?? null })
+})
+watch(restoreRollbackOnly, (v) => {
+  if (store.restoreListParams.rollbackOnly !== v) store.setRestoreFilter({ rollbackOnly: v })
+})
+watch(restoreRange, (v) =>
+  store.setRestoreFilter({
+    from: v === null ? undefined : toIsoUtc(v[0]),
+    to: v === null ? undefined : toIsoUtc(v[1], true)
+  })
+)
+
+/** store 筛选被页面外（「查看记录」链接）改写时同步本地控件 */
+watch(
+  () => store.restoreListParams.runId,
+  (v) => {
+    restoreRunIdFilter.value = v
+  }
+)
+watch(
+  () => store.restoreListParams.jobId,
+  (v) => {
+    restoreJobIdFilter.value = v
+  }
+)
+
+const restoreColumns = computed<DataTableColumns<BackupRestoreListItem>>(() => [
+  { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+  {
+    title: t('编号'),
+    key: 'id',
+    width: 90,
+    render: (row) => h('span', { class: 'mono' }, String(row.id))
+  },
+  {
+    title: t('任务'),
+    key: 'jobName',
+    width: 150,
+    render: (row) =>
+      h('div', { class: 'job-cell' }, [
+        h('span', null, row.jobName),
+        jobDeleted(row.jobId) ? h('span', { class: 'muted meta-inline' }, t('任务已删')) : null
+      ])
+  },
+  {
+    title: t('来源执行'),
+    key: 'runId',
+    width: 110,
+    render: (row) => h('span', { class: 'mono' }, `#${row.runId}`)
+  },
+  {
+    // 方式（局部常量）：rollbackOf=null → 手动还原 gray；非空 → 回退自 #{rollbackOf} blue
+    title: t('方式'),
+    key: 'rollbackOf',
+    width: 130,
+    render: (row) =>
+      h(
+        NTag,
+        { type: row.rollbackOf === null ? 'default' : 'info', size: 'small', bordered: false },
+        {
+          default: () =>
+            row.rollbackOf === null
+              ? t('手动还原')
+              : t('回退自 #{id}', { id: row.rollbackOf })
+        }
+      )
+  },
+  { title: t('发起人'), key: 'requestedBy', width: 100, ellipsis: { tooltip: true } },
+  {
+    title: t('状态'),
+    key: 'status',
+    width: 110,
+    render: (row) =>
+      h('div', { class: 'status-cell' }, [
+        statusTag(RESTORE_RUN_STATUS, row.status),
+        row.status === 'running' ? h(NSpin, { size: 12 }) : null // running 行附 loading 图标
+      ])
+  },
+  { title: t('开始时间'), key: 'startedAt', width: 170, render: (row) => formatDateTime(row.startedAt) },
+  {
+    title: t('耗时'),
+    key: 'durationMs',
+    width: 100,
+    render: (row) =>
+      row.status === 'running' ? h('span', { class: 'muted' }, '—') : formatDurationMs(row.durationMs)
+  },
+  {
+    // 源结果：全成功「{n} 个源全部成功」；否则「{s} 成功 · {f} 失败 · {k} 跳过」（失败数非零时红色）
+    title: t('源结果'),
+    key: 'summary',
+    width: 170,
+    render: (row) =>
+      h(
+        'span',
+        { class: restoreSummaryHasFailure(row.summary) ? 'failed-mark' : '' },
+        restoreSummaryText(row.summary)
+      )
+  },
+  {
+    title: t('快照'),
+    key: 'snapshotAvailable',
+    width: 90,
+    render: (row) =>
+      row.snapshotAvailable
+        ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => t('可用') })
+        : h(NTag, { size: 'small', bordered: false }, { default: () => t('无') })
+  },
+  {
+    title: t('操作'),
+    key: 'actions',
+    width: 100,
+    fixed: 'right',
+    // 回退 / 删除快照入口在还原详情 Drawer 内（须读 canRollback），不进列表
+    render: (row) =>
+      h(
+        NButton,
+        {
+          size: 'small',
+          text: true,
+          type: 'primary',
+          onClick: () => store.openRestoreDetail(row.id)
+        },
+        { default: () => t('详情') }
+      )
+  }
+])
+const restoreScrollX = 1340
+
+function restoreRowKey(row: BackupRestoreListItem): number {
+  return row.id
+}
+
+/** 发起还原 / 回退后新记录行浅蓝高亮（10s，第 2 节纪律表） */
+function restoreRowClass(row: BackupRestoreListItem): string {
+  return store.highlightRestoreId === row.id ? 'fresh-row' : ''
+}
+
+const restorePagination = computed<PaginationProps>(() => ({
+  page: store.restoreListParams.page,
+  pageSize: store.restoreListParams.pageSize,
+  itemCount: store.restoreTotal,
+  showSizePicker: true,
+  pageSizes: [20, 50, 100],
+  onChange: (page: number) => store.setRestorePage(page),
+  onUpdatePageSize: (pageSize: number) => store.setRestorePageSize(pageSize)
+}))
+
+/** 执行详情 Drawer「还原此备份」：关闭执行详情、打开还原向导（PageSpec 5.4 入口；admin 专属宿主） */
+function onStartRestore(payload: { runId: number; jobName: string; startedAt: string | null }): void {
+  store.closeRunDrawer()
+  store.openRestoreWizard(payload.runId, payload.jobName, payload.startedAt)
+}
+
+/** 还原受理成功：切到「还原记录」Tab 重拉 + 新行浅蓝高亮 10s（第 2 节纪律表） */
+function onRestoreStarted(restoreRunId: number): void {
+  activeTab.value = 'restores'
+  void store.loadRestores()
+  store.markRestoreHighlight(restoreRunId)
+}
+
+/** 执行详情「已还原 n 次 · 查看记录」：切 Tab 并以来源执行记录编号预填筛选 */
+function onViewRestores(runId: number): void {
+  activeTab.value = 'restores'
+  store.setRestoreFilter({ runId })
+}
+
 /** ---- 生命周期（进入页面 backupJobList——历史筛选/已删判定亦依赖；卸载清 Drawer/表单/inFlight/高亮） ---- */
 
 onMounted(() => {
@@ -632,6 +848,57 @@ onUnmounted(() => {
             </template>
           </n-data-table>
         </n-tab-pane>
+
+        <!-- Tab 3 还原记录（v1.4，PageSpec 4.2.5：筛选 + remote 分页；两角色可看；无自动轮询） -->
+        <n-tab-pane name="restores" :tab="t('还原记录')">
+          <div class="controls-row">
+            <n-select
+              v-model:value="restoreJobIdFilter"
+              clearable
+              filterable
+              :options="restoreJobFilterOptions"
+              class="ctrl-filter"
+              :placeholder="t('任务（空=全部）')"
+            />
+            <n-select
+              v-model:value="restoreStatusFilter"
+              clearable
+              :options="restoreStatusOptions"
+              class="ctrl-filter"
+              :placeholder="t('状态（空=全部）')"
+            />
+            <n-input-number
+              v-model:value="restoreRunIdFilter"
+              clearable
+              :min="1"
+              :precision="0"
+              class="ctrl-number"
+              :placeholder="t('来源执行记录编号')"
+            />
+            <n-checkbox v-model:checked="restoreRollbackOnly">{{ t('仅看回退') }}</n-checkbox>
+            <n-date-picker
+              v-model:value="restoreRange"
+              type="datetimerange"
+              clearable
+              class="ctrl-range"
+            />
+            <n-button :loading="store.restoreLoading" @click="store.loadRestores()">{{ t('刷新') }}</n-button>
+          </div>
+          <n-data-table
+            remote
+            :columns="restoreColumns"
+            :data="store.restoreItems"
+            :loading="store.restoreLoading"
+            :scroll-x="restoreScrollX"
+            :row-key="restoreRowKey"
+            :row-class-name="restoreRowClass"
+            :pagination="restorePagination"
+          >
+            <template #empty>
+              <n-empty :description="t('暂无还原记录')" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
       </n-tabs>
     </n-card>
 
@@ -649,8 +916,18 @@ onUnmounted(() => {
       :job-id="jobInfoId"
     />
 
-    <!-- 执行详情 Drawer（两角色可见；readonly 产物清单可见、下载按钮不渲染——负空间第 10 项） -->
-    <run-detail-drawer v-model:show="store.runDrawerVisible" />
+    <!-- 执行详情 Drawer（两角色可见；readonly 产物清单可见、下载按钮与「还原此备份」不渲染——负空间） -->
+    <run-detail-drawer
+      v-model:show="store.runDrawerVisible"
+      @restore="onStartRestore"
+      @view-restores="onViewRestores"
+    />
+
+    <!-- 还原向导（v1.4，admin 专属——readonly 不渲染宿主；入口=执行详情「还原此备份」） -->
+    <restore-wizard v-if="authStore.isAdmin" @started="onRestoreStarted" />
+
+    <!-- 还原详情 Drawer（v1.4，两角色可见；回退 / 删除快照入口 admin 专属——readonly 负空间） -->
+    <restore-detail-drawer v-model:show="store.restoreDrawerVisible" />
   </div>
 </template>
 
@@ -673,8 +950,15 @@ onUnmounted(() => {
 .ctrl-range {
   width: 340px;
 }
+.ctrl-number {
+  width: 170px;
+}
 .muted {
   opacity: 0.55;
+}
+/* 源结果失败数非零时红色标注（PageSpec 4.2.5） */
+:deep(.failed-mark) {
+  color: var(--dg-stop);
 }
 .mono {
   font-family: var(--dg-font-mono);

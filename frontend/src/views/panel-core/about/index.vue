@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { versionGet } from '@/api/panel'
-import type { PanelVersionData } from '@/types/panel'
+import { updateStatus, versionGet } from '@/api/panel'
+import { aboutUpdateStatusText, type PanelUpdateLastResult, type PanelVersionData } from '@/types/panel'
 import { t } from '@/i18n'
 import { withBase } from '@/utils/base'
 import { formatDateTime, formatUptime } from '@/utils/format'
@@ -9,10 +9,16 @@ import { formatDateTime, formatUptime } from '@/utils/format'
 /** 面板图标：public/ 下的文件不参与打包，地址要自己带上应用基址（utils/base） */
 const logoSrc = withBase('/favicon.svg')
 
-/** 进入时 versionGet 一次（api D-P11：需会话；无操作按钮、无检查更新入口——该动作在设置页 Card 6） */
+/** 进入时 versionGet 一次（api D-P11：需会话；无操作按钮、无检查更新入口——该动作在设置页「更新」卡） */
 const version = ref<PanelVersionData | null>(null)
 const loading = ref(false)
 const failed = ref(false)
+
+/**
+ * 更新状态行（v1.14：另拉 updateStatus 一次，仅用于 lastResult 的 rolled_back / failed 呈现；
+ * 不受更新检查开关门控——两角色全可看；失败不呈现，不打扰版本信息）。
+ */
+const lastUpdateResult = ref<PanelUpdateLastResult | null>(null)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -25,11 +31,23 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+  if (lastUpdateResult.value === null) {
+    updateStatus()
+      .then((s) => {
+        lastUpdateResult.value = s.lastResult
+      })
+      .catch(() => {
+        // 更新状态为附加信息：失败不打扰版本信息展示
+      })
+  }
 }
 
 function retry(): void {
   void load()
 }
+
+/** 关于页更新状态文案（仅自动回退 / 回退失败两态呈现；success / null 不显示） */
+const updateStatusLine = computed(() => aboutUpdateStatusText(lastUpdateResult.value))
 
 /** gitCommit 截短 8 位（PageSpec 5.2） */
 const shortCommit = computed(() => {
@@ -78,6 +96,14 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
             <n-descriptions-item :label="t('Git 提交')">{{ shortCommit }}</n-descriptions-item>
             <n-descriptions-item :label="t('构建时间')">{{ formatDateTime(version.buildTime) }}</n-descriptions-item>
           </n-descriptions>
+          <!-- 更新状态（v1.14）：仅自动回退 / 回退失败呈现；更新流程入口只在设置页「更新」卡 -->
+          <div v-if="updateStatusLine !== null" class="update-status" :class="`tone-${updateStatusLine.tone}`">
+            <span class="update-label">{{ t('更新状态') }}</span>
+            <span>{{ updateStatusLine.text }}</span>
+          </div>
+          <router-link v-if="updateStatusLine !== null" class="update-link" to="/settings">
+            {{ t('更新设置') }}
+          </router-link>
         </template>
         <n-result
           v-else-if="failed"
@@ -177,6 +203,32 @@ const repoUrl = 'https://github.com/xyztony999/dougong'
 .placeholder {
   font-size: 13px;
   opacity: 0.6;
+}
+/* 更新状态行（v1.14）：orange=已自动回退、red=回退失败；与「更新设置」链接同组 */
+.update-status {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.update-label {
+  font-weight: 600;
+  margin-right: 8px;
+}
+.update-status.tone-warning {
+  color: var(--dg-warn);
+}
+.update-status.tone-error {
+  color: var(--dg-stop);
+}
+.update-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--dg-primary);
+  text-decoration: none;
+}
+.update-link:hover {
+  text-decoration: underline;
 }
 .blurb {
   margin: 0 0 12px;

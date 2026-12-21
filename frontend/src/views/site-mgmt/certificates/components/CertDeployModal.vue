@@ -10,9 +10,9 @@ import type { FormInst, FormRules, SelectOption } from 'naive-ui'
 import { certDeploy } from '@/api/site'
 import { ApiError } from '@/api/http'
 import { useSitesStore } from '@/stores/site'
-import { CERT_STATUS, dictItem } from '@/types/enums'
+import { CERT_STATUS, WEB_SERVER, dictItem } from '@/types/enums'
 import type { CertItem, SiteRollbackData } from '@/types/site'
-import { isSiteRollbackData } from '@/types/site'
+import { isSiteRollbackData, siteWebServerOf } from '@/types/site'
 import { CERT_ERROR_TEXT } from '@/types/site'
 import { t } from '@/i18n'
 import { siteActionError } from '../../errors'
@@ -39,11 +39,14 @@ const rollback = ref<SiteRollbackData | null>(null)
 
 const form = ref<{ siteId: string | null }>({ siteId: null })
 
-/** 仅 enabled 站点可部署（PageSpec 4.2） */
+/** 仅 enabled 站点可部署（PageSpec 4.2）；v1.8 选项附 Web 服务器标注 */
 const siteOptions = computed<SelectOption[]>(() =>
   sitesStore.items
     .filter((s) => s.enabled === 'enabled')
-    .map((s) => ({ label: s.serverNames.join(', '), value: s.blocks[0]?.siteId ?? '' }))
+    .map((s) => ({
+      label: `${s.serverNames.join(', ')} · ${dictItem(WEB_SERVER, siteWebServerOf(s)).label}`,
+      value: s.blocks[0]?.siteId ?? ''
+    }))
 )
 
 const rules = computed<FormRules>(() => ({
@@ -66,7 +69,7 @@ async function onSubmit(): Promise<void> {
   deploying.value = true
   try {
     await certDeploy(props.cert.id, form.value.siteId)
-    message.success(t('已部署并重载生效'))
+    message.success(t('已部署并生效'))
     show.value = false
     resetForm()
     emit('done')

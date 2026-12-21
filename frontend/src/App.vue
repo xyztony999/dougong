@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { NGlobalStyle, darkTheme, dateEnUS, dateZhCN, enUS, zhCN } from 'naive-ui'
 import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
+import UpdateRestartMask from '@/components/UpdateRestartMask.vue'
 import { DEFAULT_PALETTE, paletteChoice, resolveDark, resolvedDark, systemDark } from '@/appearance'
 import { DG_CSS_VARS, DG_FONT_VARS, getThemeOverrides } from '@/theme'
 import { currentLang, t } from '@/i18n'
@@ -130,6 +131,9 @@ onUnmounted(() => {
       <n-dialog-provider>
         <!-- 页面切换失败的提示（消息条 / 提示框）：要能用到上面两个 provider，所以放在它们里面 -->
         <AppNavFeedback />
+        <!-- 在线更新重启等待遮罩（panel-core v1.14）：安装 / 回退提交成功后全屏等待版本探测；
+             同样需要 useMessage，放在 provider 内；路由之外全局常驻（v-if 由 store 控制） -->
+        <UpdateRestartMask />
         <router-view />
       </n-dialog-provider>
     </n-message-provider>

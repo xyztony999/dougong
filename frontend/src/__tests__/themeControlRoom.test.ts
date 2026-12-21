@@ -9,8 +9,8 @@
  *   ② App.vue 按当前 (palette, 明暗) 把 --dg-* 写到 documentElement，且 prefers-color-scheme
  *     跟随机制不破坏；Naive locale 随界面语言切换。
  *   ③ appearance.ts 同时管理明暗模式与配色主题（默认 indigo）。
- *   ④ 视图层硬编码色清扫归零：views/components/layouts 里 grep `#[0-9a-fA-F]{6}|rgba?\(`
- *     只允许 EnvLogo.vue 的厂商字形配色表命中。
+ *   ④ 视图层硬编码色清扫归零：views/components/layouts 里 grep `#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgba?\(`
+ *     只允许 EnvLogo.vue 的厂商字形配色表命中；`var(--dg-*)` 引用必须全部是已定义令牌。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -20,6 +20,7 @@ import { darkTheme, lightTheme, type GlobalTheme, type GlobalThemeOverrides } fr
 import {
   DEFAULT_PALETTE,
   DG_CSS_VARS,
+  DG_FONT_VARS,
   PALETTE_VALUES,
   darkThemeOverrides,
   getThemeOverrides,
@@ -431,9 +432,9 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 /** 唯一豁免：EnvLogo 的厂商字形配色表（规格 §6——logo 保留品牌字色，集中一处并注释） */
 const COLOR_ALLOWLIST = new Set([path.join('views', 'env-mgmt', 'EnvLogo.vue')])
 
-const HARDCODED = /#[0-9a-fA-F]{6}|rgba?\(/
+const HARDCODED = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b|rgba?\(/
 
-describe('③ 视图层清扫：grep #[0-9a-fA-F]{6}|rgba?( 归零（EnvLogo 厂商字形色表除外）', () => {
+describe('③ 视图层清扫：grep #[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgba?( 归零（EnvLogo 厂商字形色表除外）', () => {
   const roots = ['views', 'components', 'layouts'].map((d) => path.join(SRC, d))
   const hits: string[] = []
   for (const root of roots) {
@@ -467,5 +468,27 @@ describe('③ 视图层清扫：grep #[0-9a-fA-F]{6}|rgba?( 归零（EnvLogo 厂
     const meta = readFileSync(path.join(SRC, 'views', 'env-mgmt', 'envMeta.ts'), 'utf-8')
     expect(meta).not.toContain('ENV_ACCENT')
     expect(meta).not.toMatch(/#[0-9a-fA-F]{6}/)
+  })
+
+  it('var(--dg-*) 引用必须全部是已定义令牌', () => {
+    const defined = new Set<string>(Object.keys(DG_FONT_VARS))
+    for (const palette of PALETTE_VALUES) {
+      for (const mode of ['light', 'dark'] as const) {
+        for (const key of Object.keys(DG_CSS_VARS[palette][mode])) defined.add(key)
+      }
+    }
+    const unknown: string[] = []
+    for (const root of roots) {
+      for (const file of sourceFiles(root)) {
+        const rel = path.relative(SRC, file)
+        const src = readFileSync(file, 'utf-8')
+        src.split('\n').forEach((line, i) => {
+          for (const m of line.matchAll(/var\((--dg-[a-z0-9-]+)/g)) {
+            if (!defined.has(m[1])) unknown.push(`${rel}:${i + 1}: ${m[1]}`)
+          }
+        })
+      }
+    }
+    expect(unknown).toEqual([])
   })
 })

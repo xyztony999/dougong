@@ -31,7 +31,7 @@ vi.mock('@/api/site', () => ({
 }))
 
 import { siteList } from '@/api/site'
-import { useSitesStore } from '@/stores/site'
+import { useCertsStore, useSitesStore } from '@/stores/site'
 import type { SiteListData } from '@/types/site'
 
 const mockSiteList = vi.mocked(siteList)
@@ -50,6 +50,7 @@ const listData = (over: Partial<SiteListData>): SiteListData => ({
     otherLoadedDirs: []
   },
   unmanagedItems: [],
+  webServers: [],
   generatedAt: '2026-11-30T08:00:00Z',
   ...over
 })
@@ -117,5 +118,47 @@ describe('sitesStore：coverage 与 unmanagedItems 缓存（v0.7 D-22/D-26）', 
     release(listData({}))
     await Promise.all([first, second])
     expect(mockSiteList).toHaveBeenCalledTimes(1)
+  })
+})
+
+
+describe('sitesStore / certsStore：v3.6 多 Web 服务器与导出在途态', () => {
+  it('webServers 随 siteList 缓存；缺省（旧后端）按 nginxAvailable 兜底三项', async () => {
+    const store = useSitesStore()
+    mockSiteList.mockResolvedValueOnce(
+      listData({
+        webServers: [
+          { type: 'nginx', available: true, reason: null, version: '1.26.0', configRoot: '/etc/nginx', capabilities: { create: true } },
+          { type: 'apache', available: false, reason: 'binary_missing', version: null, configRoot: null, capabilities: {} },
+          { type: 'caddy', available: false, reason: 'binary_missing', version: null, configRoot: null, capabilities: {} }
+        ]
+      })
+    )
+    await store.loadList()
+    expect(store.webServers).toHaveLength(3)
+    expect(store.webServers[0].type).toBe('nginx')
+    expect(store.webServers[0].version).toBe('1.26.0')
+
+    mockSiteList.mockResolvedValueOnce(listData({ nginxAvailable: false, webServers: [] }))
+    await store.loadList()
+    expect(store.webServers).toHaveLength(3)
+    expect(store.webServers.every((w) => !w.available)).toBe(true)
+    expect(store.webServers[1].reason).toBe('binary_missing')
+  })
+
+  it('migratingSiteId 在途态写入/清理', () => {
+    const store = useSitesStore()
+    store.setMigratingSiteId('a.conf#0')
+    expect(store.migratingSiteId).toBe('a.conf#0')
+    store.setMigratingSiteId(null)
+    expect(store.migratingSiteId).toBeNull()
+  })
+
+  it('certsStore exportingId 在途态（导出按钮 loading 防抖）', () => {
+    const certs = useCertsStore()
+    certs.setExportingId(3)
+    expect(certs.exportingId).toBe(3)
+    certs.setExportingId(null)
+    expect(certs.exportingId).toBeNull()
   })
 })

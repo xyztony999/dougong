@@ -7,7 +7,9 @@
  * - v1.2：trash/list +source/+sourceRef（来源标记 D-19）；FILE_016 仅进程内契约返回、前端无映射不虚构文案。
  */
 import { t, translatedRecord } from '@/i18n'
-import type { ArchiveFormat, FileEntryType } from './enums'
+import { formatBytes } from '@/utils/format'
+import { QUOTA_STATUS } from './enums'
+import type { ArchiveFormat, FileEntryType, QuotaAlertLevel, QuotaStatus } from './enums'
 
 /** ---- 投影条目（entry/list items，api 4.2.1 字段清单） ---- */
 export interface FileEntry {
@@ -91,11 +93,15 @@ export interface EntryContentData {
   content: string
 }
 
-/** POST /files/entry/content-save 响应 data（新值供前端刷新） */
+/** POST /files/entry/content-save 响应 data（新值供前端刷新；v1.4 versionId/versionRecorded additive） */
 export interface ContentSaveData {
   path: string
   size: number
   mtime: string
+  /** 本次留存写前内容的版本标识（未留存为 null；并行期旧后端缺省 undefined） */
+  versionId?: number | null
+  /** false=保存成功但未能生成历史版本（如实带出，不阻断保存，api D-22 ②） */
+  versionRecorded?: boolean
 }
 
 /** ---- 整理动作 ---- */
@@ -392,5 +398,380 @@ export const FILE_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecor
   FILE_013: '文件系统错误',
   FILE_014: '回收站条目不存在或已处理',
   FILE_015: '参数非法',
-  FILE_017: '目录超出打包下载上限'
+  FILE_017: '目录超出打包下载上限',
+  // v1.4（v0.8.1 B3，api-file-manager.md v1.3）
+  FILE_018: '历史版本不存在或已被清理',
+  FILE_019: '配额不存在或已被删除',
+  FILE_020: '该目录已存在配额'
 })
+
+/** ---- v1.4（v0.8.1 B3）：目录内搜索与路径输入跳转（api-file-manager.md v1.3 D-21） ---- */
+
+/** GET /files/entry/search 响应 data（items 按 path 升序；truncated=达上限停止） */
+export interface EntrySearchData {
+  /** 真实路径 */
+  path: string
+  q: string
+  recursive: boolean
+  items: FileEntry[]
+  /** 命中结果数（items.length） */
+  total: number
+  truncated: boolean
+  scannedCount: number
+  generatedAt: string
+}
+
+export interface EntrySearchQuery {
+  path: string
+  q: string
+  recursive?: boolean
+}
+
+/** GET /files/entry/resolve 响应 data（符号链接按解析后的真实目标类型） */
+export interface EntryResolveData {
+  requestedPath: string
+  path: string
+  entryType: 'file' | 'directory'
+  name: string
+  /** 文件时为所在目录真实路径；目录时为上一级真实路径（受管根为 null） */
+  parentPath: string | null
+}
+
+/** 搜索上限常量（api 3.4 业务常量，仅文案引用，不参与计算） */
+export const SEARCH_QUERY_MAX = 128
+export const SEARCH_MAX_RESULTS = 500
+export const SEARCH_MAX_SCANNED = 100000
+
+/** 路径输入跳转前端校验：空串或非绝对路径（不以 / 开头）→ 内联提示，不发请求（PageSpec 4.7.2） */
+export function resolvePathInputError(input: string): string | null {
+  const trimmed = input.trim()
+  if (trimmed === '' || !trimmed.startsWith('/')) {
+    return t('请输入绝对路径（如 /www/example.com）')
+  }
+  return null
+}
+
+/** ApiError.data.fields[].message 第一条（AUTH_012 字段级兜底文案） */
+export function firstFieldMessageOf(d: unknown): string | null {
+  if (typeof d !== 'object' || d === null) return null
+  const fields = (d as { fields?: unknown }).fields
+  if (!Array.isArray(fields)) return null
+  for (const f of fields) {
+    if (typeof f !== 'object' || f === null) continue
+    const msg = (f as { message?: unknown }).message
+    if (typeof msg === 'string' && msg !== '') return msg
+  }
+  return null
+}
+
+/** 搜索结果条目所在目录（path 去掉最后一段；根目录返回 '/'） */
+export function parentDirOf(filePath: string): string {
+  const idx = filePath.lastIndexOf('/')
+  if (idx <= 0) return '/'
+  return filePath.slice(0, idx)
+}
+
+/** 搜索关键词规范化：去首尾空白；超长截断到 128 字符并标记 truncatedInput（AUTH_012 field=q 兜底） */
+export function normalizeSearchQuery(raw: string): { q: string; tooLong: boolean } {
+  const trimmed = raw.trim()
+  if (trimmed.length <= SEARCH_QUERY_MAX) return { q: trimmed, tooLong: false }
+  return { q: trimmed.slice(0, SEARCH_QUERY_MAX), tooLong: true }
+}
+
+/** ---- v1.4：文件版本历史（api-file-manager.md v1.3 4.4 / D-22） ---- */
+
+export interface VersionItem {
+  id: number
+  size: number
+  createdAt: string
+  operatorName: string
+}
+
+/** 版本保留设置 + 当前全局占用（version/list retention 与 version/setting 同形） */
+export interface VersionRetention {
+  keepPerFile: number
+  capacityBytes: number
+  usedBytes: number
+  versionCount: number
+}
+
+/** GET /files/version/list 响应 data */
+export interface VersionListData {
+  path: string
+  items: VersionItem[]
+  total: number
+  retention: VersionRetention
+}
+
+/** GET /files/version/content 响应 data（binary=true 时 content 为空，不提供下载/导出） */
+export interface VersionContentData {
+  id: number
+  path: string
+  size: number
+  createdAt: string
+  operatorName: string
+  content: string
+  binary: boolean
+}
+
+/** POST /files/version/restore 响应 data（changed=false 时 previousVersionId=null） */
+export interface VersionRestoreData {
+  path: string
+  restoredVersionId: number | null
+  previousVersionId: number | null
+  changed: boolean
+  size?: number
+  mtime?: string
+}
+
+/** GET /files/version/setting 响应 data（与 VersionRetention 同形） */
+export type VersionSettingData = VersionRetention
+
+/** POST /files/version/setting-save 响应 data */
+export interface VersionSettingSaveResult extends VersionRetention {
+  prunedCount: number
+}
+
+/** 版本常量（api 3.4：VERSION_KEEP_* / VERSION_CAPACITY_*） */
+export const VERSION_KEEP_DEFAULT = 20
+export const VERSION_KEEP_MIN = 1
+export const VERSION_KEEP_MAX = 100
+export const VERSION_CAPACITY_DEFAULT = 512 * 1024 * 1024
+export const VERSION_CAPACITY_MIN = 64 * 1024 * 1024
+export const VERSION_CAPACITY_MAX = 10 * 1024 * 1024 * 1024
+export const MIB = 1024 * 1024
+
+/** 版本设置保存 toast（prunedCount=0 时「版本设置已保存」） */
+export function versionSettingSavedText(prunedCount: number): string {
+  if (prunedCount > 0) {
+    return t('版本设置已保存，已清理 {count} 个最旧版本', { count: prunedCount })
+  }
+  return t('版本设置已保存')
+}
+
+/** 恢复成功 toast（changed=true） */
+export function versionRestoredText(data: VersionRestoreData): string {
+  return t('已恢复到版本 #{restored}，原内容已保存为版本 #{previous}', {
+    restored: data.restoredVersionId ?? '',
+    previous: data.previousVersionId ?? ''
+  })
+}
+
+/** ---- v1.4：磁盘配额（api-file-manager.md v1.3 4.5 / D-23 / D-24） ---- */
+
+/** GET /files/quota/list 条目（status=null 表示尚未评估；usedPercent 由服务端计算） */
+export interface QuotaItem {
+  id: number
+  path: string
+  limitBytes: number
+  warnPercent: number
+  enabled: boolean
+  status: QuotaStatus | null
+  usedBytes: number | null
+  fileCount: number | null
+  dirCount: number | null
+  usedPercent: number | null
+  partial: boolean
+  lastError: string | null
+  lastEvaluatedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface QuotaTotals {
+  count: number
+  exceededCount: number
+  warningCount: number
+  unavailableCount: number
+  okCount: number
+  pendingCount: number
+}
+
+/** GET /files/quota/list 响应 data */
+export interface QuotaListData {
+  items: QuotaItem[]
+  totals: QuotaTotals
+  generatedAt: string
+}
+
+/** GET /files/quota/usage 响应 data（即时统计，不落库不告警） */
+export interface QuotaUsageData {
+  path: string
+  usedBytes: number
+  fileCount: number
+  dirCount: number
+  partial: boolean
+  error: string | null
+  generatedAt: string
+}
+
+/** GET /files/quota/alert-list 条目 */
+export interface QuotaAlertItem {
+  id: number
+  quotaId: number
+  path: string
+  level: QuotaAlertLevel
+  usedBytes: number
+  limitBytes: number
+  usedPercent: number
+  createdAt: string
+}
+
+export interface QuotaAlertListData {
+  items: QuotaAlertItem[]
+  total: number
+  generatedAt: string
+}
+
+/** POST /files/quota/create req */
+export interface QuotaCreateRequest {
+  path: string
+  limitBytes: number
+  warnPercent?: number
+  enabled?: boolean
+}
+
+/** POST /files/quota/update req（至少一项；path 不可改） */
+export interface QuotaUpdateRequest {
+  id: number
+  limitBytes?: number
+  warnPercent?: number
+  enabled?: boolean
+}
+
+export interface QuotaDeleteResult {
+  id: number
+  deletedAlerts: number
+}
+
+/** POST /files/quota/refresh 响应 data */
+export interface QuotaRefreshResult {
+  item: QuotaItem
+  alertsAdded: QuotaAlertItem[]
+}
+
+/** 配额常量（api 3.4：QUOTA_LIMIT_MIN/MAX、QUOTA_WARN_PERCENT_*、QUOTA_ALERT_*） */
+export const QUOTA_LIMIT_MIN = 1024 * 1024
+export const QUOTA_LIMIT_MAX = 10 * 1024 * 1024 * 1024 * 1024
+export const QUOTA_LIMIT_MIN_MIB = 1
+export const QUOTA_LIMIT_MAX_MIB = 10 * 1024 * 1024
+export const QUOTA_LIMIT_DEFAULT_MIB = 1024
+export const QUOTA_WARN_PERCENT_DEFAULT = 80
+export const QUOTA_WARN_PERCENT_MIN = 1
+export const QUOTA_WARN_PERCENT_MAX = 99
+export const QUOTA_ALERT_KEEP = 200
+export const QUOTA_ALERT_LIST_DEFAULT = 50
+export const QUOTA_ALERT_LIST_MAX = 200
+
+/** 配额状态展示名（status=null → 待统计；不虚构枚举值） */
+export function quotaStatusText(status: QuotaStatus | null | undefined): string {
+  if (status === null || status === undefined) return t('待统计')
+  return QUOTA_STATUS[status]?.label ?? status
+}
+
+/** unavailable 原因中文映射（PageSpec 4.8.2：未知原因原样显示） */
+export function quotaUnavailableReason(reason: string | null | undefined): string {
+  switch (reason) {
+    case 'not_found':
+      return t('目录不存在')
+    case 'not_directory':
+      return t('已不是目录')
+    case 'out_of_scope':
+      return t('不在受管范围')
+    case 'read_error':
+      return t('读取失败')
+    case 'timeout':
+      return t('统计超时')
+    default:
+      return reason ?? ''
+  }
+}
+
+/** 占用速查/预览文本（PageSpec 4.8.1 / 4.8.2） */
+export function quotaUsageText(u: QuotaUsageData): string {
+  const base = t('{path}：{used}，{files} 个文件 / {dirs} 个目录', {
+    path: u.path,
+    used: formatBytes(u.usedBytes),
+    files: u.fileCount,
+    dirs: u.dirCount
+  })
+  const suffix = u.partial ? t('（部分条目无法读取）') : ''
+  if (u.error !== null && u.error !== '') {
+    return `${base}${suffix}${t('；{reason}', { reason: u.error })}`
+  }
+  return `${base}${suffix}`
+}
+
+/** 容量上限（字节）→ 人类可读（MiB/GiB：整数不带小数，PageSpec 示例「= 1 GiB」「512 MiB」） */
+export function formatCapacity(bytes: number): string {
+  if (bytes >= 1024 ** 3) {
+    const gib = bytes / 1024 ** 3
+    return `${Number.isInteger(gib) ? gib : gib.toFixed(1)} GiB`
+  }
+  const mib = bytes / MIB
+  return `${Number.isInteger(mib) ? mib : mib.toFixed(1)} MiB`
+}
+
+/** 启用状态文本（Tag） */
+export function quotaEnabledText(enabled: boolean): string {
+  return enabled ? t('启用') : t('停用')
+}
+
+/** 配额新建/编辑表单前端校验（服务端 AUTH_012 为权威；返回 null=通过） */
+export function validateQuotaForm(input: {
+  path?: string
+  limitMiB: number | null
+  warnPercent: number | null
+  isCreate: boolean
+}): { path: string | null; limitMiB: string | null; warnPercent: string | null } {
+  let path: string | null = null
+  if (input.isCreate) {
+    const p = (input.path ?? '').trim()
+    if (p === '' || !p.startsWith('/')) path = t('请输入绝对路径（如 /www/example.com）')
+  }
+  let limitMiB: string | null = null
+  if (
+    input.limitMiB === null ||
+    !Number.isInteger(input.limitMiB) ||
+    input.limitMiB < QUOTA_LIMIT_MIN_MIB ||
+    input.limitMiB > QUOTA_LIMIT_MAX_MIB
+  ) {
+    limitMiB = t('容量上限须为 1~10 TiB 的整数（单位 MiB）')
+  }
+  let warnPercent: string | null = null
+  if (
+    input.warnPercent === null ||
+    !Number.isInteger(input.warnPercent) ||
+    input.warnPercent < QUOTA_WARN_PERCENT_MIN ||
+    input.warnPercent > QUOTA_WARN_PERCENT_MAX
+  ) {
+    warnPercent = t('预警阈值须为 1~99 的整数')
+  }
+  return { path, limitMiB, warnPercent }
+}
+
+/** 版本设置表单前端校验（1~100 / 64MiB~10GiB；返回 null=通过） */
+export function validateVersionSetting(input: {
+  keepPerFile: number | null
+  capacityMiB: number | null
+}): { keepPerFile: string | null; capacityMiB: string | null } {
+  let keepPerFile: string | null = null
+  if (
+    input.keepPerFile === null ||
+    !Number.isInteger(input.keepPerFile) ||
+    input.keepPerFile < VERSION_KEEP_MIN ||
+    input.keepPerFile > VERSION_KEEP_MAX
+  ) {
+    keepPerFile = t('每文件保留版本数须为 1~100 的整数')
+  }
+  let capacityMiB: string | null = null
+  if (
+    input.capacityMiB === null ||
+    !Number.isInteger(input.capacityMiB) ||
+    input.capacityMiB < VERSION_CAPACITY_MIN / MIB ||
+    input.capacityMiB > VERSION_CAPACITY_MAX / MIB
+  ) {
+    capacityMiB = t('全局容量上限须为 64~10240 MiB 的整数')
+  }
+  return { keepPerFile, capacityMiB }
+}

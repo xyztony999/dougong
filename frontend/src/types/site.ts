@@ -24,7 +24,10 @@ import type {
   SiteEnabled,
   SiteLogType,
   SiteOrigin,
-  SiteType
+  SiteType,
+  TlsCipherPreset,
+  TlsProtocol,
+  WebServer
 } from './enums'
 import { t, translatedRecord } from '@/i18n'
 
@@ -60,8 +63,14 @@ export interface SiteListItem {
   legacy: boolean
   /** 站点类型（v3.0）：面板创建取标记内 type 值；存量导入与旧版建站为 null */
   siteType: SiteType | null
-  /** 配置文件是否被 nginx 实际加载（v3.0 D-22）；检测结论 unknown（主配置不可读）时为 null（不虚构） */
+  /** 配置文件是否被 nginx 实际加载（v3.0 D-22）；检测结论 unknown（主配置不可读）时为 null（不虚构）；v3.6：非 nginx 恒 true */
   loaded: boolean | null
+  /** v3.6（D-35）：站点所属 Web 服务器后端（由适配器扫描/创建得出，不可修改） */
+  webServer: WebServer
+  /** v3.5 读时推导：该 server 块 PHP 处理 location 的 fastcgi_pass 所指 PHP 版本（非 PHP / 无法推导为 null） */
+  phpVersion: string | null
+  /** v3.5 读时推导：所指 pool 名（非 PHP / 无法推导为 null） */
+  phpPool: string | null
   /** 块级子清单（单块条目为 1 元素数组，结构统一；siteId 寻址键在块级） */
   blocks: SiteBlock[]
 }
@@ -74,6 +83,11 @@ export interface SiteBlock {
   certRef: string | null
   certId?: number
   certStatus?: CertStatus
+  /** v3.6 后端（nginx / apache / caddy） */
+  webServer?: WebServer
+  /** v3.5 读时推导（块级） */
+  phpVersion?: string | null
+  phpPool?: string | null
 }
 
 /** 同域名多文件重复定义（D-03 如实呈现，不静默丢弃） */
@@ -81,6 +95,21 @@ export interface SiteDuplicate {
   serverNames: string[]
   listen: string[]
   files: string[]
+  /** v3.6 后端归属（additive） */
+  webServer?: WebServer
+}
+
+/** v3.6 Web 服务器后端能力矩阵（键集见 api-site-sgmt.md 3.4 WEB_SERVER_CAPS；以服务端下发为准） */
+export type WebServerCapabilities = Record<string, boolean>
+
+/** v3.6 list 顶层 webServers[] 条目（每次请求实时探测不缓存；固定 nginx/apache/caddy 顺序） */
+export interface WebServerStatus {
+  type: WebServer
+  available: boolean
+  reason: string | null
+  version: string | null
+  configRoot: string | null
+  capabilities: WebServerCapabilities
 }
 
 /** ---- v3.0 列表级附带结构（D-22 coverage / D-26 unmanagedItems） ---- */
@@ -125,6 +154,8 @@ export interface SiteListData {
   duplicates: SiteDuplicate[]
   coverage: SiteCoverage
   unmanagedItems: UnmanagedSiteItem[]
+  /** v3.6 Web 服务器后端探测与能力矩阵（固定三项；并行期旧后端缺省时按 nginxAvailable 兜底推导） */
+  webServers: WebServerStatus[]
   generatedAt: string
 }
 
@@ -141,11 +172,59 @@ export interface SiteRawBlock {
   text: string
 }
 
-/** 安全响应头当前状态（v3.0 D-27 读时推导零存储；enabled=块内存在 HSTS 响应头） */
+/** 安全响应头规范名与取值白名单（v3.6 D-33，api 3.4 SECURITY_HEADER_NAMES） */
+export type SecurityHeaderName =
+  | 'Strict-Transport-Security'
+  | 'X-Content-Type-Options'
+  | 'X-Frame-Options'
+  | 'Referrer-Policy'
+
+/** v3.6 securityHeaders.items[] 条目（四项规范顺序；value=去引号取值或 null；managed=面板形态 add_header <名> "<值>" always） */
+export interface SiteSecurityHeaderItem {
+  name: SecurityHeaderName | string
+  value: string | null
+  enabled: boolean
+  managed: boolean
+}
+
+/** 安全响应头当前状态（v3.0 D-27 读时推导零存储；enabled=块内存在 HSTS 响应头；v3.6 扩 items[]） */
 export interface SiteSecurityHeaders {
   enabled: boolean
   /** 该头取值为面板预设（false=手工编写的 HSTS，面板不改动它） */
   panelManaged: boolean
+  /** v3.6 四项逐项状态（Apache/Caddy 站点为空数组占位；并行期旧后端缺省） */
+  items?: SiteSecurityHeaderItem[]
+}
+
+/** POST /sites/site/security-headers 请求项（items 模式全量期望集） */
+export interface SecurityHeadersRequestItem {
+  name: string
+  value: string
+  enabled: boolean
+}
+
+/** OCSP 装订状态摘要（v3.6 TlsState.ocspStapling） */
+export interface OcspStaplingState {
+  enabled: boolean
+  verify: boolean
+  trustedCertificate: string | null
+  resolverConfigured: boolean
+}
+
+/**
+ * TLS 与 OCSP 状态（v3.6 D-34 TlsState；读时推导零存储）。
+ * 仅 nginx 且已启用 HTTPS 的 server 块返回对象，否则 detail.tls 恒为 null（以是否为对象判断）。
+ * protocolsSource: panel=由面板设置 / config=配置文件中手工设置 / default=未显式配置（nginx 默认）；
+ * cipherPreset="config"=配置文件中为面板预设之外的自定义值。
+ */
+export interface TlsState {
+  supported: boolean
+  https: boolean
+  protocols: TlsProtocol[]
+  protocolsSource: 'panel' | 'config' | 'default'
+  cipherPreset: TlsCipherPreset | 'config'
+  cipherString: string | null
+  ocspStapling: OcspStaplingState
 }
 
 /** GET /sites/site/detail 响应 data（list 项全字段 + locations/rawBlocks + securityHeaders） */
@@ -153,6 +232,12 @@ export interface SiteDetail extends SiteListItem {
   locations: SiteLocation[]
   rawBlocks: SiteRawBlock[]
   securityHeaders: SiteSecurityHeaders
+  /** v3.6：TLS 与 OCSP 状态（仅 nginx 且已启用 HTTPS 时为对象，否则恒为 null） */
+  tls: TlsState | null
+  /** v3.5：phpVersion / phpPool 无法按实况或约定形态推导（自定义 fastcgi_pass） */
+  phpCustom: boolean
+  /** v3.5：块内多个 PHP 处理 location 的 fastcgi_pass 推导结论不一致 */
+  phpInconsistent: boolean
 }
 
 /** POST /sites/site/create req（字段按 type 条件必填；listen 逗号分隔 string） */
@@ -162,9 +247,13 @@ export interface SiteCreateRequest {
   listen: string
   root?: string
   poolName?: string
+  /** v3.5：type=php_fpm 可选；缺省按 poolName 在清单中唯一确定 */
+  phpVersion?: string
   upstream?: string
   hostHeader?: string
   websocket?: boolean
+  /** v3.6：Web 服务器后端（缺省 nginx；建站后不可更换） */
+  webServer?: WebServer
 }
 
 export interface SiteCreateResult {
@@ -176,6 +265,8 @@ export interface SiteCreateResult {
   sourceFile: string
   /** 实际写入的目录（v3.0 D-22；coverage.fallback=true 时 toast 追加提示用） */
   sourceDir?: string
+  /** v3.6：站点所属 Web 服务器后端 */
+  webServer?: WebServer
 }
 
 /** POST /sites/site/update req（listen 数组，与 create 的 string 形态区分——api 契约原样） */
@@ -246,22 +337,155 @@ export interface NginxReloadResult {
   reloaded: boolean
 }
 
-/** GET /sites/php-pools/list 响应 data（实时读取无缓存，D-14；无 pool 空数组） */
-export interface PhpPool {
-  name: string
-  socket: string
+/** ---- v3.5 PHP-FPM pool 管理（D-28，配置文件即事实源；零 pool 台账） ---- */
+
+/** pool 引用项（引用站点 / 面板自有配置块） */
+export interface PhpPoolReference {
+  siteId: string
+  serverNames: string[]
+  sourceFile: string
+  nonSite: boolean
 }
 
+/** pool 表单管理的限额键（detail.settings；后端 PoolLimitsDTO 均为字符串） */
+export interface PhpPoolLimits {
+  uploadMaxFilesize: string
+  postMaxSize: string
+  memoryLimit: string
+  maxExecutionTime: string
+}
+
+/** pool 详情解析后的表单管理键（process 计数为 number|null；空闲超时为时长串如 10s） */
+export interface PhpPoolSettings extends PhpPoolLimits {
+  user: string
+  group: string
+  pm: string
+  pmMaxChildren: number | null
+  pmStartServers: number | null
+  pmMinSpare: number | null
+  pmMaxSpare: number | null
+  pmMaxRequests: number | null
+  pmProcessIdleTimeout: string
+}
+
+/** GET /sites/php-pools/list 条目（v3.5：按 PHP 版本分组的完整投影） */
+export interface PhpPoolItem {
+  name: string
+  socket: string
+  phpVersion: string | null
+  managed: boolean
+  file: string
+  user: string
+  group: string
+  pm: string
+  pmMaxChildren: number | null
+  pmStartServers: number | null
+  pmMinSpare: number | null
+  pmMaxSpare: number | null
+  pmMaxRequests: number | null
+  /** 时长串（如 10s；未配置为 null） */
+  pmProcessIdleTimeout: string | null
+  limits: PhpPoolLimits
+  reserved: boolean
+  references: PhpPoolReference[]
+  siteCount: number
+}
+
+/** 兼容别名（旧调用方 / 测试仍可按 PhpPool 引用） */
+export type PhpPool = PhpPoolItem
+
+/** phpPoolsList 顶层的 PHP 版本选项（已装版本；default=默认版本） */
+export interface PhpVersionOption {
+  version: string
+  default: boolean
+}
+
+/** GET /sites/php-pools/list 响应 data（v3.5：versionSourceAvailable=false 时 phpVersions 为空数组） */
 export interface PhpPoolsData {
-  pools: PhpPool[]
+  pools: PhpPoolItem[]
+  phpVersions: PhpVersionOption[]
+  defaultPhpVersion: string | null
+  multiVersionSupported: boolean
+  versionSourceAvailable: boolean
+  generatedAt: string
+}
+
+/** pool 写操作 / 站点切换 warnings 条目（后端 WarningItem：kind + message） */
+export interface PhpPoolWarning {
+  kind: string
+  message: string
+}
+
+/** GET /sites/php-pools/detail 响应 data（content 上限 64 KiB，超出 content=null + tooLarge=true） */
+export interface PhpPoolDetailData {
+  /** 存量单版本布局（RHEL）可为 null */
+  phpVersion: string | null
+  pool: string
+  file: string
+  managed: boolean
+  reserved: boolean
+  content: string | null
+  tooLarge: boolean
+  settings: PhpPoolSettings
+  references: PhpPoolReference[]
+  generatedAt: string
+}
+
+/** POST /sites/php-pools/create · update 请求体（D-28 ④；user/group 缺省 www-data） */
+export interface PhpPoolWriteRequest {
+  phpVersion: string
+  name: string
+  user?: string
+  group?: string
+  pm: 'static' | 'dynamic' | 'ondemand' | string
+  pmMaxChildren?: number
+  pmStartServers?: number
+  pmMinSpare?: number
+  pmMaxSpare?: number
+  pmMaxRequests?: number
+  /** 时长串（如 10s；后端 FlexString 也接受数字） */
+  pmProcessIdleTimeout?: string
+  uploadMaxFilesize?: string
+  postMaxSize?: string
+  memoryLimit?: string
+  maxExecutionTime?: number | string
+}
+
+/** POST /sites/php-pools/create · update · delete 成功 data */
+export interface PhpPoolWriteResult {
+  phpVersion: string
+  pool: string
+  file?: string
+  changed?: string[]
+  serviceRestarted: boolean
+  warnings: PhpPoolWarning[]
+}
+
+/** POST /sites/site/php-switch 请求体（D-29 ②；phpVersion 缺省按 pool 名唯一确定） */
+export interface SitePhpSwitchRequest {
+  siteId: string
+  pool: string
+  phpVersion?: string
+}
+
+/** POST /sites/site/php-switch 成功 data */
+export interface SitePhpSwitchResult {
+  siteId: string
+  phpVersion: string
+  pool: string
+  fastcgiPass: string
+  changedLocations: number
+  serviceRunning: boolean | null
+  warnings: PhpPoolWarning[]
 }
 
 /** ---- certificate（聚合根） ---- */
 
-/** 证书被引用站点（D-11 实时推导） */
+/** 证书被引用站点（D-11 实时推导；v3.6 附 Web 服务器后端标注） */
 export interface CertReferencedSite {
   siteId: string
   serverNames: string[]
+  webServer?: WebServer
 }
 
 /** GET /sites/cert/list items 条目（storage_path/acme_account_ref 不下发） */
@@ -376,7 +600,7 @@ export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecor
   SITE_006: '监听端口非法（须为 1~65535）',
   SITE_007: '域名形态非法（不允许空值、空格或通配符）',
   SITE_008: '上游地址非法（须为 http(s)://host[:port] 形态）',
-  SITE_009: '指定的 php-fpm pool 不存在',
+  SITE_009: '该 PHP 版本下没有这个 pool',
   SITE_010: '配置已被外部修改，请重新加载后编辑',
   SITE_011: '日志文件不存在或不可读',
   SITE_012: '未检出 nginx 或无法执行 nginx -t',
@@ -387,7 +611,21 @@ export const SITE_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecor
   SITE_017: '该配置文件内还包含其他站点，不能整文件删除',
   SITE_018: '网站根目录不满足移入回收站的条件，已保留在原位置',
   SITE_019: '该站点仍部署着面板证书，请先解除部署再移出管理',
-  SITE_020: 'nginx 没有加载任何可用于写入站点配置的目录'
+  SITE_020: 'nginx 没有加载任何可用于写入站点配置的目录',
+  // v3.5 PHP-FPM pool 与站点 PHP 版本（SITE_009 语义扩展 + SITE_021~026）
+  SITE_021: '该 pool 不是面板创建的，请在服务器上的配置文件中手动处理',
+  SITE_022: '该 pool 仍被站点使用，不能删除',
+  SITE_023: 'pool 配置未能保存，已恢复为保存前的内容',
+  SITE_024: '配置已保存，但 PHP-FPM 服务未能重启',
+  SITE_025: '该 PHP 版本未安装，请先到环境管理安装该版本',
+  SITE_026: '该站点没有使用 PHP-FPM，无需切换 PHP 版本',
+  // v3.6（v0.8.1 B3）：证书导出 / 安全响应头逐项 / TLS 与 OCSP / 多 Web 服务器 / 配置迁移
+  SITE_027: '该站点未启用 HTTPS，无法配置 TLS 或开启 OCSP 装订',
+  SITE_028: '开启 OCSP 装订的前置条件不满足',
+  SITE_029: '当前 Web 服务器不支持该功能',
+  SITE_030: '所选 Web 服务器不可用',
+  SITE_031: '迁移条件不满足，未做任何修改',
+  SITE_032: '迁移失败，配置未按预期完成'
 })
 
 /** CERT_001~007 错误文案（PageSpec 第 1 节；003/005 专项交互由调用方截获） */
@@ -401,7 +639,8 @@ export const CERT_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecor
   CERT_007: '参数非法',
   CERT_008: '证书 PEM 非法（解析失败或超 1MiB）',
   CERT_009: 'DNS 凭证不存在',
-  CERT_010: '域名输入非法（siteId 与 domains 二选一；泛域名须为 *.domain 形态）'
+  CERT_010: '域名输入非法（siteId 与 domains 二选一；泛域名须为 *.domain 形态）',
+  CERT_011: '证书或私钥文件不可用，无法导出'
 })
 
 
@@ -567,14 +806,17 @@ export interface SiteManageResult {
   restored: boolean
 }
 
-/** POST /sites/site/security-headers 成功 data（D-27；applied/removed/kept 为头名清单） */
+/** POST /sites/site/security-headers 成功 data（D-27；v3.6 items 模式 +items/updated；头名清单） */
 export interface SecurityHeadersResult {
   siteId: string
   /** 写后状态——关闭后若 HSTS 为手工编写值被保留则仍为 true */
   enabled: boolean
   applied: string[]
+  updated?: string[]
   removed: string[]
   kept: string[]
+  /** v3.6：写后四项状态 */
+  items?: SiteSecurityHeaderItem[]
 }
 
 /**
@@ -647,15 +889,16 @@ export function coverageAlert(
         loadedDirs.length > 0
           ? t('nginx 当前加载的站点目录：{dirs}。', { dirs: loadedDirs.join(t('、')) })
           : t('nginx 当前没有加载面板管理的站点目录。')
+      const migrateHint = t('；单站点独占一个配置文件时，也可在行操作「更多 ▼ › 迁移到已加载目录」一键迁移')
       const unloadHint =
         unloadedDirs.length > 0
           ? t(
               '请在 nginx 配置文件（{conf}）的 http 段加入对 {dirs} 的 include，或把站点配置文件移动到已加载的目录',
               { conf: coverage.mainConf, dirs: unloadedDirs.join(t('、')) }
-            )
+            ) + migrateHint
           : t('请检查 nginx 配置文件（{conf}）的 include 设置，或把站点配置文件移动到已加载的目录', {
               conf: coverage.mainConf
-            })
+            }) + migrateHint
       return {
         level: 'warning',
         title: t('有站点的配置文件没有被 nginx 加载'),
@@ -846,4 +1089,266 @@ export function applyToggleResult(detail: SiteDetail, r: SiteToggleResult): Site
     blocks,
     enabled: blocks.some((b) => b.enabled === 'enabled') ? 'enabled' : 'disabled'
   }
+}
+
+/** ---- v3.5 PHP-FPM pool 与站点 PHP 版本（D-28/D-29）呈现层纯函数 ---- */
+
+/** 读时推导的站点 PHP 摘要：「PHP {version} · pool {pool}」；两者都空返回 ''（非 PHP / 无法推导） */
+export function sitePhpText(
+  phpVersion: string | null | undefined,
+  phpPool: string | null | undefined
+): string {
+  const version = phpVersion ?? null
+  const pool = phpPool ?? null
+  if (version !== null && pool !== null) return `PHP ${version} · pool ${pool}`
+  if (version !== null) return `PHP ${version}`
+  if (pool !== null) return `pool ${pool}`
+  return ''
+}
+
+/**
+ * 列表「PHP」列呈现：有推导值 → 「PHP {version} · pool {pool}」；两者 null 且 siteType=php_fpm
+ * → 「自定义」灰 Tag；其余（非 PHP 站点）→ 「—」。
+ * 注：site/list 条目未下发 phpCustom 字段，仅能借 siteType 提示面板创建的 PHP 站点自定义形态。
+ */
+export function siteListPhpCell(
+  row: Pick<SiteListItem, 'phpVersion' | 'phpPool' | 'siteType'>
+): { label: string; custom: boolean } {
+  const text = sitePhpText(row.phpVersion, row.phpPool)
+  if (text !== '') return { label: text, custom: false }
+  if (row.siteType === 'php_fpm') return { label: t('自定义'), custom: true }
+  return { label: '—', custom: false }
+}
+
+/** pool 进程管理摘要（列表「进程管理」列）：pm + 关键进程数 */
+export function phpPoolPmSummary(
+  pool: Pick<
+    PhpPoolItem,
+    | 'pm'
+    | 'pmMaxChildren'
+    | 'pmStartServers'
+    | 'pmMinSpare'
+    | 'pmMaxSpare'
+    | 'pmProcessIdleTimeout'
+  >
+): string {
+  const parts: string[] = [pool.pm]
+  if (pool.pmMaxChildren !== null && pool.pmMaxChildren !== undefined) {
+    parts.push(`max_children ${pool.pmMaxChildren}`)
+  }
+  if (pool.pm === 'dynamic') {
+    if (pool.pmStartServers !== null && pool.pmStartServers !== undefined) {
+      parts.push(`start ${pool.pmStartServers}`)
+    }
+    if (pool.pmMinSpare !== null && pool.pmMinSpare !== undefined) {
+      parts.push(`min_spare ${pool.pmMinSpare}`)
+    }
+    if (pool.pmMaxSpare !== null && pool.pmMaxSpare !== undefined) {
+      parts.push(`max_spare ${pool.pmMaxSpare}`)
+    }
+  }
+  if (pool.pm === 'ondemand' && typeof pool.pmProcessIdleTimeout === 'string' && pool.pmProcessIdleTimeout !== '') {
+    parts.push(`idle_timeout ${pool.pmProcessIdleTimeout}`)
+  }
+  return parts.join(' · ')
+}
+
+/** pool 引用站点文案：站点域名清单；nonSite=面板自有配置块 */
+export function phpPoolReferenceLabel(ref: PhpPoolReference): string {
+  if (ref.nonSite) return t('面板自有配置块')
+  return ref.serverNames.length > 0 ? ref.serverNames.join(t('、')) : ref.siteId
+}
+
+/** phpPoolsList 版本排序：默认版本置顶，其余按版本号升序（版本切换器 / 选项共用） */
+export function sortPhpVersions<T extends { version: string; default: boolean }>(list: readonly T[]): T[] {
+  return [...list].sort((a, b) => {
+    if (a.default && !b.default) return -1
+    if (!a.default && b.default) return 1
+    return a.version.localeCompare(b.version, undefined, { numeric: true })
+  })
+}
+
+/** ---- v3.6（v0.8.1 B3）：TLS 与 OCSP / 多 Web 服务器 / 配置迁移 / 证书导出 ---- */
+
+/** POST /sites/site/tls 请求体（protocols 恒提交；cipherPreset 按需；ocspStapling 恒提交） */
+export interface SiteTlsRequest {
+  siteId: string
+  protocols: TlsProtocol[]
+  cipherPreset?: TlsCipherPreset
+  cipherString?: string
+  ocspStapling: boolean
+}
+
+/** POST /sites/site/tls 成功 data */
+export interface SiteTlsResult {
+  siteId: string
+  tls: TlsState
+}
+
+/** 迁移映射项（聚合组内各块旧→新 siteId） */
+export interface SiteMigrateMapping {
+  oldSiteId: string
+  newSiteId: string
+}
+
+/** POST /sites/site/migrate-config 成功 data */
+export interface SiteMigrateConfigResult {
+  oldSiteId: string
+  newSiteId: string
+  mappings: SiteMigrateMapping[]
+  fromFile: string
+  toFile: string
+  targetDir: string
+  backupFile: string
+  reloaded: boolean
+  warnings: Array<{ kind: string; message: string }>
+}
+
+/** 后端默认能力矩阵（WEB_SERVER_CAPS：nginx 全 true；Apache/Caddy 仅面板片段能力） */
+const ALL_CAPS: readonly string[] = [
+  'create',
+  'static',
+  'reverse_proxy',
+  'php_fpm',
+  'enable_disable',
+  'proxy_update',
+  'cert_deploy',
+  'delete',
+  'source_edit',
+  'basic_edit',
+  'log_tail',
+  'security_headers',
+  'tls',
+  'ocsp',
+  'migrate',
+  'reload'
+]
+
+export function defaultCapabilities(ws: WebServer): WebServerCapabilities {
+  const caps: WebServerCapabilities = {}
+  const fragmentOnly: ReadonlySet<string> = new Set([
+    'create',
+    'static',
+    'reverse_proxy',
+    'enable_disable',
+    'proxy_update',
+    'cert_deploy',
+    'delete',
+    'reload'
+  ])
+  for (const key of ALL_CAPS) {
+    caps[key] = ws === 'nginx' ? true : fragmentOnly.has(key)
+  }
+  return caps
+}
+
+export function normalizeWebServer(v: unknown): WebServer {
+  return v === 'apache' || v === 'caddy' ? v : 'nginx'
+}
+
+/** 站点所属 Web 服务器（并行期缺省按 nginx 归一） */
+export function siteWebServerOf(row: { webServer?: WebServer | null }): WebServer {
+  return normalizeWebServer(row.webServer)
+}
+
+/** 并行期（旧后端未下发 webServers）兜底：按 nginxAvailable 推导三项探测结果 */
+export function webServersOrFallback(
+  webServers: readonly WebServerStatus[] | null | undefined,
+  nginxAvailable: boolean
+): WebServerStatus[] {
+  if (webServers !== undefined && webServers !== null && webServers.length > 0) {
+    return [...webServers]
+  }
+  const types: WebServer[] = ['nginx', 'apache', 'caddy']
+  return types.map((type) => {
+    const available = type === 'nginx' ? nginxAvailable : false
+    return {
+      type,
+      available,
+      reason: available ? null : 'binary_missing',
+      version: null,
+      configRoot: null,
+      capabilities: defaultCapabilities(type)
+    }
+  })
+}
+
+export function webServerStatusOf(
+  webServers: readonly WebServerStatus[],
+  type: WebServer
+): WebServerStatus | null {
+  return webServers.find((w) => w.type === type) ?? null
+}
+
+/** 后端能力矩阵（以服务端下发为准；缺失回退默认矩阵） */
+export function webServerCapabilities(
+  webServers: readonly WebServerStatus[],
+  type: WebServer
+): WebServerCapabilities {
+  const st = webServerStatusOf(webServers, type)
+  if (st !== null && st.capabilities !== undefined && st.capabilities !== null) {
+    return st.capabilities
+  }
+  return defaultCapabilities(type)
+}
+
+export function hasCapability(caps: WebServerCapabilities, key: string): boolean {
+  return caps[key] === true
+}
+
+/** 不可用原因映射（PageSpec 4.1 后端探测摘要 / 新建弹窗禁用 tooltip；未知原样） */
+export function webServerReasonText(reason: string | null | undefined): string {
+  switch (reason) {
+    case null:
+    case undefined:
+    case '':
+      return ''
+    case 'binary_missing':
+      return t('未找到可执行文件')
+    case 'config_root_missing':
+      return t('配置目录不存在')
+    case 'fragment_dir_not_included':
+      return t('主配置未包含面板片段目录')
+    default:
+      return reason
+  }
+}
+
+/** 全部后端不可用（空态三态之一） */
+export function allBackendsUnavailable(
+  webServers: readonly WebServerStatus[],
+  nginxAvailable: boolean
+): boolean {
+  const list = webServersOrFallback(webServers, nginxAvailable)
+  return list.every((w) => !w.available)
+}
+
+/** nginx 不可用但 Apache/Caddy 至少一个可用（不渲染整页空态，顶部 info 提示条） */
+export function nginxUnavailableOthersAvailable(
+  webServers: readonly WebServerStatus[],
+  nginxAvailable: boolean
+): boolean {
+  const list = webServersOrFallback(webServers, nginxAvailable)
+  const nginx = list.find((w) => w.type === 'nginx')
+  const nginxOn = nginx?.available ?? nginxAvailable
+  if (nginxOn) return false
+  return list.some((w) => w.type !== 'nginx' && w.available)
+}
+
+/** 后端探测摘要行（tooltip）：可用 `{version} · 配置根 {configRoot}`；不可用给原因与处置提示 */
+export function webServerStatusTooltip(status: WebServerStatus): string {
+  if (status.available) {
+    const version = status.version !== null && status.version !== '' ? status.version : t('版本未知')
+    const root = status.configRoot !== null && status.configRoot !== '' ? status.configRoot : t('（未探测到）')
+    return t('{version} · 配置根 {root}', { version, root })
+  }
+  const reason = webServerReasonText(status.reason)
+  const hint =
+    status.type === 'nginx'
+      ? t('请检查 nginx 是否已安装及 sites.nginx_bin 的配置')
+      : t('请检查 sites.apache_bin / sites.caddy_bin 配置或安装对应服务')
+  return t('原因：{reason}。{hint}', {
+    reason: reason !== '' ? reason : t('未知'),
+    hint
+  })
 }

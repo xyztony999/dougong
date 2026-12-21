@@ -1,6 +1,7 @@
 /**
- * account-auth api 层 —— 29 Action 与 api-account-auth.md 接口一一对应（S7，无虚构接口；
- * v0.7 +userCheck↔GET /auth/user/check，recoveryCount 路径订正三段式 /auth/recovery-codes/count）。
+ * account-auth api 层 —— 34 Action 与 api-account-auth.md 接口一一对应（S7，无虚构接口；
+ * v0.7 +userCheck↔GET /auth/user/check，recoveryCount 路径订正三段式 /auth/recovery-codes/count；
+ * v2.12 角色与权限管理 +5：roleList / permissionList / roleCreate / roleUpdate / roleDelete）。
  * 命名遵循 Action 定义（PageSpec 第 2 节）。
  */
 import type { ListResult } from '@/types/api'
@@ -13,6 +14,13 @@ import type {
   LoginReq,
   LoginResultData,
   PasswordChangeReq,
+  PermissionListData,
+  RoleCreateReq,
+  RoleDeleteData,
+  RoleDeleteReq,
+  RoleListData,
+  RoleMutationData,
+  RoleUpdateReq,
   SessionCurrentData,
   SessionListItem,
   SessionRevokeReq,
@@ -228,4 +236,31 @@ export function recoveryCount(): Promise<RecoveryCountData> {
 }
 export function recoveryLogin(req: { username: string; code: string }): Promise<LoginResultData> {
   return request<LoginResultData>('/auth/session/recovery-login', { method: 'POST', body: req, silentAuth: true })
+}
+
+/** ---- 角色与权限管理（api-account-auth.md v2.12，v0.8.1 B4） ---- */
+
+/** roleList：角色列表（内置 + 自定义，含 userCount 与权限集合；admin 专属） */
+export function roleList(): Promise<RoleListData> {
+  return request<RoleListData>('/auth/role/list')
+}
+
+/** permissionList：权限目录（38 键，按模块分组，含类别 / 保留 / 蕴含；admin 专属） */
+export function permissionList(): Promise<PermissionListData> {
+  return request<PermissionListData>('/auth/permission/list')
+}
+
+/** roleCreate：创建自定义角色（POST+CSRF；AUTH_022/AUTH_023/AUTH_012） */
+export function roleCreate(req: RoleCreateReq): Promise<RoleMutationData> {
+  return request<RoleMutationData>('/auth/role/create', { method: 'POST', body: req })
+}
+
+/** roleUpdate：编辑自定义角色（POST+CSRF；内置角色 AUTH_020） */
+export function roleUpdate(req: RoleUpdateReq): Promise<RoleMutationData> {
+  return request<RoleMutationData>('/auth/role/update', { method: 'POST', body: req })
+}
+
+/** roleDelete：删除自定义角色（POST+CSRF；被使用中 AUTH_021 / 内置角色 AUTH_020） */
+export function roleDelete(req: RoleDeleteReq): Promise<RoleDeleteData> {
+  return request<RoleDeleteData>('/auth/role/delete', { method: 'POST', body: req })
 }

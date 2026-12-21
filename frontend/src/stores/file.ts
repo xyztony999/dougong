@@ -12,8 +12,13 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/http'
 import { t } from '@/i18n'
-import { entryList } from '@/api/file'
-import type { FileEntry } from '@/types/file'
+import { entryList, entrySearch } from '@/api/file'
+import type { EntryResolveData, EntrySearchData, FileEntry } from '@/types/file'
+import {
+  FILE_ERROR_TEXT,
+  firstFieldMessageOf,
+  normalizeSearchQuery
+} from '@/types/file'
 import type { EntrySortField, EntrySortOrder } from '@/types/file'
 
 /** 目录选择器用途（4.4.3 移动 / 4.4.6 解压目标目录） */
@@ -65,11 +70,36 @@ export const useFileStore = defineStore('file', () => {
   const pickerLoading = ref(false)
   const pickerScopeError = ref<string | null>(null)
 
+  /** ---- v1.4 目录内搜索（PageSpec 4.7.1；api D-21：无缓存/无索引，每次实时遍历） ---- */
+  const searchQuery = ref('')
+  const searchRecursive = ref(true)
+  const searchResult = ref<EntrySearchData | null>(null)
+  const searchActive = ref(false)
+  const searchLoading = ref(false)
+  /** 搜索框下方内联错误/提示（AUTH_012 field=q 等） */
+  const searchError = ref<string | null>(null)
+  /** 关键词超长截断提示（≤128 字符；不阻断搜索） */
+  const searchTooLong = ref(false)
+  /** v1.4 路径跳转定位到文件时的行高亮（5 秒或下一次操作清除） */
+  const highlightPath = ref<string | null>(null)
+
+  /** 退出搜索视图（不重拉；cleared=true 同时清空输入） */
+  function resetSearch(clearQuery = false): void {
+    searchActive.value = false
+    searchResult.value = null
+    searchError.value = null
+    searchTooLong.value = false
+    if (clearQuery) searchQuery.value = ''
+  }
+
   async function loadList(): Promise<void> {
     if (listLoading.value) return // 刷新按钮 loading 防抖（service-mgmt 先例）
     listLoading.value = true
     scopeError.value = null
     listBizError.value = null
+    // 刷新纪律（PageSpec 2）：搜索态下「刷新」/写操作成功/面包屑导航/路径跳转 → 退出搜索并重拉当前目录
+    resetSearch(true)
+    highlightPath.value = null
     const requestRoot = currentPath.value === ''
     try {
       const data = await entryList({
@@ -119,6 +149,87 @@ export const useFileStore = defineStore('file', () => {
     currentPath.value = path
     selection.value = []
     await loadList()
+  }
+
+  /**
+   * 目录内搜索（PageSpec 4.7.1）：关键词去首尾空白后 ≥1 字符、≤128 字符（超长截断并提示）；
+   * 成功进入搜索结果视图（不重拉 entryList）；FILE_002 页面横幅；AUTH_012 内联；
+   * FILE_003/FILE_012 警告并退出搜索、重拉当前目录。
+   */
+  async function runSearch(rawQuery: string): Promise<void> {
+    if (searchLoading.value) return
+    const { q, tooLong } = normalizeSearchQuery(rawQuery)
+    searchQuery.value = q
+    searchTooLong.value = tooLong
+    searchError.value = null
+    if (q === '') return
+    const dir = currentPath.value !== '' ? currentPath.value : (rootPath.value ?? '')
+    if (dir === '') return
+    searchLoading.value = true
+    highlightPath.value = null
+    try {
+      const data = await entrySearch(dir, q, searchRecursive.value)
+      searchResult.value = data
+      searchActive.value = true
+      scopeError.value = null
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.is('FILE_002')) {
+          scopeError.value = t('该路径不受管理（越界或命中排除目录）')
+          resetSearch()
+          entries.value = []
+          total.value = 0
+          generatedAt.value = null
+        } else if (e.is('AUTH_012')) {
+          searchError.value = firstFieldMessageOf(e.data) ?? t('关键词最长 128 个字符')
+        } else if (e.is('FILE_003') || e.is('FILE_012')) {
+          const msg =
+            e.is('FILE_003')
+              ? FILE_ERROR_TEXT['FILE_003']
+              : FILE_ERROR_TEXT['FILE_012']
+          resetSearch(true)
+          await loadList()
+          listBizError.value = msg
+        } else {
+          searchError.value = FILE_ERROR_TEXT[e.code] ?? e.message
+        }
+      }
+    } finally {
+      searchLoading.value = false
+    }
+  }
+
+  /** 清除搜索：退出搜索结果视图回到当前目录列表（不重拉，复用已缓存列表） */
+  function clearSearch(): void {
+    if (searchLoading.value) return
+    resetSearch(true)
+  }
+
+  /**
+   * 路径输入跳转成功后的落位（PageSpec 4.7.2）：
+   * 目录 → currentPath=data.path 重拉；文件 → currentPath=data.parentPath 重拉并高亮该文件行
+   * （不自动打开编辑页）；两种情况均退出搜索视图。
+   */
+  async function applyResolve(data: EntryResolveData): Promise<void> {
+    resetSearch(true)
+    scopeError.value = null
+    selection.value = []
+    if (data.entryType === 'directory') {
+      currentPath.value = data.path
+      await loadList()
+      return
+    }
+    currentPath.value = data.parentPath ?? (rootPath.value ?? '/')
+    await loadList()
+    highlightPath.value = data.path
+  }
+
+  function setHighlight(path: string | null): void {
+    highlightPath.value = path
+  }
+
+  function clearHighlight(): void {
+    highlightPath.value = null
   }
 
   /** 排序变更即重拉（服务端排序 D-03） */
@@ -226,12 +337,14 @@ export const useFileStore = defineStore('file', () => {
     pickerLoading.value = false
   }
 
-  /** 页面卸载：清理选择/inFlight/picker 态（PageSpec 第 2 节刷新纪律末行；rootPath 保留供再进入写操作寻址） */
+  /** 页面卸载：清理选择/inFlight/picker/搜索/高亮 态（PageSpec 第 2 节刷新纪律末行；rootPath 保留供再进入写操作寻址） */
   function resetView(): void {
     closePicker()
     inFlightSet.value = new Set<string>()
     selection.value = []
     listBizError.value = null
+    resetSearch(true)
+    highlightPath.value = null
   }
 
   /**
@@ -269,8 +382,21 @@ export const useFileStore = defineStore('file', () => {
     pickerDirs,
     pickerLoading,
     pickerScopeError,
+    searchQuery,
+    searchRecursive,
+    searchResult,
+    searchActive,
+    searchLoading,
+    searchError,
+    searchTooLong,
+    highlightPath,
     loadList,
     navigate,
+    runSearch,
+    clearSearch,
+    applyResolve,
+    setHighlight,
+    clearHighlight,
     setSort,
     setViewMode,
     setInFlight,

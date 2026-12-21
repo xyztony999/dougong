@@ -286,7 +286,7 @@ onMounted(() => {
     <n-card :title="t('审计日志')">
       <template #header-extra>
         <!-- 导出 CSV（admin only；readonly 无工具栏——负空间） -->
-        <n-button v-if="authStore.isAdmin" :loading="exporting" @click="onExport">
+        <n-button v-if="authStore.can('account.audit.export')" :loading="exporting" @click="onExport">
           {{ t('导出 CSV') }}
         </n-button>
       </template>

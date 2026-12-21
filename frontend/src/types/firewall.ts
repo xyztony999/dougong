@@ -8,14 +8,27 @@
  *   boolean 或 null=无法判定），前端仅作预警线索（权威判定 FW_005 服务端兜底）；
  * - supportedActions 为服务端权威动作支持面（D-01/I-04：ufw 全四值 / firewalld v1.1 起
  *   [allow, deny, reject]〔deny/reject 经富规则〕/ none []）；
- * - capabilities 为服务端权威能力面（v1.1 D-19：页签照此渲染，前端不自行推断）。
+ * - capabilities 为服务端权威能力面（v1.1 D-19：页签照此渲染，前端不自行推断；
+ *   v1.2 D-27 扩六项：forward_port / masquerade / icmp_block / geo_block / outbound_rule / app_rule）。
+ * - v1.2 新增端口转发 / 地址伪装 / ICMP 阻断 / 出站规则 / 地区封禁 / 应用配置规则六类投影与写接口；
+ *   高风险动作二次确认（FW_016）与面板端口保护（FW_005）统一服务端权威顺序，confirmDanger 共用。
  * 无分页（D-02 全量返回）；generatedAt=投影生成时刻。
  */
 import { t, translatedRecord } from '@/i18n'
 import type { FirewallBackend, FirewallRuleAction, FirewallRuleProtocol, ListenPortState } from './enums'
 
-/** 后端能力面取值（v1.1 D-19；backend=none 时为空集） */
-export type FirewallCapability = 'port_rule' | 'service_rule' | 'address_rule' | 'zone'
+/** 后端能力面取值（v1.1 D-19；v1.2 D-27 扩六项；backend=none 时为空集） */
+export type FirewallCapability =
+  | 'port_rule'
+  | 'service_rule'
+  | 'address_rule'
+  | 'zone'
+  | 'forward_port'
+  | 'masquerade'
+  | 'icmp_block'
+  | 'geo_block'
+  | 'outbound_rule'
+  | 'app_rule'
 
 /** GET /firewall/backend/status 响应 data（backend=none 时 active=false/version=null/supportedActions=[]/capabilities=[]） */
 export interface FirewallBackendStatusData {
@@ -300,11 +313,13 @@ export interface FirewallDangerInfo {
   rulePort: string
   action: string
   hint: string
-  /** 以下 v1.1 新增可选字段：按维度出现 */
+  /** 以下 v1.1/v1.2 新增可选字段：按维度出现 */
   address?: string
   zone?: string
   service?: string
   interface?: string
+  /** v1.2：地区封禁命中来源维度时附国家代码 */
+  countryCode?: string
   /** 你的访问地址；为空（null/缺省）=服务端无法确定访问地址——从严一律二次确认并换文案（D-16②） */
   clientIp?: string | null
 }
@@ -372,5 +387,303 @@ export const FW_ERROR_TEXT: Readonly<Record<string, string>> = translatedRecord(
   FW_012: '请从列表中选择一个服务',
   FW_013: '该功能仅适用于 firewalld',
   FW_014: '区域不存在（可能已在面板外变更）',
-  FW_015: '网卡不存在，请刷新后重试'
+  FW_015: '网卡不存在，请刷新后重试',
+  FW_016: '高风险操作需二次确认',
+  FW_017: '请选择一个有效的国家/地区',
+  FW_018: '获取国家地址段失败',
+  FW_019: '请从列表中选择一个 ICMP 类型',
+  FW_020: '请从列表中选择一个应用配置'
 })
+
+/** ---- v1.2 端口转发（仅 firewalld，D-22） ---- */
+
+export interface FirewallForwardRuleItem {
+  ruleKey: string
+  /** 来源端口："8080" 或 "8080-8090" */
+  sourcePort: string
+  protocol: FirewallRuleProtocol
+  toPort: string
+  /** 目标地址；null=转发到本机（显式 null） */
+  toAddr: string | null
+  rawSpec: string
+  /** 服务端标注：来源端口命中面板端口（预警线索，权威兜底 FW_005） */
+  isPanelPort: boolean
+}
+
+export interface FirewallForwardRuleListData {
+  items: FirewallForwardRuleItem[]
+  total: number
+  backend: FirewallBackendSummary
+  generatedAt: string
+}
+
+export interface FirewallForwardRuleCreateReq {
+  port: string
+  protocol: FirewallRuleProtocol
+  toPort: string
+  toAddr?: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallForwardRuleCreateResult {
+  ruleKey: string
+  sourcePort: string
+  protocol: FirewallRuleProtocol
+  toPort: string
+  toAddr: string | null
+}
+
+export interface FirewallForwardRuleDeleteReq {
+  ruleKey: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallForwardRuleDeleteResult {
+  deleted: boolean
+  ruleKey: string
+}
+
+/** ---- v1.2 地址伪装（仅 firewalld，D-23） ---- */
+
+export interface FirewallMasqueradeStatusData {
+  enabled: boolean
+  backend: { backend: FirewallBackend; active: boolean }
+  generatedAt: string
+}
+
+export interface FirewallMasqueradeSetReq {
+  enabled: boolean
+  confirmDanger?: boolean
+}
+
+export interface FirewallMasqueradeSetResult {
+  enabled: boolean
+  changed: boolean
+}
+
+/** ---- v1.2 ICMP 阻断（仅 firewalld，D-24） ---- */
+
+export interface FirewallIcmpRuleItem {
+  ruleKey: string
+  icmpType: string
+  rawSpec: string
+}
+
+export interface FirewallIcmpRuleListData {
+  items: FirewallIcmpRuleItem[]
+  total: number
+  availableTypes: string[]
+  backend: { backend: FirewallBackend; active: boolean }
+  generatedAt: string
+}
+
+export interface FirewallIcmpRuleCreateReq {
+  icmpType: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallIcmpRuleCreateResult {
+  ruleKey: string
+  icmpType: string
+}
+
+export interface FirewallIcmpRuleDeleteReq {
+  ruleKey: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallIcmpRuleDeleteResult {
+  deleted: boolean
+  ruleKey: string
+}
+
+/** ---- v1.2 出站规则（ufw / firewalld，D-25） ---- */
+
+export interface FirewallOutboundRuleItem {
+  ruleKey: string
+  port: string
+  protocol: FirewallRuleProtocol
+  /** 目标地址 CIDR；null=任意目标 */
+  destination: string | null
+  action: FirewallRuleAction
+  rawSpec: string
+}
+
+export interface FirewallOutboundRuleListData {
+  items: FirewallOutboundRuleItem[]
+  total: number
+  backend: FirewallBackendSummary
+  generatedAt: string
+}
+
+export interface FirewallOutboundRuleCreateReq {
+  port: string
+  protocol: FirewallRuleProtocol
+  destination?: string
+  action: FirewallRuleAction
+  confirmDanger?: boolean
+}
+
+export interface FirewallOutboundRuleCreateResult {
+  ruleKey: string
+  port: string
+  protocol: FirewallRuleProtocol
+  destination: string | null
+  action: FirewallRuleAction
+}
+
+export interface FirewallOutboundRuleDeleteReq {
+  ruleKey: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallOutboundRuleDeleteResult {
+  deleted: boolean
+  ruleKey: string
+}
+
+/** ---- v1.2 地区封禁（仅 firewalld，D-26） ---- */
+
+export interface FirewallGeoRuleItem {
+  ruleKey: string
+  countryCode: string
+  countryName: string
+  /** IPv4 地址段条数；null=不适用/未知（不虚构） */
+  v4EntryCount: number | null
+  v6EntryCount: number | null
+  rawSpec: string
+}
+
+/** 可选国家（geoRuleList 响应 availableCountries 下发） */
+export interface FirewallGeoCountry {
+  code: string
+  name: string
+}
+
+export interface FirewallGeoRuleListData {
+  items: FirewallGeoRuleItem[]
+  total: number
+  availableCountries: FirewallGeoCountry[]
+  backend: FirewallBackendSummary
+  generatedAt: string
+}
+
+export interface FirewallGeoRuleCreateReq {
+  countryCode: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallGeoRuleCreateResult {
+  ruleKey: string
+  countryCode: string
+  countryName: string
+  v4EntryCount: number | null
+  v6EntryCount: number | null
+}
+
+export interface FirewallGeoRuleDeleteReq {
+  ruleKey: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallGeoRuleDeleteResult {
+  deleted: boolean
+  ruleKey: string
+}
+
+/** ---- v1.2 ufw 应用配置规则（仅 ufw，D-28） ---- */
+
+export interface FirewallAppRuleItem {
+  ruleKey: string
+  app: string
+  source: string | null
+  action: FirewallRuleAction
+  rawSpec: string
+  /** true=命中面板端口 / null=可能命中（解析失败从严）/ false=未命中 */
+  isPanelPort: boolean | null
+}
+
+export interface FirewallAppRuleListData {
+  items: FirewallAppRuleItem[]
+  total: number
+  availableApps: string[]
+  backend: { backend: FirewallBackend; active: boolean }
+  generatedAt: string
+}
+
+export interface FirewallAppRuleCreateReq {
+  app: string
+  source?: string
+  action: FirewallRuleAction
+  confirmDanger?: boolean
+}
+
+export interface FirewallAppRuleCreateResult {
+  ruleKey: string
+  app: string
+  source: string | null
+  action: FirewallRuleAction
+}
+
+export interface FirewallAppRuleDeleteReq {
+  ruleKey: string
+  confirmDanger?: boolean
+}
+
+export interface FirewallAppRuleDeleteResult {
+  deleted: boolean
+  ruleKey: string
+}
+
+/** ---- v1.2 FW_016 高风险操作二次确认（5.13；服务端权威判定，data={action, risk, hint}） ---- */
+
+/** FW_016 action 取值域（api v1.2 增量 C 节） */
+export type FirewallHighRiskAction =
+  | 'forward_add'
+  | 'forward_delete'
+  | 'masquerade_enable'
+  | 'masquerade_disable'
+  | 'geo_add'
+  | 'geo_delete'
+
+/** FW_016 data 形状 */
+export interface FirewallHighRiskInfo {
+  action: string
+  risk: string
+  hint: string
+}
+
+/** FW_016 data 收窄（ApiError.data 为 unknown） */
+export function isHighRiskInfo(d: unknown): d is FirewallHighRiskInfo {
+  if (typeof d !== 'object' || d === null) return false
+  const o = d as Record<string, unknown>
+  return typeof o.action === 'string' && o.action !== ''
+}
+
+/** FW_016 data.action → 操作名（取值域固定；表外原样显示，不虚构；动作语境用 action 译文） */
+export function highRiskActionLabel(action: string): string {
+  switch (action) {
+    case 'forward_add':
+      return t('添加端口转发')
+    case 'forward_delete':
+      return t('删除端口转发')
+    case 'masquerade_enable':
+      return t('开启地址伪装', undefined, 'action')
+    case 'masquerade_disable':
+      return t('关闭地址伪装', undefined, 'action')
+    case 'geo_add':
+      return t('添加地区封禁', undefined, 'action')
+    case 'geo_delete':
+      return t('删除地区封禁', undefined, 'action')
+    default:
+      return action
+  }
+}
+
+/** FW_016 警示文案（data.hint 服务端优先；缺失按固定文案；PageSpec 5.13） */
+export function highRiskHintText(info: FirewallHighRiskInfo | null): string {
+  const hint = info?.hint ?? ''
+  return hint !== ''
+    ? hint
+    : t('该操作会直接影响主机网络转发/封禁行为，请确认后执行。')
+}

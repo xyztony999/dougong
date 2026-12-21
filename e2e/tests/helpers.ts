@@ -11,7 +11,7 @@ export const credentials = {
 
 /** 管理员菜单里应当出现的页面（分组取它的 key）。少任何一个都说明菜单登记出了问题。 */
 export const REQUIRED_MENU_KEYS = [
-  'monitoring', 'monitoring-history', 'services', 'files', 'files-trash', 'user-security', 'panel-settings',
+  'monitoring', 'monitoring-history', 'services', 'files', 'files-trash', 'files-quota', 'user-security', 'panel-settings',
   'panel-about', 'sites', 'certificates', 'database', 'db-tools', 'terminal', 'firewall', 'docker',
   'cron', 'cron-backup', 'env'
 ]
@@ -29,6 +29,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/services': '服务管理',
   '/files': '文件管理',
   '/files/trash': '回收站',
+  '/files/quota': '磁盘配额',
   '/sites': '网站管理',
   '/certificates': 'SSL 证书',
   '/databases': '数据库',

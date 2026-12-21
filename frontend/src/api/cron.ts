@@ -1,9 +1,12 @@
 /**
- * cron-backup api 层 —— 18 Action 与 api-cron-backup.md v2.1 §4 一一对应（S7，无虚构接口）。
- * 读 7 GET（admin+readonly 6 + admin 专属 download 1）；写 11 POST（admin 专属 + CSRF——
- * http.ts 统一注入 X-CSRF-Token）。函数名 = PageSpec 第 2 节 Action 名。
+ * cron-backup api 层 —— 24 Action 与 api-cron-backup.md v2.4 §4 一一对应（S7，无虚构接口）。
+ * 读 10 GET（admin+readonly 9 + admin 专属 2：download、restorePreview）；写 14 POST
+ * （admin 专属 + CSRF——http.ts 统一注入 X-CSRF-Token）。函数名 = PageSpec 第 2 节 Action 名。
  * v2.0 增量（v0.7 迭代）：+backupJobDetail（GET，编辑回填唯一来源 D-15，两角色）/
  * +backupJobEnable / +backupJobDisable（POST，幂等启停 D-16）。
+ * v2.4 增量（v0.8.1 B1，备份自动还原 ADR-035）：+restorePreview（GET，admin——还原预检入口）/
+ * +restoreExecute / +restoreRollback / +restoreSnapshotDelete（POST，强确认+CSRF）/
+ * +restoreList / +restoreDetail（GET，两角色）。
  * 特殊通道：logTail 为 200+text/plain（requestText，D-04）；backupRunDownload 为
  * GET 文件流（downloadFile + 浏览器原生保存，D-10/D-16）。
  */
@@ -18,6 +21,16 @@ import type {
   BackupJobToggleReq,
   BackupJobToggleResult,
   BackupJobUpdateReq,
+  BackupRestoreDetailData,
+  BackupRestoreExecuteReq,
+  BackupRestoreExecuteResult,
+  BackupRestoreListData,
+  BackupRestoreListQuery,
+  BackupRestorePreviewData,
+  BackupRestoreRollbackReq,
+  BackupRestoreRollbackResult,
+  BackupRestoreSnapshotDeleteReq,
+  BackupRestoreSnapshotDeleteResult,
   BackupRunDetailData,
   BackupRunDownloadQuery,
   BackupRunListData,
@@ -38,7 +51,10 @@ import { downloadFile, request, requestText } from './http'
 import {
   normalizeBackupJobDetail,
   normalizeBackupJobListData,
-  normalizeBackupRunDetail
+  normalizeBackupRunDetail,
+  normalizeRestoreDetail,
+  normalizeRestoreList,
+  normalizeRestorePreview
 } from '@/utils/cronback'
 
 /** ---- cron_job 通道投影（api 4.3） ---- */
@@ -220,4 +236,80 @@ export async function backupRunDownload(q: BackupRunDownloadQuery): Promise<void
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+/** ---- backup-restore 备份还原（api v2.4 §4.4.4；v0.8.1 B1，ADR-035） ---- */
+
+/**
+ * restorePreview：还原预检（admin 专属 GET，无副作用——不写库不写审计）。
+ * 阻断项 / 提醒项 / 逐源产物与原位置可用性 / 快照空间与耗时估算；预检结论不缓存，
+ * 每次打开向导重拉（api 4.4.4）。CB_007（来源记录不存在）/ CB_011（不可还原）由调用方分流。
+ */
+export function restorePreview(runId: number): Promise<BackupRestorePreviewData> {
+  return request<unknown>('/cron/backup-restore/preview', { query: { runId } }).then(
+    normalizeRestorePreview
+  )
+}
+
+/**
+ * restoreExecute：执行还原（admin；强确认 confirmRunId=runId，D-21）。异步受理立即返回
+ * restoreRunId——落点与空间按执行时刻实况再校验（CB_013 互斥 / CB_015 落点变化由调用方分流重拉预览）；
+ * 审计 backup_restore_started。
+ */
+export function restoreExecute(req: BackupRestoreExecuteReq): Promise<BackupRestoreExecuteResult> {
+  return request<BackupRestoreExecuteResult>('/cron/backup-restore/execute', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/**
+ * restoreList：还原记录分页检索（两角色；筛选 jobId/runId/status/rollbackOnly/from/to + 公共分页）。
+ * 响应经 cronback 归一（summary / rollbackOf / snapshotAvailable 缺省补齐）。
+ */
+export function restoreList(q: BackupRestoreListQuery): Promise<BackupRestoreListData> {
+  return request<unknown>('/cron/backup-restore/list', {
+    query: {
+      jobId: q.jobId,
+      runId: q.runId,
+      status: q.status,
+      rollbackOnly: q.rollbackOnly === true ? true : undefined,
+      from: q.from,
+      to: q.to,
+      page: q.page,
+      pageSize: q.pageSize
+    }
+  }).then(normalizeRestoreList)
+}
+
+/**
+ * restoreDetail：还原记录详情（两角色；逐源进度 / 结果 / 快照状态）。running 态由还原详情
+ * Drawer 5s 轮询承载（D-26）；CB_010（记录不存在）由 store 分流关 Drawer 重拉列表。
+ */
+export function restoreDetail(restoreRunId: number): Promise<BackupRestoreDetailData> {
+  return request<unknown>('/cron/backup-restore/detail', { query: { restoreRunId } }).then(
+    normalizeRestoreDetail
+  )
+}
+
+/**
+ * restoreRollback：回退到还原前（admin；强确认 confirmRestoreRunId=restoreRunId）。
+ * 以原记录全部可用快照为来源新建一条还原记录（rollbackOf=原记录，无逐源选择）；
+ * 审计 backup_restore_rolled_back。
+ */
+export function restoreRollback(req: BackupRestoreRollbackReq): Promise<BackupRestoreRollbackResult> {
+  return request<BackupRestoreRollbackResult>('/cron/backup-restore/rollback', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** restoreSnapshotDelete：删除恢复前快照（admin；此后该记录不可回退；无可用快照时幂等 removed=0） */
+export function restoreSnapshotDelete(
+  req: BackupRestoreSnapshotDeleteReq
+): Promise<BackupRestoreSnapshotDeleteResult> {
+  return request<BackupRestoreSnapshotDeleteResult>('/cron/backup-restore/snapshot-delete', {
+    method: 'POST',
+    body: req
+  })
 }

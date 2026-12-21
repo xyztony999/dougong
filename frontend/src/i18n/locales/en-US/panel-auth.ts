@@ -213,7 +213,84 @@ const dict: Record<string, string> = {
   'HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的{mode}方式提供服务':
     'HTTPS mode changes take effect after the panel service restarts. The panel is still serving over {mode}, as at startup.',
   '解除后面板 HTTPS 将关闭（不换用自签证书）；{context}重启面板服务前，面板仍按启动时的方式提供服务':
-    'After detaching, panel HTTPS will be turned off (no self-signed fallback). {context} Until the panel service restarts, it keeps serving the way it did at startup.'
+    'After detaching, panel HTTPS will be turned off (no self-signed fallback). {context} Until the panel service restarts, it keeps serving the way it did at startup.',
+  // ---- v0.8.1 B1：面板内在线更新（types/panel.ts 纯函数文案 + 关于页更新状态行；PageSpec panel-core v1.14） ----
+  '没有上一版': 'No previous version',
+  '上一版 {version}（已用掉，不可再回退）': 'Previous version {version} (already used, cannot roll back again)',
+  '上一版 {version}，可回退': 'Previous version {version}, can roll back',
+  '发布页默认地址': 'Default release page URL',
+  '面板服务由 systemd 托管': 'Panel service managed by systemd',
+  '安装位置可写': 'Install location writable',
+  '面板程序路径可定位': 'Panel binary path resolvable',
+  'SHA-256 校验': 'SHA-256 check',
+  '签名验证': 'Signature verification',
+  '包结构': 'Package layout',
+  '可运行检查': 'Runnable check',
+  '数据库变更可回退': 'Database changes rollback-safe',
+  '尚无更新记录': 'No updates yet',
+  '{at} 已更新到 {toVersion}': '{at} updated to {toVersion}',
+  '{at} 更新到 {toVersion} 后未能启动，已自动回退到 {fromVersion}':
+    '{at} update to {toVersion} failed to start; rolled back automatically to {fromVersion}',
+  '{at} 更新到 {toVersion} 后未能启动，自动回退也未成功：{reason}。请在服务器终端重新运行安装脚本':
+    '{at} update to {toVersion} failed to start and the automatic rollback also failed: {reason}. Re-run the install script in the server terminal',
+  '上次更新到 {toVersion} 未能启动，已自动回退到 {fromVersion}':
+    'The last update to {toVersion} failed to start and was rolled back to {fromVersion}',
+  '上次更新失败：{reason}': 'The last update failed: {reason}',
+  '更新失败': 'Update failed',
+  '面板内在线更新未开启，请先在面板设置中开启':
+    'In-panel online update is off. Turn it on in Panel settings first',
+  '已有更新任务正在进行，请等待其结束': 'An update task is already running. Wait for it to finish',
+  '没有已校验通过的版本，请先下载并校验': 'No verified version yet. Download and verify first',
+  '安装包校验未通过': 'Package verification failed',
+  '安装包下载失败': 'Package download failed',
+  '当前运行环境不支持在面板内安装': 'This environment does not support installing from the panel',
+  '输入的版本号不一致，请核对后重新输入':
+    'The version you entered does not match. Check it and try again',
+  '没有可回退的版本': 'No version to roll back to',
+  '面板程序替换失败，已恢复原状，面板继续以当前版本运行':
+    'Replacing the panel binary failed; the original was restored and the panel keeps running the current version',
+  '面板程序替换失败，已恢复原状，面板继续以当前版本运行：{reason}':
+    'Replacing the panel binary failed; the original was restored and the panel keeps running the current version: {reason}',
+  '该版本的数据库变更不能在面板内回退，请在服务器终端执行安装脚本升级':
+    'The database changes in this version cannot be rolled back from the panel. Run the install script in the server terminal to upgrade',
+  '更新状态': 'Update status',
+  '更新设置': 'Update settings',
+
+  // ---- v0.8.1 B4 角色与权限管理（account-auth v2.12） ----
+  '角色名称': 'Role name',
+  '角色标识': 'Role code',
+  '权限数': 'Permissions',
+  '使用人数': 'Users',
+  '新建角色': 'New role',
+  '编辑角色': 'Edit role',
+  '暂无角色': 'No roles',
+  '权限集合': 'Permissions',
+  '角色名称为 {min}~{max} 个字符': 'Role name must be {min}-{max} characters',
+  '{min}~{max} 个字符，如运维人员': '{min}-{max} characters, e.g. Operations',
+  '说明不能超过 {max} 个字符': 'Description must not exceed {max} characters',
+  '这个角色用来做什么（最多 {max} 个字符）': 'What this role is for (up to {max} characters)',
+  '{n} 项': '{n} items',
+  '全部 {n} 项': 'All {n} items',
+  '请至少选择一个权限': 'Select at least one permission',
+  '仅管理员': 'Admin only',
+  '该权限仅内置管理员可用': 'This permission is available to the built-in admin only',
+  '由所选管理权限自动包含': 'Included automatically by the selected manage permission',
+  '管理类权限自动包含同模块的查看权限；权限保存后对该角色的在线用户下一次操作立即生效。': 'Manage permissions automatically include the view permission of the same module. Saved permission changes take effect on the next request by online users of this role.',
+  '仍被 {n} 个用户使用，请先处理这些用户': 'Still used by {n} users. Handle those users first',
+  '确认删除角色「{name}」？删除后不可恢复。': 'Delete role "{name}"? This cannot be undone.',
+  '角色已创建': 'Role created',
+  '角色已保存': 'Role saved',
+  '角色已删除': 'Role deleted',
+  '角色列表加载失败': 'Failed to load roles',
+  '角色不存在，请刷新后重试': 'Role not found. Refresh and try again',
+  '角色名称已被使用': 'Role name is already in use',
+  '内置角色不可修改或删除': 'Built-in roles cannot be modified or deleted',
+  '自定义角色已达上限（50）': 'Custom role limit reached (50)',
+  '该角色仍被 {userCount} 个用户使用，请先删除或调整这些用户': 'This role is still used by {userCount} users. Delete or reassign those users first',
+  '该角色仍被用户使用，请先删除或调整这些用户': 'This role is still used by users. Delete or reassign those users first',
+  '{name}（内置）': '{name} (built-in)',
+  '角色列表加载失败，当前仅列出内置角色': 'Failed to load roles; only built-in roles are listed',
+  '权限不足：缺少 {permission}': 'Permission denied: missing {permission}',
 }
 
 export default dict

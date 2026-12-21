@@ -67,6 +67,18 @@ export function envTaskColumns(onDetail: (id: number) => void): DataTableColumns
       render: (row) => dictItem(ENV_TASK_ACTION, row.action).label
     },
     {
+      // v1.11 PHP 版本任务落在 env_install_task(target_version)；环境级任务显示「—」
+      title: t('目标版本'),
+      key: 'targetVersion',
+      width: 90,
+      render: (row) => {
+        const v = row.targetVersion
+        return v !== null && v !== undefined && v !== ''
+          ? h('span', { style: { fontFamily: 'var(--dg-font-mono)' } }, v)
+          : '—'
+      }
+    },
+    {
       title: t('状态'),
       key: 'status',
       width: 110,

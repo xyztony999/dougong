@@ -25,6 +25,18 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAdmin = computed(() => currentUser.value?.role === 'admin')
 
+  /**
+   * 权限判定（api-account-auth.md v2.12 D-19）：内置 admin 恒全权（通配）；
+   * 其余按服务端下发的有效权限键集合判定（内置 readonly = 15 个查看键，与既有行为一致）。
+   */
+  function can(permission: string): boolean {
+    const user = currentUser.value
+    if (user === null) return false
+    if (user.role === 'admin') return true
+    const perms = Array.isArray(user.permissions) ? user.permissions : []
+    return perms.includes('*') || perms.includes(permission)
+  }
+
   /** login / totpVerify / initWizard 成功后写入登录态 */
   function applySession(data: LoginResultData): void {
     currentUser.value = data.user
@@ -80,6 +92,7 @@ export const useAuthStore = defineStore('auth', () => {
     initialized,
     panelDefaultLang,
     isAdmin,
+    can,
     applySession,
     reset,
     refreshInitState,

@@ -4,8 +4,12 @@
  * 三 Card：执行信息（状态 Tag，running 附轮询提示）/ 备份源明细（类型 Tag+引用，
  * database 项前置引擎显示名〔v0.7：engine null=实例已移除；MongoDB 整实例 ref「·全部库」〕，
  * 失败源以 errorMessage 文本命中 red 标注——契约仅给文本摘要，前端按 ref 文本匹配）/
- * 产物清单（success 表+行内下载 admin 专属；含 mongo-*.archive.gz 时表尾还原提示 v0.7；
- * failure NAlert；running NSpin）。
+ * 产物清单（success 表+行内下载 admin 专属；failure NAlert；running NSpin）。
+ * v0.8.1（PageSpec v1.4）：产物清单 Card 底部「还原此备份」主按钮（admin；status=success 且
+ * detail.restorable=true）→ emit('restore') 由页面关闭本 Drawer 并打开还原向导；restorable=false
+ * 且 success 时灰字说明远程 rsync 目标不可在面板内还原；restoreCount>0 时「已还原 n 次 · 查看记录」
+ * 灰字链接 → emit('view-restores') 由页面切到「还原记录」Tab 并预填来源执行记录筛选。
+ * 原「MongoDB 归档需在服务器上 mongorestore」提示删除（面板已支持还原，ADR-035）。
  *
  * 轮询纪律（PageSpec 第 2 节纪律表，api D-07 留 D4 落定）：Drawer 打开且
  * status=running → 每 5s 轮询 backupRunDetail，转终态即停（store 刷新一次列表）；
@@ -31,6 +35,13 @@ import { formatBytes, formatDateTime, formatDurationMs } from '@/utils/format'
 /** Drawer 轮询节奏（PageSpec 第 2 节纪律表：每 5s；转终态即停/关闭即停） */
 const POLL_MS = 5_000
 
+const emit = defineEmits<{
+  /** 「还原此备份」：页面关闭执行详情 Drawer 并打开还原向导（PageSpec 5.4 入口） */
+  (e: 'restore', payload: { runId: number; jobName: string; startedAt: string | null }): void
+  /** 「已还原 n 次 · 查看记录」：页面切到还原记录 Tab 并预填来源执行记录筛选 */
+  (e: 'view-restores', runId: number): void
+}>()
+
 const store = useCronStore()
 const authStore = useAuthStore()
 const message = useMessage()
@@ -45,6 +56,23 @@ const statusDict = computed(() =>
 const triggerDict = computed(() =>
   detail.value === null ? null : dictItem(BACKUP_TRIGGER, detail.value.trigger)
 )
+
+/** 「还原此备份」入口判定（admin + status=success + restorable=true；readonly 负空间：入口不渲染） */
+const canRestore = computed(
+  () =>
+    authStore.isAdmin &&
+    detail.value !== null &&
+    detail.value.status === 'success' &&
+    detail.value.restorable === true
+)
+
+/** restorable=false 且 success：rsync 远程目标不回读（I-15），灰字说明不渲染按钮 */
+const restoreUnsupported = computed(
+  () => detail.value !== null && detail.value.status === 'success' && detail.value.restorable !== true
+)
+
+/** 已还原次数（v2.4 additive；缺失按 0 不呈现链接） */
+const restoreCount = computed(() => detail.value?.restoreCount ?? 0)
 
 /**
  * 失败源标注：errorMessage 文本命中 source.ref → red（契约仅给文本摘要，无结构化失败源映射）。
@@ -62,12 +90,26 @@ function sourceDict(type: string): DictItem {
   return dictItem(BACKUP_SOURCE_TYPE, type)
 }
 
-/** 产物含 MongoDB 归档（mongo-*.archive.gz，D-17）→ 表尾还原提示呈现 */
+/** 产物含 MongoDB 归档（mongo-*.archive.gz，D-17）→ 表尾格式说明呈现 */
 const hasMongoArchive = computed(() =>
   (detail.value?.files ?? []).some(
     (f) => f.name.startsWith('mongo-') && f.name.endsWith('.archive.gz')
   )
 )
+
+function onRestore(): void {
+  if (detail.value === null || !canRestore.value) return
+  emit('restore', {
+    runId: detail.value.id,
+    jobName: detail.value.jobName,
+    startedAt: detail.value.startedAt
+  })
+}
+
+function onViewRestores(): void {
+  if (detail.value === null) return
+  emit('view-restores', detail.value.id)
+}
 
 /** ---- 轮询（组件持有定时器；store 提供数据通道与转终态列表刷新） ---- */
 let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -251,13 +293,30 @@ function fileRowKey(row: BackupRunFile): string {
               :data="detail.files ?? []"
               :row-key="fileRowKey"
             />
-            <!-- MongoDB 归档还原提示（v1.1：mongodump 归档不在本轮还原范围，D-17） -->
+            <!-- v1.4：面板已支持还原（ADR-035）——MongoDB 归档为 mongorestore 格式，经「还原此备份」恢复到原位置 -->
             <div v-if="hasMongoArchive" class="meta artifact-meta">
-              {{ t('MongoDB 归档为 mongodump 格式，恢复需在服务器上使用 mongorestore，面板暂不提供还原。') }}
+              {{ t('可经「还原此备份」恢复到备份时的原位置；MongoDB 归档为 mongorestore 格式') }}
             </div>
             <div class="meta artifact-meta">
               {{ t('产物总大小 {size} · 产物路径', { size: formatBytes(detail.artifactSize) }) }}
               <span class="mono">{{ detail.artifactPath ?? '—' }}</span>
+            </div>
+            <!-- 已还原次数（v1.4）：灰字链接 → 切到「还原记录」Tab 并预填来源执行记录筛选 -->
+            <button
+              v-if="restoreCount > 0"
+              type="button"
+              class="link-btn"
+              @click="onViewRestores"
+            >
+              {{ t('已还原 {count} 次 · 查看记录', { count: restoreCount }) }}
+            </button>
+            <!-- v1.4 还原入口：status=success 且 restorable=true（本机目录 / 对象存储目标）——admin 专属；
+                 readonly 负空间：入口不渲染 -->
+            <div v-if="canRestore" class="restore-actions">
+              <n-button type="primary" @click="onRestore">{{ t('还原此备份') }}</n-button>
+            </div>
+            <div v-else-if="restoreUnsupported" class="meta">
+              {{ t('远程 rsync 目标的备份不支持在面板内还原') }}
             </div>
             <!-- readonly 负空间：下载按钮不渲染（ADR-018 禁上传下载），指引文案不虚构操作路径 -->
             <div v-if="!authStore.isAdmin" class="meta">{{ t('产物下载需管理员权限') }}</div>
@@ -313,6 +372,24 @@ function fileRowKey(row: BackupRunFile): string {
 }
 .artifact-meta {
   margin-top: 8px;
+}
+.restore-actions {
+  margin-top: 12px;
+}
+/* 灰字链接（已还原 n 次 · 查看记录）：原生 button 复位外观，颜色跟随主题主色 */
+.link-btn {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dg-primary);
+  cursor: pointer;
+}
+.link-btn:hover {
+  text-decoration: underline;
 }
 .running-block,
 .loading-block {

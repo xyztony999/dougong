@@ -9,14 +9,19 @@
  * 面板依赖警示文案、版本新旧关系一律取服务端下发，前端不复制清单、不自行比较版本号。
  */
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
-import { NButton, NPopconfirm, useMessage } from 'naive-ui'
-import type { DataTableColumns } from 'naive-ui'
+import { NButton, NPopconfirm, NTag, NTree, NTooltip, useMessage } from 'naive-ui'
+import type { DataTableColumns, TreeOption } from 'naive-ui'
 import {
+  envPackageBatchInstall,
+  envPackageBatchUpgrade,
+  envPackageExport,
   envPackageInstall,
   envPackageList,
   envPackageTaskList,
+  envPackageTree,
   envPackageUninstall,
   envPackageUpgrade,
+  envPackageUpgradeCheck,
   envPackageVersions
 } from '@/api/env'
 import { ApiError } from '@/api/http'
@@ -27,9 +32,13 @@ import type {
   EnvPackageEntry,
   EnvPackageListData,
   EnvPackageTaskDetail,
+  EnvPackageTreeNode,
+  EnvPackageTreeData,
+  EnvPackageUpgradeCheckData,
   EnvPackageVersionItem,
   EnvPackageVersionsData
 } from '@/types/env'
+import { PACKAGE_BATCH_MAX } from '@/types/env'
 import type { EnvType, PackageManager } from '@/types/enums'
 import { formatTime } from '@/utils/format'
 import { t } from '@/i18n'
@@ -39,6 +48,7 @@ import {
   globalCommandDirOf,
   inFlightBannerText,
   installNoteText,
+  invalidBatchPackages,
   isProxyInstallTask,
   managerLabel,
   matchPackageFilter,
@@ -47,8 +57,13 @@ import {
   packageNameRuleText,
   packageTaskDoneText,
   packageTaskFailedText,
+  parseBatchPackageInput,
+  peclUnavailableText,
   phpExtEffectText,
   proxyInstallDoneText,
+  treeNodeLabel,
+  upgradeAvailabilityLabel,
+  upgradeCheckNoteText,
   validPackageName,
   versionRelationLabel
 } from '../packageMeta'
@@ -59,7 +74,34 @@ const props = defineProps<{
   serviceRunning: boolean | null
   /** 页面头部「重启」进行中（PHP 生效提示里的「重启服务」复用页面的服务操作） */
   restarting: boolean
+  /** v1.11 多版本切换器所选 PHP 版本（仅 php_fpm；缺省=默认版本） */
+  phpVersion?: string | null
 }>()
+
+/** v1.11 按版本寻址：php_fpm 通道传递当前所选版本，其余环境不传 */
+const phpVersionParam = computed(() =>
+  props.envType === 'php_fpm' && props.phpVersion != null && props.phpVersion !== ''
+    ? props.phpVersion
+    : undefined
+)
+/** 多版本 PHP 下 distro 包名须带同一版本段（php8.3-xxx） */
+const distroVersionPrefix = computed(() =>
+  props.envType === 'php_fpm' && phpVersionParam.value !== undefined
+    ? `php${phpVersionParam.value}-`
+    : ''
+)
+const distroPrefixRule = computed(() =>
+  distroVersionPrefix.value !== ''
+    ? t('（多版本下须以 {prefix} 开头）', { prefix: distroVersionPrefix.value })
+    : ''
+)
+const namePlaceholder = computed(() =>
+  formManager.value === 'distro' && distroVersionPrefix.value !== ''
+    ? t('如 {prefix}xdebug', { prefix: distroVersionPrefix.value })
+    : formManager.value !== null
+      ? packageNamePlaceholder(formManager.value)
+      : ''
+)
 
 const emit = defineEmits<{
   (e: 'view-task', taskId: number, kind: 'env' | 'package'): void
@@ -80,9 +122,10 @@ function isTaskInFlight(status: string): boolean {
   return status === 'pending' || status === 'running'
 }
 
-function reasonOf(data: unknown, fallback: string): string {
+function reasonOf(data: unknown, fallback: string | null): string {
   const r = (data as Record<string, unknown> | null)?.reason
-  return typeof r === 'string' && r !== '' ? r : fallback
+  if (typeof r === 'string' && r !== '') return r
+  return fallback ?? ''
 }
 
 function taskIdOf(data: unknown): number | null {
@@ -120,12 +163,253 @@ const npmAvailable = computed(() =>
 )
 const overBatchMax = computed(() => selectedNames.value.length > PKG_BATCH_UNINSTALL_MAX)
 
+/** php_fpm 双通道（v1.10）：系统包管理器（distro）与 PECL 扩展；非 Debian/Ubuntu 时 PECL 不可选 */
+const peclManager = computed(
+  () => (listData.value?.managers ?? []).find((m) => m.manager === 'pecl') ?? null
+)
+const peclSupported = computed(
+  () => props.envType === 'php_fpm' && peclManager.value?.available === true
+)
+/** 未检出管理器清单（php_fpm 的 PECL 通道单独以「暂不支持」说明呈现，不混入整体未检出提示） */
+const missingManagerItems = computed(() =>
+  missingManagers.value.filter(
+    (m) => !(props.envType === 'php_fpm' && m.manager === 'pecl')
+  )
+)
+const phpChannelTab = computed({
+  get: () => currentManager.value ?? 'distro',
+  set: (m: string) => {
+    void switchManager(m)
+  }
+})
+
+/** ---- v1.10 包更新检测（仅用户主动点击「检查更新」时调用；不缓存、切换/刷新后清空） ---- */
+const checkResult = ref<EnvPackageUpgradeCheckData | null>(null)
+const checkError = ref<string | null>(null)
+const checking = ref(false)
+const checkByPackage = computed(
+  () => new Map((checkResult.value?.items ?? []).map((it) => [it.packageName, it]))
+)
+const checkNoteText = computed(() =>
+  checkResult.value === null
+    ? ''
+    : upgradeCheckNoteText(checkResult.value.indexBased, formatTime(checkResult.value.checkedAt))
+)
+
+function clearCheckResult(): void {
+  checkResult.value = null
+  checkError.value = null
+}
+
+/** 「检查更新」：用户主动触发一次（不随清单加载、不轮询）；ENV_018 就地提示 + 重试 */
+async function runUpgradeCheck(): Promise<void> {
+  const mgr = currentManager.value
+  if (mgr === null || checking.value) return
+  checking.value = true
+  checkError.value = null
+  try {
+    checkResult.value = await envPackageUpgradeCheck(props.envType, mgr, phpVersionParam.value)
+  } catch (e) {
+    checkResult.value = null
+    if (e instanceof ApiError) {
+      if (e.is('ENV_018')) {
+        checkError.value = reasonOf(e.data, t('请稍后重试'))
+      } else if (e.is('ENV_016')) {
+        message.error(peclUnavailableText(reasonOf(e.data, null)))
+      } else if (e.is('ENV_004')) {
+        envGone.value = true
+      } else if (e.is('ENV_009') || e.is('ENV_001')) {
+        managerUnavailable.value = reasonOf(e.data, t('包管理器不可用'))
+      } else {
+        message.error(e.message)
+      }
+    } else {
+      checkError.value = t('请稍后重试')
+    }
+  } finally {
+    checking.value = false
+  }
+}
+
+/** ---- v1.10 导出清单（admin 专属，CSV 流下载；写审计） ---- */
+const exporting = ref(false)
+
+async function doExport(): Promise<void> {
+  if (!authStore.isAdmin || exporting.value) return
+  const mgr = currentManager.value
+  if (mgr === null) return
+  exporting.value = true
+  try {
+    await envPackageExport(props.envType, mgr, phpVersionParam.value)
+    message.success(t('包清单已开始下载'))
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.is('ENV_004')) {
+        envGone.value = true
+        message.error(t('环境未安装'))
+      } else if (e.is('ENV_009') || e.is('ENV_001')) {
+        message.error(t('包管理器不可用：{reason}', { reason: reasonOf(e.data, t('未检出命令')) }))
+        void loadList()
+      } else if (e.is('ENV_010')) {
+        message.error(reasonOf(e.data, t('包清单查询失败')))
+      } else {
+        message.error(e.message)
+      }
+    }
+  } finally {
+    exporting.value = false
+  }
+}
+
+/** ---- v1.10 批量安装 / 升级所选（admin 专属；≤20，不指定版本） ---- */
+const batchInstallShow = ref(false)
+const batchInstallInput = ref('')
+const batchInstallError = ref('')
+const batchSubmitting = ref(false)
+const batchInstallNames = computed(() => parseBatchPackageInput(batchInstallInput.value))
+const batchInstallInvalid = computed(() =>
+  currentManager.value === null
+    ? []
+    : invalidBatchPackages(currentManager.value, batchInstallNames.value)
+)
+const batchInstallTooMany = computed(() => batchInstallNames.value.length > PACKAGE_BATCH_MAX)
+const canConfirmBatchInstall = computed(
+  () =>
+    !writing.value &&
+    !batchSubmitting.value &&
+    !writeLocked.value &&
+    currentManager.value !== null &&
+    batchInstallNames.value.length > 0 &&
+    !batchInstallTooMany.value &&
+    batchInstallInvalid.value.length === 0
+)
+
+function openBatchInstall(): void {
+  if (!authStore.isAdmin) return
+  batchInstallInput.value = ''
+  batchInstallError.value = ''
+  batchInstallShow.value = true
+}
+
+async function onConfirmBatchInstall(): Promise<void> {
+  const mgr = currentManager.value
+  if (mgr === null || !canConfirmBatchInstall.value) return
+  batchSubmitting.value = true
+  batchInstallError.value = ''
+  try {
+    const res = await envPackageBatchInstall(props.envType, batchInstallNames.value, {
+      manager: mgr,
+      phpVersion: phpVersionParam.value
+    })
+    message.success(t('安装任务已创建'))
+    batchInstallShow.value = false
+    settled.value = null
+    void store.loadPackageTaskDetail(res.taskId)
+  } catch (e) {
+    handleWriteError(e)
+  } finally {
+    batchSubmitting.value = false
+  }
+}
+
+/** 升级所选（admin）：多选后操作条打开弹窗列出所选包名，确认后才发起 */
+const batchUpgradeTargets = ref<string[] | null>(null)
+const batchUpgradeShow = computed({
+  get: () => batchUpgradeTargets.value !== null,
+  set: (v: boolean) => {
+    if (!v) batchUpgradeTargets.value = null
+  }
+})
+const batchUpgrading = ref(false)
+
+function requestBatchUpgrade(): void {
+  if (!authStore.isAdmin || overBatchMax.value || writeLocked.value) return
+  if (selectedNames.value.length === 0) return
+  batchUpgradeTargets.value = [...selectedNames.value]
+}
+
+async function doBatchUpgrade(): Promise<void> {
+  const names = batchUpgradeTargets.value
+  const mgr = currentManager.value
+  if (names === null || names.length === 0 || mgr === null) return
+  batchUpgrading.value = true
+  try {
+    const res = await envPackageBatchUpgrade(
+      props.envType,
+      names,
+      mgr,
+      phpVersionParam.value
+    )
+    message.success(t('升级任务已创建'))
+    batchUpgradeTargets.value = null
+    checkedNames.value = []
+    settled.value = null
+    void store.loadPackageTaskDetail(res.taskId)
+  } catch (e) {
+    handleWriteError(e)
+  } finally {
+    batchUpgrading.value = false
+  }
+}
+
+/** ---- v1.10 依赖树（按需查询，每次打开重查，不缓存不轮询） ---- */
+const treeShow = ref(false)
+const treeTargetName = ref('')
+const treeData = ref<EnvPackageTreeData | null>(null)
+const treeLoading = ref(false)
+const treeError = ref<string | null>(null)
+
+function toTreeOption(node: EnvPackageTreeNode, path: string): TreeOption {
+  const kids = node.dependencies ?? []
+  const opt: TreeOption = { key: path, label: treeNodeLabel(node) }
+  if (kids.length > 0) {
+    opt.children = kids.map((child, idx) => toTreeOption(child, `${path}-${idx}`))
+  }
+  return opt
+}
+
+const treeOptions = computed<TreeOption[]>(() =>
+  treeData.value === null ? [] : [toTreeOption(treeData.value.root, '0')]
+)
+
+function openTree(row: EnvPackageEntry): void {
+  treeTargetName.value = row.name
+  treeShow.value = true
+  void loadTree(row.name)
+}
+
+async function loadTree(name: string): Promise<void> {
+  const mgr = currentManager.value
+  if (mgr === null) return
+  treeLoading.value = true
+  treeError.value = null
+  treeData.value = null
+  try {
+    treeData.value = await envPackageTree(props.envType, name, mgr, phpVersionParam.value)
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.is('ENV_017')) treeError.value = reasonOf(e.data, t('依赖树查询失败'))
+      else if (e.is('ENV_012')) treeError.value = t('包未安装')
+      else if (e.is('ENV_016')) treeError.value = peclUnavailableText(reasonOf(e.data, null))
+      else treeError.value = reasonOf(e.data, e.message)
+    } else {
+      treeError.value = t('依赖树查询失败')
+    }
+  } finally {
+    treeLoading.value = false
+  }
+}
+
 async function loadList(): Promise<void> {
   listLoading.value = true
   listError.value = null
   managerUnavailable.value = null
   try {
-    const data = await envPackageList(props.envType, currentManager.value ?? undefined)
+    const data = await envPackageList(
+      props.envType,
+      currentManager.value ?? undefined,
+      phpVersionParam.value
+    )
     listData.value = data
     currentManager.value = data.manager
     // 勾选集只保留仍在清单里的包（刷新后已不在的包不参与批量卸载）
@@ -134,7 +418,9 @@ async function loadList(): Promise<void> {
   } catch (e) {
     listData.value = null
     checkedNames.value = []
-    if (e instanceof ApiError && (e.is('ENV_009') || e.is('ENV_001'))) {
+    if (e instanceof ApiError && e.is('ENV_016')) {
+      managerUnavailable.value = peclUnavailableText(reasonOf(e.data, null))
+    } else if (e instanceof ApiError && (e.is('ENV_009') || e.is('ENV_001'))) {
       managerUnavailable.value = reasonOf(e.data, t('包管理器不可用'))
     } else if (e instanceof ApiError && e.is('ENV_004')) {
       envGone.value = true
@@ -161,6 +447,7 @@ async function resumeInFlight(): Promise<void> {
 
 /** 进入页签：拉清单 → 接管该环境+当前管理器的在途包任务 */
 async function enter(): Promise<void> {
+  clearCheckResult() // 刷新清单清空更新检测结果（需重新点击「检查更新」）
   await loadList()
   if (listData.value === null) return
   await resumeInFlight()
@@ -170,9 +457,11 @@ async function enter(): Promise<void> {
 async function switchManager(m: string): Promise<void> {
   const next = m as PackageManager
   if (next === currentManager.value) return
+  if (next === 'pecl' && !peclSupported.value) return // 非 Debian/Ubuntu 不可选
   currentManager.value = next
   checkedNames.value = []
   settled.value = null
+  clearCheckResult()
   await enter()
 }
 
@@ -192,7 +481,21 @@ watch(
     listData.value = null
     checkedNames.value = []
     settled.value = null
+    clearCheckResult()
     if (now !== false) void enter()
+  }
+)
+
+// v1.11 多版本切换器切换版本：清掉旧清单与结果态，按新版本重拉
+watch(
+  () => props.phpVersion,
+  (now, old) => {
+    if (now === old) return
+    listData.value = null
+    checkedNames.value = []
+    settled.value = null
+    clearCheckResult()
+    if (props.installed !== false) void enter()
   }
 )
 
@@ -217,6 +520,7 @@ function onTaskSettled(task: EnvPackageTaskDetail): void {
   if (task.envType !== props.envType || task.manager !== currentManager.value) return
   settled.value = task
   showOutput.value = false
+  clearCheckResult() // 包任务终态后清空旧检查结果（需重新点击）
   void loadList()
   if (task.status !== 'succeeded') return
   if (isProxyInstallTask(task)) {
@@ -241,12 +545,18 @@ onUnmounted(() => {
 
 /** ---- 包清单表 ---- */
 
+/** php_fpm 且 php -m 已加载扩展非空（空清单解释性空态的前置；PECL 通道不套用该空态） */
+const phpLoadedHint = computed(() => {
+  if (listData.value === null) return false
+  return props.envType === 'php_fpm' && (listData.value.loadedExtensions?.length ?? 0) > 0
+})
+
 const emptyText = computed(() => {
   if (listData.value === null) return ''
   if (packages.value.length === 0) {
     // v1.10：PHP 的空清单专门解释——「已加载扩展」是 php -m 的内置组件（不能单独
     // 卸载），清单是可管理的扩展包，一台没装过扩展包的机器这里就是空的
-    if (props.envType === 'php_fpm' && (listData.value.loadedExtensions?.length ?? 0) > 0) {
+    if (phpLoadedHint.value && currentManager.value !== 'pecl') {
       return t(
         '还没有安装任何 PHP 扩展包。上面的「已加载扩展」是 PHP 自带组件，不能单独卸载；要装新扩展点「安装包」，填 php-redis 这类扩展包名'
       )
@@ -265,6 +575,41 @@ const columns = computed<DataTableColumns<EnvPackageEntry>>(() => {
       render: (row) => h('span', { style: MONO }, row.version === '' ? '—' : row.version)
     }
   ]
+  // v1.10：检查更新后紧接「版本」列显示逐包标注（可升级到 X / 无法判断 / 已是最新留空）
+  if (checkResult.value !== null) {
+    cols.push({
+      title: t('最新版本 / 可升级'),
+      key: 'upgradeCheck',
+      width: 170,
+      render: (row) => {
+        const item = checkByPackage.value.get(row.name)
+        const label = upgradeAvailabilityLabel(item)
+        if (label === '') return null
+        if (item?.upgradeAvailable === null) {
+          const text = h('span', { class: 'muted' }, label)
+          const note = item.note ?? ''
+          return note === '' ? text : h(NTooltip, null, { trigger: () => text, default: () => note })
+        }
+        return h(
+          NTag,
+          { type: 'warning', size: 'small', bordered: false },
+          { default: () => label }
+        )
+      }
+    })
+  }
+  // v1.10：依赖树两角色可看（只读入口）——单独列，不占 admin 专属操作列
+  cols.push({
+    title: t('依赖树'),
+    key: 'tree',
+    width: 90,
+    render: (row) =>
+      h(
+        NButton,
+        { size: 'small', text: true, type: 'primary', onClick: () => openTree(row) },
+        { default: () => t('依赖树') }
+      )
+  })
   // readonly 无操作列、无勾选列（ADR-018 负空间）
   if (authStore.isAdmin) {
     cols.unshift({ type: 'selection' })
@@ -348,9 +693,14 @@ const formManager = computed<PackageManager | null>(() =>
   installMode.value.kind === 'proxy' ? 'npm' : currentManager.value
 )
 const nameLocked = computed(() => installMode.value.kind !== 'install')
-const nameValid = computed(
-  () => formManager.value !== null && validPackageName(formManager.value, installName.value)
-)
+const nameValid = computed(() => {
+  const base = formManager.value !== null && validPackageName(formManager.value, installName.value)
+  if (!base) return false
+  if (formManager.value === 'distro' && distroVersionPrefix.value !== '') {
+    return installName.value.trim().startsWith(distroVersionPrefix.value)
+  }
+  return true
+})
 const currentVersion = computed(() => versionsData.value?.current ?? null)
 const selectedVersion = computed(
   () => versionsData.value?.versions.find((v) => v.version === installVersion.value) ?? null
@@ -429,7 +779,12 @@ async function loadVersions(): Promise<void> {
   versionsError.value = null
   versionFieldError.value = ''
   try {
-    const data = await envPackageVersions(props.envType, installName.value.trim(), mgr)
+    const data = await envPackageVersions(
+      props.envType,
+      installName.value.trim(),
+      mgr,
+      phpVersionParam.value
+    )
     versionsData.value = data
     if (installVersion.value !== null && !data.versions.some((v) => v.version === installVersion.value)) {
       installVersion.value = null
@@ -452,7 +807,8 @@ async function onConfirmInstall(): Promise<void> {
   try {
     const res = await envPackageInstall(props.envType, installName.value.trim(), {
       manager: mgr,
-      version: installVersion.value ?? undefined
+      version: installVersion.value ?? undefined,
+      phpVersion: phpVersionParam.value
     })
     message.success(res.action === 'upgrade' ? t('切换版本任务已创建') : t('安装任务已创建'))
     installShow.value = false
@@ -471,7 +827,7 @@ async function doUpgrade(row: EnvPackageEntry): Promise<void> {
   const mgr = currentManager.value
   if (mgr === null || writeLocked.value) return
   try {
-    const res = await envPackageUpgrade(props.envType, row.name, mgr)
+    const res = await envPackageUpgrade(props.envType, row.name, mgr, phpVersionParam.value)
     message.success(t('升级任务已创建'))
     settled.value = null
     void store.loadPackageTaskDetail(res.taskId)
@@ -511,7 +867,7 @@ async function doUninstall(names: string[]): Promise<void> {
   if (mgr === null || names.length === 0) return
   writing.value = true
   try {
-    const res = await envPackageUninstall(props.envType, names, mgr)
+    const res = await envPackageUninstall(props.envType, names, mgr, phpVersionParam.value)
     message.success(t('卸载任务已创建'))
     uninstallTargets.value = null
     checkedNames.value = []
@@ -560,12 +916,18 @@ function handleWriteError(e: unknown): void {
     void loadList()
     return
   }
+  if (e.is('ENV_016')) {
+    message.error(peclUnavailableText(reasonOf(e.data, null)))
+    return
+  }
   if (e.is('AUTH_012')) {
     // 字段级提示落在弹窗对应控件下方（拦截器已统一提示过，不再重复弹）
     if (isFieldErrorList(e.data)) {
       for (const f of e.data) {
         if (f.field === 'packageName') nameFieldError.value = f.message
         if (f.field === 'version') versionFieldError.value = f.message
+        if (f.field === 'packageNames') batchInstallError.value = f.message
+        if (f.field === 'manager') managerUnavailable.value = f.message
       }
     }
     return
@@ -599,9 +961,17 @@ function handleWriteError(e: unknown): void {
     <n-spin v-else-if="listData === null" size="small" class="pkg-loading" />
 
     <template v-else>
-      <!-- 管理器：node 检出 ≥2 个时为二级页签（分段型——应用内页内二级切换的既有形态，
-           深色主题下选中项为实底、不会看反）；其余为静态标签（无选择器） -->
-      <n-tabs v-if="managerTabs.length >= 2" v-model:value="managerTab" type="segment" size="small" class="mgr-tabs">
+      <!-- 管理器：php_fpm 为双通道页签（系统包管理器 / PECL 扩展，v1.10）；node 检出 ≥2 个时为
+           二级页签（分段型——应用内页内二级切换的既有形态，深色主题下选中项为实底、不会看反）；
+           其余为静态标签（无选择器） -->
+      <template v-if="envType === 'php_fpm'">
+        <n-tabs v-model:value="phpChannelTab" type="segment" size="small" class="mgr-tabs">
+          <n-tab name="distro">{{ managerLabel('distro', store.channel.family) }}</n-tab>
+          <n-tab name="pecl" :disabled="!peclSupported">{{ t('PECL 扩展') }}</n-tab>
+        </n-tabs>
+        <div v-if="!peclSupported" class="hint">{{ t('该系统暂不支持 PECL 扩展通道（二期）') }}</div>
+      </template>
+      <n-tabs v-else-if="managerTabs.length >= 2" v-model:value="managerTab" type="segment" size="small" class="mgr-tabs">
         <n-tab v-for="m in managerTabs" :key="m.manager" :name="m.manager">{{ m.manager }}</n-tab>
       </n-tabs>
       <div v-else-if="currentManager !== null" class="mgr-static">
@@ -610,8 +980,8 @@ function handleWriteError(e: unknown): void {
 
       <!-- 未检出的管理器：灰字说明 + admin 专属「安装」（面板经 npm 代装；npm 自身缺席时
            没有安装通道，只留说明——canProxyInstall） -->
-      <div v-if="missingManagers.length > 0" class="mgr-missing">
-        <span v-for="m in missingManagers" :key="m.manager" class="mgr-missing-item">
+      <div v-if="missingManagerItems.length > 0" class="mgr-missing">
+        <span v-for="m in missingManagerItems" :key="m.manager" class="mgr-missing-item">
           <span>{{ missingManagerNote(m.manager, npmAvailable) }}</span>
           <n-button
             v-if="authStore.isAdmin && canProxyInstall(m.manager, npmAvailable)"
@@ -635,12 +1005,41 @@ function handleWriteError(e: unknown): void {
         >
           {{ t('安装包') }}
         </n-button>
+        <n-button
+          v-if="authStore.isAdmin"
+          size="small"
+          :disabled="writeLocked"
+          @click="openBatchInstall"
+        >
+          {{ t('批量安装') }}
+        </n-button>
+        <n-button size="small" :loading="checking" @click="runUpgradeCheck">
+          {{ t('检查更新') }}
+        </n-button>
+        <n-button
+          v-if="authStore.isAdmin"
+          size="small"
+          :loading="exporting"
+          @click="doExport"
+        >
+          {{ t('导出清单') }}
+        </n-button>
         <!-- 刷新=清单+接管在途任务（轮询因请求失败自停后，手动刷新兜底恢复） -->
         <n-button size="small" :loading="listLoading" @click="enter">{{ t('刷新') }}</n-button>
         <n-input v-model:value="filterText" size="small" clearable :placeholder="t('筛选包名')" class="filter" />
         <span v-if="listData !== null" class="queried">{{ t('查询于 {time}', { time: formatTime(listData.generatedAt) }) }}</span>
         <n-button text type="primary" size="small" @click="emit('open-history')">{{ t('包任务历史') }}</n-button>
       </div>
+
+      <!-- 检查更新结果说明（仅用户主动点击后呈现；不缓存，切换/刷新后清空） -->
+      <div v-if="checkResult !== null" class="hint check-note">{{ checkNoteText }}</div>
+      <div v-if="checkResult !== null && checkResult.note !== null" class="hint">{{ checkResult.note }}</div>
+      <n-alert v-if="checkError !== null" type="warning" :closable="false" :title="t('检查更新失败')" class="pkg-alert">
+        <div class="alert-line">
+          <span>{{ checkError }}</span>
+          <n-button text type="primary" size="small" @click="runUpgradeCheck">{{ t('重试') }}</n-button>
+        </div>
+      </n-alert>
 
       <!-- 在途任务横幅：接管轮询，终态即转结果提示 -->
       <n-alert v-if="inFlightTask !== null" type="info" :closable="false" class="pkg-alert">
@@ -712,6 +1111,14 @@ function handleWriteError(e: unknown): void {
       <div v-if="authStore.isAdmin && selectedNames.length > 0" class="batch">
         <n-button
           size="small"
+          type="primary"
+          :disabled="overBatchMax || writeLocked"
+          @click="requestBatchUpgrade"
+        >
+          {{ t('升级所选（{n}）', { n: selectedNames.length }) }}
+        </n-button>
+        <n-button
+          size="small"
           type="error"
           ghost
           :disabled="overBatchMax || writeLocked"
@@ -740,12 +1147,12 @@ function handleWriteError(e: unknown): void {
         <n-input
           v-model:value="installName"
           :disabled="nameLocked"
-          :placeholder="formManager !== null ? packageNamePlaceholder(formManager) : ''"
+          :placeholder="namePlaceholder"
           :status="nameFieldError !== '' || (installName.trim() !== '' && !nameValid) ? 'error' : undefined"
         />
         <div v-if="nameFieldError !== ''" class="field-error">{{ nameFieldError }}</div>
         <div v-else-if="!nameLocked && installName.trim() !== '' && !nameValid && formManager !== null" class="field-error">
-          {{ packageNameRuleText(formManager) }}
+          {{ packageNameRuleText(formManager) }}{{ distroPrefixRule }}
         </div>
       </div>
       <div class="field">
@@ -820,6 +1227,102 @@ function handleWriteError(e: unknown): void {
           >
             {{ (uninstallTargets ?? []).length > 1 ? t('确认卸载（{n}）', { n: (uninstallTargets ?? []).length }) : t('确认卸载') }}
           </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <!-- 批量安装弹窗（v1.10；≤20，不指定版本；前端即时白名单校验） -->
+    <n-modal
+      v-model:show="batchInstallShow"
+      preset="card"
+      :title="t('批量安装')"
+      style="width: 520px"
+      :mask-closable="false"
+    >
+      <div class="form-note">{{ t('每行一个包名，也可用逗号分隔，最多 {max} 个；不指定版本，按顺序逐个安装。', { max: PACKAGE_BATCH_MAX }) }}</div>
+      <n-input
+        v-model:value="batchInstallInput"
+        type="textarea"
+        :rows="5"
+        :placeholder="t('例如：requests、flask')"
+      />
+      <div v-if="batchInstallNames.length > 0" class="hint batch-count">{{ t('已填写 {n} 个包', { n: batchInstallNames.length }) }}</div>
+      <div v-if="batchInstallTooMany" class="field-error">{{ t('一次最多安装 {max} 个包', { max: PACKAGE_BATCH_MAX }) }}</div>
+      <div v-else-if="batchInstallInvalid.length > 0" class="field-error">
+        {{ t('包名不合法：{names}', { names: batchInstallInvalid.join(t('、')) }) }}
+      </div>
+      <div v-if="batchInstallError !== ''" class="field-error">{{ batchInstallError }}</div>
+      <n-alert type="info" :closable="false" class="batch-tip">
+        {{ t('将按顺序逐个安装，任一失败时其余已成功的不会撤销。') }}
+      </n-alert>
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="batchInstallShow = false">{{ t('取消') }}</n-button>
+          <n-button
+            type="primary"
+            :loading="batchSubmitting"
+            :disabled="!canConfirmBatchInstall"
+            @click="onConfirmBatchInstall"
+          >
+            {{ t('确认安装') }}
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <!-- 升级所选弹窗（v1.10；列出所选包名，确认后按顺序逐个升级） -->
+    <n-modal
+      v-model:show="batchUpgradeShow"
+      preset="card"
+      :title="t('升级所选')"
+      style="width: 520px"
+      :mask-closable="false"
+    >
+      <div class="uninstall-names">
+        <n-tag v-for="n in batchUpgradeTargets ?? []" :key="n" size="small" :bordered="false" class="mono">
+          {{ n }}
+        </n-tag>
+      </div>
+      <n-alert type="info" :closable="false">
+        {{ t('将按顺序逐个升级所选包到最新版本，任一失败时其余已成功的不会撤销。') }}
+      </n-alert>
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="batchUpgradeShow = false">{{ t('取消') }}</n-button>
+          <n-button type="primary" :loading="batchUpgrading" @click="doBatchUpgrade">
+            {{ t('确认升级（{n}）', { n: (batchUpgradeTargets ?? []).length }) }}
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <!-- 依赖树弹窗（v1.10；只读，两角色可用；truncated/note 如实降级；ENV_017 重试） -->
+    <n-modal
+      v-model:show="treeShow"
+      preset="card"
+      :title="t('依赖树 · {name}', { name: treeTargetName })"
+      style="width: 560px"
+      :mask-closable="false"
+    >
+      <n-spin :show="treeLoading" size="small">
+        <n-alert v-if="treeError !== null" type="error" :title="t('依赖树查询失败')">
+          <div class="alert-line">
+            <span>{{ treeError }}</span>
+            <n-button text type="primary" size="small" @click="loadTree(treeTargetName)">{{ t('重试') }}</n-button>
+          </div>
+        </n-alert>
+        <template v-else-if="treeData !== null">
+          <n-alert v-if="treeData.truncated" type="info" :closable="false" class="batch-tip">
+            {{ t('依赖树较大，已截断显示') }}
+          </n-alert>
+          <div v-if="treeData.note !== null" class="hint tree-note">{{ treeData.note }}</div>
+          <NTree :data="treeOptions" default-expand-all block-line class="tree" />
+        </template>
+        <div v-else class="tree-placeholder" aria-hidden="true"></div>
+      </n-spin>
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="treeShow = false">{{ t('关闭') }}</n-button>
         </n-space>
       </template>
     </n-modal>
@@ -990,5 +1493,20 @@ function handleWriteError(e: unknown): void {
 .uninstall-warn-name {
   font-weight: 600;
   margin-bottom: 2px;
+}
+.check-note {
+  margin-top: -4px;
+}
+.batch-count {
+  margin-top: 6px;
+}
+.batch-tip {
+  margin-top: 10px;
+}
+.tree-note {
+  margin-bottom: 8px;
+}
+.tree-placeholder {
+  min-height: 120px;
 }
 </style>

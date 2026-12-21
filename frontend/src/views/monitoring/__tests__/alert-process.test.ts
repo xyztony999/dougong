@@ -25,7 +25,7 @@ describe('v0.8 告警规则与进程信号', () => {
     expect(apiSource).toContain("'/monitoring/process/signal'")
     expect(routes).toContain(`sess.GET("/alert/rules", m.h.ListAlertRules)`)
     expect(routes).toContain(`sess.GET("/alerts", m.h.ListAlerts)`)
-    expect(routes).toContain(`admin := sess.Group("", middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))`)
+    expect(routes).toContain(`admin := sess.Group("", middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermMonitoringManage))`)
     expect(routes).toContain(`admin.POST("/alert/rule/create", m.h.CreateAlertRule)`)
     expect(routes).toContain(`admin.POST("/alert/rule/update", m.h.UpdateAlertRule)`)
     expect(routes).toContain(`admin.POST("/alert/rule/delete", m.h.DeleteAlertRule)`)

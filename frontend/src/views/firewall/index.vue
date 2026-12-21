@@ -20,6 +20,17 @@ import { ApiError } from '@/api/http'
 import {
   addressRuleCreate,
   addressRuleDelete,
+  appRuleCreate,
+  appRuleDelete,
+  forwardRuleCreate,
+  forwardRuleDelete,
+  geoRuleCreate,
+  geoRuleDelete,
+  icmpRuleCreate,
+  icmpRuleDelete,
+  masqueradeSet,
+  outboundRuleCreate,
+  outboundRuleDelete,
   ruleCreate,
   ruleDelete,
   serviceRuleCreate,
@@ -43,7 +54,17 @@ import type { DictItem, FirewallRuleAction, FirewallRuleProtocol } from '@/types
 import type {
   FirewallAddressRuleCreateReq,
   FirewallAddressRuleItem,
+  FirewallAppRuleCreateReq,
+  FirewallAppRuleItem,
   FirewallDangerInfo,
+  FirewallForwardRuleCreateReq,
+  FirewallForwardRuleItem,
+  FirewallGeoRuleCreateReq,
+  FirewallGeoRuleItem,
+  FirewallHighRiskInfo,
+  FirewallIcmpRuleItem,
+  FirewallOutboundRuleCreateReq,
+  FirewallOutboundRuleItem,
   FirewallPortItem,
   FirewallRuleCreateReq,
   FirewallRuleItem,
@@ -55,13 +76,27 @@ import {
   FW_ERROR_TEXT,
   dangerClientIpText,
   dangerHintText,
-  isDangerInfo
+  highRiskActionLabel,
+  isDangerInfo,
+  isHighRiskInfo
 } from '@/types/firewall'
 import { formatDateTime } from '@/utils/format'
 import AddRuleModal from './components/AddRuleModal.vue'
 import AddServiceRuleModal from './components/AddServiceRuleModal.vue'
 import AddAddressRuleModal from './components/AddAddressRuleModal.vue'
 import BindInterfaceModal from './components/BindInterfaceModal.vue'
+import AddForwardRuleModal from './components/AddForwardRuleModal.vue'
+import AddIcmpRuleModal from './components/AddIcmpRuleModal.vue'
+import AddOutboundRuleModal from './components/AddOutboundRuleModal.vue'
+import GeoRuleModal from './components/GeoRuleModal.vue'
+import AddAppRuleModal from './components/AddAppRuleModal.vue'
+import {
+  countryLabel,
+  destinationText,
+  entryCountText,
+  icmpTypeLabel,
+  toAddrText
+} from './firewallMeta'
 
 const store = useFirewallStore()
 const authStore = useAuthStore()
@@ -71,14 +106,20 @@ const message = useMessage()
 
 const activeTab = ref<FirewallTab>('rules')
 
-/** 能力面 → 页签集合（firewalld 五页签 / ufw 三页签；port_rule 与端口对照恒在） */
+/** 能力面 → 页签集合（PageSpec 4.7a：ufw 五页签 / firewalld 十页签；port_rule 与端口对照恒在） */
 const visibleTabs = computed<FirewallTab[]>(() => {
   const caps = store.capabilities
   if (caps === null) return ['rules']
   const tabs: FirewallTab[] = ['rules']
   if (caps.includes('service_rule')) tabs.push('serviceRules')
+  if (caps.includes('app_rule')) tabs.push('appRules')
   if (caps.includes('address_rule')) tabs.push('addressRules')
   if (caps.includes('zone')) tabs.push('zones')
+  if (caps.includes('forward_port')) tabs.push('forwards')
+  if (caps.includes('masquerade')) tabs.push('masquerade')
+  if (caps.includes('icmp_block')) tabs.push('icmpRules')
+  if (caps.includes('outbound_rule')) tabs.push('outboundRules')
+  if (caps.includes('geo_block')) tabs.push('geoRules')
   tabs.push('ports')
   return tabs
 })
@@ -163,6 +204,12 @@ const serviceRuleGeneratedAtText = computed(() => formatDateTime(store.serviceRu
 const addressRuleGeneratedAtText = computed(() => formatDateTime(store.addressRuleGeneratedAt))
 const zoneGeneratedAtText = computed(() => formatDateTime(store.zoneGeneratedAt))
 const portGeneratedAtText = computed(() => formatDateTime(store.portGeneratedAt))
+const forwardGeneratedAtText = computed(() => formatDateTime(store.forwardRuleGeneratedAt))
+const masqueradeGeneratedAtText = computed(() => formatDateTime(store.masquerade?.generatedAt ?? null))
+const icmpGeneratedAtText = computed(() => formatDateTime(store.icmpRuleGeneratedAt))
+const outboundGeneratedAtText = computed(() => formatDateTime(store.outboundRuleGeneratedAt))
+const geoGeneratedAtText = computed(() => formatDateTime(store.geoRuleGeneratedAt))
+const appGeneratedAtText = computed(() => formatDateTime(store.appRuleGeneratedAt))
 
 /** ---- 添加规则 Dialog（第 5 节，admin 专属；提交由本页编排以承载 FW_005/006/007/008 分流） ---- */
 
@@ -193,6 +240,14 @@ type PendingDanger =
   | { kind: 'addressRuleDelete'; ruleKey: string }
   | { kind: 'zoneSetDefault'; zone: string }
   | { kind: 'zoneBindInterface'; zone: string; iface: string }
+  // v1.2 新增涉险请求（与 FW_016 共用 confirmDanger 标记；服务端权威顺序 FW_005 → FW_016）
+  | { kind: 'forwardRuleCreate'; req: Omit<FirewallForwardRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'forwardRuleDelete'; ruleKey: string }
+  | { kind: 'masqueradeSet'; enabled: boolean }
+  | { kind: 'geoRuleCreate'; req: Omit<FirewallGeoRuleCreateReq, 'confirmDanger'>; countryName?: string }
+  | { kind: 'geoRuleDelete'; ruleKey: string }
+  | { kind: 'appRuleCreate'; req: Omit<FirewallAppRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'appRuleDelete'; ruleKey: string }
 
 const pendingDanger = ref<PendingDanger | null>(null)
 const dangerInfo = ref<FirewallDangerInfo | null>(null)
@@ -212,11 +267,36 @@ function closeDanger(): void {
 const dangerHint = computed(() => dangerHintText(dangerInfo.value))
 
 /** 命中详情（NDescriptions 单列；空值不显示）：按维度列出 5.3 表字段 */
+/** v1.2 新涉险请求的操作用自然语言（服务端 data.action 为 create/delete/set，不套规则动作字典） */
+function dangerActionLabelOf(pending: PendingDanger | null, info: FirewallDangerInfo): string {
+  if (pending !== null) {
+    switch (pending.kind) {
+      case 'forwardRuleCreate':
+        return t('添加端口转发')
+      case 'forwardRuleDelete':
+        return t('删除端口转发')
+      case 'masqueradeSet':
+        return t('切换地址伪装')
+      case 'geoRuleCreate':
+        return t('添加地区封禁', undefined, 'action')
+      case 'geoRuleDelete':
+        return t('删除地区封禁', undefined, 'action')
+      case 'appRuleCreate':
+        return t('添加应用配置规则', undefined, 'action')
+      case 'appRuleDelete':
+        return t('删除应用配置规则', undefined, 'action')
+      default:
+        break
+    }
+  }
+  return dictItem(FIREWALL_RULE_ACTION, info.action).label
+}
+
 const dangerDetailRows = computed<{ label: string; value: string }[]>(() => {
   const info = dangerInfo.value
   const pending = pendingDanger.value
   if (info === null) return []
-  const actionLabel = dictItem(FIREWALL_RULE_ACTION, info.action).label
+  const actionLabel = dangerActionLabelOf(pending, info)
   const rows: { label: string; value: string }[] = [
     { label: t('面板端口'), value: String(info.panelPort) }
   ]
@@ -224,6 +304,9 @@ const dangerDetailRows = computed<{ label: string; value: string }[]>(() => {
     rows.push({ label: t('规则端口 / 服务'), value: info.service ?? info.rulePort })
     rows.push({ label: t('动作'), value: actionLabel })
   } else if (info.hit === 'client_source') {
+    if (info.countryCode != null && info.countryCode !== '') {
+      rows.push({ label: t('国家/地区'), value: info.countryCode })
+    }
     rows.push({ label: t('条目地址'), value: info.address ?? '' })
     const ip = dangerClientIpText(info)
     if (ip !== null) rows.push({ label: t('你的访问地址'), value: ip })
@@ -266,6 +349,27 @@ async function onDangerConfirm(): Promise<void> {
         break
       case 'zoneBindInterface':
         await execZoneBind(pending.zone, pending.iface, true)
+        break
+      case 'forwardRuleCreate':
+        await execForwardCreate(pending.req, true)
+        break
+      case 'forwardRuleDelete':
+        await execForwardDelete(pending.ruleKey, true)
+        break
+      case 'masqueradeSet':
+        await execMasquerade(pending.enabled, true)
+        break
+      case 'geoRuleCreate':
+        await execGeoCreate(pending.req.countryCode, true, pending.countryName)
+        break
+      case 'geoRuleDelete':
+        await execGeoDelete(pending.ruleKey, true)
+        break
+      case 'appRuleCreate':
+        await execAppCreate(pending.req, true)
+        break
+      case 'appRuleDelete':
+        await execAppDelete(pending.ruleKey, true)
         break
     }
   } finally {
@@ -832,6 +936,899 @@ function onZoneBindSubmit(zone: string): void {
   void execZoneBind(zone, target.name, false)
 }
 
+/** ---- v1.2 高风险操作二次确认（FW_016，PageSpec 5.13；服务端权威判定，前端不预弹） ---- */
+
+type PendingHighRisk =
+  | { kind: 'forwardRuleCreate'; req: Omit<FirewallForwardRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'forwardRuleDelete'; ruleKey: string; sourcePort?: string }
+  | { kind: 'masqueradeSet'; enabled: boolean }
+  | { kind: 'geoRuleCreate'; req: Omit<FirewallGeoRuleCreateReq, 'confirmDanger'>; countryName?: string }
+  | { kind: 'geoRuleDelete'; ruleKey: string; countryName?: string }
+  | { kind: 'appRuleCreate'; req: Omit<FirewallAppRuleCreateReq, 'confirmDanger'> }
+  | { kind: 'appRuleDelete'; ruleKey: string }
+
+const pendingHighRisk = ref<PendingHighRisk | null>(null)
+const highRiskInfo = ref<FirewallHighRiskInfo | null>(null)
+const highRiskBusy = ref(false)
+
+function openHighRisk(pending: PendingHighRisk, data: unknown): void {
+  pendingHighRisk.value = pending
+  highRiskInfo.value = isHighRiskInfo(data) ? data : null
+}
+
+function closeHighRisk(): void {
+  pendingHighRisk.value = null
+  highRiskInfo.value = null
+}
+
+const highRiskHint = computed(() => highRiskInfo.value?.hint ?? '')
+
+/** 操作名：优先服务端 data.action 映射（api 取值域 forward_add 等），缺失按当前待确认请求兜底 */
+const highRiskActionText = computed(() => {
+  const info = highRiskInfo.value
+  if (info !== null) return highRiskActionLabel(info.action)
+  const p = pendingHighRisk.value
+  if (p === null) return ''
+  if (p.kind === 'masqueradeSet') return p.enabled ? t('开启地址伪装', undefined, 'action') : t('关闭地址伪装', undefined, 'action')
+  if (p.kind === 'forwardRuleCreate' || p.kind === 'forwardRuleDelete') return t('端口转发')
+  if (p.kind === 'geoRuleCreate' || p.kind === 'geoRuleDelete') return t('地区封禁')
+  return t('应用配置规则')
+})
+
+/** 高风险确认详情：操作 + 关键参数（来自当前请求） */
+const highRiskDetailRows = computed<{ label: string; value: string }[]>(() => {
+  const p = pendingHighRisk.value
+  const rows: { label: string; value: string }[] = [
+    { label: t('操作'), value: highRiskActionText.value }
+  ]
+  if (p === null) return rows
+  if (p.kind === 'forwardRuleCreate') {
+    rows.push({ label: t('来源端口'), value: p.req.port })
+    rows.push({ label: t('协议'), value: p.req.protocol })
+    rows.push({ label: t('目标端口'), value: p.req.toPort })
+    rows.push({
+      label: t('目标地址'),
+      value: p.req.toAddr ?? t('本机')
+    })
+  } else if (p.kind === 'forwardRuleDelete') {
+    rows.push({ label: t('转发规则'), value: p.sourcePort ?? p.ruleKey })
+  } else if (p.kind === 'masqueradeSet') {
+    rows.push({ label: t('目标状态'), value: p.enabled ? t('开启') : t('关闭') })
+  } else if (p.kind === 'geoRuleCreate') {
+    rows.push({ label: t('国家/地区'), value: p.countryName ?? p.req.countryCode })
+  } else if (p.kind === 'geoRuleDelete') {
+    rows.push({ label: t('国家/地区'), value: p.countryName ?? p.ruleKey })
+  } else if (p.kind === 'appRuleCreate') {
+    rows.push({ label: t('应用配置'), value: p.req.app })
+    rows.push({ label: t('来源限制'), value: p.req.source ?? t('任意') })
+    rows.push({ label: t('处理方式'), value: p.req.action })
+  } else {
+    rows.push({ label: t('规则'), value: p.ruleKey })
+  }
+  return rows.filter((r) => r.value !== '')
+})
+
+async function onHighRiskConfirm(): Promise<void> {
+  const pending = pendingHighRisk.value
+  if (pending === null) return
+  highRiskBusy.value = true
+  try {
+    switch (pending.kind) {
+      case 'forwardRuleCreate':
+        await execForwardCreate(pending.req, true)
+        break
+      case 'forwardRuleDelete':
+        await execForwardDelete(pending.ruleKey, true)
+        break
+      case 'masqueradeSet':
+        await execMasquerade(pending.enabled, true)
+        break
+      case 'geoRuleCreate':
+        await execGeoCreate(pending.req.countryCode, true, pending.countryName)
+        break
+      case 'geoRuleDelete':
+        await execGeoDelete(pending.ruleKey, true)
+        break
+      case 'appRuleCreate':
+        await execAppCreate(pending.req, true)
+        break
+      case 'appRuleDelete':
+        await execAppDelete(pending.ruleKey, true)
+        break
+    }
+  } finally {
+    highRiskBusy.value = false
+    closeHighRisk()
+  }
+}
+
+/** ---- v1.2 端口转发写动作（仅 firewalld；FW_005 端口维度 → FW_016 高风险；成功重拉清单） ---- */
+
+const forwardDialogShow = ref(false)
+const forwardCreateSubmitting = ref(false)
+const forwardServerErrors = ref<{ port: string | null; toPort: string | null; toAddr: string | null }>({
+  port: null,
+  toPort: null,
+  toAddr: null
+})
+
+function openAddForwardDialog(): void {
+  forwardServerErrors.value = { port: null, toPort: null, toAddr: null }
+  forwardDialogShow.value = true
+}
+
+async function execForwardCreate(
+  req: Omit<FirewallForwardRuleCreateReq, 'confirmDanger'>,
+  confirmed: boolean
+): Promise<void> {
+  try {
+    await forwardRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
+    message.success(t('端口转发规则已添加'))
+    forwardDialogShow.value = false
+    forwardServerErrors.value = { port: null, toPort: null, toAddr: null }
+    await store.loadForwardRules()
+  } catch (e) {
+    handleForwardCreateError(e, req)
+  }
+}
+
+function handleForwardCreateError(
+  e: unknown,
+  req: Omit<FirewallForwardRuleCreateReq, 'confirmDanger'>
+): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'forwardRuleCreate', req }, e.data)
+    return
+  }
+  if (e.is('FW_016')) {
+    openHighRisk({ kind: 'forwardRuleCreate', req }, e.data)
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning(FW_ERROR_TEXT['FW_006'])
+    forwardDialogShow.value = false
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    forwardDialogShow.value = false
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_001')) {
+    forwardServerErrors.value = {
+      ...forwardServerErrors.value,
+      port: FW_ERROR_TEXT['FW_001']
+    }
+    return
+  }
+  if (e.is('FW_011')) {
+    forwardServerErrors.value = { ...forwardServerErrors.value, toAddr: FW_ERROR_TEXT['FW_011'] }
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    forwardDialogShow.value = false
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    forwardDialogShow.value = false
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+async function onForwardCreateSubmit(values: {
+  port: string
+  protocol: FirewallRuleProtocol
+  toPort: string
+  toAddr?: string
+}): Promise<void> {
+  forwardCreateSubmitting.value = true
+  try {
+    await execForwardCreate(values, false)
+  } finally {
+    forwardCreateSubmitting.value = false
+  }
+}
+
+async function execForwardDelete(ruleKey: string, confirmed: boolean): Promise<void> {
+  store.setInFlight(ruleKey)
+  try {
+    await forwardRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
+    message.success(t('端口转发规则已删除'))
+    await store.loadForwardRules()
+  } catch (e) {
+    handleForwardDeleteError(e, ruleKey)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+function handleForwardDeleteError(e: unknown, ruleKey: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'forwardRuleDelete', ruleKey }, e.data)
+    return
+  }
+  if (e.is('FW_016')) {
+    const row = store.forwardRuleItems.find((r) => r.ruleKey === ruleKey)
+    openHighRisk({ kind: 'forwardRuleDelete', ruleKey, sourcePort: row?.sourcePort }, e.data)
+    return
+  }
+  if (e.is('FW_003')) {
+    message.warning(FW_ERROR_TEXT['FW_003'])
+    void store.loadForwardRules()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+/** ---- v1.2 地址伪装（仅 firewalld；FW_016 高风险确认；changed=false 不重拉不记审计） ---- */
+
+async function execMasquerade(enabled: boolean, confirmed: boolean): Promise<void> {
+  if (store.masqueradeBusy) return
+  store.masqueradeBusy = true
+  try {
+    const out = await masqueradeSet({ enabled, confirmDanger: confirmed ? true : undefined })
+    if (out.changed) {
+      message.success(out.enabled ? t('地址伪装已开启') : t('地址伪装已关闭'))
+      await store.loadMasquerade()
+    } else {
+      message.info(t('地址伪装已处于该状态'))
+    }
+  } catch (e) {
+    handleMasqueradeError(e, enabled)
+  } finally {
+    store.masqueradeBusy = false
+  }
+}
+
+function handleMasqueradeError(e: unknown, enabled: boolean): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_016')) {
+    openHighRisk({ kind: 'masqueradeSet', enabled }, e.data)
+    return
+  }
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'masqueradeSet', enabled }, e.data)
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    void store.loadMasquerade()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+function onMasqueradeToggle(enabled: boolean): void {
+  if (!authStore.isAdmin) return
+  if (store.masquerade === null) return
+  void execMasquerade(enabled, false)
+}
+
+/** ---- v1.2 ICMP 阻断写动作（仅 firewalld；FW_019 字段错误；成功重拉清单） ---- */
+
+const icmpDialogShow = ref(false)
+const icmpCreateSubmitting = ref(false)
+const icmpServerError = ref<string | null>(null)
+
+function openAddIcmpDialog(): void {
+  icmpServerError.value = null
+  icmpDialogShow.value = true
+}
+
+async function execIcmpCreate(icmpType: string): Promise<void> {
+  try {
+    await icmpRuleCreate({ icmpType })
+    message.success(t('已阻断 {type}', { type: icmpType }))
+    icmpDialogShow.value = false
+    icmpServerError.value = null
+    await store.loadIcmpRules()
+  } catch (e) {
+    handleIcmpCreateError(e)
+  }
+}
+
+function handleIcmpCreateError(e: unknown): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_019')) {
+    icmpServerError.value = FW_ERROR_TEXT['FW_019'] // 字段错误（保持打开）
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning(FW_ERROR_TEXT['FW_006'])
+    icmpDialogShow.value = false
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    icmpDialogShow.value = false
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    icmpDialogShow.value = false
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    icmpDialogShow.value = false
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  if (e.is('FW_005')) {
+    message.warning(FW_ERROR_TEXT['FW_005'])
+    return
+  }
+  if (e.is('FW_016')) {
+    message.warning(FW_ERROR_TEXT['FW_016'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+async function onIcmpCreateSubmit(icmpType: string): Promise<void> {
+  icmpCreateSubmitting.value = true
+  try {
+    await execIcmpCreate(icmpType)
+  } finally {
+    icmpCreateSubmitting.value = false
+  }
+}
+
+async function execIcmpDelete(ruleKey: string): Promise<void> {
+  store.setInFlight(ruleKey)
+  try {
+    await icmpRuleDelete({ ruleKey })
+    message.success(t('已取消该 ICMP 阻断'))
+    await store.loadIcmpRules()
+  } catch (e) {
+    if (!(e instanceof ApiError)) return
+    if (e.is('FW_003')) {
+      message.warning(FW_ERROR_TEXT['FW_003'])
+      void store.loadIcmpRules()
+      return
+    }
+    if (e.is('FW_006')) {
+      message.warning(FW_ERROR_TEXT['FW_006'])
+      void store.loadIcmpRules()
+      return
+    }
+    if (e.is('FW_007')) {
+      partialVisible.value = true
+      return
+    }
+    if (e.is('FW_008')) {
+      message.error(errorWithReason('FW_008', e.data))
+      return
+    }
+    if (e.is('FW_009')) {
+      store.markNoBackend()
+      return
+    }
+    if (e.is('FW_010')) {
+      store.markUnavailable()
+      return
+    }
+    if (e.is('FW_013')) {
+      message.info(FW_ERROR_TEXT['FW_013'])
+      return
+    }
+    const text = FW_ERROR_TEXT[e.code]
+    if (text !== undefined) message.error(text)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+/** ---- v1.2 出站规则写动作（ufw / firewalld；成功重拉清单） ---- */
+
+const outboundDialogShow = ref(false)
+const outboundCreateSubmitting = ref(false)
+const outboundServerErrors = ref<{ port: string | null; destination: string | null }>({
+  port: null,
+  destination: null
+})
+
+function openAddOutboundDialog(): void {
+  outboundServerErrors.value = { port: null, destination: null }
+  outboundDialogShow.value = true
+}
+
+async function execOutboundCreate(
+  req: Omit<FirewallOutboundRuleCreateReq, 'confirmDanger'>,
+  confirmed: boolean
+): Promise<void> {
+  try {
+    await outboundRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
+    message.success(t('出站规则已添加'))
+    outboundDialogShow.value = false
+    outboundServerErrors.value = { port: null, destination: null }
+    await store.loadOutboundRules()
+  } catch (e) {
+    handleOutboundCreateError(e)
+  }
+}
+
+function handleOutboundCreateError(e: unknown): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_001')) {
+    outboundServerErrors.value = { ...outboundServerErrors.value, port: FW_ERROR_TEXT['FW_001'] }
+    return
+  }
+  if (e.is('FW_002')) {
+    outboundServerErrors.value = {
+      ...outboundServerErrors.value,
+      destination: FW_ERROR_TEXT['FW_002']
+    }
+    return
+  }
+  if (e.is('FW_005')) {
+    message.warning(FW_ERROR_TEXT['FW_005'])
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning(FW_ERROR_TEXT['FW_006'])
+    outboundDialogShow.value = false
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    outboundDialogShow.value = false
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    outboundDialogShow.value = false
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    outboundDialogShow.value = false
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+async function onOutboundCreateSubmit(values: {
+  port: string
+  protocol: FirewallRuleProtocol
+  destination?: string
+  action: FirewallRuleAction
+}): Promise<void> {
+  outboundCreateSubmitting.value = true
+  try {
+    await execOutboundCreate(values, false)
+  } finally {
+    outboundCreateSubmitting.value = false
+  }
+}
+
+async function execOutboundDelete(ruleKey: string): Promise<void> {
+  store.setInFlight(ruleKey)
+  try {
+    await outboundRuleDelete({ ruleKey })
+    message.success(t('出站规则已删除'))
+    await store.loadOutboundRules()
+  } catch (e) {
+    if (!(e instanceof ApiError)) return
+    if (e.is('FW_003')) {
+      message.warning(FW_ERROR_TEXT['FW_003'])
+      void store.loadOutboundRules()
+      return
+    }
+    if (e.is('FW_006')) {
+      message.warning(FW_ERROR_TEXT['FW_006'])
+      void store.loadOutboundRules()
+      return
+    }
+    if (e.is('FW_007')) {
+      partialVisible.value = true
+      return
+    }
+    if (e.is('FW_008')) {
+      message.error(errorWithReason('FW_008', e.data))
+      return
+    }
+    if (e.is('FW_009')) {
+      store.markNoBackend()
+      return
+    }
+    if (e.is('FW_010')) {
+      store.markUnavailable()
+      return
+    }
+    if (e.is('FW_013')) {
+      message.info(FW_ERROR_TEXT['FW_013'])
+      return
+    }
+    const text = FW_ERROR_TEXT[e.code]
+    if (text !== undefined) message.error(text)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+/** ---- v1.2 地区封禁写动作（仅 firewalld；FW_005 来源维度 → FW_016 高风险；FW_018 拉取失败） ---- */
+
+const geoDialogShow = ref(false)
+const geoCreateSubmitting = ref(false)
+const geoFieldError = ref<string | null>(null)
+const geoSourceError = ref<string | null>(null)
+/** 最近一次提交的国家（FW_018 重试沿用已选国家，不重选） */
+const lastGeoAttempt = ref<{ code: string; name: string } | null>(null)
+
+function openAddGeoDialog(): void {
+  geoFieldError.value = null
+  geoSourceError.value = null
+  lastGeoAttempt.value = null
+  geoDialogShow.value = true
+}
+
+function geoCountryName(code: string): string {
+  return store.availableCountries.find((c) => c.code === code)?.name ?? code
+}
+
+async function execGeoCreate(
+  countryCode: string,
+  confirmed: boolean,
+  countryName?: string
+): Promise<void> {
+  geoCreateSubmitting.value = true
+  geoFieldError.value = null
+  geoSourceError.value = null
+  const name = countryName ?? geoCountryName(countryCode)
+  lastGeoAttempt.value = { code: countryCode, name }
+  try {
+    const out = await geoRuleCreate({ countryCode, confirmDanger: confirmed ? true : undefined })
+    message.success(t('已封禁 {name}', { name: out.countryName || name }))
+    geoDialogShow.value = false
+    await store.loadGeoRules()
+  } catch (e) {
+    handleGeoCreateError(e, countryCode, name)
+  } finally {
+    geoCreateSubmitting.value = false
+  }
+}
+
+function handleGeoCreateError(e: unknown, countryCode: string, countryName: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'geoRuleCreate', req: { countryCode }, countryName }, e.data)
+    return
+  }
+  if (e.is('FW_016')) {
+    openHighRisk({ kind: 'geoRuleCreate', req: { countryCode }, countryName }, e.data)
+    return
+  }
+  if (e.is('FW_017')) {
+    geoFieldError.value = FW_ERROR_TEXT['FW_017'] // 字段错误（保持打开）
+    return
+  }
+  if (e.is('FW_018')) {
+    geoSourceError.value = t('获取 {name} 地址段失败：{reason}', {
+      name: countryName,
+      reason: execReason(e.data)
+    })
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning(t('该国家/地区已封禁'))
+    geoDialogShow.value = false
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    geoDialogShow.value = false
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    geoDialogShow.value = false
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    geoDialogShow.value = false
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+async function onGeoCreateSubmit(countryCode: string): Promise<void> {
+  await execGeoCreate(countryCode, false, geoCountryName(countryCode))
+}
+
+function onGeoRetry(): void {
+  const attempt = lastGeoAttempt.value
+  if (attempt === null) return
+  void execGeoCreate(attempt.code, false, attempt.name)
+}
+
+async function execGeoDelete(ruleKey: string, confirmed: boolean): Promise<void> {
+  const name = store.geoRuleItems.find((r) => r.ruleKey === ruleKey)?.countryName ?? ruleKey
+  store.setInFlight(ruleKey)
+  try {
+    await geoRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
+    message.success(t('已取消对 {name} 的封禁', { name }))
+    await store.loadGeoRules()
+  } catch (e) {
+    handleGeoDeleteError(e, ruleKey, name)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+function handleGeoDeleteError(e: unknown, ruleKey: string, countryName: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'geoRuleDelete', ruleKey }, e.data)
+    return
+  }
+  if (e.is('FW_016')) {
+    openHighRisk({ kind: 'geoRuleDelete', ruleKey, countryName }, e.data)
+    return
+  }
+  if (e.is('FW_003')) {
+    message.warning(FW_ERROR_TEXT['FW_003'])
+    void store.loadGeoRules()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+/** ---- v1.2 应用配置规则写动作（仅 ufw；FW_005 端口维度；增删标记端口对照过期） ---- */
+
+const appDialogShow = ref(false)
+const appCreateSubmitting = ref(false)
+const appServerErrors = ref<{ app: string | null; source: string | null }>({
+  app: null,
+  source: null
+})
+
+function openAddAppDialog(): void {
+  appServerErrors.value = { app: null, source: null }
+  appDialogShow.value = true
+}
+
+async function execAppCreate(
+  req: Omit<FirewallAppRuleCreateReq, 'confirmDanger'>,
+  confirmed: boolean
+): Promise<void> {
+  try {
+    await appRuleCreate({ ...req, confirmDanger: confirmed ? true : undefined })
+    message.success(t('应用配置规则已添加'))
+    appDialogShow.value = false
+    appServerErrors.value = { app: null, source: null }
+    await store.loadAppRules()
+    store.markPortsStale()
+  } catch (e) {
+    handleAppCreateError(e, req)
+  }
+}
+
+function handleAppCreateError(
+  e: unknown,
+  req: Omit<FirewallAppRuleCreateReq, 'confirmDanger'>
+): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'appRuleCreate', req }, e.data)
+    return
+  }
+  if (e.is('FW_016')) {
+    openHighRisk({ kind: 'appRuleCreate', req }, e.data)
+    return
+  }
+  if (e.is('FW_020')) {
+    appServerErrors.value = { ...appServerErrors.value, app: FW_ERROR_TEXT['FW_020'] }
+    return
+  }
+  if (e.is('FW_002')) {
+    appServerErrors.value = { ...appServerErrors.value, source: FW_ERROR_TEXT['FW_002'] }
+    return
+  }
+  if (e.is('FW_001') || e.is('FW_004')) {
+    appServerErrors.value = { ...appServerErrors.value, app: FW_ERROR_TEXT[e.code] }
+    return
+  }
+  if (e.is('FW_006')) {
+    message.warning(FW_ERROR_TEXT['FW_006'])
+    appDialogShow.value = false
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    appDialogShow.value = false
+    store.markPortsStale()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    appDialogShow.value = false
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    appDialogShow.value = false
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
+async function onAppCreateSubmit(values: {
+  app: string
+  source?: string
+  action: FirewallRuleAction
+}): Promise<void> {
+  appCreateSubmitting.value = true
+  try {
+    await execAppCreate(values, false)
+  } finally {
+    appCreateSubmitting.value = false
+  }
+}
+
+async function execAppDelete(ruleKey: string, confirmed: boolean): Promise<void> {
+  store.setInFlight(ruleKey)
+  try {
+    await appRuleDelete({ ruleKey, confirmDanger: confirmed ? true : undefined })
+    message.success(t('应用配置规则已删除'))
+    await store.loadAppRules()
+    store.markPortsStale()
+  } catch (e) {
+    handleAppDeleteError(e, ruleKey)
+  } finally {
+    store.releaseInFlight(ruleKey)
+  }
+}
+
+function handleAppDeleteError(e: unknown, ruleKey: string): void {
+  if (!(e instanceof ApiError)) return
+  if (e.is('FW_005')) {
+    openDanger({ kind: 'appRuleDelete', ruleKey }, e.data)
+    return
+  }
+  if (e.is('FW_016')) {
+    openHighRisk({ kind: 'appRuleDelete', ruleKey }, e.data)
+    return
+  }
+  if (e.is('FW_003')) {
+    message.warning(FW_ERROR_TEXT['FW_003'])
+    void store.loadAppRules()
+    return
+  }
+  if (e.is('FW_007')) {
+    partialVisible.value = true
+    store.markPortsStale()
+    return
+  }
+  if (e.is('FW_008')) {
+    message.error(errorWithReason('FW_008', e.data))
+    return
+  }
+  if (e.is('FW_009')) {
+    store.markNoBackend()
+    return
+  }
+  if (e.is('FW_010')) {
+    store.markUnavailable()
+    return
+  }
+  if (e.is('FW_013')) {
+    message.info(FW_ERROR_TEXT['FW_013'])
+    return
+  }
+  const text = FW_ERROR_TEXT[e.code]
+  if (text !== undefined) message.error(text)
+}
+
 /** ---- 表格列（4.2/4.5/4.6/4.7/4.4；readonly 操作列整列不渲染——负空间） ---- */
 
 function dictTag(map: Readonly<Record<string, DictItem>>, value: string): VNode {
@@ -1261,6 +2258,315 @@ function portRowKey(row: FirewallPortItem): string {
   return `${row.proto}|${row.addr}|${row.port}`
 }
 
+/** ---- v1.2 端口转发表（4.8；仅 firewalld；readonly 操作列整列不渲染） ---- */
+
+const forwardColumns = computed<DataTableColumns<FirewallForwardRuleItem>>(() => {
+  const base: DataTableColumns<FirewallForwardRuleItem> = [
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('来源端口'), key: 'sourcePort', width: 120, render: (row) => row.sourcePort },
+    {
+      title: t('协议'),
+      key: 'protocol',
+      width: 90,
+      render: (row) => dictItem(FIREWALL_RULE_PROTOCOL, row.protocol).label
+    },
+    { title: t('目标端口'), key: 'toPort', width: 110, render: (row) => row.toPort },
+    {
+      title: t('目标地址'),
+      key: 'toAddr',
+      width: 170,
+      render: (row) =>
+        row.toAddr === null
+          ? h('span', { class: 'muted' }, toAddrText(null))
+          : h('span', { class: 'mono' }, row.toAddr)
+    },
+    {
+      title: t('面板端口'),
+      key: 'isPanelPort',
+      width: 110,
+      render: (row) =>
+        row.isPanelPort
+          ? h(NTag, { type: 'warning', size: 'small', bordered: false }, {
+              default: () => t('命中面板端口')
+            })
+          : null
+    },
+    {
+      title: t('后端原始语义'),
+      key: 'rawSpec',
+      width: 280,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec)
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: t('操作'),
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        const confirmText = row.isPanelPort
+          ? t('该端口转发命中面板自身端口（{port}），删除后可能导致面板失去访问。', {
+              port: row.sourcePort
+            })
+          : t('确认删除该端口转发规则？')
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execForwardDelete(row.ruleKey, false) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => t('删除') }
+              ),
+            default: () => confirmText
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const forwardScrollX = computed(() => (authStore.isAdmin ? 1110 : 1010))
+
+/** ---- v1.2 ICMP 阻断表（4.10；仅 firewalld） ---- */
+
+const icmpColumns = computed<DataTableColumns<FirewallIcmpRuleItem>>(() => {
+  const base: DataTableColumns<FirewallIcmpRuleItem> = [
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    {
+      title: t('ICMP 类型'),
+      key: 'icmpType',
+      width: 220,
+      render: (row) => h('span', { class: 'mono' }, icmpTypeLabel(row.icmpType))
+    },
+    {
+      title: t('后端原始语义'),
+      key: 'rawSpec',
+      width: 280,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec)
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: t('操作'),
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execIcmpDelete(row.ruleKey) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => t('删除') }
+              ),
+            default: () => t('确认取消对 {type} 的阻断？', { type: row.icmpType })
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const icmpScrollX = computed(() => (authStore.isAdmin ? 760 : 660))
+
+/** ---- v1.2 出站规则表（4.11；ufw / firewalld） ---- */
+
+const outboundColumns = computed<DataTableColumns<FirewallOutboundRuleItem>>(() => {
+  const base: DataTableColumns<FirewallOutboundRuleItem> = [
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('目标端口'), key: 'port', width: 120, render: (row) => row.port },
+    {
+      title: t('协议'),
+      key: 'protocol',
+      width: 90,
+      render: (row) => dictItem(FIREWALL_RULE_PROTOCOL, row.protocol).label
+    },
+    {
+      title: t('目标地址'),
+      key: 'destination',
+      width: 170,
+      render: (row) =>
+        row.destination === null
+          ? h('span', { class: 'muted' }, destinationText(null))
+          : h('span', { class: 'mono' }, row.destination)
+    },
+    { title: t('动作'), key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    {
+      title: t('后端原始语义'),
+      key: 'rawSpec',
+      width: 280,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec)
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: t('操作'),
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execOutboundDelete(row.ruleKey) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => t('删除') }
+              ),
+            default: () => t('确认删除该出站规则？')
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const outboundScrollX = computed(() => (authStore.isAdmin ? 1030 : 930))
+
+/** ---- v1.2 地区封禁表（4.12；仅 firewalld） ---- */
+
+const geoColumns = computed<DataTableColumns<FirewallGeoRuleItem>>(() => {
+  const base: DataTableColumns<FirewallGeoRuleItem> = [
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    {
+      title: t('国家/地区'),
+      key: 'country',
+      width: 200,
+      render: (row) => countryLabel({ code: row.countryCode, name: row.countryName })
+    },
+    {
+      title: t('IPv4 地址段'),
+      key: 'v4EntryCount',
+      width: 110,
+      render: (row) => entryCountText(row.v4EntryCount)
+    },
+    {
+      title: t('IPv6 地址段'),
+      key: 'v6EntryCount',
+      width: 110,
+      render: (row) => entryCountText(row.v6EntryCount)
+    },
+    {
+      title: t('后端原始语义'),
+      key: 'rawSpec',
+      width: 280,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec)
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: t('操作'),
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execGeoDelete(row.ruleKey, false) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => t('删除') }
+              ),
+            default: () => t('确认取消对 {name} 的封禁？', { name: row.countryName })
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const geoScrollX = computed(() => (authStore.isAdmin ? 960 : 860))
+
+/** ---- v1.2 应用配置规则表（4.13；仅 ufw） ---- */
+
+const appColumns = computed<DataTableColumns<FirewallAppRuleItem>>(() => {
+  const base: DataTableColumns<FirewallAppRuleItem> = [
+    { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
+    { title: t('应用配置'), key: 'app', width: 160, render: (row) => h('span', { class: 'mono' }, row.app) },
+    {
+      title: t('来源限制'),
+      key: 'source',
+      width: 170,
+      render: (row) =>
+        row.source === null ? h('span', { class: 'muted' }, t('任意')) : row.source
+    },
+    { title: t('动作'), key: 'action', width: 100, render: (row) => dictTag(FIREWALL_RULE_ACTION, row.action) },
+    { title: t('面板端口'), key: 'isPanelPort', width: 150, render: (row) => panelPortCell(row.isPanelPort) },
+    {
+      title: t('后端原始语义'),
+      key: 'rawSpec',
+      width: 280,
+      render: (row) => h('span', { class: 'mono' }, row.rawSpec)
+    }
+  ]
+  if (authStore.isAdmin) {
+    base.push({
+      title: t('操作'),
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (row) => {
+        const inFlight = store.isInFlight(row.ruleKey)
+        const confirmText =
+          row.isPanelPort !== false && row.action === 'allow'
+            ? t('应用配置 {app} 覆盖面板自身端口，删除后可能导致面板失去访问。', { app: row.app })
+            : t('确认删除应用配置规则 {app}？', { app: row.app })
+        return h(
+          NPopconfirm,
+          { onPositiveClick: () => void execAppDelete(row.ruleKey, false) },
+          {
+            trigger: () =>
+              h(
+                NButton,
+                { size: 'small', type: 'error', ghost: true, loading: inFlight, disabled: inFlight },
+                { default: () => t('删除') }
+              ),
+            default: () => confirmText
+          }
+        )
+      }
+    })
+  }
+  return base
+})
+
+const appScrollX = computed(() => (authStore.isAdmin ? 1090 : 990))
+
+function forwardRuleRowKey(row: FirewallForwardRuleItem): string {
+  return row.ruleKey
+}
+function icmpRuleRowKey(row: FirewallIcmpRuleItem): string {
+  return row.ruleKey
+}
+function outboundRuleRowKey(row: FirewallOutboundRuleItem): string {
+  return row.ruleKey
+}
+function geoRuleRowKey(row: FirewallGeoRuleItem): string {
+  return row.ruleKey
+}
+function appRuleRowKey(row: FirewallAppRuleItem): string {
+  return row.ruleKey
+}
+
 /** ---- 生命周期（进入页面 status 先行；卸载清理 Dialog/inFlight/Tab 过期标记） ---- */
 
 onMounted(() => {
@@ -1401,6 +2707,35 @@ onUnmounted(() => {
           </n-data-table>
         </n-tab-pane>
 
+        <!-- Tab 应用配置（4.13 v1.2；仅 capabilities 含 app_rule——即 ufw） -->
+        <n-tab-pane v-if="visibleTabs.includes('appRules')" name="appRules" :tab="t('应用配置')">
+          <div class="controls-row">
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddAppDialog()"
+            >
+              {{ t('添加应用配置规则', undefined, 'action') }}
+            </n-button>
+            <n-button :loading="store.appRuleLoading" @click="store.loadAppRules()">{{ t('刷新') }}</n-button>
+          </div>
+          <div class="meta">
+            {{ t('数据生成于 {time} · 共 {n} 条 · 按 ufw 应用配置（application profile）放行或拦截', { time: appGeneratedAtText, n: store.appRuleTotal }) }}
+          </div>
+          <n-data-table
+            :columns="appColumns"
+            :data="store.appRuleItems"
+            :loading="store.appRuleLoading"
+            :scroll-x="appScrollX"
+            :row-key="appRuleRowKey"
+          >
+            <template #empty>
+              <n-empty :description="t('暂无应用配置规则')" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
         <!-- Tab 3 IP 黑白名单（4.6 v1.1；ufw 与 firewalld 均有） -->
         <n-tab-pane v-if="visibleTabs.includes('addressRules')" name="addressRules" :tab="t('IP 黑白名单')">
           <div class="controls-row">
@@ -1475,6 +2810,150 @@ onUnmounted(() => {
           </n-data-table>
         </n-tab-pane>
 
+        <!-- Tab 端口转发（4.8 v1.2；仅 capabilities 含 forward_port——即 firewalld） -->
+        <n-tab-pane v-if="visibleTabs.includes('forwards')" name="forwards" :tab="t('端口转发')">
+          <div class="controls-row">
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddForwardDialog()"
+            >
+              {{ t('添加端口转发') }}
+            </n-button>
+            <n-button :loading="store.forwardRuleLoading" @click="store.loadForwardRules()">{{ t('刷新') }}</n-button>
+          </div>
+          <div class="meta">
+            {{ t('数据生成于 {time} · 共 {n} 条规则 · 规则所在区域：{zone}', { time: forwardGeneratedAtText, n: store.forwardRuleTotal, zone: store.currentZone ?? '—' }) }}
+          </div>
+          <div class="meta">{{ t('端口转发在流量到达时生效，不列入监听端口对照；转发到其他主机通常还需要开启地址伪装。') }}</div>
+          <n-data-table
+            :columns="forwardColumns"
+            :data="store.forwardRuleItems"
+            :loading="store.forwardRuleLoading"
+            :scroll-x="forwardScrollX"
+            :row-key="forwardRuleRowKey"
+          >
+            <template #empty>
+              <n-empty :description="t('暂无端口转发规则')" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
+        <!-- Tab 地址伪装（4.9 v1.2；仅 capabilities 含 masquerade——即 firewalld） -->
+        <n-tab-pane v-if="visibleTabs.includes('masquerade')" name="masquerade" :tab="t('地址伪装')">
+          <div class="controls-row">
+            <n-button :loading="store.masqueradeLoading" @click="store.loadMasquerade()">{{ t('刷新') }}</n-button>
+          </div>
+          <div class="meta">{{ t('数据生成于 {time}', { time: masqueradeGeneratedAtText }) }}</div>
+          <div class="masq-row">
+            <span class="status-label">{{ t('当前状态') }}</span>
+            <n-tag
+              :type="store.masquerade?.enabled === true ? 'success' : 'default'"
+              size="small"
+              :bordered="false"
+            >
+              {{ store.masquerade?.enabled === true ? t('已开启') : t('未开启') }}
+            </n-tag>
+            <n-switch
+              v-if="authStore.isAdmin"
+              :value="store.masquerade?.enabled === true"
+              :loading="store.masqueradeBusy"
+              :disabled="store.masquerade === null"
+              @update:value="onMasqueradeToggle"
+            />
+          </div>
+          <div class="meta">{{ t('把转发到其他主机的流量伪装成本机地址；开启/关闭会立即生效并写入永久配置。') }}</div>
+          <div class="meta">{{ t('通常需要配合转发到其他主机的端口转发规则使用。') }}</div>
+        </n-tab-pane>
+
+        <!-- Tab ICMP 阻断（4.10 v1.2；仅 capabilities 含 icmp_block——即 firewalld） -->
+        <n-tab-pane v-if="visibleTabs.includes('icmpRules')" name="icmpRules" :tab="t('ICMP 阻断')">
+          <div class="controls-row">
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddIcmpDialog()"
+            >
+              {{ t('添加 ICMP 阻断', undefined, 'action') }}
+            </n-button>
+            <n-button :loading="store.icmpRuleLoading" @click="store.loadIcmpRules()">{{ t('刷新') }}</n-button>
+          </div>
+          <div class="meta">
+            {{ t('数据生成于 {time} · 共 {n} 条 · 已阻断的 ICMP 类型将被丢弃（默认区域生效）', { time: icmpGeneratedAtText, n: store.icmpRuleTotal }) }}
+          </div>
+          <n-data-table
+            :columns="icmpColumns"
+            :data="store.icmpRuleItems"
+            :loading="store.icmpRuleLoading"
+            :scroll-x="icmpScrollX"
+            :row-key="icmpRuleRowKey"
+          >
+            <template #empty>
+              <n-empty :description="t('暂无 ICMP 阻断')" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
+        <!-- Tab 出站规则（4.11 v1.2；ufw / firewalld 均有） -->
+        <n-tab-pane v-if="visibleTabs.includes('outboundRules')" name="outboundRules" :tab="t('出站规则')">
+          <div class="controls-row">
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddOutboundDialog()"
+            >
+              {{ t('添加出站规则', undefined, 'action') }}
+            </n-button>
+            <n-button :loading="store.outboundRuleLoading" @click="store.loadOutboundRules()">{{ t('刷新') }}</n-button>
+          </div>
+          <div class="meta">
+            {{ t('数据生成于 {time} · 共 {n} 条 · 出站规则只约束从本机发出的连接，不影响面板访问。', { time: outboundGeneratedAtText, n: store.outboundRuleTotal }) }}
+          </div>
+          <n-data-table
+            :columns="outboundColumns"
+            :data="store.outboundRuleItems"
+            :loading="store.outboundRuleLoading"
+            :scroll-x="outboundScrollX"
+            :row-key="outboundRuleRowKey"
+          >
+            <template #empty>
+              <n-empty :description="t('暂无出站规则')" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
+        <!-- Tab 地区封禁（4.12 v1.2；仅 capabilities 含 geo_block——即 firewalld） -->
+        <n-tab-pane v-if="visibleTabs.includes('geoRules')" name="geoRules" :tab="t('地区封禁')">
+          <div class="controls-row">
+            <n-button
+              v-if="authStore.isAdmin"
+              type="primary"
+              :disabled="store.hasInFlight"
+              @click="openAddGeoDialog()"
+            >
+              {{ t('添加地区封禁', undefined, 'action') }}
+            </n-button>
+            <n-button :loading="store.geoRuleLoading" @click="store.loadGeoRules()">{{ t('刷新') }}</n-button>
+          </div>
+          <div class="meta">
+            {{ t('数据生成于 {time} · 共 {n} 个国家/地区已封禁 · 封禁基于公开国家地址段，添加时需要联网获取地址段', { time: geoGeneratedAtText, n: store.geoRuleTotal }) }}
+          </div>
+          <n-data-table
+            :columns="geoColumns"
+            :data="store.geoRuleItems"
+            :loading="store.geoRuleLoading"
+            :scroll-x="geoScrollX"
+            :row-key="geoRuleRowKey"
+          >
+            <template #empty>
+              <n-empty :description="t('暂无地区封禁')" class="empty" />
+            </template>
+          </n-data-table>
+        </n-tab-pane>
+
         <!-- Tab 5 监听端口对照（4.4：无筛选参数全量视图；风险敞口橙底高亮） -->
         <n-tab-pane v-if="visibleTabs.includes('ports')" name="ports" :tab="t('监听端口对照')">
           <div class="controls-row">
@@ -1542,6 +3021,56 @@ onUnmounted(() => {
       @submit="onZoneBindSubmit"
     />
 
+    <!-- 添加端口转发规则 Dialog（5.8 v1.2；仅 firewalld 页签可达） -->
+    <add-forward-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="forwardDialogShow"
+      :submitting="forwardCreateSubmitting"
+      :server-errors="forwardServerErrors"
+      @submit="onForwardCreateSubmit"
+    />
+
+    <!-- 添加 ICMP 阻断 Dialog（5.9 v1.2；仅 firewalld 页签可达） -->
+    <add-icmp-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="icmpDialogShow"
+      :available-types="store.availableIcmpTypes"
+      :submitting="icmpCreateSubmitting"
+      :server-error="icmpServerError"
+      @submit="onIcmpCreateSubmit"
+    />
+
+    <!-- 添加出站规则 Dialog（5.10 v1.2；ufw / firewalld 均可达） -->
+    <add-outbound-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="outboundDialogShow"
+      :submitting="outboundCreateSubmitting"
+      :server-errors="outboundServerErrors"
+      @submit="onOutboundCreateSubmit"
+    />
+
+    <!-- 添加地区封禁 Modal（5.11 v1.2；仅 firewalld 页签可达） -->
+    <geo-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="geoDialogShow"
+      :available-countries="store.availableCountries"
+      :submitting="geoCreateSubmitting"
+      :field-error="geoFieldError"
+      :source-error="geoSourceError"
+      @submit="onGeoCreateSubmit"
+      @retry="onGeoRetry"
+    />
+
+    <!-- 添加应用配置规则 Dialog（5.12 v1.2；仅 ufw 页签可达） -->
+    <add-app-rule-modal
+      v-if="authStore.isAdmin"
+      v-model:show="appDialogShow"
+      :available-apps="store.availableApps"
+      :submitting="appCreateSubmitting"
+      :server-errors="appServerErrors"
+      @submit="onAppCreateSubmit"
+    />
+
     <!-- FW_005 危险确认 Modal（5.3 v1.1 三维度共用：端口 / 来源 / 区域——服务端权威判定触发） -->
     <n-modal
       :show="pendingDanger !== null"
@@ -1567,6 +3096,38 @@ onUnmounted(() => {
         <div class="modal-footer">
           <n-button :disabled="dangerBusy" @click="closeDanger()">{{ t('取消') }}</n-button>
           <n-button type="error" :loading="dangerBusy" @click="onDangerConfirm()">{{ t('确认执行') }}</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- FW_016 高风险操作二次确认 Modal（5.13 v1.2：服务端权威触发，确认后 confirmDanger=true 重提） -->
+    <n-modal
+      :show="pendingHighRisk !== null"
+      preset="card"
+      :title="t('高风险操作确认')"
+      style="width: 480px"
+      :mask-closable="false"
+    >
+      <n-alert type="warning">{{ t('该操作会直接影响主机网络转发/封禁行为，请确认后执行。') }}</n-alert>
+      <div v-if="highRiskHint !== ''" class="meta high-risk-hint">{{ highRiskHint }}</div>
+      <n-descriptions
+        v-if="highRiskDetailRows.length > 0"
+        :column="1"
+        label-placement="left"
+        bordered
+        size="small"
+        class="danger-detail"
+      >
+        <n-descriptions-item v-for="row in highRiskDetailRows" :key="row.label" :label="row.label">
+          {{ row.value }}
+        </n-descriptions-item>
+      </n-descriptions>
+      <template #footer>
+        <div class="modal-footer">
+          <n-button :disabled="highRiskBusy" @click="closeHighRisk()">{{ t('取消') }}</n-button>
+          <n-button type="error" :loading="highRiskBusy" @click="onHighRiskConfirm()">
+            {{ t('确认执行') }}
+          </n-button>
         </div>
       </template>
     </n-modal>
@@ -1664,6 +3225,15 @@ onUnmounted(() => {
 }
 .danger-detail {
   margin-top: 12px;
+}
+.high-risk-hint {
+  margin-top: 8px;
+}
+.masq-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 .modal-footer {
   display: flex;

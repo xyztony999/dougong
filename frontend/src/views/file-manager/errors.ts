@@ -1,11 +1,13 @@
 /**
- * file-manager Action 错误分流（PageSpec 第 1 节错误处理，逐条对应 api 3.4 FILE_001~015）。
+ * file-manager Action 错误分流（PageSpec 第 1 节错误处理，逐条对应 api 3.4 FILE_001~020）。
  * FILE_005 不在本表——冲突决策 Modal（4.4.8）专属，调用方以 isConflictList 收窄后走重发流；
  * AUTH_001/002/003/008 已由 http 拦截器全局分流（返回 null 不重复提示）。
+ * v1.4：FILE_018（历史版本不存在/已清理）与 FILE_019（配额不存在）warning 级，重拉由调用方
+ * 按上下文执行（版本列表 / 配额列表）；FILE_020（该目录已存在配额）warning 级，路径字段内联。
  */
 import type { ApiError } from '@/api/http'
 import { t } from '@/i18n'
-import { FILE_ERROR_TEXT, fsReason, scopeReason } from '@/types/file'
+import { FILE_ERROR_TEXT, firstFieldMessageOf, fsReason, scopeReason } from '@/types/file'
 
 export interface FileActionErrorInfo {
   level: 'warning' | 'error'
@@ -41,26 +43,24 @@ export function fileActionError(e: ApiError): FileActionErrorInfo | null {
       refreshAfter: false
     }
   }
-  const warningCodes: ReadonlySet<string> = new Set(['FILE_003', 'FILE_004', 'FILE_006', 'FILE_011', 'FILE_012', 'FILE_014'])
+  const warningCodes: ReadonlySet<string> = new Set([
+    'FILE_003',
+    'FILE_004',
+    'FILE_006',
+    'FILE_011',
+    'FILE_012',
+    'FILE_014',
+    'FILE_018',
+    'FILE_019',
+    'FILE_020'
+  ])
   const refreshCodes: ReadonlySet<string> = new Set(['FILE_003', 'FILE_012', 'FILE_014'])
   const text = FILE_ERROR_TEXT[e.code]
   if (text === undefined) return null
-  const fieldText = e.code === 'FILE_001' ? firstFieldMessage(e.data) : null
+  const fieldText = e.code === 'FILE_001' ? firstFieldMessageOf(e.data) : null
   return {
     level: warningCodes.has(e.code) ? 'warning' : 'error',
     text: fieldText ?? text,
     refreshAfter: refreshCodes.has(e.code)
   }
-}
-
-function firstFieldMessage(d: unknown): string | null {
-  if (typeof d !== 'object' || d === null) return null
-  const fields = (d as { fields?: unknown }).fields
-  if (!Array.isArray(fields)) return null
-  for (const f of fields) {
-    if (typeof f !== 'object' || f === null) continue
-    const msg = (f as { message?: unknown }).message
-    if (typeof msg === 'string' && msg !== '') return msg
-  }
-  return null
 }

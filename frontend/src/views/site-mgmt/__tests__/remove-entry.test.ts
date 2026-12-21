@@ -26,6 +26,7 @@ import drawerSource from '../components/SiteDetailDrawer.vue?raw'
 import createModalSource from '../components/SiteCreateModal.vue?raw'
 import apiSource from '@/api/site.ts?raw'
 
+const drawerTemplate = drawerSource.slice(drawerSource.indexOf('<template>')).replace(/<!--[\s\S]*?-->/g, '')
 const BACKEND_API = path.resolve(__dirname, '../../../../../backend/internal/api')
 
 /** 读取后端某模块注册的全部接口地址：Prefix() + 各 .GET/.POST 路径
@@ -66,7 +67,7 @@ function bodyOf(src: string, name: string): string {
 
 describe('①② 删除站点 / 移出管理（D-24~D-26 终点动作）', () => {
   it('列表入口：「更多 ▾」下拉按来源二选一，选中仅打开弹窗（不自带执行、不发预检）', () => {
-    expect(paneSource).toMatch(/NDropdown,\s*\{\s*options: \[terminalOption\],\s*trigger: 'click'/)
+    expect(paneSource).toMatch(/NDropdown,\s*\{\s*options: moreOptions,\s*trigger: 'click'/)
     expect(paneSource).toMatch(/row\.origin === 'panel'\s*\n\s*\? \{ key: 'delete', label: t\('删除站点'\) \}/)
     expect(paneSource).toContain("{ key: 'unmanage', label: t('移出管理') }")
     const open = bodyOf(paneSource, 'openRemove')
@@ -162,23 +163,25 @@ describe('③ 已移出的站点 / 重新管理（D-26）', () => {
   })
 })
 
-describe('④ 安全响应头开关（D-27）', () => {
-  it('Drawer Card：NSwitch 在 NPopconfirm 内，确认后 onSecurityHeaders → siteSecurityHeaders', () => {
-    expect(drawerSource).toMatch(
-      /<n-popconfirm @positive-click="onSecurityHeaders\(!detail\.securityHeaders\.enabled\)">/
-    )
+describe('④ 安全响应头（v3.6 逐项自定义 items 模式）', () => {
+  it('Drawer Card：四项逐项表单 + 保存按钮 onSecurityHeaders → siteSecurityHeaders({siteId, items})', () => {
+    expect(drawerSource).toContain('@click="onSecurityHeaders"')
+    expect(drawerTemplate).toContain("t('保存安全响应头')")
     const fn = bodyOf(drawerSource, 'onSecurityHeaders')
-    expect(fn).toContain('siteSecurityHeaders(')
+    expect(fn).toContain('siteSecurityHeaders(siteId, securityHeaderPayload(shRows.value))')
     expect(fn).toContain("e.is('SITE_015')")
-    expect(fn).toContain('shNotHttps.value = true') // 内联提示；开关受控未变更=回弹
+    expect(fn).toContain('shNotHttps.value = true') // 内联提示；HSTS 开关回弹
     const api = bodyOf(apiSource, 'siteSecurityHeaders')
     expect(api).toContain("'/sites/site/security-headers'")
-    expect(api).toContain('body: { siteId, enabled }')
+    expect(api).toContain('body: { siteId, items }')
+    expect(api).not.toContain('enabled:')
   })
 
-  it('readonly 负空间：开关仅 admin 渲染（状态 tag 两角色可见）', () => {
-    expect(drawerSource).toContain('v-if="authStore.isAdmin && detail !== null"')
+  it('readonly 负空间：无开关/无取值控件/无保存按钮，仅只读逐项状态', () => {
+    expect(drawerSource).toContain('v-if="authStore.isAdmin"') // 逐项编辑区门控
+    expect(drawerSource).toContain('<div v-else class="sh-rows">')
     expect(drawerSource).toContain("t('安全响应头')")
+    expect(drawerSource).toContain("t('手工配置（保留）')")
   })
 })
 

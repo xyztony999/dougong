@@ -23,7 +23,13 @@ import { defineStore } from 'pinia'
 import { ApiError } from '@/api/http'
 import {
   addressRuleList as fetchAddressRuleList,
+  appRuleList as fetchAppRuleList,
   backendStatus as fetchBackendStatus,
+  forwardRuleList as fetchForwardRuleList,
+  geoRuleList as fetchGeoRuleList,
+  icmpRuleList as fetchIcmpRuleList,
+  masqueradeStatus as fetchMasqueradeStatus,
+  outboundRuleList as fetchOutboundRuleList,
   portList,
   ruleList,
   serviceRuleList as fetchServiceRuleList,
@@ -31,7 +37,14 @@ import {
 } from '@/api/firewall'
 import type {
   FirewallAddressRuleItem,
+  FirewallAppRuleItem,
   FirewallBackendStatusData,
+  FirewallForwardRuleItem,
+  FirewallGeoCountry,
+  FirewallGeoRuleItem,
+  FirewallIcmpRuleItem,
+  FirewallMasqueradeStatusData,
+  FirewallOutboundRuleItem,
   FirewallPortItem,
   FirewallRuleItem,
   FirewallServiceRuleItem,
@@ -48,8 +61,19 @@ export interface FirewallListParams {
   protocol: FirewallRuleProtocol | null
 }
 
-/** 页面页签标识（懒加载粒度；服务规则/区域仅 firewalld 能力面渲染，D-19） */
-export type FirewallTab = 'rules' | 'serviceRules' | 'addressRules' | 'zones' | 'ports'
+/** 页面页签标识（懒加载粒度；按 capabilities 渲染：ufw 五页签 / firewalld 十页签，v1.2 4.7a） */
+export type FirewallTab =
+  | 'rules'
+  | 'serviceRules'
+  | 'addressRules'
+  | 'zones'
+  | 'ports'
+  | 'forwards'
+  | 'masquerade'
+  | 'icmpRules'
+  | 'outboundRules'
+  | 'geoRules'
+  | 'appRules'
 
 /** 名单类型筛选（4.6：白名单=allow / 黑名单=deny,reject / null=全部） */
 export type FirewallAddressListType = 'whitelist' | 'blacklist' | null
@@ -115,6 +139,53 @@ export const useFirewallStore = defineStore('firewall', () => {
   /** 区域级在途互斥（4.7：切换进行中时「设为默认区域」与「调整所属区域」全部禁用） */
   const zoneBusy = ref(false)
 
+  /** ---- Tab 端口转发（v1.2，仅 firewalld） ---- */
+  const forwardRuleItems = ref<FirewallForwardRuleItem[]>([])
+  const forwardRuleTotal = ref(0)
+  const forwardRuleGeneratedAt = ref<string | null>(null)
+  const forwardRuleLoading = ref(false)
+  const forwardRuleLoaded = ref(false)
+  const forwardRuleStale = ref(false)
+
+  /** ---- Tab 地址伪装（v1.2，仅 firewalld） ---- */
+  const masquerade = ref<FirewallMasqueradeStatusData | null>(null)
+  const masqueradeLoading = ref(false)
+  const masqueradeLoaded = ref(false)
+  /** 地址伪装开关在途（防重复提交） */
+  const masqueradeBusy = ref(false)
+
+  /** ---- Tab ICMP 阻断（v1.2，仅 firewalld） ---- */
+  const icmpRuleItems = ref<FirewallIcmpRuleItem[]>([])
+  const icmpRuleTotal = ref(0)
+  const icmpRuleGeneratedAt = ref<string | null>(null)
+  const icmpRuleLoading = ref(false)
+  const icmpRuleLoaded = ref(false)
+  const icmpRuleStale = ref(false)
+  const availableIcmpTypes = ref<string[]>([])
+
+  /** ---- Tab 出站规则（v1.2，ufw / firewalld） ---- */
+  const outboundRuleItems = ref<FirewallOutboundRuleItem[]>([])
+  const outboundRuleTotal = ref(0)
+  const outboundRuleGeneratedAt = ref<string | null>(null)
+  const outboundRuleLoading = ref(false)
+  const outboundRuleLoaded = ref(false)
+
+  /** ---- Tab 地区封禁（v1.2，仅 firewalld） ---- */
+  const geoRuleItems = ref<FirewallGeoRuleItem[]>([])
+  const geoRuleTotal = ref(0)
+  const geoRuleGeneratedAt = ref<string | null>(null)
+  const geoRuleLoading = ref(false)
+  const geoRuleLoaded = ref(false)
+  const availableCountries = ref<FirewallGeoCountry[]>([])
+
+  /** ---- Tab 应用配置（v1.2，仅 ufw） ---- */
+  const appRuleItems = ref<FirewallAppRuleItem[]>([])
+  const appRuleTotal = ref(0)
+  const appRuleGeneratedAt = ref<string | null>(null)
+  const appRuleLoading = ref(false)
+  const appRuleLoaded = ref(false)
+  const availableApps = ref<string[]>([])
+
   /** ---- Tab 5 监听端口对照 ---- */
   const portItems = ref<FirewallPortItem[]>([])
   const portTotal = ref(0)
@@ -160,6 +231,25 @@ export const useFirewallStore = defineStore('firewall', () => {
     portItems.value = []
     portTotal.value = 0
     portGeneratedAt.value = null
+    forwardRuleItems.value = []
+    forwardRuleTotal.value = 0
+    forwardRuleGeneratedAt.value = null
+    masquerade.value = null
+    icmpRuleItems.value = []
+    icmpRuleTotal.value = 0
+    icmpRuleGeneratedAt.value = null
+    availableIcmpTypes.value = []
+    outboundRuleItems.value = []
+    outboundRuleTotal.value = 0
+    outboundRuleGeneratedAt.value = null
+    geoRuleItems.value = []
+    geoRuleTotal.value = 0
+    geoRuleGeneratedAt.value = null
+    availableCountries.value = []
+    appRuleItems.value = []
+    appRuleTotal.value = 0
+    appRuleGeneratedAt.value = null
+    availableApps.value = []
   }
 
   /** FW_009 兜底：合成 none 结论降级引导态（正常流程不可达——status 先行判定；generatedAt 为本地近似时刻） */
@@ -328,6 +418,119 @@ export const useFirewallStore = defineStore('firewall', () => {
     }
   }
 
+  /** ---- v1.2 六类新清单加载（懒加载，无自动轮询；失败走统一分流） ---- */
+
+  async function loadForwardRules(): Promise<void> {
+    if (!listAllowed() || forwardRuleLoading.value) return
+    forwardRuleLoading.value = true
+    listUnavailable.value = false
+    try {
+      const data = await fetchForwardRuleList()
+      forwardRuleItems.value = data.items
+      forwardRuleTotal.value = data.total
+      forwardRuleGeneratedAt.value = data.generatedAt
+      forwardRuleLoaded.value = true
+      forwardRuleStale.value = false
+      syncBackendSummary(data.backend)
+    } catch (e) {
+      handleListError(e)
+    } finally {
+      forwardRuleLoading.value = false
+    }
+  }
+
+  async function loadMasquerade(): Promise<void> {
+    if (!listAllowed() || masqueradeLoading.value) return
+    masqueradeLoading.value = true
+    listUnavailable.value = false
+    try {
+      const data = await fetchMasqueradeStatus()
+      masquerade.value = data
+      masqueradeLoaded.value = true
+      syncBackendSummary({ backend: data.backend.backend, active: data.backend.active })
+    } catch (e) {
+      handleListError(e)
+    } finally {
+      masqueradeLoading.value = false
+    }
+  }
+
+  async function loadIcmpRules(): Promise<void> {
+    if (!listAllowed() || icmpRuleLoading.value) return
+    icmpRuleLoading.value = true
+    listUnavailable.value = false
+    try {
+      const data = await fetchIcmpRuleList()
+      icmpRuleItems.value = data.items
+      icmpRuleTotal.value = data.total
+      icmpRuleGeneratedAt.value = data.generatedAt
+      availableIcmpTypes.value = data.availableTypes
+      icmpRuleLoaded.value = true
+      icmpRuleStale.value = false
+      syncBackendSummary({ backend: data.backend.backend, active: data.backend.active })
+    } catch (e) {
+      handleListError(e)
+    } finally {
+      icmpRuleLoading.value = false
+    }
+  }
+
+  async function loadOutboundRules(): Promise<void> {
+    if (!listAllowed() || outboundRuleLoading.value) return
+    outboundRuleLoading.value = true
+    listUnavailable.value = false
+    try {
+      const data = await fetchOutboundRuleList()
+      outboundRuleItems.value = data.items
+      outboundRuleTotal.value = data.total
+      outboundRuleGeneratedAt.value = data.generatedAt
+      outboundRuleLoaded.value = true
+      syncBackendSummary(data.backend)
+    } catch (e) {
+      handleListError(e)
+    } finally {
+      outboundRuleLoading.value = false
+    }
+  }
+
+  async function loadGeoRules(): Promise<void> {
+    if (!listAllowed() || geoRuleLoading.value) return
+    geoRuleLoading.value = true
+    listUnavailable.value = false
+    try {
+      const data = await fetchGeoRuleList()
+      geoRuleItems.value = data.items
+      geoRuleTotal.value = data.total
+      geoRuleGeneratedAt.value = data.generatedAt
+      availableCountries.value = data.availableCountries
+      geoRuleLoaded.value = true
+      syncBackendSummary(data.backend)
+    } catch (e) {
+      handleListError(e)
+    } finally {
+      geoRuleLoading.value = false
+    }
+  }
+
+  async function loadAppRules(): Promise<void> {
+    if (!listAllowed() || appRuleLoading.value) return
+    appRuleLoading.value = true
+    listUnavailable.value = false
+    try {
+      const data = await fetchAppRuleList()
+      appRuleItems.value = data.items
+      appRuleTotal.value = data.total
+      appRuleGeneratedAt.value = data.generatedAt
+      availableApps.value = data.availableApps
+      appRuleLoaded.value = true
+      syncBackendSummary({ backend: data.backend.backend, active: data.backend.active })
+    } catch (e) {
+      handleListError(e)
+    } finally {
+      appRuleLoading.value = false
+    }
+  }
+
   /** Tab 懒加载（首次进入拉取；切回仅在已标记过期时重拉，PageSpec 第 2 节纪律） */
   function ensureTabLoaded(tab: FirewallTab): void {
     if (!listAllowed()) return
@@ -346,6 +549,24 @@ export const useFirewallStore = defineStore('firewall', () => {
         break
       case 'ports':
         if (!portLoaded.value || portStale.value) void loadPorts()
+        break
+      case 'forwards':
+        if (!forwardRuleLoaded.value || forwardRuleStale.value) void loadForwardRules()
+        break
+      case 'masquerade':
+        if (!masqueradeLoaded.value) void loadMasquerade()
+        break
+      case 'icmpRules':
+        if (!icmpRuleLoaded.value || icmpRuleStale.value) void loadIcmpRules()
+        break
+      case 'outboundRules':
+        if (!outboundRuleLoaded.value) void loadOutboundRules()
+        break
+      case 'geoRules':
+        if (!geoRuleLoaded.value) void loadGeoRules()
+        break
+      case 'appRules':
+        if (!appRuleLoaded.value) void loadAppRules()
         break
     }
   }
@@ -367,6 +588,24 @@ export const useFirewallStore = defineStore('firewall', () => {
         break
       case 'ports':
         void loadPorts()
+        break
+      case 'forwards':
+        void loadForwardRules()
+        break
+      case 'masquerade':
+        void loadMasquerade()
+        break
+      case 'icmpRules':
+        void loadIcmpRules()
+        break
+      case 'outboundRules':
+        void loadOutboundRules()
+        break
+      case 'geoRules':
+        void loadGeoRules()
+        break
+      case 'appRules':
+        void loadAppRules()
         break
     }
   }
@@ -405,6 +644,9 @@ export const useFirewallStore = defineStore('firewall', () => {
     serviceRuleStale.value = true
     addressRuleLoaded.value = false // 名单重新进入页签时按当前筛选重拉
     portStale.value = true
+    // 默认区域可能已变：默认区域相关的端口转发与 ICMP 阻断同样标记过期
+    forwardRuleStale.value = true
+    icmpRuleStale.value = true
   }
 
   function setInFlight(ruleKey: string): void {
@@ -465,7 +707,10 @@ export const useFirewallStore = defineStore('firewall', () => {
     portStale.value = false
     ruleStale.value = false
     serviceRuleStale.value = false
+    forwardRuleStale.value = false
+    icmpRuleStale.value = false
     zoneBusy.value = false
+    masqueradeBusy.value = false
     featureMissing.value = false
   }
 
@@ -504,6 +749,40 @@ export const useFirewallStore = defineStore('firewall', () => {
     zoneLoaded,
     defaultZone,
     zoneBusy,
+    forwardRuleItems,
+    forwardRuleTotal,
+    forwardRuleGeneratedAt,
+    forwardRuleLoading,
+    forwardRuleLoaded,
+    forwardRuleStale,
+    masquerade,
+    masqueradeLoading,
+    masqueradeLoaded,
+    masqueradeBusy,
+    icmpRuleItems,
+    icmpRuleTotal,
+    icmpRuleGeneratedAt,
+    icmpRuleLoading,
+    icmpRuleLoaded,
+    icmpRuleStale,
+    availableIcmpTypes,
+    outboundRuleItems,
+    outboundRuleTotal,
+    outboundRuleGeneratedAt,
+    outboundRuleLoading,
+    outboundRuleLoaded,
+    geoRuleItems,
+    geoRuleTotal,
+    geoRuleGeneratedAt,
+    geoRuleLoading,
+    geoRuleLoaded,
+    availableCountries,
+    appRuleItems,
+    appRuleTotal,
+    appRuleGeneratedAt,
+    appRuleLoading,
+    appRuleLoaded,
+    availableApps,
     portItems,
     portTotal,
     portGeneratedAt,
@@ -523,6 +802,12 @@ export const useFirewallStore = defineStore('firewall', () => {
     loadAddressRules,
     loadZones,
     loadPorts,
+    loadForwardRules,
+    loadMasquerade,
+    loadIcmpRules,
+    loadOutboundRules,
+    loadGeoRules,
+    loadAppRules,
     ensureTabLoaded,
     reloadTab,
     setActionFilter,

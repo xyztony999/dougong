@@ -57,10 +57,11 @@ describe('env 字典 S8 锚点（枚举池同值）', () => {
     expect(Object.keys(PACKAGE_MANAGER_FAMILY)).toEqual(['apt', 'dnf', 'yum'])
   })
 
-  it('PACKAGE_MANAGER 五值（v1.9 入池；distro 显示名「系统包管理器」）', () => {
-    expect(Object.keys(PACKAGE_MANAGER)).toEqual(['npm', 'bun', 'pnpm', 'pip', 'distro'])
+  it('PACKAGE_MANAGER 六值（v1.9 入池五值；v1.12 +pecl；distro 显示名「系统包管理器」）', () => {
+    expect(Object.keys(PACKAGE_MANAGER)).toEqual(['npm', 'bun', 'pnpm', 'pip', 'distro', 'pecl'])
     expect(PACKAGE_MANAGER.distro.label).toBe('系统包管理器')
     expect(PACKAGE_MANAGER.pnpm.label).toBe('pnpm')
+    expect(PACKAGE_MANAGER.pecl.label).toBe('PECL 扩展')
   })
 
   it('ENV_PACKAGE_TASK_ACTION 复用 env_task_action 取值域，包语境显示名（v1.9）', () => {

@@ -85,7 +85,7 @@ async function onSubmit(): Promise<void> {
 <style scoped>
 .hint {
   margin: 0 0 12px;
-  color: var(--dg-text-secondary, #666);
+  color: var(--dg-text-3);
 }
 .row {
   display: flex;

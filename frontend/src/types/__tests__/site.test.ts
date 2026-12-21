@@ -252,7 +252,10 @@ const mkBlock = (siteId: string, enabled: SiteEnabled, certRef: string | null = 
   siteId,
   listen: ['80'],
   enabled,
-  certRef
+  certRef,
+  webServer: 'nginx',
+  phpVersion: null,
+  phpPool: null
 })
 
 const mkDetail = (over: Partial<SiteDetail> = {}): SiteDetail => ({
@@ -267,13 +270,19 @@ const mkDetail = (over: Partial<SiteDetail> = {}): SiteDetail => ({
   legacy: false,
   siteType: null,
   loaded: true,
+  webServer: 'nginx',
+  phpVersion: null,
+  phpPool: null,
   blocks: [
     mkBlock('/etc/nginx/conf.d/a.conf#0', 'enabled'),
     mkBlock('/etc/nginx/conf.d/a.conf#1', 'disabled', 'a.example.com.eu.org')
   ],
   locations: [],
   rawBlocks: [],
-  securityHeaders: { enabled: false, panelManaged: false },
+  securityHeaders: { enabled: false, panelManaged: false, items: [] },
+  tls: null,
+  phpCustom: false,
+  phpInconsistent: false,
   ...over
 })
 

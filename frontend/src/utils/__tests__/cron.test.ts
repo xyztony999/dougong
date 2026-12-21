@@ -12,8 +12,8 @@ import {
   sourceRefText
 } from '../cronback'
 
-describe('CB_ERROR_TEXT（PageSpec 第 1 节错误处理 ↔ api 3.4 CB_001~009 一一对应）', () => {
-  it('9 码全覆盖且键名逐字对齐', () => {
+describe('CB_ERROR_TEXT（PageSpec 第 1 节错误处理 ↔ api 3.4 CB_001~015 一一对应；v0.8.1 B1 备份还原 +CB_010~015，api-cron-backup v2.4）', () => {
+  it('15 码全覆盖且键名逐字对齐', () => {
     const codes = Object.keys(CB_ERROR_TEXT)
     expect(codes).toEqual([
       'CB_001',
@@ -24,7 +24,13 @@ describe('CB_ERROR_TEXT（PageSpec 第 1 节错误处理 ↔ api 3.4 CB_001~009 
       'CB_006',
       'CB_007',
       'CB_008',
-      'CB_009'
+      'CB_009',
+      'CB_010',
+      'CB_011',
+      'CB_012',
+      'CB_013',
+      'CB_014',
+      'CB_015'
     ])
   })
 

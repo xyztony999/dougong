@@ -145,14 +145,47 @@ export const CONFIG_EFFECT_MODE: Record<ConfigEffectMode, DictItem> = localized(
   restart_required: { label: '需重启', tag: 'warning' }
 })
 
+/**
+ * panel_update_state：idle / downloading / verifying / ready / installing / failed（v0.8.1 面板内在线更新，ADR-037）。
+ * 读时派生的过程数据（不落库）：downloading / verifying / installing=进行中（info 附 loading，downloading 另显进度条）/
+ * ready=已校验可安装（success）/ failed=最近一次下载或校验失败（error 附原因）/ idle=无任务（default，不显示）。
+ * 自动回滚与手动回滚的结果经 lastResult.outcome 字段表达，不占本枚举。
+ */
+export type PanelUpdateState =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'ready'
+  | 'installing'
+  | 'failed'
+export const PANEL_UPDATE_STATE: Record<PanelUpdateState, DictItem> = localized({
+  idle: { label: '无任务', tag: 'default' },
+  downloading: { label: '下载中', tag: 'info' },
+  verifying: { label: '校验中', tag: 'info' },
+  ready: { label: '已校验，可安装', tag: 'success' },
+  installing: { label: '安装中', tag: 'info' },
+  failed: { label: '失败', tag: 'error' }
+})
+
 /** ---- monitoring 字典（api-monitoring.md 3.4；取值 = 04-business-enum.md 定稿，趋势查询条件非状态枚举 → default 色） ---- */
 
-/** metric_window：last_1h / last_24h（趋势时间窗口，默认 last_1h） */
-export type MetricWindow = 'last_1h' | 'last_24h'
-export const METRIC_WINDOW: Record<MetricWindow, DictItem> = localized({
-  last_1h: { label: '近 1 小时', tag: 'default' },
-  last_24h: { label: '近 24 小时', tag: 'default' }
-})
+/**
+ * metric_window：last_1h / last_24h / last_7d / last_30d / last_custom（趋势时间窗口，默认 last_1h）。
+ * v0.8.1 B1（ADR-034 监控历史落库）扩三值：last_7d / last_30d 读落库历史并降采样；
+ * last_custom 须同时传 from / to。「自定义」在窗口语境下是 Custom（与概览页「自定义」=Customize 同中文不同英文，
+ * 经 ctxByKey 语境词条取值）。
+ */
+export type MetricWindow = 'last_1h' | 'last_24h' | 'last_7d' | 'last_30d' | 'last_custom'
+export const METRIC_WINDOW: Record<MetricWindow, DictItem> = localized(
+  {
+    last_1h: { label: '近 1 小时', tag: 'default' },
+    last_24h: { label: '近 24 小时', tag: 'default' },
+    last_7d: { label: '近 7 天', tag: 'default' },
+    last_30d: { label: '近 30 天', tag: 'default' },
+    last_custom: { label: '自定义', tag: 'default' }
+  },
+  { last_custom: 'window' }
+)
 
 /** metric_dimension：cpu / memory / disk / network / load（趋势指标维度，默认 cpu） */
 export type MetricDimension = 'cpu' | 'memory' | 'disk' | 'network' | 'load'
@@ -171,6 +204,56 @@ export const METRIC_SCOPE: Record<MetricScope, DictItem> = localized({
   per_core: { label: '分核', tag: 'default' }
 })
 
+/**
+ * alert_event_kind：open / close（告警事件类型，v0.8.0 落码、v1.5 补登；内存事件字段不落库）。
+ * open=触发（red）/ close=解除（green）。事件文案在告警规则弹层呈现（api-monitoring.md v1.5 第 3 节颜色方案）。
+ */
+export type AlertEventKind = 'open' | 'close'
+export const ALERT_EVENT_KIND: Record<AlertEventKind, DictItem> = localized({
+  open: { label: '触发', tag: 'error' },
+  close: { label: '解除', tag: 'success' }
+})
+
+/** process_signal：term / kill（结束进程信号；term=温和结束〔默认〕/ kill=强制结束——仅在温和结束无效时使用） */
+export type ProcessSignalName = 'term' | 'kill'
+export const PROCESS_SIGNAL: Record<ProcessSignalName, DictItem> = localized({
+  term: { label: '温和结束', tag: 'default' },
+  kill: { label: '强制结束', tag: 'error' }
+})
+
+/**
+ * notify_channel_type：smtp / webhook / wecom / dingtalk / feishu / telegram（v0.8.1 告警通知渠道，ADR-036）。
+ * 判别字段：决定渠道表单字段集（按类型字段矩阵，PageSpec monitoring 6.1.2）与适配器路由。
+ * tag 无语义色（default）——渠道清单以文字 Tag 呈现类型名。
+ */
+export type NotifyChannelType = 'smtp' | 'webhook' | 'wecom' | 'dingtalk' | 'feishu' | 'telegram'
+export const NOTIFY_CHANNEL_TYPE: Record<NotifyChannelType, DictItem> = localized({
+  smtp: { label: '邮件', tag: 'default' },
+  webhook: { label: 'Webhook', tag: 'default' },
+  wecom: { label: '企业微信', tag: 'default' },
+  dingtalk: { label: '钉钉', tag: 'default' },
+  feishu: { label: '飞书', tag: 'default' },
+  telegram: { label: 'Telegram', tag: 'default' }
+})
+
+/** notify_send_status：success / failure（发送记录结果，结果标注非状态机；success=green / failure=red） */
+export type NotifySendStatus = 'success' | 'failure'
+export const NOTIFY_SEND_STATUS: Record<NotifySendStatus, DictItem> = localized({
+  success: { label: '成功', tag: 'success' },
+  failure: { label: '失败', tag: 'error' }
+})
+
+/** notify_event_kind：alert / recover / test（发送记录触发来源；alert=red / recover=green / test=gray） */
+export type NotifyEventKind = 'alert' | 'recover' | 'test'
+export const NOTIFY_EVENT_KIND: Record<NotifyEventKind, DictItem> = localized(
+  {
+    alert: { label: '告警', tag: 'error' },
+    recover: { label: '恢复', tag: 'success' },
+    test: { label: '测试', tag: 'default' }
+  },
+  { recover: 'event' }
+)
+
 /** ---- file-manager 字典（api-file-manager.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节） ---- */
 
 /** file_type：file / directory / symlink（目录条目类型；图标/颜色映射见 views/file-manager/icons.ts） */
@@ -188,6 +271,34 @@ export const ARCHIVE_FORMAT: Record<ArchiveFormat, DictItem> = localized({
   'tar.gz': { label: 'tar.gz', tag: 'default' },
   zip: { label: 'zip', tag: 'default' }
 })
+
+/**
+ * quota_status（v0.8.1 B3 file-manager v1.4 / api-file-manager.md v1.3）：
+ * ok / warning / exceeded / unavailable（null=待统计，单独以灰字呈现，不虚构枚举值）。
+ * 颜色方案（PageSpec 第 3 节）：ok=success / warning=warning / exceeded=error / unavailable=default（灰）。
+ * 「正常」在 core 词典中另有 Active 译法（panel_user_status），此处经 quota 语境取 Normal。
+ */
+export type QuotaStatus = 'ok' | 'warning' | 'exceeded' | 'unavailable'
+export const QUOTA_STATUS: Record<QuotaStatus, DictItem> = localized(
+  {
+    ok: { label: '正常', tag: 'success' },
+    warning: { label: '预警', tag: 'warning' },
+    exceeded: { label: '超限', tag: 'error' },
+    unavailable: { label: '不可用', tag: 'default' }
+  },
+  { ok: 'quota' }
+)
+
+/** quota_alert_level（v0.8.1 B3 file-manager v1.4）：warning / exceeded / recovered（仅在状态跃迁时产生） */
+export type QuotaAlertLevel = 'warning' | 'exceeded' | 'recovered'
+export const QUOTA_ALERT_LEVEL: Record<QuotaAlertLevel, DictItem> = localized(
+  {
+    warning: { label: '预警', tag: 'warning' },
+    exceeded: { label: '超限', tag: 'error' },
+    recovered: { label: '已恢复', tag: 'success' }
+  },
+  { recovered: 'quota' }
+)
 
 /** ---- service-mgmt 字典（api-service-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
@@ -303,6 +414,33 @@ export const INCLUDE_COVERAGE_STATUS: Record<IncludeCoverageStatus, DictItem> = 
   ok: { label: '配置目录正常', tag: 'success' },
   partial: { label: '加载情况可能不准', tag: 'warning' },
   unknown: { label: '无法读取 nginx 主配置', tag: 'warning' }
+})
+
+/**
+ * web_server（v0.8.1 B3 site-mgmt v1.8 / api-site-mgmt.md v3.6）：nginx / apache / caddy。
+ * 颜色方案（PageSpec 第 3 节）：nginx=blue→info / apache=orange→warning / caddy=green→success。
+ */
+export type WebServer = 'nginx' | 'apache' | 'caddy'
+export const WEB_SERVER: Record<WebServer, DictItem> = localized({
+  nginx: { label: 'nginx', tag: 'info' },
+  apache: { label: 'Apache', tag: 'warning' },
+  caddy: { label: 'Caddy', tag: 'success' }
+})
+
+/** tls_protocol（v1.8）：tls12 / tls13（展示名 TLS 1.2 / TLS 1.3，固定序 tls12 在前） */
+export type TlsProtocol = 'tls12' | 'tls13'
+export const TLS_PROTOCOL: Record<TlsProtocol, DictItem> = localized({
+  tls12: { label: 'TLS 1.2', tag: 'default' },
+  tls13: { label: 'TLS 1.3', tag: 'default' }
+})
+
+/** tls_cipher_preset（v1.8）：default / modern / intermediate / custom（config 为读时推导态，不入字典） */
+export type TlsCipherPreset = 'default' | 'modern' | 'intermediate' | 'custom'
+export const TLS_CIPHER_PRESET: Record<TlsCipherPreset, DictItem> = localized({
+  default: { label: '默认（不指定）', tag: 'default' },
+  modern: { label: '现代', tag: 'default' },
+  intermediate: { label: '兼容', tag: 'default' },
+  custom: { label: '自定义套件字符串', tag: 'default' }
 })
 
 /** ---- database-mgmt 字典（api-database-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
@@ -477,6 +615,36 @@ export const BACKUP_RUN_STATUS: Record<BackupRunStatus, DictItem> = localized({
   failure: { label: '失败', tag: 'error' }
 })
 
+/**
+ * restore_run_status：running / success / partial / failure（v0.8.1 B1 备份自动还原，ADR-035）。
+ * running=还原进行中（info 附 loading）/ success=全部源成功（success）/ partial=部分源成功（warning——
+ * 警示但不等同失败，已还原的源不回滚）/ failure=无一源成功或面板重启中断（error）。
+ */
+export type RestoreRunStatus = 'running' | 'success' | 'partial' | 'failure'
+export const RESTORE_RUN_STATUS: Record<RestoreRunStatus, DictItem> = localized({
+  running: { label: '执行中', tag: 'info' },
+  success: { label: '成功', tag: 'success' },
+  partial: { label: '部分成功', tag: 'warning' },
+  failure: { label: '失败', tag: 'error' }
+})
+
+/**
+ * restore_item_status：pending / running / success / failure / skipped（还原详情逐源结果，v0.8.1）。
+ * pending=未开始 / skipped=受理后因阻断未执行（中性灰，非异常）/ running=该源还原进行中（info 附 loading）/
+ * success / failure=green / red（failure 含「恢复前快照创建失败」情形，error 注明阶段）。
+ */
+export type RestoreItemStatus = 'pending' | 'running' | 'success' | 'failure' | 'skipped'
+export const RESTORE_ITEM_STATUS: Record<RestoreItemStatus, DictItem> = localized(
+  {
+    pending: { label: '未开始', tag: 'default' },
+    running: { label: '进行中', tag: 'info' },
+    success: { label: '成功', tag: 'success' },
+    failure: { label: '失败', tag: 'error' },
+    skipped: { label: '跳过', tag: 'default' }
+  },
+  { skipped: 'status' }
+)
+
 /** ---- docker-mgmt 字典（api-docker-mgmt.md 3.4；取值 = 04-business-enum.md 定稿，PageSpec 第 3 节颜色方案） ---- */
 
 /** container_status：running / stopped / paused（running=green / paused=orange / stopped=gray） */
@@ -537,15 +705,21 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = local
 })
 
 /**
- * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.6 §3.4
- * 「审计动作码中文释义」177 码全量；v0.7 Gate 1 W-01 落实 170 码，v0.7.0 补发 W-06 随
+ * 审计动作码中文释义字典（跨模块汇总，唯一数据源 = api-account-auth.md v2.12 §3.4
+ * 「审计动作码中文释义」246 码全量（v2.12 Gate 1 B5 订正 237→246）；v0.7 Gate 1 W-01 落实 170 码，v0.7.0 补发 W-06 随
  * api v2.5 增至 173——+panel-core 面板证书生命周期三码；v0.7.1 随 api v2.6 增至 177——
  * +env-mgmt 包与扩展管理四码；PageSpec account-auth 第 3 节
- * auditActionLabel 行；v2.8 增至 180——+app-mgmt 一键部署应用目录三码）。按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
+ * auditActionLabel 行；v2.8 增至 180——+app-mgmt 一键部署应用目录三码；
+ * v2.9 增至 199——v0.8.1 B1 三模块 19 码；v2.10 增至 212——v0.8.1 B2 三模块 13 码（env-mgmt PHP 版本 2 / site-mgmt pool 与 PHP 切换 4 / app-mgmt 一键部署增强 7）；
+ * v2.11 增至 221——v0.8.1 B3 两模块 9 码（file-manager 5 / site-mgmt 4）；
+ * v2.12 增至 237——v0.8.1 B4 三模块 16 码（account-auth 角色 3 / env-mgmt 导出 1 / firewall 12））。
+ * v2.12 Gate 1 订正（B5 文档同步 W-02）增至 246——补登 9 码（file-manager 回收站清理 1 /
+ * docker-mgmt 构建镜像 1 / env-mgmt 大版本升级与卸载清理 2 / k8s-mgmt 5）。
+ * 按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
  * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
 export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRecord({
-  // account-auth（20）
+  // account-auth（23；v0.8.1 B4 +3 角色管理，api-account-auth.md v2.12 §3.4）
   account_locked: '锁定账户',
   account_unlocked: '解除账户锁定',
   audit_exported: '导出审计日志',
@@ -566,7 +740,11 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   username_changed: '修改用户名',
   webauthn_deleted: '删除 passkey',
   webauthn_registered: '注册 passkey',
-  // panel-core（10；v0.7.0 补发 +3：面板证书生命周期，api-panel-core.md v3.4）
+  role_created: '新建自定义角色',
+  role_deleted: '删除自定义角色',
+  role_updated: '修改自定义角色',
+  // panel-core（14；v0.7.0 补发 +3：面板证书生命周期，api-panel-core.md v3.4；
+  // v0.8.1 B1 +4：面板内在线更新，api-panel-core.md v3.8）
   panel_cert_deployed: '安装证书到面板',
   panel_cert_detached: '解除面板证书',
   panel_cert_renewal_retried: '重试证书续期',
@@ -577,6 +755,10 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   panel_entry_path_regenerated: '重新生成安全入口路径',
   panel_https_forced_off: '强制关闭面板 HTTPS',
   panel_session_timeout_changed: '修改会话时长',
+  panel_update_auto_rolled_back: '自动回滚面板更新',
+  panel_update_downloaded: '下载面板更新包',
+  panel_update_installed: '安装面板更新',
+  panel_update_rolled_back: '回退面板版本',
   // db-tools（7）
   dbt_credential_refreshed: '同步数据库连接信息',
   dbt_credential_rotated: '更换工具访问密码',
@@ -607,20 +789,47 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   site_source_saved: '保存站点配置文件',
   site_unmanaged: '移出站点管理',
   site_updated: '修改站点',
-  // cron-backup（13）
+  // site-mgmt PHP-FPM pool 与站点 PHP 版本（api-account-auth.md v2.10 字典 199→212）
+  php_pool_created: '新建 PHP-FPM pool',
+  php_pool_deleted: '删除 PHP-FPM pool',
+  php_pool_updated: '修改 PHP-FPM pool',
+  site_php_switched: '切换站点 PHP 版本',
+  // site-mgmt v0.8.1 B3（api-account-auth.md v2.11 字典 212→221 的 site-mgmt 4 码）
+  cert_exported: '导出站点证书',
+  site_config_migrated: '迁移站点配置到已加载目录',
+  site_ocsp_updated: '修改 OCSP 装订设置',
+  site_tls_updated: '修改站点 TLS 设置',
+  // cron-backup（18；v0.8.1 B1 +5：备份还原，api-cron-backup.md v2.4 审计列）
   backup_artifact_downloaded: '下载备份文件',
   backup_job_created: '新建备份任务',
   backup_job_deleted: '删除备份任务',
   backup_job_disabled: '停用备份任务',
   backup_job_enabled: '启用备份任务',
   backup_job_updated: '修改备份任务',
+  backup_restore_finished: '结束备份还原',
+  backup_restore_rolled_back: '回退到还原前',
+  backup_restore_started: '发起备份还原',
   backup_rotated: '清理过期备份',
   backup_run_interrupted: '标记备份任务中断',
   backup_run_triggered: '手动执行备份',
+  backup_snapshot_removed: '删除恢复前快照',
+  backup_snapshots_expired: '清理到期的恢复前快照',
   cron_job_created: '新建计划任务',
   cron_job_deleted: '删除计划任务',
   cron_job_triggered: '立即执行计划任务',
   cron_job_updated: '修改计划任务',
+  // monitoring（10；v0.8.1 B1 归 B1 前端同步——v1.5 六码 + v0.8.0 落码补登四码，
+  // api-monitoring.md v1.5 审计动作码行；此前字典未收录）
+  alert_rule_create: '新建告警规则',
+  alert_rule_delete: '删除告警规则',
+  alert_rule_update: '修改告警规则',
+  monitoring_retention_changed: '修改监控历史保留天数',
+  notify_channel_create: '新建通知渠道',
+  notify_channel_delete: '删除通知渠道',
+  notify_channel_test: '测试通知渠道',
+  notify_channel_update: '修改通知渠道',
+  process_priority_changed: '调整进程优先级',
+  process_signal: '结束进程',
   // database-mgmt（28）
   database_created: '新建数据库',
   database_dropped: '删除数据库',
@@ -665,6 +874,13 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   path_scope_updated: '修改路径边界设置',
   trash_purged: '清空回收站',
   trash_restored: '还原回收站文件',
+  trash_cleanup_updated: '修改回收站清理设置', // v0.8.1 B5 补登（api-account-auth.md v2.12 §3.4，237→246）
+  // file-manager v0.8.1 B3（api-account-auth.md v2.11 字典 212→221 的 file-manager 5 码）
+  file_version_restored: '恢复文件历史版本',
+  file_version_setting_updated: '修改文件版本设置',
+  quota_created: '新建磁盘配额',
+  quota_deleted: '删除磁盘配额',
+  quota_updated: '修改磁盘配额',
   // terminal（2）
   terminal_session_closed: '关闭终端会话',
   terminal_session_opened: '打开终端会话',
@@ -674,10 +890,12 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   service_restarted: '重启服务',
   service_started: '启动服务',
   service_stopped: '停止服务',
-  // env-mgmt（16：v0.7.1 包与扩展管理 +4，api-account-auth.md v2.6 173→177）
+  // env-mgmt（17：v0.7.1 包与扩展管理 +4，api-account-auth.md v2.6 173→177；
+  // v0.8.1 B4 +env_package_exported，api v2.12 221→237）
   env_bootstrap: '完成环境安装后配置',
   env_config_updated: '保存环境配置',
   env_install_started: '开始安装环境',
+  env_package_exported: '导出包清单',
   env_package_install_started: '开始安装包',
   env_package_task_finished: '结束包操作任务',
   env_package_uninstall_started: '开始卸载包',
@@ -691,6 +909,12 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   env_task_finished: '结束环境任务',
   env_uninstall_started: '开始卸载环境',
   env_upgrade_started: '开始升级环境',
+  // env-mgmt v0.8.1 B5 补登（api-account-auth.md v2.12 §3.4，237→246）
+  env_major_upgrade_started: '开始环境大版本升级',
+  env_purge_uninstall_started: '开始卸载并删除环境数据',
+  // env-mgmt PHP 多版本并存（api-account-auth.md v2.10 字典 199→212）
+  env_php_version_install_started: '开始安装 PHP 版本',
+  env_php_version_uninstall_started: '开始卸载 PHP 版本',
   // app-mgmt（10）
   app_health_updated: '修改健康检查设置',
   app_params_updated: '修改启动参数',
@@ -706,6 +930,14 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   quick_deploy_app_created: '部署应用',
   quick_deploy_app_operated: '操作已部署应用',
   quick_deploy_app_removed: '移除已部署应用',
+  // app-mgmt 一键部署增强（api-account-auth.md v2.10 字典 199→212）
+  deploy_template_created: '新建自定义部署模板',
+  deploy_template_deleted: '删除自定义部署模板',
+  deploy_template_updated: '修改自定义部署模板',
+  quick_deploy_app_backed_up: '备份已部署应用',
+  quick_deploy_app_backup_deleted: '删除应用备份',
+  quick_deploy_app_updated: '修改已部署应用配置',
+  quick_deploy_app_upgraded: '升级已部署应用',
   // docker-mgmt（22+1：app_site_linked 见上，双模块同码单行）
   app_created: '新建面板应用',
   app_deleted: '删除面板应用',
@@ -724,21 +956,40 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   container_terminal_closed: '关闭容器终端',
   container_terminal_opened: '打开容器终端',
   container_unpaused: '取消暂停容器',
+  image_built: '构建镜像', // v0.8.1 B5 补登（api-account-auth.md v2.12 §3.4，237→246）
   image_deleted: '删除镜像',
   image_pulled: '拉取镜像',
   network_created: '新建容器网络',
   network_deleted: '删除容器网络',
   volume_created: '新建数据卷',
   volume_deleted: '删除数据卷',
-  // firewall（8）
+  // firewall（20：v1.2 防火墙增强 +12，api-account-auth.md v2.12 221→237）
   firewall_address_rule_created: '添加名单条目',
   firewall_address_rule_deleted: '删除名单条目',
+  firewall_app_rule_created: '添加应用配置规则',
+  firewall_app_rule_deleted: '删除应用配置规则',
+  firewall_forward_rule_created: '添加端口转发规则',
+  firewall_forward_rule_deleted: '删除端口转发规则',
+  firewall_geo_rule_created: '添加地区封禁',
+  firewall_geo_rule_deleted: '删除地区封禁',
+  firewall_icmp_rule_created: '添加 ICMP 阻断',
+  firewall_icmp_rule_deleted: '删除 ICMP 阻断',
+  firewall_masquerade_disabled: '关闭地址伪装',
+  firewall_masquerade_enabled: '开启地址伪装',
+  firewall_outbound_rule_created: '添加出站规则',
+  firewall_outbound_rule_deleted: '删除出站规则',
   firewall_rule_created: '添加端口规则',
   firewall_rule_deleted: '删除端口规则',
   firewall_service_rule_created: '添加服务规则',
   firewall_service_rule_deleted: '删除服务规则',
   firewall_zone_default_changed: '切换默认区域',
-  firewall_zone_interface_changed: '调整网卡所属区域'
+  firewall_zone_interface_changed: '调整网卡所属区域',
+  // k8s-mgmt（5；v0.8.1 B5 补登，api-account-auth.md v2.12 §3.4，237→246）
+  k8s_config_clear: '清除 Kubernetes 配置',
+  k8s_config_save: '保存 Kubernetes 配置',
+  k8s_pod_delete: '删除 Pod',
+  k8s_restart: '重启工作负载',
+  k8s_scale: '调整副本数'
 })
 
 export const AUDIT_ACTION_CODES: readonly string[] = Object.keys(AUDIT_ACTION_TEXT)
@@ -819,15 +1070,17 @@ export const PACKAGE_MANAGER_FAMILY: Record<PackageManagerFamily, DictItem> = lo
   yum: { label: 'yum', tag: 'success' }
 })
 
-/** package_manager（v1.9 入池）：npm / bun / pnpm / pip / distro——「包与扩展」页签的包管理器
- *  通道；distro 显示名「系统包管理器」，实际族（apt/dnf/yum）另取环境列表 channel.family */
-export type PackageManager = 'npm' | 'bun' | 'pnpm' | 'pip' | 'distro'
+/** package_manager（v1.9 入池；v1.12 扩六值 +pecl）：npm / bun / pnpm / pip / distro / pecl——
+ *  「包与扩展」页签的包管理器通道；distro 显示名「系统包管理器」，实际族（apt/dnf/yum）另取
+ *  环境列表 channel.family；pecl 显示名「PECL 扩展」（仅 php_fpm，Debian/Ubuntu） */
+export type PackageManager = 'npm' | 'bun' | 'pnpm' | 'pip' | 'distro' | 'pecl'
 export const PACKAGE_MANAGER: Record<PackageManager, DictItem> = localized({
   npm: { label: 'npm', tag: 'default' },
   bun: { label: 'bun', tag: 'default' },
   pnpm: { label: 'pnpm', tag: 'default' },
   pip: { label: 'pip', tag: 'default' },
-  distro: { label: '系统包管理器', tag: 'default' }
+  distro: { label: '系统包管理器', tag: 'default' },
+  pecl: { label: 'PECL 扩展', tag: 'default' }
 })
 
 /** 包任务的动作显示名（取值域复用 env_task_action，不另立枚举——v1.9）：
@@ -920,6 +1173,22 @@ export const DEPLOY_APP_STATUS: Record<DeployAppStatus, DictItem> = localized({
   stopped: { label: '已停止', tag: 'default' },
   missing: { label: '已丢失', tag: 'error' },
   unavailable: { label: '不可用', tag: 'default' }
+})
+
+/** deploy_template_source（api-app-mgmt.md v1.8 入池；PageSpec v1.6 第 3 节）：
+ *  模板卡片 / 行「来源」Tag——内置 green / 自定义 blue。 */
+export type DeployTemplateSource = 'builtin' | 'custom'
+export const DEPLOY_TEMPLATE_SOURCE: Record<DeployTemplateSource, DictItem> = localized({
+  builtin: { label: '内置', tag: 'success' },
+  custom: { label: '自定义', tag: 'info' }
+})
+
+/** deploy_app_task_action（api-app-mgmt.md v1.8 入池；PageSpec v1.6 第 3 节）：
+ *  已部署应用变更任务动作（升级 / 备份）。 */
+export type DeployAppTaskAction = 'upgrade' | 'backup'
+export const DEPLOY_APP_TASK_ACTION: Record<DeployAppTaskAction, DictItem> = localized({
+  upgrade: { label: '升级', tag: 'info' },
+  backup: { label: '备份', tag: 'default' }
 })
 
 /** app_health_status（v0.7 C6，api-app-mgmt v1.6 D-19/D-20，与池/api/前端三方 S8 同值）：

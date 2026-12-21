@@ -22,8 +22,10 @@ declare module 'vue-router' {
     guestOnly?: boolean
     /** 需要有效会话 */
     requiresAuth?: boolean
-    /** 允许的角色（缺省=登录即可，admin+readonly） */
+    /** 允许的角色（缺省=登录即可，admin+readonly；v2.12 起业务路由改以 permission 判定） */
     roles?: PanelRole[]
+    /** 需要的权限键（v2.12 角色与权限管理：authStore.can(permission) 判定，越界 → /403） */
+    permission?: string
     /**
      * 数据库治理页引擎守卫（database-mgmt PageSpec 第 7 节）：以 dbStore 档案校验——
      * 'mysql'=engine∈mysql/mariadb（mariadb 同 mysql 路由）；'redis'=engine=redis；
@@ -136,6 +138,13 @@ const router = createRouter({
           meta: { title: '回收站' }
         },
         {
+          // v1.4（v0.8.1 B3）：磁盘配额页（config 类型；两角色可看，admin 可写）
+          path: 'files/quota',
+          name: 'file-quota',
+          component: () => import('@/views/file-manager/quota/index.vue'),
+          meta: { title: '磁盘配额' }
+        },
+        {
           path: 'files/edit',
           name: 'file-edit',
           component: () => import('@/views/file-manager/edit/index.vue'),
@@ -155,13 +164,21 @@ const router = createRouter({
           path: 'sites/:siteId/source',
           name: 'site-source',
           component: () => import('@/views/site-mgmt/source/index.vue'),
-          meta: { title: '源码编辑', roles: ['admin'] }
+          meta: { title: '源码编辑', permission: 'site.manage' }
         },
         {
           path: 'certificates',
           name: 'cert-list',
           component: () => import('@/views/site-mgmt/certificates/index.vue'),
           meta: { title: 'SSL 证书' }
+        },
+        // v1.10 角色管理（PageSpec account-auth 4.4/第 7 节）：仅保留权限 account.role.manage
+        // （内置 admin）；菜单由服务端按权限过滤下发，路由守卫按 can() 判定 → 403 边界页
+        {
+          path: 'roles',
+          name: 'role-list',
+          component: () => import('@/views/account-auth/role-list/index.vue'),
+          meta: { title: '角色管理', permission: 'account.role.manage' }
         },
         // ---- database-mgmt（PageSpec 第 7 节：/databases 两角色同路由组件内子集渲染；
         // 治理页二级路由不占菜单位，engineGuard 以 dbStore 档案校验——mariadb 走 mysql 路由）----
@@ -243,7 +260,7 @@ const router = createRouter({
           path: 'terminal',
           name: 'terminal',
           component: () => import('@/views/terminal/index.vue'),
-          meta: { title: 'Web 终端', roles: ['admin'] }
+          meta: { title: 'Web 终端', permission: 'terminal.use' }
         },
         // ---- docker-mgmt（PageSpec 第 7 节：requiresAuth 继承布局路由；admin+readonly 同路由，
         // 组件内按角色渲染子集——readonly 五 Tab 操作列整列不渲染+无拉取按钮（13 写负空间，ADR-018）；
@@ -370,7 +387,13 @@ router.beforeEach(async (to) => {
     }
   }
 
-  // 4. roles 校验（越界 → 403 边界原因页，ADR-018；本模块页面均 admin+readonly，无受限路由）
+  // 4. 权限 / roles 校验（越界 → 403 边界原因页，ADR-018；v2.12 起以 can(permission) 为准，
+  //    roles 保留兼容旧声明；内置 admin / readonly 判定结果与现状逐项一致）
+  if (to.meta.permission !== undefined && auth.currentUser !== null) {
+    if (!auth.can(to.meta.permission)) {
+      return { path: '/403', replace: true }
+    }
+  }
   if (to.meta.roles !== undefined && auth.currentUser !== null) {
     if (!to.meta.roles.includes(auth.currentUser.role)) {
       return { path: '/403', replace: true }

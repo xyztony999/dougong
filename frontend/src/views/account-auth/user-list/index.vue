@@ -28,10 +28,15 @@ const columns = computed<DataTableColumns<UserListItem>>(() => {
     { title: t('序号'), key: 'index', width: 60, render: (_row, index) => index + 1 },
     { title: t('用户名'), key: 'username', width: 180, ellipsis: { tooltip: true } },
     {
+      // v1.10：角色列显示 roleName（内置角色中文名 / 自定义角色名称；name 为空回退 role code）
       title: t('角色'),
-      key: 'role',
-      width: 100,
-      render: (row) => dictItem(PANEL_ROLE, row.role).label
+      key: 'roleName',
+      width: 140,
+      ellipsis: { tooltip: true },
+      render: (row) =>
+        row.roleName !== undefined && row.roleName !== ''
+          ? row.roleName
+          : dictItem(PANEL_ROLE, row.role).label
     },
     {
       title: t('状态'),
@@ -54,7 +59,7 @@ const columns = computed<DataTableColumns<UserListItem>>(() => {
     { title: t('锁定至'), key: 'lockedUntil', width: 180, render: (row) => formatDateTime(row.lockedUntil) },
     { title: t('创建时间'), key: 'createdAt', width: 180, render: (row) => formatDateTime(row.createdAt) }
   ]
-  if (authStore.isAdmin) {
+  if (authStore.can('account.user.manage')) {
     base.push({
       title: t('操作'),
       key: 'actions',
@@ -124,7 +129,7 @@ onMounted(() => {
     <n-card :title="t('用户管理')">
       <template #header-extra>
         <!-- 工具栏：新增用户（admin only；readonly 无工具栏） -->
-        <n-button v-if="authStore.isAdmin" type="primary" @click="showCreate = true">
+        <n-button v-if="authStore.can('account.user.manage')" type="primary" @click="showCreate = true">
           {{ t('新增用户') }}
         </n-button>
       </template>

@@ -39,6 +39,19 @@ export interface EnvItem {
   serviceEnabled: boolean | null
   unitName: string
   runningTaskId: number | null
+  /** v1.11 PHP 多版本（仅 php_fpm 条目；其余环境为 null/空数组）：已装版本升序 */
+  phpVersions?: string[] | null
+  /** v1.11 默认版本（已装最高；仅 php_fpm） */
+  defaultPhpVersion?: string | null
+  /** v1.11 是否支持并存（仅 php_fpm） */
+  multiVersionSupported?: boolean | null
+}
+
+/** v1.11 按版本寻址的版本引用（profile.phpVersions[]；installed / default 标记） */
+export interface EnvPhpVersionRef {
+  version: string
+  installed: boolean
+  default: boolean
 }
 
 /** GET /env/env/list 响应 data */
@@ -68,6 +81,8 @@ export interface EnvTaskItem {
   /** 引导结果（v1.2 安装后配置就绪，D-18）：null=无引导步骤；与 status 独立。 */
   bootstrapStatus: BootstrapStatus | null
   bootstrapNote: string | null
+  /** v1.11 PHP 版本任务的目标版本；环境级任务 null */
+  targetVersion: string | null
 }
 
 /** GET /env/task/list 响应 data */
@@ -123,6 +138,14 @@ export interface EnvProfileData {
   /** v1.9：该环境是否提供「包与扩展」页签（Linux 且 envType ∈ {php_fpm, python, node}；
    *  非 Linux（如 Windows 开发机）为 false，页签不渲染） */
   packageSupported: boolean
+  /** v1.11：实际解析到的 PHP 版本（仅 php_fpm；其余 null） */
+  phpVersion: string | null
+  /** v1.11：版本引用清单（已装 / 默认标记；仅 php_fpm） */
+  phpVersions: EnvPhpVersionRef[]
+  /** v1.11：默认版本（已装最高；仅 php_fpm） */
+  defaultPhpVersion: string | null
+  /** v1.11：是否支持多版本并存（仅 php_fpm；其余环境为 null） */
+  multiVersionSupported: boolean | null
   generatedAt: string
 }
 
@@ -144,18 +167,22 @@ export interface EnvApplyResult {
   unit: string | null
 }
 
-/** POST /env/env/save-config-file 响应 data（v1.7 +apply） */
+/** POST /env/env/save-config-file 响应 data（v1.7 +apply；v1.12 +historyRecorded） */
 export interface EnvSaveConfigFileData {
   fileId: string
   path: string
   apply: EnvApplyResult
+  /** v1.12：保存成功后配置历史快照是否留存（false=未留存，不影响已保存的配置，D-40） */
+  historyRecorded: boolean
 }
 
-/** POST /env/env/save-settings 响应 data（v1.7 +apply） */
+/** POST /env/env/save-settings 响应 data（v1.7 +apply；v1.12 +historyRecorded） */
 export interface EnvSaveSettingsData {
   envType: EnvType
   keys: string[]
   apply: EnvApplyResult
+  /** v1.12：保存成功后配置历史快照是否留存（false=未留存，不影响已保存的配置，D-40） */
+  historyRecorded: boolean
 }
 
 /** GET /env/env/versions 列表项（v1.8 +relation：服务端按版本比较给出，前端不自行推导） */
@@ -293,5 +320,138 @@ export function contentByteLength(content: string): number {
   return new TextEncoder().encode(content).length
 }
 
+/** ---- v1.11 PHP 多版本并存（D-33~D-36） ---- */
+
+/** PHP 版本行的安装阻断原因（installBlock 编译期取值，不入字典） */
+export type PhpVersionInstallBlock =
+  | 'installed'
+  | 'out_of_track'
+  | 'unsupported_distro'
+  | 'unsupported_version'
+  | null
+
+/** GET /env/php/versions 版本行 */
+export interface EnvPhpVersionItem {
+  version: string
+  installed: boolean | null
+  inTrack: boolean
+  installable: boolean
+  installBlock: PhpVersionInstallBlock
+  serviceRunning: boolean | null
+  serviceEnabled: boolean | null
+  isDefault: boolean
+  /** 是否仍被站点使用（读取失败 null——不虚构） */
+  inUseBySites: boolean | null
+  runningTaskId: number | null
+}
+
+/** GET /env/php/versions 响应 data */
+export interface EnvPhpVersionsData {
+  supported: boolean
+  supportedReason: 'unsupported_distro' | 'channel_unavailable' | string | null
+  channel: EnvChannel
+  defaultVersion: string | null
+  tracks: string[]
+  versions: EnvPhpVersionItem[]
+  generatedAt: string
+}
+
+/** POST /env/php/install 响应 data（action 按实况判定：未装=install / 已装=upgrade） */
+export interface EnvPhpInstallResult {
+  taskId: number
+  phpVersion: string
+  action: 'install' | 'upgrade'
+}
+
+/** POST /env/php/uninstall 响应 data */
+export interface EnvPhpUninstallResult {
+  taskId: number
+  phpVersion: string
+  action: 'uninstall'
+}
+
 /** DnsProvider 再导出（凭证管理在 site-mgmt 域；此处避免循环引用时直用 enums） */
 export type { DnsProvider }
+
+
+/** ---- v1.12 包管理增强与配置历史回看（D-37~D-40） ---- */
+
+/** GET /env/package/upgrade-check 逐包结论（三态：true 有新版本 / false 已是最新 / null 无法判断） */
+export interface EnvPackageUpdateItem {
+  packageName: string
+  current: string
+  latest: string | null
+  upgradeAvailable: boolean | null
+  /** 无法判断时的原因说明（可读文案） */
+  note: string | null
+}
+
+/** GET /env/package/upgrade-check 响应 data（用户主动查询；不缓存不入库） */
+export interface EnvPackageUpgradeCheckData {
+  envType: EnvType
+  manager: PackageManager
+  phpVersion: string | null
+  checkedAt: string
+  /** true=仅 distro 通道（基于本机包索引）；联网通道为 false */
+  indexBased: boolean
+  items: EnvPackageUpdateItem[]
+  note: string | null
+  generatedAt: string
+}
+
+/** 依赖树节点（root 与 dependencies 同构；depth 由服务端给出） */
+export interface EnvPackageTreeNode {
+  name: string
+  version: string
+  depth: number
+  dependencies: EnvPackageTreeNode[]
+}
+
+/** GET /env/package/tree 响应 data（truncated/note 如实降级） */
+export interface EnvPackageTreeData {
+  envType: EnvType
+  manager: PackageManager
+  phpVersion: string | null
+  root: EnvPackageTreeNode
+  truncated: boolean
+  note: string | null
+  generatedAt: string
+}
+
+/** GET /env/config-history/list 单版本元数据（不含 content） */
+export interface EnvConfigHistoryItem {
+  id: number
+  savedAt: string
+  savedBy: string
+  /** 快照来源（编译期取值，不入字典） */
+  source: 'config_file' | 'settings'
+  sizeBytes: number
+  sha256: string
+}
+
+/** GET /env/config-history/list 响应 data（时间倒序，最多 20 条） */
+export interface EnvConfigHistoryListData {
+  envType: EnvType
+  fileId: string
+  phpVersion: string | null
+  items: EnvConfigHistoryItem[]
+  total: number
+  generatedAt: string
+}
+
+/** GET /env/config-history/content 响应 data（只读全文 ≤1 MB） */
+export interface EnvConfigHistoryContentData {
+  historyId: number
+  savedAt: string
+  savedBy: string
+  source: 'config_file' | 'settings'
+  sizeBytes: number
+  sha256: string
+  content: string
+}
+
+/** 批量安装 / 批量升级单次包数上限（api v1.12 编译期常量 PACKAGE_BATCH_MAX=20） */
+export const PACKAGE_BATCH_MAX = 20
+
+/** 配置历史保留份数（api v1.12 编译期常量 CONFIG_HISTORY_KEEP=20） */
+export const CONFIG_HISTORY_KEEP = 20

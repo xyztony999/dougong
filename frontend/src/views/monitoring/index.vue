@@ -8,6 +8,8 @@ import AlertRulesModal from './components/AlertRulesModal.vue'
 import ComputeCard from './components/ComputeCard.vue'
 import LayoutCustomizer from './components/LayoutCustomizer.vue'
 import NoteCard from './components/NoteCard.vue'
+import NotifyChannelDrawer from './components/NotifyChannelDrawer.vue'
+import NotifyLogDrawer from './components/NotifyLogDrawer.vue'
 import ProcessesCard from './components/ProcessesCard.vue'
 import ResourceBar from './components/ResourceBar.vue'
 import ShortcutCard from './components/ShortcutCard.vue'
@@ -23,10 +25,15 @@ import SystemInfoCard from './components/SystemInfoCard.vue'
  * （store 内集中管理，document.hidden 暂停、恢复可见立即拉取；onUnmounted 清全部）。
  * v0.8：页头打开告警规则；有当前告警时顶部提示。告警 5 秒拉一次，页面隐藏时暂停。
  * 结束进程的按钮在 TOP 进程卡里，只读账号不显示。
+ * v0.8.1（v1.5）：页头 +「通知渠道」「发送记录」两个文字按钮（两角色可见，readonly 打开为只读视角），
+ * 各自打开独立 Drawer；告警规则弹层与告警横幅沿 v0.8.0 实现（补登项，完整对齐归 B5）。
  */
 const store = useMonitorStore()
 const customizing = ref(false)
 const rulesOpen = ref(false)
+const channelsOpen = ref(false)
+const logsOpen = ref(false)
+const logDrawer = ref<InstanceType<typeof NotifyLogDrawer> | null>(null)
 const alertState = ref<AlertsData>({ active: [], events: [] })
 const activeAlerts = computed(() => alertState.value.active ?? [])
 let alertTimer: ReturnType<typeof setInterval> | null = null
@@ -86,6 +93,8 @@ const hiddenModules = computed<Set<string>>(() => {
           </n-tag>
         </div>
         <n-button size="small" quaternary @click="rulesOpen = true">{{ t('告警规则') }}</n-button>
+        <n-button size="small" quaternary @click="channelsOpen = true">{{ t('通知渠道') }}</n-button>
+        <n-button size="small" quaternary @click="logsOpen = true">{{ t('发送记录') }}</n-button>
         <n-button size="small" quaternary @click="customizing = true">{{ t('自定义') }}</n-button>
       </div>
     </div>
@@ -132,6 +141,10 @@ const hiddenModules = computed<Set<string>>(() => {
       :events="alertState.events ?? []"
       @changed="refreshAlerts"
     />
+    <!-- v1.5：通知渠道（增删改 / 启停 / 发送测试——admin）与发送记录（只读台账）两个独立 Drawer；
+         发送测试后重拉发送记录（Drawer 未打开时 reload 不发请求） -->
+    <NotifyChannelDrawer v-model:show="channelsOpen" @tested="logDrawer?.reload()" />
+    <NotifyLogDrawer ref="logDrawer" v-model:show="logsOpen" />
   </div>
 </template>
 

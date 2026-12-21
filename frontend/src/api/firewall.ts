@@ -1,12 +1,42 @@
 /**
- * firewall api 层 —— 14 Action 与 api-firewall.md 4.1.4 一一对应（S7，无虚构接口）。
- * 读 6 GET（admin+readonly，ADR-018 全可看）；写 8 POST（admin 专属 + CSRF——
+ * firewall api 层 —— 31 Action 与 api-firewall.md v1.2 一一对应（S7，无虚构接口）。
+ * 读 12 GET（admin+readonly，ADR-018 全可看）；写 19 POST（admin 专属 + CSRF——
  * http.ts 统一注入 X-CSRF-Token）。函数名 = PageSpec 第 2 节 Action 名。
  * v1.1 新增 9 Action：服务规则（仅 firewalld 能力面 FW_013）/ IP 黑白名单（双后端）/
  * 区域（仅 firewalld）；涉险写请求经 FW_005 两段式——confirmDanger 由前端危险确认 Modal 追加。
+ * v1.2 新增 17 Action：端口转发×3 / 地址伪装×2 / ICMP 阻断×3 / 出站规则×3 / 地区封禁×3 /
+ * 应用配置规则×3；高风险动作经 FW_016 二次确认，确认标记 confirmDanger 与 FW_005 共用。
  */
 import type {
   FirewallAddressRuleCreateReq,
+  FirewallAppRuleCreateReq,
+  FirewallAppRuleCreateResult,
+  FirewallAppRuleDeleteReq,
+  FirewallAppRuleDeleteResult,
+  FirewallAppRuleListData,
+  FirewallForwardRuleCreateReq,
+  FirewallForwardRuleCreateResult,
+  FirewallForwardRuleDeleteReq,
+  FirewallForwardRuleDeleteResult,
+  FirewallForwardRuleListData,
+  FirewallGeoRuleCreateReq,
+  FirewallGeoRuleCreateResult,
+  FirewallGeoRuleDeleteReq,
+  FirewallGeoRuleDeleteResult,
+  FirewallGeoRuleListData,
+  FirewallIcmpRuleCreateReq,
+  FirewallIcmpRuleCreateResult,
+  FirewallIcmpRuleDeleteReq,
+  FirewallIcmpRuleDeleteResult,
+  FirewallIcmpRuleListData,
+  FirewallMasqueradeSetReq,
+  FirewallMasqueradeSetResult,
+  FirewallMasqueradeStatusData,
+  FirewallOutboundRuleCreateReq,
+  FirewallOutboundRuleCreateResult,
+  FirewallOutboundRuleDeleteReq,
+  FirewallOutboundRuleDeleteResult,
+  FirewallOutboundRuleListData,
   FirewallAddressRuleCreateResult,
   FirewallAddressRuleDeleteReq,
   FirewallAddressRuleDeleteResult,
@@ -152,6 +182,130 @@ export function zoneBindInterface(
   req: FirewallZoneBindInterfaceReq
 ): Promise<FirewallZoneBindInterfaceResult> {
   return request<FirewallZoneBindInterfaceResult>('/firewall/zone/bind-interface', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** ---- v1.2 端口转发（仅 firewalld，否则 FW_013） ---- */
+
+export function forwardRuleList(): Promise<FirewallForwardRuleListData> {
+  return request<FirewallForwardRuleListData>('/firewall/forward-rule/list')
+}
+
+/** forwardRuleCreate：添加端口转发（FW_005 端口维度 / FW_016 高风险确认：首次不带 confirmDanger） */
+export function forwardRuleCreate(
+  req: FirewallForwardRuleCreateReq
+): Promise<FirewallForwardRuleCreateResult> {
+  return request<FirewallForwardRuleCreateResult>('/firewall/forward-rule/create', {
+    method: 'POST',
+    body: req
+  })
+}
+
+export function forwardRuleDelete(
+  req: FirewallForwardRuleDeleteReq
+): Promise<FirewallForwardRuleDeleteResult> {
+  return request<FirewallForwardRuleDeleteResult>('/firewall/forward-rule/delete', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** ---- v1.2 地址伪装（仅 firewalld） ---- */
+
+export function masqueradeStatus(): Promise<FirewallMasqueradeStatusData> {
+  return request<FirewallMasqueradeStatusData>('/firewall/masquerade/status')
+}
+
+/** masqueradeSet：开启/关闭地址伪装（已为目标态 changed:false 不要求确认；变更需 FW_016 确认） */
+export function masqueradeSet(req: FirewallMasqueradeSetReq): Promise<FirewallMasqueradeSetResult> {
+  return request<FirewallMasqueradeSetResult>('/firewall/masquerade/set', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** ---- v1.2 ICMP 阻断（仅 firewalld） ---- */
+
+export function icmpRuleList(): Promise<FirewallIcmpRuleListData> {
+  return request<FirewallIcmpRuleListData>('/firewall/icmp-rule/list')
+}
+
+export function icmpRuleCreate(req: FirewallIcmpRuleCreateReq): Promise<FirewallIcmpRuleCreateResult> {
+  return request<FirewallIcmpRuleCreateResult>('/firewall/icmp-rule/create', {
+    method: 'POST',
+    body: req
+  })
+}
+
+export function icmpRuleDelete(req: FirewallIcmpRuleDeleteReq): Promise<FirewallIcmpRuleDeleteResult> {
+  return request<FirewallIcmpRuleDeleteResult>('/firewall/icmp-rule/delete', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** ---- v1.2 出站规则（ufw / firewalld） ---- */
+
+export function outboundRuleList(): Promise<FirewallOutboundRuleListData> {
+  return request<FirewallOutboundRuleListData>('/firewall/outbound-rule/list')
+}
+
+export function outboundRuleCreate(
+  req: FirewallOutboundRuleCreateReq
+): Promise<FirewallOutboundRuleCreateResult> {
+  return request<FirewallOutboundRuleCreateResult>('/firewall/outbound-rule/create', {
+    method: 'POST',
+    body: req
+  })
+}
+
+export function outboundRuleDelete(
+  req: FirewallOutboundRuleDeleteReq
+): Promise<FirewallOutboundRuleDeleteResult> {
+  return request<FirewallOutboundRuleDeleteResult>('/firewall/outbound-rule/delete', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** ---- v1.2 地区封禁（仅 firewalld；联网拉取国家地址段=R-09 用户主动例外） ---- */
+
+export function geoRuleList(): Promise<FirewallGeoRuleListData> {
+  return request<FirewallGeoRuleListData>('/firewall/geo-rule/list')
+}
+
+/** geoRuleCreate：添加地区封禁（FW_005 来源维度 / FW_016 高风险确认；FW_018 拉取失败） */
+export function geoRuleCreate(req: FirewallGeoRuleCreateReq): Promise<FirewallGeoRuleCreateResult> {
+  return request<FirewallGeoRuleCreateResult>('/firewall/geo-rule/create', {
+    method: 'POST',
+    body: req
+  })
+}
+
+export function geoRuleDelete(req: FirewallGeoRuleDeleteReq): Promise<FirewallGeoRuleDeleteResult> {
+  return request<FirewallGeoRuleDeleteResult>('/firewall/geo-rule/delete', {
+    method: 'POST',
+    body: req
+  })
+}
+
+/** ---- v1.2 ufw 应用配置规则（仅 ufw，否则 FW_013） ---- */
+
+export function appRuleList(): Promise<FirewallAppRuleListData> {
+  return request<FirewallAppRuleListData>('/firewall/app-rule/list')
+}
+
+export function appRuleCreate(req: FirewallAppRuleCreateReq): Promise<FirewallAppRuleCreateResult> {
+  return request<FirewallAppRuleCreateResult>('/firewall/app-rule/create', {
+    method: 'POST',
+    body: req
+  })
+}
+
+export function appRuleDelete(req: FirewallAppRuleDeleteReq): Promise<FirewallAppRuleDeleteResult> {
+  return request<FirewallAppRuleDeleteResult>('/firewall/app-rule/delete', {
     method: 'POST',
     body: req
   })
