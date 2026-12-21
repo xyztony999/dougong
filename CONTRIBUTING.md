@@ -169,7 +169,7 @@ fix(site-mgmt): skip db-tools landing block when scanning certificates
 发版的规则、版本号方案和打 tag 前的检查清单都在 [docs/RELEASING.md](docs/RELEASING.md)，以那份文档为准，这里不重复。只补充和发布流水线本身有关的三点：
 
 - `release.yml` 的步骤是：构建前端并内嵌 → 构建 linux amd64/arm64 两个二进制并打入版本号 → 打包并生成 `sha256sums.txt` → **Sigstore 无密钥签名并当场校验** → 创建 GitHub Release。签名这一步不过，Release 不会发出去；`CHANGELOG.md` 里没有对应 tag 的小节，同样拒发。
-- 签名用的是 GitHub OIDC 身份，仓库里不保存任何私钥；用户校验的方法见 README 的「校验发布包」。校验命令里的身份和颁发方两个取值定义在 `release.yml` 顶部的环境变量里，改了那里要同步改 README。
+- 签名用的是 GitHub OIDC 身份，仓库里不保存任何私钥；用户校验的方法见 [SECURITY.md](SECURITY.md) 的「发布签名校验」。校验命令里的身份和颁发方两个取值定义在 `release.yml` 顶部的环境变量里，改了那里要同步改 `SECURITY.md`、`README.md`、`install.sh` 与 `backend/internal/service/panel/updatetypes.go`。
 - 想在真正打 tag 之前确认签名链路是通的，在 Actions 页面手动运行 **Signing rehearsal** 工作流：它用同一个签名步骤签一个临时文件，不会发出 Release。
 
 ## 报告问题

@@ -11,6 +11,7 @@
 #   DOUGONG_LANG=en bash install.sh            # 非交互指定语言（zh|en；交互终端会询问）
 #   DOUGONG_MIRROR=https://ghproxy.com sudo -E bash install.sh      # 国内加速前缀（三源统一）
 #   DOUGONG_VERSION=v0.1.2 DOUGONG_MIRROR=... sudo -E bash install.sh  # 指定版本（跳过 API 查询）
+#   DOUGONG_SKIP_SIGSTORE=1 bash install.sh  # 显式跳过 Sigstore 签名校验（仍校验 sha256；无 cosign 时的逃生口）
 #
 # 重复执行 = 升级：替换二进制并重启服务；配置与数据目录（/var/lib/dougong）不动。
 # Re-running = upgrade: binary replaced & service restarted; config and the
@@ -47,6 +48,14 @@ fi
 # 短超时+有限重试：直连被 RST 时快速失败给出指引，而非挂死几分钟。
 # Short timeout + bounded retries: fail fast with guidance instead of hanging.
 CURL_OPTS="--connect-timeout 8 --retry 2 --retry-delay 2"
+
+# ── Sigstore 发布签名 / Release signature ───────────────────────────────────
+# 身份与颁发方以 .github/workflows/release.yml 顶部 env 为准（与面板在线更新
+# internal/service/panel/updatetypes.go 的 sigstoreGitHubIssuer / sigstoreIdentityFmt
+# 逐字一致）；改了这里要同步改两处与 SECURITY.md。
+SIGSTORE_ISSUER="https://token.actions.githubusercontent.com"
+PACKAGE="dougong-linux-amd64.tar.gz"
+BUNDLE="$PACKAGE.sigstore.json"
 
 # ── 0) 语言选择 / Language selection ────────────────────────────────────────
 # 优先级：DOUGONG_LANG 环境变量 > 交互询问（经 /dev/tty——curl|bash 的 stdin 是
@@ -88,8 +97,24 @@ command -v systemctl >/dev/null 2>&1 || {
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 if [ "${1:-}" != "" ]; then
   msg ">> 使用本地二进制：$1" ">> Using local binary: $1"
+  msg "提示：本地二进制模式不做 sha256 / Sigstore 校验（文件由你提供，请自行确认来源）。" \
+      "Note: local binary mode performs no sha256 / Sigstore verification (you supplied the file; trust it yourself)."
   cp "$1" "$TMP/dougong"
 else
+  # 签名校验策略：默认 fail-closed；仅 DOUGONG_SKIP_SIGSTORE 严格等于 1 时跳过（sha256 始终校验）。
+  # Signature policy: fail-closed by default; skipped only when DOUGONG_SKIP_SIGSTORE is exactly "1".
+  if [ "${DOUGONG_SKIP_SIGSTORE:-}" = "1" ]; then
+    msg "警告：已按 DOUGONG_SKIP_SIGSTORE=1 跳过 Sigstore 签名校验（仍会校验 sha256）。" \
+        "Warning: DOUGONG_SKIP_SIGSTORE=1 set — skipping Sigstore signature verification (sha256 is still checked)."
+  elif ! command -v cosign >/dev/null 2>&1; then
+    msg "错误：未找到 cosign，无法校验发布包的 Sigstore 签名。请安装 cosign（https://github.com/sigstore/cosign）后重试；如环境确无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+        "Error: cosign not found — cannot verify the release Sigstore signature. Install cosign (https://github.com/sigstore/cosign) and retry; if that is not possible here, set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
+    msg "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash" \
+        "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash"
+    msg "     DOUGONG_SKIP_SIGSTORE=1 sudo -E bash install.sh" \
+        "     DOUGONG_SKIP_SIGSTORE=1 sudo -E bash install.sh"
+    exit 1
+  fi
   # 网络失败指引（直连 RST / 镜像不支持 API 等场景的统一出口）。
   # Unified guidance for network failures (direct RST, mirror without API).
   net_fail_hint() {
@@ -119,8 +144,15 @@ else
     [ -n "$VER" ] || { net_fail_hint; exit 1; }
     msg ">> 最新版本：$VER" ">> Latest version: $VER"
   fi
-  msg ">> 下载 dougong-linux-amd64.tar.gz 与 sha256sums.txt …" ">> Downloading dougong-linux-amd64.tar.gz and sha256sums.txt..."
-  curl -fsSL $CURL_OPTS -o "$TMP/dougong-linux-amd64.tar.gz" "$GH_BASE/$REPO/releases/download/$VER/dougong-linux-amd64.tar.gz" || { net_fail_hint; exit 1; }
+  # 版本格式校验：拒绝空格、斜杠、空串及非 v 开头，防止异常值进入 URL 与签名身份。
+  # Validate the tag shape before it enters any URL or the signature identity.
+  if ! printf '%s' "$VER" | grep -Eq '^v[0-9][0-9A-Za-z._+-]*$'; then
+    msg "错误：版本号格式无效：$VER（应为形如 v0.8.0 的 Release tag）。" \
+        "Error: invalid version \"$VER\" (expected a release tag such as v0.8.0)."
+    exit 1
+  fi
+  msg ">> 下载 $PACKAGE 与 sha256sums.txt …" ">> Downloading $PACKAGE and sha256sums.txt..."
+  curl -fsSL $CURL_OPTS -o "$TMP/$PACKAGE" "$GH_BASE/$REPO/releases/download/$VER/$PACKAGE" || { net_fail_hint; exit 1; }
   curl -fsSL $CURL_OPTS -o "$TMP/sha256sums.txt" "$GH_BASE/$REPO/releases/download/$VER/sha256sums.txt" || { net_fail_hint; exit 1; }
   msg ">> sha256 校验：" ">> sha256 verification:"
   # 包名与 sha256sums.txt 完全一致才能命中；--ignore-missing 跳过未下载的
@@ -128,8 +160,33 @@ else
   # The tarball is saved under its release name so the amd64 entry actually
   # verifies; --ignore-missing skips the (not downloaded) arm64 entry — at
   # least one file MUST verify or the install aborts.
-  (cd "$TMP" && sha256sum -c sha256sums.txt --ignore-missing)
-  tar -xzf "$TMP/dougong-linux-amd64.tar.gz" -C "$TMP"
+  (cd "$TMP" && sha256sum -c sha256sums.txt --ignore-missing) || {
+    msg "错误：sha256 校验失败，已中止安装（二进制未替换）。请确认下载源/镜像完整。" \
+        "Error: sha256 verification failed — install aborted (binary not replaced). Check the download source/mirror."
+    exit 1
+  }
+  # Sigstore 签名校验（仅未显式跳过时；在解包与替换二进制之前，失败不落地）。
+  # Sigstore verification (unless explicitly skipped) — runs before unpack/install.
+  if [ "${DOUGONG_SKIP_SIGSTORE:-}" != "1" ]; then
+    msg ">> 下载签名包：$BUNDLE …" ">> Downloading signature bundle: $BUNDLE..."
+    if ! curl -fsSL $CURL_OPTS -o "$TMP/$BUNDLE" "$GH_BASE/$REPO/releases/download/$VER/$BUNDLE"; then
+      msg "错误：下载签名包失败（$BUNDLE）。该版本可能早于签名引入（v0.7.0 起提供签名包），或镜像未同步签名包。请检查版本与镜像；若确需安装无签名旧版，请显式设置 DOUGONG_SKIP_SIGSTORE=1 重试（sha256 仍会校验）。" \
+          "Error: failed to download signature bundle ($BUNDLE). This release may predate signing (bundles are provided from v0.7.0), or the mirror lacks the bundle. Check the version and mirror; to install an unsigned older release intentionally, set DOUGONG_SKIP_SIGSTORE=1 explicitly (sha256 is still checked)."
+      exit 1
+    fi
+    SIGSTORE_IDENTITY="https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$VER"
+    msg ">> Sigstore 签名校验：" ">> Sigstore signature verification:"
+    if ! cosign verify-blob "$TMP/$PACKAGE" \
+        --bundle "$TMP/$BUNDLE" \
+        --certificate-identity "$SIGSTORE_IDENTITY" \
+        --certificate-oidc-issuer "$SIGSTORE_ISSUER"; then
+      msg "错误：Sigstore 签名校验失败，已中止安装（二进制未替换）。请确认版本号与下载源正确，并检查能否访问 Sigstore 信任根（首次校验需联网）；cosign 版本过旧时请升级后重试。" \
+          "Error: Sigstore signature verification failed — install aborted (binary not replaced). Check the version and download source, and verify network access to the Sigstore trust root (needed on first verification); upgrade cosign if it is too old."
+      exit 1
+    fi
+    msg ">> Sigstore 签名校验通过。" ">> Sigstore signature verified."
+  fi
+  tar -xzf "$TMP/$PACKAGE" -C "$TMP"
   [ -f "$TMP/dougong-linux-amd64" ] || { msg "错误：包内无 dougong-linux-amd64" "Error: dougong-linux-amd64 missing from the archive"; exit 1; }
   mv "$TMP/dougong-linux-amd64" "$TMP/dougong"
 fi

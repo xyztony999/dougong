@@ -1,7 +1,7 @@
 name: Sigstore keyless sign & verify
 description: >-
-  用 GitHub OIDC 身份做 Sigstore 无密钥签名：给列出的每个文件签名，并立刻用 README 里
-  写给用户的同一条命令校验一遍。每个输入文件旁生成 <文件名>.sigstore.json。
+  用 GitHub OIDC 身份做 Sigstore 无密钥签名：给列出的每个文件签名，并立刻用 SECURITY.md
+  「发布签名校验」里写给用户的同一条命令校验一遍。每个输入文件旁生成 <文件名>.sigstore.json。
   调用方必须声明 permissions.id-token: write；校验不过即失败，没签上名的产物不会流出后续步骤。
 
 inputs:
@@ -44,7 +44,7 @@ runs:
           cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
           echo "::endgroup::"
           echo "::group::verify $f"
-          # 与 README「校验发布包」是同一条命令：身份与颁发方对不上就失败。
+          # 与 SECURITY.md「发布签名校验」是同一条命令：身份与颁发方对不上就失败。
           cosign verify-blob "$f" --bundle "$f.sigstore.json" \
             --certificate-identity "$SIGSTORE_IDENTITY" \
             --certificate-oidc-issuer "$SIGSTORE_ISSUER"
