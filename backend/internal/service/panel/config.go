@@ -147,6 +147,15 @@ func (s *Service) UpdateConfig(ctx context.Context, actor *authsvc.Identity, req
 			merged.UpdateCheck = v
 		}
 	}
+	// v3.8（D-P29）：在线更新开关（即时生效；与 update_check 相互独立）。
+	if req.OnlineUpdate != nil {
+		v := *req.OnlineUpdate
+		if v != cur.OnlineUpdate {
+			changes.OnlineUpdate = &v
+			deltas = append(deltas, fieldDelta{Field: "onlineUpdate", Before: cur.OnlineUpdate, After: v})
+			merged.OnlineUpdate = v
+		}
+	}
 	if req.Lang != nil {
 		v := strings.TrimSpace(*req.Lang)
 		if v == "" {

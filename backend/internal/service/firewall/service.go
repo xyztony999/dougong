@@ -33,6 +33,11 @@ type Service struct {
 	// trustedProxies 可信代理列表（v1.1 D-16 来源归因判定，与 D-P25 同源——
 	// main 装配注入配置值）。
 	trustedProxies []string
+	// v1.12 地区封禁（D-26）：CIDR 拉取源（HTTP 客户端注入面）、配置键
+	// firewall.geoip_base_url、面板数据目录（firewall-geo/{cc}.zone 缓存）。
+	geoSource  GeoCidrSource
+	geoBaseURL string
+	dataDir    string
 }
 
 // Option 是服务可选项（v1.1 装配注入；沿 dockermgmt With* 先例）。
@@ -48,11 +53,34 @@ func WithTrustedProxies(trusted []string) Option {
 	return func(s *Service) { s.trustedProxies = trusted }
 }
 
+// WithGeoCidrSource 注入国家 CIDR 列表拉取源（v1.12 D-26；测试替身/自定义源）。
+func WithGeoCidrSource(src GeoCidrSource) Option {
+	return func(s *Service) { s.geoSource = src }
+}
+
+// WithGeoIPBaseURL 注入配置键 firewall.geoip_base_url（默认公开 CIDR 列表基址）。
+func WithGeoIPBaseURL(baseURL string) Option {
+	return func(s *Service) {
+		if strings.TrimSpace(baseURL) != "" {
+			s.geoBaseURL = strings.TrimSpace(baseURL)
+		}
+	}
+}
+
+// WithDataDir 注入面板数据目录（firewall-geo/{cc}.zone 缓存落位）。
+func WithDataDir(dir string) Option {
+	return func(s *Service) { s.dataDir = dir }
+}
+
 // New 构造服务（panel 为涉险判定基准 A-W9；rec 为审计 OHS R-03）。
 func New(gw Gateway, listen ListenPortSource, panel PanelListenConfig, rec AuditRecorder, opts ...Option) *Service {
-	s := &Service{gw: gw, listen: listen, panel: panel, audit: rec, clock: time.Now}
+	s := &Service{gw: gw, listen: listen, panel: panel, audit: rec, clock: time.Now,
+		geoBaseURL: DefaultGeoIPBaseURL}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if s.geoSource == nil {
+		s.geoSource = &HTTPGeoCidrSource{BaseURL: s.geoBaseURL}
 	}
 	return s
 }

@@ -127,12 +127,21 @@ func (s *Service) createSession(ctx context.Context, tx *storeauth.TxStore, u st
 	if err := tx.Sessions().Create(ctx, sess); err != nil {
 		return nil, fmt.Errorf("auth: create session: %w", err)
 	}
+	prof, err := s.resolveUserProfile(ctx, tx.Roles(), u)
+	if err != nil {
+		return nil, err
+	}
+	perms := prof.Permissions
+	if perms == nil {
+		perms = []string{}
+	}
 	return &SessionIssued{
 		RawToken:  raw,
 		CsrfToken: csrf,
 		MaxAgeSec: int(s.policy.AbsoluteTimeout.Seconds()),
 		ExpiresAt: sess.ExpiresAt,
-		User:      UserBrief{ID: u.ID, Username: u.Username, Role: u.Role},
+		User: UserBrief{ID: u.ID, Username: u.Username, Role: prof.RoleCode,
+			RoleName: prof.RoleName, Permissions: perms},
 	}, nil
 }
 

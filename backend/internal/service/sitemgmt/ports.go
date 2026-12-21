@@ -7,8 +7,10 @@ import (
 	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/adapter/nginxx"
 	"github.com/dougong/dougong/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/internal/adapter/sysd"
 	"github.com/dougong/dougong/internal/service/audit"
 	authsvc "github.com/dougong/dougong/internal/service/auth"
+	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
 	"github.com/dougong/dougong/internal/service/fileman"
 )
 
@@ -56,9 +58,35 @@ type NginxGateway interface {
 // 入站登记与入站审计归提供方。
 type TrashIntake = fileman.TrashIntake
 
-// PhpFpmGateway 是 php-fpm pool 实况读取契约（D-14；adapter/phpfpm 实现）。
+// PhpFpmGateway 是 php-fpm pool 实况读写契约（D-14；v3.5 扩展 D-28；
+// adapter/phpfpm 实现）。legacy ListPools 视图形状保留。
 type PhpFpmGateway interface {
 	ListPools(ctx context.Context) ([]phpfpm.Pool, error)
+	// v3.5 PHP-FPM pool 管理（D-28；文件 IO / 命令均经注入面；R-08 参数数组）。
+	ListPoolsByVersion(ctx context.Context) ([]phpfpm.PoolDetail, error)
+	ReadPoolFile(ctx context.Context, file string) (content string, size int64, err error)
+	WritePoolFile(ctx context.Context, file, content string) error
+	RemovePoolFile(ctx context.Context, file string) error
+	TestPoolConfig(ctx context.Context, phpVersion string) (ok bool, output string, err error)
+	PoolDir(phpVersion string) (dir string, exists bool)
+}
+
+// PhpVersionFacts 是 env-mgmt PHP 版本清单读契约的返回结构（提供方定义在
+// env-mgmt，消费方此处别名复用——Go 包依赖方向 site-mgmt → env-mgmt）。
+type PhpVersionFacts = envsvc.PhpVersionFacts
+
+// PhpVersionSource 是 env-mgmt PHP 版本清单读契约（v3.5 D-30：env-mgmt 提供，
+// main 装配注入；读取失败 → SITE_025 data.reason=version_source_unavailable，
+// 不虚构已装版本）。
+type PhpVersionSource interface {
+	InstalledPhpVersions(ctx context.Context) (PhpVersionFacts, error)
+}
+
+// SysdGateway 是 systemd 通道（service-mgmt 共享适配层，v3.5 pool 变更后重启
+// 该版本 PHP-FPM 服务消费；服务未运行不启动）。
+type SysdGateway interface {
+	GetUnit(ctx context.Context, name string) (sysd.UnitDetail, error)
+	RestartUnit(ctx context.Context, name string) (sysd.JobResult, error)
 }
 
 // AcmeGateway 是 ACME 防腐层出站契约（api §4.1.5；R-09 唯一外呼通道，

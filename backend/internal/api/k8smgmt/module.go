@@ -33,7 +33,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
 	read := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermK8sView))
 	read.GET("/status", m.status)
 	read.GET("/namespace/list", m.namespaces)
 	read.GET("/deployment/list", m.deployments)
@@ -41,7 +41,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	read.GET("/pod/logs", m.logs)
 
 	write := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermK8sManage))
 	write.POST("/config/save", m.save)
 	write.POST("/config/clear", m.clear)
 	write.POST("/deployment/scale", m.scale)

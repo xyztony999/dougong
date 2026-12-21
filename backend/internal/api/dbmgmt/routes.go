@@ -10,7 +10,7 @@ import (
 
 // Module 是数据库管理路由模块（实现 api.Module，挂载 /db 前缀）。中间件链
 // （api §3.1，复用 account-auth）：InitGuard → AuthRequired → [GET 两角色 /
-// GET admin 专属] / [POST → CsrfGuard → RoleRequired(admin)]。
+// GET admin 专属] / [POST → CsrfGuard → RequirePerm(admin)]。
 type Module struct {
 	auth *authsvc.Service
 	svc  *dbmgmtsvc.Service
@@ -37,7 +37,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	// 读组 A（GET；两角色同等——查看类，ADR-018/D0 口径；v2.3 元数据 Q6：
 	// 表清单/表结构/集合清单两角色全可看，D-24）。
 	readBoth := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermDatabaseView))
 	readBoth.GET("/instance/list", m.h.List)
 	readBoth.GET("/mysql/status", m.h.MySQLStatus)
 	readBoth.GET("/mysql/processlist", m.h.MySQLProcessList)
@@ -57,7 +57,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	// 内容 row/list、mdoc/list（行/文档属数据内容取出，Q6 沿 key 先例，
 	// I-11/D-24），§3.3）。
 	readAdmin := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.RequirePerm(authsvc.PermDatabaseManage))
 	readAdmin.GET("/database/charsets", m.h.ListCharsets)
 	readAdmin.GET("/key/list", m.h.ListKeys)
 	readAdmin.GET("/key/ttl", m.h.KeyTTL)
@@ -66,7 +66,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 
 	// 写组（POST 全部 admin 专属 + CSRF，R-02）。
 	write := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermDatabaseManage))
 	write.POST("/instance/rescan", m.h.Rescan)
 	write.POST("/instance/credentials", m.h.SetCredentials)
 	write.POST("/instance/remove", m.h.Remove)

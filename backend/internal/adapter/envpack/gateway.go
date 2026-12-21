@@ -62,6 +62,14 @@ type Gateway struct {
 	// npmRegistry npm 源镜像（ADR-033：Node 环境随装 PM2 用；main 装配注入
 	// cfg.Tools.NpmRegistry，空=npm 默认源）。
 	npmRegistry string
+
+	// v1.12 包管理增强注入点（pecl / 更新检测 / 依赖树 / 导出）：
+	// runStdin 供需要非交互标准输入的 pecl 命令（nil 时回落 runCmd）；
+	// removeFile 供 pecl 卸载移除版本级启用 ini；
+	// peclGet 供 PECL REST 元数据查询（HTTP 客户端注入面）。
+	runStdin   func(ctx context.Context, env map[string]string, name string, args []string, stdin string) (string, error)
+	removeFile func(string) error
+	peclGet    func(ctx context.Context, url string) ([]byte, error)
 }
 
 // SetNpmRegistry 设置 npm 源镜像（空=官方源）。
@@ -89,6 +97,7 @@ func NewGatewayWithRunners(probe func(string) (string, error),
 	}
 	if run != nil {
 		g.runCmd = run
+		g.runStdin = nil // 注入执行器后 pecl 命令同走该注入点（测试零实况依赖）
 	}
 	return g
 }
@@ -106,6 +115,9 @@ type VendorIO struct {
 	RegistryGet func(ctx context.Context, url string) ([]byte, error)
 	Getenv      func(string) string
 	UserHome    func() string
+	// v1.12 注入点：PECL 源元数据下载 / 文件删除（pecl 启用 ini 移除）。
+	PeclGet    func(ctx context.Context, url string) ([]byte, error)
+	RemoveFile func(string) error
 }
 
 // NewGatewayWithVendorIO 以自定义探测/执行/代配 IO 构造（nil 参数回退生产）。
@@ -135,6 +147,12 @@ func NewGatewayWithVendorIO(probe func(string) (string, error),
 		if vio.UserHome != nil {
 			g.userHome = vio.UserHome
 		}
+		if vio.PeclGet != nil {
+			g.peclGet = vio.PeclGet
+		}
+		if vio.RemoveFile != nil {
+			g.removeFile = vio.RemoveFile
+		}
 	}
 	return g
 }
@@ -153,6 +171,9 @@ func newGateway() *Gateway {
 		getenv:      os.Getenv,
 		userHome:    currentUserHome,
 		registryGet: fetchRegistryDoc,
+		runStdin:    runCaptureStdin,
+		removeFile:  os.Remove,
+		peclGet:     fetchPeclDoc,
 	}
 }
 

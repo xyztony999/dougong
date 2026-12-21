@@ -24,6 +24,9 @@ func (a storeAdapter) Job() JobRepoAPI { return a.s.Job() }
 // Run 返回执行历史仓储。
 func (a storeAdapter) Run() RunRepoAPI { return a.s.Run() }
 
+// Restore 返回还原记录仓储（v2.4）。
+func (a storeAdapter) Restore() RestoreRepoAPI { return a.s.Restore() }
+
 // BeginTx 开启事务并返回接口视图。
 func (a storeAdapter) BeginTx(ctx context.Context) (TxAPI, error) {
 	tx, err := a.s.BeginTx(ctx)
@@ -41,6 +44,9 @@ func (a txAdapter) Job() JobRepoAPI { return a.t.Job() }
 
 // Run 返回事务内执行历史仓储。
 func (a txAdapter) Run() RunRepoAPI { return a.t.Run() }
+
+// Restore 返回事务内还原记录仓储（v2.4）。
+func (a txAdapter) Restore() RestoreRepoAPI { return a.t.Restore() }
 
 // Audit 返回事务内审计仓储（同事务写入，R-03）。
 func (a txAdapter) Audit() *storeauth.AuditRepo { return a.t.Audit() }

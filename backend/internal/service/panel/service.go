@@ -76,6 +76,9 @@ type Service struct {
 	bootHTTPSMode string
 	// v0.8 外观（按账号，user_pref 键 panel.theme）。未注入时读取视为未设置。
 	prefs PrefStore
+	// v3.8 在线更新（ADR-037）：任务态与文件布局装配（update/ 目录）；未配置数据
+	// 目录时更新接口按内部错误 fail-closed。
+	upd *updateManager
 }
 
 // SetBootHTTPSMode 记录进程启动时的 https_mode（A-P3/D-P26⑤：监听形态只在
@@ -198,6 +201,7 @@ func New(st Store, opts ...Option) *Service {
 		rand:     cryptorand.Reader,
 		sessions: SessionPolicy{AbsoluteTimeout: 12 * time.Hour, IdleTimeout: 2 * time.Hour},
 		menus:    NewMenuRegistry(),
+		upd:      newUpdateManager(),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -302,6 +306,7 @@ func (s *Service) buildDetail(ctx context.Context, cfg storepanel.Config, client
 			EffectMode:     EffectImmediate, // 证书材料热读取即时生效（D-P06）
 		},
 		UpdateCheck:    UpdateCheckView{Enabled: cfg.UpdateCheck, EffectMode: EffectImmediate},
+		OnlineUpdate:   OnlineUpdateView{Enabled: cfg.OnlineUpdate, EffectMode: EffectImmediate},
 		Lang:           LangView{Value: cfg.Lang, Supported: SupportedLangs, EffectMode: EffectImmediate},
 		Session:        s.sessionView(ctx),
 		RateLimit:      s.rateLimitView(clientIP),

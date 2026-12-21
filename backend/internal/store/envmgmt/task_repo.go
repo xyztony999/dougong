@@ -14,16 +14,18 @@ import (
 type TaskRepo struct{ x Executor }
 
 const taskCols = `id, env_type, action, status, output_tail, error, requested_by,
-	created_at, updated_at, started_at, finished_at, bootstrap_status, bootstrap_note`
+	created_at, updated_at, started_at, finished_at, bootstrap_status, bootstrap_note, target_version`
 
 // Create 插入 pending 任务（SQL #1；与发起审计同事务由 TxStore 保证 I-03）。
+// v1.11：TargetVersion 非空仅允许 php_fpm（DDL CHECK 兜底）。
 func (r *TaskRepo) Create(ctx context.Context, t Task) (int64, error) {
 	now := formatTime(time.Now().UTC())
 	res, err := r.x.ExecContext(ctx,
 		`INSERT INTO env_install_task (env_type, action, status, output_tail, error,
-		 requested_by, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.EnvType, t.Action, TaskPending, "", strPtrArg(t.Error), t.RequestedBy, now, now)
+		 requested_by, created_at, updated_at, target_version)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.EnvType, t.Action, TaskPending, "", strPtrArg(t.Error), t.RequestedBy, now, now,
+		strPtrArg(t.TargetVersion))
 	if err != nil {
 		return 0, wrapErr("task create", err)
 	}
@@ -167,12 +169,12 @@ func (t *TxStore) Audit() *storeauth.AuditRepo { return storeauth.NewAuditRepo(t
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
-	var taskErr, bootstrapStatus, bootstrapNote sql.NullString
+	var taskErr, bootstrapStatus, bootstrapNote, targetVersion sql.NullString
 	var createdAt, updatedAt any
 	var startedAt, finishedAt any
 	if err := row.Scan(&t.ID, &t.EnvType, &t.Action, &t.Status, &t.OutputTail, &taskErr,
 		&t.RequestedBy, &createdAt, &updatedAt, &startedAt, &finishedAt,
-		&bootstrapStatus, &bootstrapNote); err != nil {
+		&bootstrapStatus, &bootstrapNote, &targetVersion); err != nil {
 		return Task{}, err
 	}
 	if taskErr.Valid {
@@ -186,6 +188,10 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	if bootstrapNote.Valid {
 		v := bootstrapNote.String
 		t.BootstrapNote = &v
+	}
+	if targetVersion.Valid {
+		v := targetVersion.String
+		t.TargetVersion = &v
 	}
 	var err error
 	if t.CreatedAt, err = scanTime(createdAt); err != nil {

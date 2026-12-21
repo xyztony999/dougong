@@ -108,10 +108,21 @@ type DelResult struct {
 
 // Gateway 是 ufw/firewalld CLI 网关（api §4.1.5 FirewallGateway 实现；
 // 无状态——每次调用即时探测与执行，I-01/I-03）。
-type Gateway struct{}
+type Gateway struct {
+	// lookPath/runFn 为测试注入点（生产 nil 回落 exec.LookPath / run 实现；
+	// v1.2 D-29 要求新增命令可注入断言、测试零实况依赖）。
+	lookPath func(string) (string, error)
+	runFn    func(ctx context.Context, name string, args ...string) (string, string, error)
+}
 
 // New 构造网关。
 func New() *Gateway { return &Gateway{} }
+
+// NewWithRunner 以自定义探测与命令执行函数构造网关（测试注入用；nil 回落生产）。
+func NewWithRunner(lookPath func(string) (string, error),
+	run func(ctx context.Context, name string, args ...string) (string, string, error)) *Gateway {
+	return &Gateway{lookPath: lookPath, runFn: run}
+}
 
 // Detect 即时探测后端（ufw 优先→firewalld；D-01 无缓存）。二进制探测经
 // exec.LookPath（PATH 解析，无命令执行）；版本/运行状态读取失败不报错——
@@ -177,10 +188,14 @@ func (g *Gateway) DeleteRule(ctx context.Context, ruleKey string) (DelResult, er
 
 // detectType 只判定后端类型（LookPath，无命令执行）。
 func (g *Gateway) detectType(context.Context) (string, error) {
-	if _, err := exec.LookPath(ufwBin); err == nil {
+	look := exec.LookPath
+	if g.lookPath != nil {
+		look = g.lookPath
+	}
+	if _, err := look(ufwBin); err == nil {
 		return BackendUFW, nil
 	}
-	if _, err := exec.LookPath(fwcmdBin); err == nil {
+	if _, err := look(fwcmdBin); err == nil {
 		return BackendFirewalld, nil
 	}
 	return BackendNone, nil
@@ -189,6 +204,9 @@ func (g *Gateway) detectType(context.Context) (string, error) {
 // run 执行单条外部命令（字面量参数数组 R-08；30s 上限；LANG=C 固定输出
 // 语言）；返回 stdout/stderr 原文（错误归一由调用方按哨兵/包装语义处理）。
 func (g *Gateway) run(ctx context.Context, name string, args ...string) (string, string, error) {
+	if g.runFn != nil {
+		return g.runFn(ctx, name, args...)
+	}
 	cctx, cancel := context.WithTimeout(ctx, CommandTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, name, args...)

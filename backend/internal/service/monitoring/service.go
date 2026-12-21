@@ -2,8 +2,11 @@ package monitoring
 
 import (
 	"context"
+	"time"
 
+	"github.com/dougong/dougong/internal/adapter/notifyx"
 	"github.com/dougong/dougong/internal/errcode"
+	storemon "github.com/dougong/dougong/internal/store/monitoring"
 )
 
 // Service 是系统监控只读查询门面（api §4.1.4/§4.2.4 四接口的业务承载）：
@@ -18,16 +21,38 @@ type Service struct {
 	audit   AuditRecorder
 	signals ProcessSignaler
 	engine  *alertEngine
+
+	// v1.5（ADR-034 / ADR-036）：历史落库、通知渠道与发送记录、进程优先级。
+	now            func() time.Time // 时钟注入（测试确定性；nil=time.Now）
+	history        *storemon.HistoryRepo
+	notifyChannels *storemon.NotifyChannelRepo
+	notifyLogs     *storemon.NotifyLogRepo
+	notifier       notifyx.Notifier
+	vault          *notifyVault
+	dataDir        string // 面板数据目录（通知机密密钥文件 monitoring-notify.key 所在）
+	writeQ         chan MinuteEntry
+	notifyQ        chan notifyJob
+	notifyRetry    []time.Duration // 事件×渠道重试间隔（默认 5s / 30s，D-16）
+	notifyTimeout  time.Duration   // 单次发送超时（默认 10s，D-16）
+	priority       ProcessPrioritySetter
 }
 
 // NewService 构造监控服务（缓冲随服务创建；采集链路由 main 经 NewCollector
 // 单独编排启动）。布局偏好与告警规则仓库未注入——需要时用 NewServiceWithPrefs。
 func NewService() *Service {
-	return &Service{
-		buf:     NewMetricsBuffer(),
-		signals: gopsutilSignaler{},
-		engine:  newAlertEngine(),
+	s := &Service{
+		buf:           NewMetricsBuffer(),
+		signals:       gopsutilSignaler{},
+		engine:        newAlertEngine(),
+		notifier:      notifyx.New(),
+		writeQ:        make(chan MinuteEntry, 8),
+		notifyQ:       make(chan notifyJob, 64),
+		notifyRetry:   []time.Duration{5 * time.Second, 30 * time.Second},
+		notifyTimeout: notifyx.SendTimeout,
+		priority:      osPrioritySetter{},
 	}
+	s.engine.onEvent = s.onAlertEvents
+	return s
 }
 
 // NewServiceWithPrefs 构造监控服务并注入用户偏好仓库（main 装配；迁移 028）。
@@ -54,43 +79,11 @@ func (s *Service) Snapshot(ctx context.Context) (*SnapshotData, error) {
 }
 
 // History 返回趋势序列（GET /monitoring/metrics/history）：窗口 × 维度 × 口径
-// 校验（MON_001~003）后读缓冲投影；窗口内无任何数据返回空 series + startTime
+// 校验（MON_001~003）后读缓冲投影（v1.5 起委托 QueryHistory：短窗口缓冲优先 +
+// 落库回落，长窗口读落库降采样）；窗口内无任何数据返回空 series + startTime
 // null + code=0（D-07，非错误流）。
 func (s *Service) History(ctx context.Context, window, dimension, scope string) (*HistoryData, error) {
-	if !validWindow(window) {
-		return nil, errcode.ErrMonitoringInvalidWindow
-	}
-	if !validDimension(dimension) {
-		return nil, errcode.ErrMonitoringInvalidDimension
-	}
-	sc := scope
-	if sc == "" {
-		sc = string(ScopeTotal) // 省略默认 total（D-04）
-	} else if !validScope(sc) || Dimension(dimension) != DimCPU {
-		// scope 非法，或 dimension≠cpu 时携带 scope（D-04）→ MON_003。
-		return nil, errcode.ErrMonitoringInvalidScope
-	}
-
-	series, start, partial := s.buf.Series(Window(window), Dimension(dimension), Scope(sc))
-	data := &HistoryData{
-		Window:    window,
-		Dimension: dimension,
-		Scope:     sc,
-		Partial:   partial,
-		Series:    make([]SeriesData, 0, len(series)), // 空数据序列化为 []（非 null）
-	}
-	if start != nil {
-		ts := formatTS(*start)
-		data.StartTime = &ts
-	}
-	for _, sr := range series {
-		sd := SeriesData{Key: sr.Key, Label: sr.Label, Unit: sr.Unit, Points: make([]PointData, len(sr.Points))}
-		for i, p := range sr.Points {
-			sd.Points[i] = PointData{TS: formatTS(p.TS), V: p.V}
-		}
-		data.Series = append(data.Series, sd)
-	}
-	return data, nil
+	return s.QueryHistory(ctx, HistoryParams{Window: window, Dimension: dimension, Scope: scope})
 }
 
 // TopProcesses 返回 TOP 进程清单（GET /monitoring/processes/top）：无采样或本轮

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -43,6 +44,13 @@ type Service struct {
 	// 装配期由 main 注入——取值权威在 site-mgmt 侧 api-site-mgmt.md §3.4，
 	// 本模块不自行推断、不写死路径）。保护判定见 trashintake.go。
 	panelOwnedDirs atomic.Pointer[[]string]
+	// v1.3（B3）：版本历史裁剪/恢复串行锁与配额评估串行锁（D-22/D-24）。
+	versionMu   sync.Mutex
+	quotaEvalMu sync.Mutex
+	// 配额后台评估时序（默认编译期常量；测试可收紧注入）。
+	quotaEvalFirstDelay time.Duration
+	quotaEvalInterval   time.Duration
+	quotaEvalTimeout    time.Duration
 }
 
 // New 构造服务（clock 为 nil 用 time.Now；rec 为审计 OHS，R-03）。
@@ -62,6 +70,9 @@ func New(gw FSGateway, st *storefileman.Store, rec AuditRecorder, guard *PathSco
 		chmodRecursiveLimit:     ChmodRecursiveMaxEntries,
 		archiveDownloadMaxFiles: ArchiveDownloadMaxFiles,
 		archiveDownloadMaxBytes: ArchiveDownloadMaxBytes,
+		quotaEvalFirstDelay:     QuotaEvalFirstDelay,
+		quotaEvalInterval:       QuotaEvalInterval,
+		quotaEvalTimeout:        QuotaEvalTimeout,
 	}
 	s.panelOwnedDirs.Store(&empty)
 	return s
@@ -116,6 +127,19 @@ func (s *Service) archiveByteCap() int64 {
 		return s.archiveDownloadMaxBytes
 	}
 	return ArchiveDownloadMaxBytes
+}
+
+// SetQuotaEvaluatorTiming 收紧配额后台评估时序（测试注入；非正值忽略）。
+func (s *Service) SetQuotaEvaluatorTiming(firstDelay, interval, timeout time.Duration) {
+	if firstDelay > 0 {
+		s.quotaEvalFirstDelay = firstDelay
+	}
+	if interval > 0 {
+		s.quotaEvalInterval = interval
+	}
+	if timeout > 0 {
+		s.quotaEvalTimeout = timeout
+	}
 }
 
 // ChunkSweeper 暴露分块任务清理循环（main 以 goroutine 编排，G-06 唯一

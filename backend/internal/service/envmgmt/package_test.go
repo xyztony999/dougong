@@ -276,8 +276,10 @@ func TestPackageListDistroFilterAndUsage(t *testing.T) {
 	if got := markedNames(data.Packages); got != "php8.3-curl*,php8.3-mysql*,php8.3-redis" {
 		t.Fatalf("packages = %s（* = 带警示）", got)
 	}
-	if data.Manager != "distro" || len(data.Managers) != 1 || data.Managers[0].Manager != "distro" ||
-		!data.Managers[0].Available || data.Managers[0].Version != nil {
+	// v1.12：php_fpm 候选集扩为 {distro, pecl}（managers 恒下发全候选集含不可用项）。
+	if data.Manager != "distro" || len(data.Managers) != 2 || data.Managers[0].Manager != "distro" ||
+		!data.Managers[0].Available || data.Managers[0].Version != nil ||
+		data.Managers[1].Manager != "pecl" || data.Managers[1].Available {
 		t.Fatalf("managers = %+v manager=%s", data.Managers, data.Manager)
 	}
 	if strings.Join(data.LoadedExtensions, ",") != "core,curl" {

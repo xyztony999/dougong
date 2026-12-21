@@ -48,6 +48,8 @@ func (b *MetricsBuffer) AppendMinute(e MinuteEntry) {
 	e.DiskCapacity = cloneCapacity(e.DiskCapacity)
 	e.TopProcesses = cloneProcesses(e.TopProcesses)
 	e.CPUPerCore = cloneFloats(e.CPUPerCore)
+	e.DiskIO = cloneDiskIO(e.DiskIO)
+	e.NetRates = cloneNets(e.NetRates)
 	b.ring[minuteIndex(e.TS)] = &e
 	if e.TS.After(b.lastMinute) {
 		b.lastMinute = e.TS
@@ -114,5 +116,45 @@ func cloneFloats(in []float64) []float64 {
 	}
 	out := make([]float64, len(in))
 	copy(out, in)
+	return out
+}
+
+// cloneDiskIO 深拷贝逐磁盘速率切片（写入侧隔离，读取方不持有内部引用）。
+func cloneDiskIO(in []DiskIORate) []DiskIORate {
+	if in == nil {
+		return nil
+	}
+	out := make([]DiskIORate, len(in))
+	for i, d := range in {
+		out[i] = d
+		if d.ReadBps != nil {
+			v := *d.ReadBps
+			out[i].ReadBps = &v
+		}
+		if d.WriteBps != nil {
+			v := *d.WriteBps
+			out[i].WriteBps = &v
+		}
+	}
+	return out
+}
+
+// cloneNets 深拷贝逐网卡速率切片（同上）。
+func cloneNets(in []NetInterfaceRate) []NetInterfaceRate {
+	if in == nil {
+		return nil
+	}
+	out := make([]NetInterfaceRate, len(in))
+	for i, n := range in {
+		out[i] = n
+		if n.UpBps != nil {
+			v := *n.UpBps
+			out[i].UpBps = &v
+		}
+		if n.DownBps != nil {
+			v := *n.DownBps
+			out[i].DownBps = &v
+		}
+	}
 	return out
 }

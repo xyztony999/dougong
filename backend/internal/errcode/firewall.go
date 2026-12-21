@@ -45,3 +45,20 @@ var (
 	// ErrFwInterfaceNotFound FW_015 网卡名非法或不存在于主机网卡清单（D-18）。
 	ErrFwInterfaceNotFound = New("FW_015", "网卡名非法或主机上不存在该网卡", "Invalid interface name or interface does not exist on host")
 )
+
+// v1.2 错误码（api-firewall.md v1.2 §C；FW_016~020 接力）。
+var (
+	// ErrFwHighRiskConfirm FW_016 高风险动作需二次确认（v1.2，D-21）；
+	// data={action, risk:"high_risk", hint}。
+	ErrFwHighRiskConfirm = New("FW_016", "高风险操作需要二次确认", "High-risk operation requires confirmation")
+	// ErrFwInvalidCountryCode FW_017 国家/地区代码非法（v1.2，D-26）；data={countryCode}。
+	ErrFwInvalidCountryCode = New("FW_017", "国家/地区代码非法", "Invalid country/region code")
+	// ErrFwGeoSourceFailed FW_018 国家地址段列表拉取/校验失败（v1.2，D-26）；
+	// data={countryCode, reason}。
+	ErrFwGeoSourceFailed = New("FW_018", "国家地址段列表拉取或校验失败", "Failed to fetch or validate the country address list")
+	// ErrFwIcmpTypeInvalid FW_019 ICMP 类型非法或不在候选清单（v1.2，D-24）；
+	// data={icmpType}。
+	ErrFwIcmpTypeInvalid = New("FW_019", "ICMP 类型非法或不在系统候选清单中", "Invalid ICMP type or not in the system candidate list")
+	// ErrFwInvalidAppProfile FW_020 应用配置名非法或不存在（v1.2，D-28）；data={app}。
+	ErrFwInvalidAppProfile = New("FW_020", "应用配置名非法或不存在", "Invalid or non-existent application profile")
+)

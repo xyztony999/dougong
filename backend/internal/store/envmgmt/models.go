@@ -51,10 +51,39 @@ const (
 	ManagerPnpm   = "pnpm"
 	ManagerPip    = "pip"
 	ManagerDistro = "distro"
+	ManagerPecl   = "pecl" // v1.12 增第六值（D-38；迁移 046 表重建）
 )
 
 // ErrTaskNotFound 任务不存在（ENV_005 语义）。
 var ErrTaskNotFound = errors.New("store/envmgmt: task not found")
+
+// ErrConfigHistoryNotFound 配置历史版本不存在（ENV_019 语义）。
+var ErrConfigHistoryNotFound = errors.New("store/envmgmt: config history not found")
+
+// ConfigHistory 对应 env_config_history 一行（v1.12 配置历史快照，api §4.4.1）。
+type ConfigHistory struct {
+	ID         int64
+	EnvType    string
+	FileID     string
+	PHPVersion *string
+	FilePath   string
+	Content    string
+	SizeBytes  int64
+	Sha256     string
+	Source     string
+	SavedBy    string
+	SavedAt    time.Time
+}
+
+// ConfigHistoryMeta 是清单侧元数据（不含 content，SQL #20）。
+type ConfigHistoryMeta struct {
+	ID        int64
+	SavedAt   time.Time
+	SavedBy   string
+	Source    string
+	SizeBytes int64
+	Sha256    string
+}
 
 // PackageTask 对应 env_package_task 一行（聚合根 env_package_task，api §4.3.1；
 // v1.9：status/action 取值域复用 Task，四态机同构）。
@@ -91,6 +120,8 @@ type Task struct {
 	// 引导结果（v1.2 安装后配置就绪，D-18）：nil=无引导步骤；终态定格。
 	BootstrapStatus *string
 	BootstrapNote   *string
+	// 目标版本（v1.11，迁移 040）：nil=环境级操作；非空仅允许 env_type=php_fpm。
+	TargetVersion *string
 }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -141,6 +172,9 @@ func (s *Store) Task() *TaskRepo { return &TaskRepo{x: s.db} }
 // PackageTask 返回包任务仓储（v1.9）。
 func (s *Store) PackageTask() *PackageRepo { return &PackageRepo{x: s.db} }
 
+// ConfigHistory 返回配置历史仓储（v1.12）。
+func (s *Store) ConfigHistory() *ConfigHistoryRepo { return &ConfigHistoryRepo{x: s.db} }
+
 // BeginTx 开启事务视图（任务创建+发起审计 / 终态+审计 同事务）。
 type TxStore struct{ tx *sql.Tx }
 
@@ -173,3 +207,6 @@ func (t *TxStore) Task() *TaskRepo { return &TaskRepo{x: t.tx} }
 
 // PackageTask 返回事务内包任务仓储（双层互斥跨两表判定在同一事务内，I-14）。
 func (t *TxStore) PackageTask() *PackageRepo { return &PackageRepo{x: t.tx} }
+
+// ConfigHistory 返回事务内配置历史仓储（快照 insert+裁剪同事务 I-22）。
+func (t *TxStore) ConfigHistory() *ConfigHistoryRepo { return &ConfigHistoryRepo{x: t.tx} }

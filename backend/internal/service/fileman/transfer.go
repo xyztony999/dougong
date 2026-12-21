@@ -104,6 +104,7 @@ func (s *Service) Upload(ctx context.Context, actor *authsvc.Identity,
 			if rerr := s.gw.RemoveTree(ctx, target); rerr != nil {
 				return nil, fail(s.mapFSErr(rerr))
 			}
+			s.dropVersionsForPath(ctx, target) // v1.3 D-22 ①：overwrite 不留存且清理旧版本
 		}
 		if werr := s.gw.WriteFileAtomic(ctx, target, f.Data); werr != nil {
 			return nil, fail(s.mapFSErr(werr))

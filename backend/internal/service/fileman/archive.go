@@ -455,6 +455,7 @@ func (s *Service) extractEntries(ctx context.Context, format, arcReal, dirReal s
 				if rerr := s.gw.RemoveTree(ctx, full); rerr != nil {
 					return extracted, s.mapFSErr(rerr)
 				}
+				s.dropVersionsForPath(ctx, full) // v1.3 D-22 ①：overwrite 清理旧版本
 			} else if eerr != nil {
 				return extracted, s.mapFSErr(eerr)
 			}
@@ -509,6 +510,7 @@ func (s *Service) extractZip(ctx context.Context, arcReal, dirReal string,
 					_ = rc.Close()
 					return extracted, s.mapFSErr(rerr)
 				}
+				s.dropVersionsForPath(ctx, full) // v1.3 D-22 ①：overwrite 清理旧版本
 			}
 		}
 		werr := s.gw.WriteFileAtomicStreaming(ctx, full, func(w io.Writer) error {

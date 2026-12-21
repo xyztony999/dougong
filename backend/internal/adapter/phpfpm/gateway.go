@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -29,7 +30,21 @@ type Pool struct {
 // 惯例根；默认 DefaultConfRoots）。
 type Gateway struct {
 	roots []string
+	// v3.5 pool 管理扩展（pools.go）：Debian 版本化布局根 /etc/php、
+	// RHEL 存量布局根、配置检测二进制目录与命令执行注入点。
+	phpRoot     string
+	legacyRoots []string
+	testBinDir  string
+	runCmd      func(ctx context.Context, name string, args []string) (string, error)
+	statFile    func(path string) (os.FileInfo, error)
+	lookPath    func(file string) (string, error)
 }
+
+// DefaultPHPRoot Debian/Ubuntu 版本化 PHP 配置根（/etc/php/{X.Y}/fpm/pool.d）。
+const DefaultPHPRoot = "/etc/php"
+
+// DefaultLegacyPoolRoots RHEL 单版本布局（只读呈现；phpVersion 为空）。
+var DefaultLegacyPoolRoots = []string{"/etc/php-fpm.conf", "/etc/php-fpm.d"}
 
 // DefaultConfRoots 是默认解析根（Debian + RHEL 惯例布局；glob 模式由
 // Gateway 内部展开）。
@@ -45,7 +60,12 @@ func NewGateway(roots ...string) *Gateway {
 	if len(roots) == 0 {
 		roots = DefaultConfRoots
 	}
-	return &Gateway{roots: roots}
+	return &Gateway{
+		roots: roots, phpRoot: DefaultPHPRoot,
+		legacyRoots: append([]string(nil), DefaultLegacyPoolRoots...),
+		testBinDir:  "/usr/sbin",
+		runCmd:      defaultRunCmd, statFile: os.Stat, lookPath: exec.LookPath,
+	}
 }
 
 // ListPools 实时解析本机 php-fpm pool（D-14：每次请求重读，无缓存）。

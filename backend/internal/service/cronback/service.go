@@ -32,6 +32,17 @@ type Service struct {
 	s3Dial func(s3Conn) (s3API, error)
 
 	queue chan workItem // 执行队列（A-C9；worker 由 main 启动消费）
+
+	// restore 还原执行契约（v2.4，backupx 承载；main 经 SetRestoreOps 装配；
+	// nil=未装配，还原接口 fail-closed）。
+	restore RestoreOps
+}
+
+// SetRestoreOps 装配还原执行契约（v2.4 装配条款；nil 忽略）。
+func (s *Service) SetRestoreOps(ops RestoreOps) {
+	if ops != nil {
+		s.restore = ops
+	}
 }
 
 // workItem 是执行队列项（job 定义快照——运行中删除不中断执行，A-C10）。

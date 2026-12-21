@@ -35,4 +35,23 @@ var (
 	// ErrEnvPackageVersionListFailed ENV_013 查不到可用版本（v1.9，D-31）；
 	// data={envType, manager, packageName, reason}。
 	ErrEnvPackageVersionListFailed = New("ENV_013", "查不到可用版本", "No available versions found")
+	// ErrEnvPHPVersionUnsupported ENV_014 PHP 版本不受支持（v1.11，D-33/D-34）；
+	// data={phpVersion, reason}：unsupported_distro / unsupported_version / out_of_track。
+	ErrEnvPHPVersionUnsupported = New("ENV_014", "PHP 版本不受支持", "PHP version is not supported")
+	// ErrEnvPHPVersionInUse ENV_015 PHP 版本不可卸载（v1.11，D-35，硬阻断）；
+	// data={phpVersion, reason, sites?}：in_use / usage_unknown / last_installed。
+	ErrEnvPHPVersionInUse = New("ENV_015", "PHP 版本不可卸载", "PHP version cannot be uninstalled")
+)
+
+// v1.12 错误码（api-env-mgmt.md v1.12 §D；本模块 15→19）。
+var (
+	// ErrEnvPeclUnavailable ENV_016 pecl 通道不可用（v1.12，D-38）：
+	// data={envType, phpVersion, reason}。
+	ErrEnvPeclUnavailable = New("ENV_016", "pecl 通道不可用", "PECL channel is unavailable")
+	// ErrEnvPackageTreeFailed ENV_017 依赖树查询失败（v1.12，D-39）。
+	ErrEnvPackageTreeFailed = New("ENV_017", "依赖树查询失败", "Failed to query dependency tree")
+	// ErrEnvPackageUpdateCheckFailed ENV_018 包更新检测失败（v1.12，D-37）。
+	ErrEnvPackageUpdateCheckFailed = New("ENV_018", "包更新检测失败", "Failed to check for package updates")
+	// ErrEnvConfigHistoryNotFound ENV_019 配置历史版本不存在（v1.12，D-40）。
+	ErrEnvConfigHistoryNotFound = New("ENV_019", "配置历史版本不存在", "Configuration history version not found")
 )

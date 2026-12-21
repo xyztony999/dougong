@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dougong/dougong/internal/adapter/nginxx"
+	"github.com/dougong/dougong/internal/adapter/phpfpm"
 	"github.com/dougong/dougong/internal/errcode"
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
 )
@@ -75,12 +76,22 @@ func (idx *certPathIndex) matchCert(certRef string) (storesitemgmt.Certificate, 
 	return r, ok
 }
 
+// webServerOf 站点后端（空值按 nginx 兼容既有测试构造）。
+func webServerOf(e *SiteEntry) string {
+	if e == nil || e.WebServer == "" {
+		return WebServerNginx
+	}
+	return e.WebServer
+}
+
 // projectBlock 组装聚合条目的块级子项（v2.0 D-17：寻址键 siteId 保留在块级）。
-func (s *Service) projectBlock(e *SiteEntry, idx *certPathIndex) SiteBlock {
+// v3.5：块级 PHP 版本 / pool 读时推导（fastcgi_pass 实况）。
+func (s *Service) projectBlock(e *SiteEntry, idx *certPathIndex, pools []phpfpm.PoolDetail) SiteBlock {
 	b := SiteBlock{
-		SiteID:  e.SiteID,
-		Listen:  nonEmpty(e.Block.Listen),
-		Enabled: e.Enabled(),
+		SiteID:    e.SiteID,
+		Listen:    nonEmpty(e.Block.Listen),
+		Enabled:   e.Enabled(),
+		WebServer: webServerOf(e),
 	}
 	if e.Block.SSLCert != "" {
 		ref := e.Block.SSLCert
@@ -91,6 +102,9 @@ func (s *Service) projectBlock(e *SiteEntry, idx *certPathIndex) SiteBlock {
 		status := s.computeStatus(row, s.clock())
 		b.CertID = &id
 		b.CertStatus = &status
+	}
+	if d := deriveBlockPHP(e.Block, pools); d.HasPHP {
+		b.PHPVersion, b.PHPPool = d.Version, d.Pool
 	}
 	return b
 }
@@ -126,12 +140,14 @@ func isSSLBlock(e *SiteEntry) bool {
 
 // aggregateGroup v2.0 D-17 聚合投影：同 sourceFile 且 server_name 全集相同
 // （排序比较）的块合并为一个 SiteItem（单块条目 blocks 为 1 元素数组）。
-func (s *Service) aggregateGroup(entries []*SiteEntry, idx *certPathIndex) SiteItem {
+// v3.5：条目 phpVersion / phpPool 取组内首个 PHP 处理块的推导值。
+func (s *Service) aggregateGroup(entries []*SiteEntry, idx *certPathIndex, pools []phpfpm.PoolDetail) SiteItem {
 	item := SiteItem{
 		ServerNames: nonEmpty(entries[0].Block.ServerNames),
 		SourceFile:  entries[0].File,
 		Blocks:      make([]SiteBlock, 0, len(entries)),
 		Listen:      []string{},
+		WebServer:   webServerOf(entries[0]),
 	}
 	seenListen := map[string]bool{}
 	certRank := certStatusRank("", false)
@@ -139,8 +155,15 @@ func (s *Service) aggregateGroup(entries []*SiteEntry, idx *certPathIndex) SiteI
 	var certID *int64
 	var certStatus *string
 	var sslPreferred bool
+	phpSet := false
 	for _, e := range entries {
-		b := s.projectBlock(e, idx)
+		b := s.projectBlock(e, idx, pools)
+		if !phpSet {
+			if d := deriveBlockPHP(e.Block, pools); d.HasPHP {
+				item.PHPVersion, item.PHPPool = d.Version, d.Pool
+				phpSet = true
+			}
+		}
 		item.Blocks = append(item.Blocks, b)
 		for _, l := range b.Listen {
 			if !seenListen[l] {
@@ -207,8 +230,10 @@ func groupEntries(entries []SiteEntry) [][]*SiteEntry {
 
 // projectDetail 组装 detail 项（单块寻址：块级字段直装 + locations/rawBlocks；
 // v2.0 SiteItem 聚合语义下 detail 保持单块粒度——组级上下文由 list 呈现）。
-func (s *Service) projectDetail(e *SiteEntry, idx *certPathIndex) SiteDetailData {
-	b := s.projectBlock(e, idx)
+// v3.5：+phpVersion / phpPool / phpCustom / phpInconsistent（读时推导）。
+func (s *Service) projectDetail(e *SiteEntry, idx *certPathIndex, pools []phpfpm.PoolDetail) SiteDetailData {
+	b := s.projectBlock(e, idx, pools)
+	php := deriveBlockPHP(e.Block, pools)
 	d := SiteDetailData{SiteItem: SiteItem{
 		ServerNames: nonEmpty(e.Block.ServerNames),
 		Listen:      nonEmpty(e.Block.Listen),
@@ -217,7 +242,9 @@ func (s *Service) projectDetail(e *SiteEntry, idx *certPathIndex) SiteDetailData
 		CertRef:     b.CertRef, CertID: b.CertID, CertStatus: b.CertStatus,
 		SourceFile: e.File,
 		Blocks:     []SiteBlock{b},
-	}}
+		PHPVersion: php.Version, PHPPool: php.Pool,
+		WebServer: webServerOf(e),
+	}, PHPCustom: php.Custom, PHPInconsistent: php.Inconsistent}
 	if p := e.Block.Proxy(); p != nil {
 		d.Proxy = &ProxyDTO{Upstream: p.Upstream, HostHeader: p.HostHeader, Websocket: p.Websocket}
 	}
@@ -260,6 +287,7 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 		Items:          []SiteItem{},
 		Duplicates:     []Duplicate{},
 		UnmanagedItems: []UnmanagedItem{},
+		WebServers:     s.webServers.probeAll(ctx),
 		GeneratedAt:    "",
 	}
 	// v0.7 D-22：检测结论不依赖 nginx 二进制（nginxAvailable=false 亦计算）。
@@ -273,10 +301,6 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 	if data.UnmanagedItems, err = s.unmanagedItems(ctx); err != nil {
 		return nil, err
 	}
-	if !data.NginxAvailable {
-		data.GeneratedAt = formatTS(s.clock())
-		return data, nil
-	}
 	scan, err := s.scanSites(ctx)
 	if err != nil {
 		return nil, err
@@ -285,10 +309,21 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 	if err != nil {
 		return nil, err
 	}
+	if !data.NginxAvailable {
+		// v3.6：nginx 不可用时 nginx 条目不投影，Apache/Caddy 可用后端照常列出。
+		filtered := make([]SiteEntry, 0, len(managed))
+		for i := range managed {
+			if webServerOf(&managed[i]) != WebServerNginx {
+				filtered = append(filtered, managed[i])
+			}
+		}
+		managed = filtered
+	}
 	kept, dups := s.dedupe(managed)
 	idx := s.buildCertIndex(ctx)
+	pools, _ := s.phpfpm.ListPoolsByVersion(ctx)
 	for _, grp := range groupEntries(kept) {
-		item := s.aggregateGroup(grp, idx)
+		item := s.aggregateGroup(grp, idx, pools)
 		s.attachOrigin(&item, grp, report)
 		if enabledFilter != "" && item.Enabled != enabledFilter {
 			continue
@@ -304,12 +339,18 @@ func (s *Service) ListSites(ctx context.Context, enabledFilter string) (*SiteLis
 }
 
 // attachOrigin 组装条目来源维度（v0.7 D-22/D-24 读时推导：origin/legacy/
-// siteType + loaded——文件 ∈ include 链，unknown 结论时 null 不虚构）。
+// siteType + loaded——文件 ∈ include 链，unknown 结论时 null 不虚构；v3.6
+// 非 nginx 后端片段恒 loaded=true）。
 func (s *Service) attachOrigin(item *SiteItem, grp []*SiteEntry, report *nginxx.IncludeReport) {
 	o := resolveOrigin(grp[0])
 	item.Origin = o.Origin
 	item.Legacy = o.Legacy
 	item.SiteType = o.SiteType
+	if webServerOf(grp[0]) != WebServerNginx {
+		v := true
+		item.Loaded = &v
+		return
+	}
 	item.Loaded = loadedPtr(report, grp[0].File)
 }
 
@@ -388,9 +429,21 @@ func (s *Service) SiteDetail(ctx context.Context, siteID string) (*SiteDetailDat
 		return nil, err
 	}
 	idx := s.buildCertIndex(ctx)
-	d := s.projectDetail(e, idx)
+	pools, _ := s.phpfpm.ListPoolsByVersion(ctx)
+	d := s.projectDetail(e, idx, pools)
 	s.attachOrigin(&d.SiteItem, []*SiteEntry{e}, s.includeReport())
-	d.SecurityHeaders = readSecurityHeadersState(e.Block.Node)
+	if webServerOf(e) == WebServerNginx {
+		d.SecurityHeaders = readSecurityHeadersState(e.Block.Node)
+		if blockHasHTTPS(e.Block.Node) {
+			d.Tls = readTlsState(e.Block.Node)
+		}
+	} else {
+		// v3.6：非 nginx 站点安全头空态占位、tls 恒 null、phpVersion/phpPool 恒 null。
+		d.SecurityHeaders = SecurityHeadersState{Enabled: false, PanelManaged: false, Items: []SecurityHeaderItem{}}
+		d.Tls = nil
+		d.PHPVersion, d.PHPPool = nil, nil
+		d.PHPCustom, d.PHPInconsistent = false, false
+	}
 	return &d, nil
 }
 

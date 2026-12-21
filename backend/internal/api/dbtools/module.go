@@ -42,19 +42,23 @@ func (m *Module) Prefix() string { return "/dbtool" }
 func (m *Module) Register(rg *gin.RouterGroup) {
 	readBoth := rg.Group("", middleware.InitGuard(m.auth),
 		middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermDbToolsView))
 	readBoth.GET("/tool/list", m.toolList)
 	readBoth.GET("/task/list", m.taskList)
 	readBoth.GET("/task/detail", m.taskDetail)
 
 	write := rg.Group("", middleware.InitGuard(m.auth),
 		middleware.AuthRequired(m.auth), middleware.CsrfGuard(),
-		middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.RequirePerm(authsvc.PermDbToolsManage))
 	write.POST("/tool/install", m.install)
 	write.POST("/tool/upgrade", m.upgrade)
 	write.POST("/tool/uninstall", m.uninstall)
-	write.POST("/access/open", m.open)
 	write.POST("/access/rotate", m.rotate)
+	// 工具访问（打开工具界面）：保留权限 dbtools.access（仅内置 admin）。
+	access := rg.Group("", middleware.InitGuard(m.auth),
+		middleware.AuthRequired(m.auth), middleware.CsrfGuard(),
+		middleware.RequirePerm(authsvc.PermDbToolsAccess))
+	access.POST("/access/open", m.open)
 
 	// reopen：GET 重定向落地载体——handler 内会话 gating（失败 302 回面板
 	// 页面而非 JSON 包络，浏览器顶层导航形态，4.1.4）；admin 专属 ⚠️A10。
@@ -166,8 +170,8 @@ func (m *Module) reopen(c *gin.Context) {
 		c.Redirect(http.StatusFound, loginURL)
 		return
 	}
-	if id.Role != authsvc.RoleAdmin {
-		c.Redirect(http.StatusFound, toolsURL) // ⚠️A10 工具访问 admin 专属
+	if !id.Has(authsvc.PermDbToolsAccess) {
+		c.Redirect(http.StatusFound, toolsURL) // ⚠️A10 工具访问 dbtools.access 保留权限
 		return
 	}
 	instanceID, perr := strconv.ParseInt(c.Query("instanceId"), 10, 64)

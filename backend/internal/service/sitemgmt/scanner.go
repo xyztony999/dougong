@@ -20,6 +20,8 @@ type SiteEntry struct {
 	Index  int    // 文件内序号（含 dormant，A-SM3）
 	Block  *nginxx.ServerBlock
 	Tree   *nginxx.Tree // 来源文件解析树（active 块的写回载体）
+	// WebServer 所属后端（v3.6 D-35：nginx/apache/caddy；外部后端为合成投影）。
+	WebServer string
 }
 
 // Enabled 站点启停投影（D-16：dormant=disabled）。
@@ -66,9 +68,14 @@ func (s *Service) scanSites(ctx context.Context) (*ScanResult, error) {
 			res.Entries = append(res.Entries, SiteEntry{
 				SiteID: buildSiteID(f.Path, blk.Index),
 				File:   f.Path, Dir: f.Dir, Index: blk.Index,
-				Block: blk, Tree: tree,
+				Block: blk, Tree: tree, WebServer: WebServerNginx,
 			})
 		}
+	}
+	// v3.6（D-35）：覆盖 Apache/Caddy 面板片段扫描（不解析存量配置，仅带
+	// 面板标记文件；失败记日志不阻断 nginx 扫描）。
+	if s.webServers != nil {
+		res.Entries = append(res.Entries, s.webServers.scanExternal(ctx)...)
 	}
 	managed, merr := s.managedEntries(ctx, res)
 	if merr == nil {
@@ -98,6 +105,7 @@ func (s *Service) managedView(ctx context.Context, scan *ScanResult) ([]SiteEntr
 
 // siteSig 是消重签名（serverNames+listen；大小写与顺序归一）。
 type siteSig struct {
+	ws     string
 	names  string
 	listen string
 }
@@ -110,7 +118,7 @@ func sigOf(e *SiteEntry) siteSig {
 	sort.Strings(names)
 	listen := append([]string(nil), e.Block.Listen...)
 	sort.Strings(listen)
-	return siteSig{names: strings.Join(names, ","), listen: strings.Join(listen, ",")}
+	return siteSig{ws: webServerOf(e), names: strings.Join(names, ","), listen: strings.Join(listen, ",")}
 }
 
 // dirPriority 目录优先级序（0 最高；未知目录排尾）。
@@ -168,6 +176,7 @@ func (s *Service) dedupe(entries []SiteEntry) (kept []SiteEntry, dups []Duplicat
 			ServerNames: entries[idxs[0]].Block.ServerNames,
 			Listen:      entries[idxs[0]].Block.Listen,
 			Files:       fileList,
+			WebServer:   webServerOf(&entries[idxs[0]]),
 		})
 	}
 	for i := range entries {

@@ -325,6 +325,14 @@ func (s *Service) BackupRunDetail(ctx context.Context, runID int64) (*BackupRunD
 		ArtifactPath: run.ArtifactPath, ArtifactSize: run.ArtifactSize,
 		Files: run.Files, ErrorMessage: run.ErrorMessage,
 	}
+	// v2.4 读时派生（零写副作用）：restorable=来源可还原性（I-15）；restoreCount=以该
+	// 记录为来源的还原记录数（SQL #18）。计数失败不阻断详情（按 0 呈现并记日志）。
+	detail.Restorable, _ = s.runRestorable(ctx, run)
+	if n, cerr := s.store.Restore().CountByRun(ctx, run.ID); cerr == nil {
+		detail.RestoreCount = n
+	} else {
+		slog.WarnContext(ctx, "cronback: count restores of run", "runId", run.ID, "err", cerr)
+	}
 	if run.Status == storecron.StatusSuccess && run.ArtifactPath != nil && !strings.HasPrefix(*run.ArtifactPath, s3Scheme) {
 		port := s.jobPortHint(ctx, run.JobID)
 		m, merr := s.exec.ReadManifestPath(ctx, *run.ArtifactPath, port)
@@ -487,28 +495,35 @@ func (s *Service) executeRun(ctx context.Context, it workItem) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit success: %w", err)
 	}
-	s.cleanupArtifacts(ctx, victims)
+	s.cleanupArtifacts(ctx, it.spec.JobID, victims)
 	return nil
 }
 
 // cleanupArtifacts 事务后产物清理（D-09/A-C4：失败 slog 记录、孤儿留存，
-// 不阻塞新执行）。
-func (s *Service) cleanupArtifacts(ctx context.Context, victims []storecron.RotateVictim) {
+// 不阻塞新执行）。S3 目标按 §4.2.6 可达性收敛：只删除不被任何保留记录引用的对象，
+// 仍被引用的对象连同收窄后的 s3-runs 记录保留为孤儿记录（D-27 代际清单重建的
+// 输入），不再整代删除。
+func (s *Service) cleanupArtifacts(ctx context.Context, jobID int64, victims []storecron.RotateVictim) {
+	var s3Victims []int64
 	for _, v := range victims {
 		if v.ArtifactPath == "" {
 			continue
 		}
 		if strings.HasPrefix(v.ArtifactPath, s3Scheme) {
-			if err := s.deleteS3Run(ctx, v.ID); err != nil {
-				slog.WarnContext(ctx, "cronback: s3 artifact cleanup deferred (orphan kept)",
-					"path", v.ArtifactPath, "err", err)
-			}
+			s3Victims = append(s3Victims, v.ID)
 			continue
 		}
 		if err := s.exec.RemoveArtifactPath(ctx, v.ArtifactPath, 0); err != nil {
 			slog.WarnContext(ctx, "cronback: artifact cleanup deferred (orphan kept)",
 				"path", v.ArtifactPath, "err", err)
 		}
+	}
+	if len(s3Victims) == 0 {
+		return
+	}
+	if err := s.deleteS3Unreachable(ctx, jobID, s3Victims); err != nil {
+		slog.WarnContext(ctx, "cronback: s3 artifact cleanup deferred (orphan kept)",
+			"jobId", jobID, "runIds", s3Victims, "err", err)
 	}
 }
 

@@ -722,6 +722,33 @@ func (s *Service) CertDeploy(ctx context.Context, actor *authsvc.Identity, req C
 	if err != nil {
 		return nil, err
 	}
+	if webServerOf(entry) != WebServerNginx {
+		// v3.6 D-35 ⑧：Apache/Caddy 经适配器写证书路径引用 + 校验 + 重启。
+		ws := webServerOf(entry)
+		if entry.Block.SSLCert == *row.StoragePath { // 幂等
+			return &CertRefData{CertID: req.CertID, SiteID: req.SiteID, CertRef: *row.StoragePath}, nil
+		}
+		prev := storesitemgmt.DeployRef{Cert: entry.Block.SSLCert, Key: entry.Block.SSLCertKey}
+		if err := s.store.Cert().SetDeployPrevRef(ctx, req.CertID, req.SiteID, prev); err != nil {
+			return nil, fmt.Errorf("site-mgmt: snapshot prev refs: %w", err)
+		}
+		relErr, aerr := s.webServers.byType(ws).deployCert(ctx, entry, *row.StoragePath,
+			certKeyPathOf(*row.StoragePath))
+		if aerr != nil {
+			if cerr := s.store.Cert().ClearDeployPrevRef(ctx, req.CertID, req.SiteID); cerr != nil {
+				slog.WarnContext(ctx, "site-mgmt: clear prev ref after external deploy failure",
+					"cert", req.CertID, "site", req.SiteID, "err", cerr)
+			}
+			return nil, aerr
+		}
+		s.auditAction(ctx, actor, AuditActionCertDeployed, ObjectTypeCertificate,
+			strconv.FormatInt(req.CertID, 10), map[string]any{"siteId": req.SiteID, "webServer": ws}, true)
+		data := &CertRefData{CertID: req.CertID, SiteID: req.SiteID, CertRef: *row.StoragePath}
+		if relErr != nil {
+			return data, relErr
+		}
+		return data, nil
+	}
 	if err := s.requireNginx(); err != nil {
 		return nil, err
 	}
@@ -771,8 +798,27 @@ func (s *Service) CertUndeploy(ctx context.Context, actor *authsvc.Identity, req
 	if !ok {
 		return nil, errcode.ErrUndeployNotDeployed
 	}
-	if _, err := s.resolveSite(ctx, req.SiteID); err != nil {
+	entry, err := s.resolveSite(ctx, req.SiteID)
+	if err != nil {
 		return nil, err
+	}
+	if webServerOf(entry) != WebServerNginx {
+		ws := webServerOf(entry)
+		relErr, aerr := s.webServers.byType(ws).undeployCert(ctx, entry, ref.Cert, ref.Key)
+		if aerr != nil {
+			return nil, aerr
+		}
+		if cerr := s.store.Cert().ClearDeployPrevRef(ctx, req.CertID, req.SiteID); cerr != nil {
+			slog.WarnContext(ctx, "site-mgmt: clear prev ref after external undeploy",
+				"cert", req.CertID, "site", req.SiteID, "err", cerr)
+		}
+		s.auditAction(ctx, actor, AuditActionCertUndeployed, ObjectTypeCertificate,
+			strconv.FormatInt(req.CertID, 10), map[string]any{"siteId": req.SiteID, "webServer": ws}, true)
+		data := &CertRefData{CertID: req.CertID, SiteID: req.SiteID, CertRef: ref.Cert}
+		if relErr != nil {
+			return data, relErr
+		}
+		return data, nil
 	}
 	if err := s.requireNginx(); err != nil {
 		return nil, err

@@ -216,7 +216,7 @@ func (h *Handler) MenuList(c *gin.Context) {
 		response.FailWith(c, errcodeUnauthenticated())
 		return
 	}
-	response.OK(c, gin.H{"items": h.svc.MenuList(id.Role)})
+	response.OK(c, gin.H{"items": h.svc.MenuListFor(id.Role, id.Permissions)})
 }
 
 // Version GET /panel/system/version（admin+readonly）：版本与构建信息

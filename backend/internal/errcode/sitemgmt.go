@@ -50,6 +50,41 @@ var (
 	// ErrNginxNoWritableLoadedDir SITE_020 nginx 主配置已确认未加载任何可写的
 	// 面板站点目录，无法新建站点或面板自有配置块（v0.7 D-22）；data.mainConf/dirs[]。
 	ErrNginxNoWritableLoadedDir = New("SITE_020", "nginx 没有加载任何可用于写入站点配置的目录，请在 nginx 主配置的 http 段加入对应目录的 include 后刷新", "nginx has not loaded any directory writable for site configurations; add an include for the directory under http in nginx main config and refresh")
+	// ErrPhpPoolNotManaged SITE_021 该 pool 不是面板创建的 pool，不能编辑 / 删除（v3.5 D-28）；
+	// data={phpVersion, pool}。
+	ErrPhpPoolNotManaged = New("SITE_021", "该 pool 不是面板创建的，请在服务器上的配置文件中手动处理", "This pool was not created by the panel; manage it manually in the server configuration files")
+	// ErrPhpPoolInUse SITE_022 该 pool 仍被站点使用，不能删除（v3.5 D-28）；
+	// data.sites[] + data.references[]。
+	ErrPhpPoolInUse = New("SITE_022", "该 pool 仍被以下站点使用，请先在站点详情切换 PHP 版本 / pool", "This pool is still used by sites; switch their PHP version / pool in the site details first")
+	// ErrPhpPoolConfigInvalid SITE_023 pool 配置未能保存（v3.5 D-28）：检测失败已恢复写前内容，
+	// 或未写入即拒绝（data.reason=pool_dir_missing/test_binary_missing/backup_failed）。
+	ErrPhpPoolConfigInvalid = New("SITE_023", "pool 配置未能保存", "Pool configuration could not be saved")
+	// ErrPhpPoolReloadFailed SITE_024 pool 配置已写入且检测通过，但重启该版本 PHP-FPM 服务失败（v3.5 D-28）；
+	// 配置保留；data={unit, reason}。
+	ErrPhpPoolReloadFailed = New("SITE_024", "配置已保存，但 PHP-FPM 服务未能重启", "Configuration was saved, but the PHP-FPM service could not be restarted")
+	// ErrPhpVersionUnavailable SITE_025 目标 PHP 版本未安装或不可用（v3.5 D-29）；
+	// data={phpVersion, hint, reason?}（reason=version_source_unavailable）。
+	ErrPhpVersionUnavailable = New("SITE_025", "该 PHP 版本未安装，请先到环境管理安装该版本", "This PHP version is not installed; install it in Environment Management first")
+	// ErrSiteNotPHP SITE_026 该站点不是 PHP-FPM 站点，无法切换 PHP 版本（v3.5 D-29）；data={siteId}。
+	ErrSiteNotPHP = New("SITE_026", "该站点没有使用 PHP-FPM，无需切换 PHP 版本", "This site does not use PHP-FPM; there is no PHP version to switch")
+	// ErrTLSRequiresHTTPS SITE_027 该站点未启用 HTTPS，无法配置 TLS 或开启 OCSP 装订
+	// （v3.6 D-34）；data={reason:"no_https"}。
+	ErrTLSRequiresHTTPS = New("SITE_027", "该站点未启用 HTTPS，无法配置 TLS 或开启 OCSP 装订", "This site does not have HTTPS enabled; cannot configure TLS or enable OCSP stapling")
+	// ErrOCSPPrerequisite SITE_028 开启 OCSP 装订的前置条件不满足（v3.6 D-34）；
+	// data={reason: no_certificate|cert_unreadable|chain_incomplete|no_resolver, hint}。
+	ErrOCSPPrerequisite = New("SITE_028", "开启 OCSP 装订的前置条件不满足", "Prerequisites for enabling OCSP stapling are not met")
+	// ErrWebServerCapability SITE_029 当前 Web 服务器后端不支持该操作（v3.6 D-35）；
+	// data={backend, capability, message}。
+	ErrWebServerCapability = New("SITE_029", "当前 Web 服务器不支持该功能", "The current web server does not support this feature")
+	// ErrWebServerUnavailable SITE_030 所选 Web 服务器后端不可用（v3.6 D-35）；
+	// data={backend, reason}。
+	ErrWebServerUnavailable = New("SITE_030", "所选 Web 服务器不可用", "The selected web server is unavailable")
+	// ErrConfigMigrationRejected SITE_031 未加载配置块迁移的前置条件不满足（v3.6 D-36）；
+	// data={reason, ...}。
+	ErrConfigMigrationRejected = New("SITE_031", "未加载配置块迁移的前置条件不满足", "Prerequisites for migrating an unloaded configuration block are not met")
+	// ErrConfigMigrationFailed SITE_032 未加载配置块迁移执行失败（v3.6 D-36）；
+	// data={reason, fromFile?, toFile?, message}。
+	ErrConfigMigrationFailed = New("SITE_032", "未加载配置块迁移执行失败", "Failed to migrate the unloaded configuration block")
 	// ErrCertNotFound CERT_001 证书不存在（certificate 表实况）。
 	ErrCertNotFound = New("CERT_001", "证书不存在", "Certificate not found")
 	// ErrCertInvalidState CERT_002 证书状态不允许该操作；data.currentStatus。
@@ -71,4 +106,6 @@ var (
 	ErrDnsCredentialNotFound = New("CERT_009", "DNS 凭证不存在", "DNS credential not found")
 	// ErrCertInvalidDomainInput CERT_010 域名输入非法（v2.0）：siteId/domains 二选一违反；domains 形态非法（泛域名仅 *.domain 前缀形态）。
 	ErrCertInvalidDomainInput = New("CERT_010", "域名输入非法（siteId 与 domains 二选一；泛域名须为 *.domain 形态）", "Invalid domain input (choose either siteId or domains; wildcard domains must be in *.domain form)")
+	// ErrCertExportUnavailable CERT_011 证书导出材料不可用（v3.6 D-32）；data={reason, hint}。
+	ErrCertExportUnavailable = New("CERT_011", "证书或私钥文件不可用，无法导出", "Certificate or private key files are unavailable for export")
 )

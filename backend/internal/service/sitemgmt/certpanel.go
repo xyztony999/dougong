@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 
 	authsvc "github.com/dougong/dougong/internal/service/auth"
@@ -80,7 +81,8 @@ func (s *Service) panelInstallMaterialPaths(ctx context.Context, row storesitemg
 			return *row.OriginPath, "" // 扫描不可得：证书可定位、私钥不可（如实报不可用）
 		}
 		for i := range scan.Entries {
-			if scan.Entries[i].Block.SSLCert == *row.OriginPath && scan.Entries[i].Block.SSLCertKey != "" {
+			if filepath.Clean(scan.Entries[i].Block.SSLCert) == filepath.Clean(*row.OriginPath) &&
+				scan.Entries[i].Block.SSLCertKey != "" {
 				return *row.OriginPath, scan.Entries[i].Block.SSLCertKey
 			}
 		}

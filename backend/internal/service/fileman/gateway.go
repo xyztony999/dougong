@@ -34,6 +34,29 @@ type ChmodTreeResult struct {
 	Failures []ChmodFailure
 }
 
+// SearchItem 是搜索命中条目（路径 + 条目快照，D-21）。
+type SearchItem struct {
+	Path     string
+	Snapshot EntrySnapshot
+}
+
+// SearchResult 是目录内搜索产物（D-21：按 path 升序；达限 truncated=true）。
+type SearchResult struct {
+	Items        []SearchItem
+	Truncated    bool
+	ScannedCount int
+}
+
+// UsageResult 是目录占用统计产物（D-24：不跟随符号链接；读取失败跳过置
+// Partial=true 并记录 ErrReason）。
+type UsageResult struct {
+	Bytes     int64
+	Files     int64
+	Dirs      int64
+	Partial   bool
+	ErrReason string
+}
+
 // FSGateway 是文件系统通道网关契约（§4.2.5，进程内适配层非 SQL）。
 // 约束：入参一律为 PathScopeGuard 校验后的真实路径（唯一放行口径，R-04
 // 出口收敛）；错误统一语义化（ErrEntryNotExist / ErrNotADirectory 哨兵 +
@@ -88,6 +111,24 @@ type FSGateway interface {
 	Exists(ctx context.Context, realPath string) (bool, error)
 	// RemoveSingle 删除单个条目（不递归；还原/上传覆盖前清理文件/空场景用）。
 	RemoveSingle(ctx context.Context, realPath string) error
+
+	// ---- v1.3（B3）----
+	// SearchTree 目录内名称搜索（D-21）：不跟随符号链接；跳过 excludedDirs
+	// 与 .dougong-trash/；recursive=false 仅列直接子项；名称包含匹配不区分
+	// 大小写；结果按 path 升序；命中达 maxResults 或扫描达 maxScanned 即停并
+	// 置 Truncated=true。
+	SearchTree(ctx context.Context, realDir, q string, recursive bool,
+		maxResults, maxScanned int, excludedDirs []string) (SearchResult, error)
+	// WalkUsage 目录占用统计（D-24）：不跟随符号链接；跳过 excludedDirs；
+	// .dougong-trash/ 在目录内时计入占用；读取失败条目跳过并置 Partial=true。
+	WalkUsage(ctx context.Context, realDir string, excludedDirs []string) (UsageResult, error)
+	// WriteVersionBlob 版本内容原子写（相对面板数据目录 file-versions/ 的
+	// relPath；临时文件+rename，0644）。
+	WriteVersionBlob(relPath string, data []byte) error
+	// ReadVersionBlob 读取版本内容（limit>0 时至多 limit 字节）。
+	ReadVersionBlob(relPath string, limit int64) ([]byte, error)
+	// RemoveVersionBlob 删除版本内容文件（不存在视为成功）。
+	RemoveVersionBlob(relPath string) error
 }
 
 // 哨兵错误（fs 通道错误的细粒度语义；service 映射为 FILE_003/FILE_012/FILE_013）。

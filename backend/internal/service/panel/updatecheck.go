@@ -53,11 +53,14 @@ func (s *Service) UpdateCheck(ctx context.Context) (*UpdateCheckResult, error) {
 		slog.WarnContext(ctx, "panel: update check parse version", "latest", latest, "err", err)
 		return nil, errcode.ErrUpdateCheckFailed
 	}
+	updateAvailable := cmp > 0
 	return &UpdateCheckResult{
 		CurrentVersion:  GetVersionInfo().Version,
 		LatestVersion:   &latest,
-		UpdateAvailable: cmp > 0,
+		UpdateAvailable: updateAvailable,
 		CheckedAt:       s.now(),
+		// v3.8（D-P29/D-P34）：canDownload = updateAvailable 且 online_update=1。
+		CanDownload: updateAvailable && cfg.OnlineUpdate,
 	}, nil
 }
 
@@ -157,6 +160,59 @@ func (g *GitHubReleaseSource) LatestVersion(ctx context.Context) (string, error)
 	}
 	return rel.TagName, nil
 }
+
+// LatestRelease 实现 ReleaseSource：GET /repos/{repo}/releases/latest → tag_name
+// 与资产清单（在线更新下载三件用，D-P30）。
+func (g *GitHubReleaseSource) LatestRelease(ctx context.Context) (*ReleaseInfo, error) {
+	base := strings.TrimRight(g.BaseURL, "/")
+	if base == "" {
+		base = "https://api.github.com"
+	}
+	repo := g.Repo
+	if repo == "" {
+		repo = DefaultUpdateRepo
+	}
+	client := g.Client
+	if client == nil {
+		client = &http.Client{Timeout: UpdateCheckTimeout}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+repo+"/releases/latest", nil)
+	if err != nil {
+		return nil, fmt.Errorf("new request: %w", err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "dougong-panel-update")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch latest release: %w", err)
+	}
+	defer func() {
+		if cerr := resp.Body.Close(); cerr != nil {
+			slog.WarnContext(ctx, "panel: latest release close body", "err", cerr)
+		}
+	}()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("latest release status %d", resp.StatusCode)
+	}
+	var rel struct {
+		TagName string `json:"tag_name"`
+		Assets  []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+		return nil, fmt.Errorf("decode release: %w", err)
+	}
+	info := &ReleaseInfo{TagName: rel.TagName, Assets: make([]ReleaseAsset, 0, len(rel.Assets))}
+	for _, a := range rel.Assets {
+		info.Assets = append(info.Assets, ReleaseAsset{Name: a.Name, URL: a.BrowserDownloadURL})
+	}
+	return info, nil
+}
+
+// 编译期：GitHubReleaseSource 实现带资产清单的版本源（检查与下载共用）。
+var _ ReleaseSource = (*GitHubReleaseSource)(nil)
 
 // ---- 语义化版本比较（semver 2.0.0 核心规则：MAJOR.MINOR.PATCH，可选先行版；
 // build metadata 忽略；无先行版 > 有先行版；数字标识 < 字母数字标识）----

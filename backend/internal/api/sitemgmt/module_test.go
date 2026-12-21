@@ -164,9 +164,69 @@ func (f *fakeAcme) Issue(context.Context, []string, string, string) (*acme.Issue
 	return f.res, f.err
 }
 
-type fakePhp struct{ pools []phpfpm.Pool }
+type fakePhp struct {
+	pools   []phpfpm.Pool
+	details []phpfpm.PoolDetail
+	files   map[string]string
+	dirs    map[string]string
+}
 
 func (f *fakePhp) ListPools(context.Context) ([]phpfpm.Pool, error) { return f.pools, nil }
+
+func (f *fakePhp) ListPoolsByVersion(context.Context) ([]phpfpm.PoolDetail, error) {
+	if f.details != nil {
+		return f.details, nil
+	}
+	out := make([]phpfpm.PoolDetail, 0, len(f.pools))
+	for _, p := range f.pools {
+		out = append(out, phpfpm.PoolDetail{PhpVersion: "8.2", Name: p.Name, Socket: p.Socket})
+	}
+	return out, nil
+}
+
+func (f *fakePhp) ReadPoolFile(_ context.Context, file string) (string, int64, error) {
+	if f.files != nil {
+		if c, ok := f.files[file]; ok {
+			return c, int64(len(c)), nil
+		}
+		return "", 0, os.ErrNotExist
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", 0, err
+	}
+	return string(b), int64(len(b)), nil
+}
+
+func (f *fakePhp) WritePoolFile(_ context.Context, file, content string) error {
+	if f.files != nil {
+		f.files[file] = content
+		return nil
+	}
+	return os.WriteFile(file, []byte(content), 0o644)
+}
+
+func (f *fakePhp) RemovePoolFile(_ context.Context, file string) error {
+	if f.files != nil {
+		delete(f.files, file)
+		return nil
+	}
+	err := os.Remove(file)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func (f *fakePhp) TestPoolConfig(context.Context, string) (bool, string, error) { return true, "", nil }
+
+func (f *fakePhp) PoolDir(phpVersion string) (string, bool) {
+	if f.dirs != nil {
+		d, ok := f.dirs[phpVersion]
+		return d, ok
+	}
+	return filepath.Join(os.TempDir(), "dougong-php", phpVersion, "fpm", "pool.d"), false
+}
 
 type envelope struct {
 	Code    any             `json:"code"`
@@ -182,9 +242,13 @@ func wantCode(t *testing.T, env envelope, want string) {
 }
 
 type testApp struct {
-	ts     *httptest.Server
-	gw     *fakeNginx
-	acmeGw *fakeAcme
+	ts      *httptest.Server
+	gw      *fakeNginx
+	acmeGw  *fakeAcme
+	svc     *sitesvc.Service
+	php     *fakePhp
+	store   *storesitemgmt.Store
+	dataDir string
 }
 
 func newTestApp(t *testing.T) *testApp {
@@ -216,9 +280,14 @@ func newTestApp(t *testing.T) *testApp {
 		NotBefore: time.Now(), NotAfter: time.Now().Add(90 * 24 * time.Hour),
 		Issuer: "R11", AccountURI: "acct:1",
 	}}
-	svc := sitesvc.New(gw, &fakePhp{pools: []phpfpm.Pool{{Name: "www", Socket: "unix:/run/php/www.sock"}}},
-		acmeGw, storesitemgmt.New(db), auditSvc, sitesvc.Options{DataDir: dataDir,
-			WebrootDir: filepath.Join(dataDir, "acme-webroot")}) // CI 非 root 写不了 /var/www
+	phpFake := &fakePhp{pools: []phpfpm.Pool{{Name: "www", Socket: "unix:/run/php/www.sock"}}}
+	siteStore := storesitemgmt.New(db)
+	svc := sitesvc.New(gw, phpFake,
+		acmeGw, siteStore, auditSvc, sitesvc.Options{DataDir: dataDir,
+			WebrootDir:      filepath.Join(dataDir, "acme-webroot"), // CI 非 root 写不了 /var/www
+			PoolUserExists:  func(string) bool { return true },
+			PoolGroupExists: func(string) bool { return true },
+		})
 	server := api.NewServer()
 	server.RegisterModules(
 		authapi.NewModule(authSvcObj, auditSvc, false),
@@ -226,7 +295,7 @@ func newTestApp(t *testing.T) *testApp {
 	)
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &testApp{ts: ts, gw: gw, acmeGw: acmeGw}
+	return &testApp{ts: ts, gw: gw, acmeGw: acmeGw, svc: svc, php: phpFake, store: siteStore, dataDir: dataDir}
 }
 
 type session struct{ cookie, csrf string }
@@ -364,16 +433,21 @@ func TestPermissionMatrix(t *testing.T) {
 	env = get(t, app, ro, "/sites/log/tail?siteId="+confEscape(conf+"#0")+"&type=access")
 	wantCode(t, env, "SITE_011")
 
-	// readonly：编辑前置读取 + 建站候选 → AUTH_008（ADR-018）。
+	// readonly：编辑前置读取 → AUTH_008（ADR-018）；v3.5 起 php-pools/list
+	// 放开两角色可看（pool 清单成为查看面）。
 	env = get(t, app, ro, "/sites/site/source?siteId="+confEscape(conf+"#0"))
 	wantCode(t, env, "AUTH_008")
 	env = get(t, app, ro, "/sites/php-pools/list")
-	wantCode(t, env, "AUTH_008")
+	wantCode(t, env, "0")
 	// readonly：写接口（携带合法 CSRF 仍越界拒绝）。
 	env = post(t, app, ro, "/sites/site/disable", map[string]string{"siteId": conf + "#0"})
 	wantCode(t, env, "AUTH_008")
+	env = post(t, app, ro, "/sites/php-pools/create", map[string]string{"phpVersion": "8.2", "name": "app", "pm": "static"})
+	wantCode(t, env, "AUTH_008")
+	env = post(t, app, ro, "/sites/site/php-switch", map[string]string{"siteId": conf + "#0", "pool": "www"})
+	wantCode(t, env, "AUTH_008")
 
-	// admin：PHP pools 与详情可用。
+	// admin：PHP pools 可用。
 	env = get(t, app, admin, "/sites/php-pools/list")
 	wantCode(t, env, "0")
 	env = get(t, app, admin, "/sites/site/source?siteId="+confEscape(conf+"#0"))

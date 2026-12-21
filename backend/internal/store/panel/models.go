@@ -56,6 +56,7 @@ type Config struct {
 	BindDomain       *string // 绑定域名（v2.0/ADR-028）：NULL=未绑定放行全部 Host；唯一写入口=config/update.bindDomain（D-P12）
 	HTTPSMode        string
 	UpdateCheck      bool
+	OnlineUpdate     bool // v3.8（ADR-037）：在线更新开关（迁移 039 加列，默认 0；即时生效，D-P29）
 	Lang             string
 	UpdatedAt        time.Time
 }
@@ -87,6 +88,7 @@ type ConfigChanges struct {
 	BindDomain       *string // v2.0：空串=解绑（置 NULL），非空=绑定（D-P12）
 	HTTPSMode        *string
 	UpdateCheck      *bool
+	OnlineUpdate     *bool // v3.8（D-P29）：在线更新开关
 	Lang             *string
 }
 
@@ -94,7 +96,7 @@ type ConfigChanges struct {
 func (c ConfigChanges) Empty() bool {
 	return c.ListenScope == nil && c.ListenAddress == nil && c.ListenPort == nil &&
 		c.EntryPathEnabled == nil && c.EntryPath == nil && c.BindDomain == nil &&
-		c.HTTPSMode == nil && c.UpdateCheck == nil && c.Lang == nil
+		c.HTTPSMode == nil && c.UpdateCheck == nil && c.OnlineUpdate == nil && c.Lang == nil
 }
 
 // ---- 时间映射：与 001_account_auth 同法，DATETIME 列以 TEXT(RFC3339, UTC)

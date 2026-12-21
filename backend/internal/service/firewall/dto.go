@@ -101,6 +101,8 @@ type DangerData struct {
 	Service   *string `json:"service"`
 	Interface *string `json:"interface"`
 	ClientIP  *string `json:"clientIp"`
+	// v1.12：地区封禁来源维度附 countryCode（zone 沿用既有字段）。
+	CountryCode *string `json:"countryCode,omitempty"`
 }
 
 // ---------- v1.1 服务规则（§4.2） ----------
@@ -223,4 +225,171 @@ type DualLayerData struct {
 // ReasonData FW_008 data 载荷（后端命令失败原因如实携带）。
 type ReasonData struct {
 	Reason string `json:"reason"`
+}
+
+// ---------- v1.2 新增六类对象（api-firewall.md v1.2 §B） ----------
+
+// HighRiskData FW_016 data 载荷（D-21）：{action, risk:"high_risk", hint}。
+type HighRiskData struct {
+	Action string `json:"action"`
+	Risk   string `json:"risk"`
+	Hint   string `json:"hint"`
+}
+
+// BackendSimple 随行后端摘要（无 zone 字段形态：masquerade/status、icmp-rule/list、
+// app-rule/list 的 backend:{backend, active}）。
+type BackendSimple struct {
+	Backend string `json:"backend"`
+	Active  bool   `json:"active"`
+}
+
+// ForwardRuleItem 端口转发规则投影条目。
+type ForwardRuleItem struct {
+	RuleKey     string  `json:"ruleKey"`
+	SourcePort  string  `json:"sourcePort"`
+	Protocol    string  `json:"protocol"`
+	ToPort      string  `json:"toPort"`
+	ToAddr      *string `json:"toAddr"`
+	RawSpec     string  `json:"rawSpec"`
+	IsPanelPort bool    `json:"isPanelPort"`
+}
+
+// ForwardRuleListData GET /firewall/forward-rule/list 响应。
+type ForwardRuleListData struct {
+	Items       []ForwardRuleItem `json:"items"`
+	Total       int               `json:"total"`
+	Backend     BackendSummary    `json:"backend"`
+	GeneratedAt string            `json:"generatedAt"`
+}
+
+// ForwardRuleCreateData POST /firewall/forward-rule/create 响应。
+type ForwardRuleCreateData struct {
+	RuleKey    string  `json:"ruleKey"`
+	SourcePort string  `json:"sourcePort"`
+	Protocol   string  `json:"protocol"`
+	ToPort     string  `json:"toPort"`
+	ToAddr     *string `json:"toAddr"`
+}
+
+// MasqueradeStatusData GET /firewall/masquerade/status 响应。
+type MasqueradeStatusData struct {
+	Enabled     bool          `json:"enabled"`
+	Backend     BackendSimple `json:"backend"`
+	GeneratedAt string        `json:"generatedAt"`
+}
+
+// MasqueradeSetData POST /firewall/masquerade/set 响应（changed:false 幂等）。
+type MasqueradeSetData struct {
+	Enabled bool `json:"enabled"`
+	Changed bool `json:"changed"`
+}
+
+// IcmpRuleItem ICMP 阻断条目投影。
+type IcmpRuleItem struct {
+	RuleKey  string `json:"ruleKey"`
+	IcmpType string `json:"icmpType"`
+	RawSpec  string `json:"rawSpec"`
+}
+
+// IcmpRuleListData GET /firewall/icmp-rule/list 响应。
+type IcmpRuleListData struct {
+	Items          []IcmpRuleItem `json:"items"`
+	Total          int            `json:"total"`
+	AvailableTypes []string       `json:"availableTypes"`
+	Backend        BackendSimple  `json:"backend"`
+	GeneratedAt    string         `json:"generatedAt"`
+}
+
+// IcmpRuleCreateData POST /firewall/icmp-rule/create 响应。
+type IcmpRuleCreateData struct {
+	RuleKey  string `json:"ruleKey"`
+	IcmpType string `json:"icmpType"`
+}
+
+// OutboundRuleItem 出站规则投影条目。
+type OutboundRuleItem struct {
+	RuleKey     string  `json:"ruleKey"`
+	Port        string  `json:"port"`
+	Protocol    string  `json:"protocol"`
+	Destination *string `json:"destination"`
+	Action      string  `json:"action"`
+	RawSpec     string  `json:"rawSpec"`
+}
+
+// OutboundRuleListData GET /firewall/outbound-rule/list 响应。
+type OutboundRuleListData struct {
+	Items       []OutboundRuleItem `json:"items"`
+	Total       int                `json:"total"`
+	Backend     BackendSummary     `json:"backend"`
+	GeneratedAt string             `json:"generatedAt"`
+}
+
+// OutboundRuleCreateData POST /firewall/outbound-rule/create 响应。
+type OutboundRuleCreateData struct {
+	RuleKey     string  `json:"ruleKey"`
+	Port        string  `json:"port"`
+	Protocol    string  `json:"protocol"`
+	Destination *string `json:"destination"`
+	Action      string  `json:"action"`
+}
+
+// CountryOption 可选国家/地区条目（availableCountries[] 项）。
+type CountryOption struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// GeoRuleItem 地区封禁规则投影条目。
+type GeoRuleItem struct {
+	RuleKey      string `json:"ruleKey"`
+	CountryCode  string `json:"countryCode"`
+	CountryName  string `json:"countryName"`
+	V4EntryCount *int   `json:"v4EntryCount"`
+	V6EntryCount *int   `json:"v6EntryCount"`
+	RawSpec      string `json:"rawSpec"`
+}
+
+// GeoRuleListData GET /firewall/geo-rule/list 响应。
+type GeoRuleListData struct {
+	Items              []GeoRuleItem   `json:"items"`
+	Total              int             `json:"total"`
+	AvailableCountries []CountryOption `json:"availableCountries"`
+	Backend            BackendSummary  `json:"backend"`
+	GeneratedAt        string          `json:"generatedAt"`
+}
+
+// GeoRuleCreateData POST /firewall/geo-rule/create 响应。
+type GeoRuleCreateData struct {
+	RuleKey      string `json:"ruleKey"`
+	CountryCode  string `json:"countryCode"`
+	CountryName  string `json:"countryName"`
+	V4EntryCount int    `json:"v4EntryCount"`
+	V6EntryCount int    `json:"v6EntryCount"`
+}
+
+// AppRuleItem ufw 应用配置规则投影条目。
+type AppRuleItem struct {
+	RuleKey     string  `json:"ruleKey"`
+	App         string  `json:"app"`
+	Source      *string `json:"source"`
+	Action      string  `json:"action"`
+	RawSpec     string  `json:"rawSpec"`
+	IsPanelPort *bool   `json:"isPanelPort"`
+}
+
+// AppRuleListData GET /firewall/app-rule/list 响应。
+type AppRuleListData struct {
+	Items         []AppRuleItem `json:"items"`
+	Total         int           `json:"total"`
+	AvailableApps []string      `json:"availableApps"`
+	Backend       BackendSimple `json:"backend"`
+	GeneratedAt   string        `json:"generatedAt"`
+}
+
+// AppRuleCreateData POST /firewall/app-rule/create 响应。
+type AppRuleCreateData struct {
+	RuleKey string  `json:"ruleKey"`
+	App     string  `json:"app"`
+	Source  *string `json:"source"`
+	Action  string  `json:"action"`
 }

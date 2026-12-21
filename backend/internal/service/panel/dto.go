@@ -11,15 +11,18 @@ import (
 // DetailView 是 GET /panel/config/detail 与 POST /panel/config/update 的
 // data 结构（配置单例全量视图，含生效分类与会话透传）。
 type DetailView struct {
-	Listen         ListenView      `json:"listen"`
-	EntryPath      EntryPathView   `json:"entryPath"`
-	BindDomain     BindDomainView  `json:"bindDomain"`
-	HTTPS          HTTPSView       `json:"https"`
-	UpdateCheck    UpdateCheckView `json:"updateCheck"`
-	Lang           LangView        `json:"lang"`
-	Session        SessionView     `json:"session"`
-	RateLimit      RateLimitView   `json:"rateLimit"`
-	PendingRestart bool            `json:"pendingRestart"`
+	Listen      ListenView      `json:"listen"`
+	EntryPath   EntryPathView   `json:"entryPath"`
+	BindDomain  BindDomainView  `json:"bindDomain"`
+	HTTPS       HTTPSView       `json:"https"`
+	UpdateCheck UpdateCheckView `json:"updateCheck"`
+	// OnlineUpdate 在线更新开关组（v3.8 D-P29/D-P34：panel_config.online_update 的只读
+	// 呈现，修改经本接口 onlineUpdate 字段；与 GET /panel/update/status 同值）。
+	OnlineUpdate   OnlineUpdateView `json:"onlineUpdate"`
+	Lang           LangView         `json:"lang"`
+	Session        SessionView      `json:"session"`
+	RateLimit      RateLimitView    `json:"rateLimit"`
+	PendingRestart bool             `json:"pendingRestart"`
 }
 
 // ListenView 监听配置组（唯一 restart_required 组，D-P02）。
@@ -123,6 +126,7 @@ type UpdateConfigRequest struct {
 	EntryPathEnabled *bool   `json:"entryPathEnabled"`
 	HTTPSMode        *string `json:"httpsMode"`
 	UpdateCheck      *bool   `json:"updateCheck"`
+	OnlineUpdate     *bool   `json:"onlineUpdate"` // v3.8（D-P29）：在线更新开关（0/1，默认 0）
 	Lang             *string `json:"lang"`
 	// BindDomain 捕获请求中是否出现 bindDomain 字段（null/空串=解绑，未携带=
 	// 不变——非指针 RawMessage：JSON null 落为字面 "null" 字节而非 nil，方可与
@@ -136,7 +140,7 @@ type UpdateConfigRequest struct {
 func (r *UpdateConfigRequest) AnySet() bool {
 	return r.ListenScope != nil || r.ListenAddress != nil || r.ListenPort != nil ||
 		r.EntryPathEnabled != nil || r.HTTPSMode != nil || r.UpdateCheck != nil ||
-		r.Lang != nil || r.BindDomain != nil
+		r.OnlineUpdate != nil || r.Lang != nil || r.BindDomain != nil
 }
 
 // RegenerateEntryPathResult POST /panel/config/regenerate-entry-path 响应。
@@ -176,6 +180,9 @@ type UpdateCheckResult struct {
 	LatestVersion   *string   `json:"latestVersion"`
 	UpdateAvailable bool      `json:"updateAvailable"`
 	CheckedAt       time.Time `json:"checkedAt"`
+	// CanDownload v3.8 additive：=updateAvailable 且 panel_config.online_update=1
+	// （页面据此决定是否出现「下载并校验」入口，D-P29/D-P34）。
+	CanDownload bool `json:"canDownload"`
 }
 
 // ---- v2.0 面板证书（ADR-029）----

@@ -45,4 +45,36 @@ var (
 	// bindDomain}（bindDomain 可为 null——未绑定域名时服务端视为相符，不产生
 	// 域名不符拒绝态）。
 	ErrCertNotInstallable = New("PANEL_015", "所选证书无法安装到面板：证书尚未签发成功或已失效，或其覆盖的域名不包含面板当前绑定的域名", "The selected certificate cannot be installed on the panel: it has not been issued successfully or has expired, or its domains do not include the panel's currently bound domain")
+	// ErrOnlineUpdateDisabled PANEL_016 online_update=0（默认）时调用
+	// /panel/update/{download,install,rollback} 被拒（v3.8，I-P11/D-P29；状态查看不受限）。
+	ErrOnlineUpdateDisabled = New("PANEL_016", "面板内在线更新未开启，请先在面板设置中开启", "In-panel online update is disabled; enable it in panel settings first")
+	// ErrUpdateInProgress PANEL_017 同一时刻只允许一个更新任务（v3.8，D-P33）；
+	// data.state=当前任务状态。
+	ErrUpdateInProgress = New("PANEL_017", "已有更新任务正在进行，请等待其结束", "An update task is already in progress; please wait for it to finish")
+	// ErrUpdateStagedNotFound PANEL_018 install 前置：无暂存版本或尚未校验通过（v3.8，D-P30）。
+	ErrUpdateStagedNotFound = New("PANEL_018", "没有已校验通过的暂存版本，请先下载并校验", "No verified staged version; download and verify first")
+	// ErrUpdateVerifyFailed PANEL_019 安装包校验未通过（sha256/Sigstore/包结构/
+	// 可执行性；回滚安全不通过为 PANEL_025），data={stage, reason}；异步任务失败态，
+	// 经 GET /panel/update/status 的 error 呈现（v3.8，D-P30）。
+	ErrUpdateVerifyFailed = New("PANEL_019", "安装包校验未通过", "Update package verification failed")
+	// ErrUpdateDownloadFailed PANEL_020 发布源不可达、下载中断、超时或超出大小上限，
+	// 或发布中没有适用于当前架构的安装包；data={stage, reason}；异步任务失败态
+	// （v3.8，D-P30）。
+	ErrUpdateDownloadFailed = New("PANEL_020", "更新包下载失败", "Failed to download the update package")
+	// ErrUpdateEnvUnsupported PANEL_021 当前运行环境不支持在面板内安装（非 Linux /
+	// 非 systemd 托管 / 安装位置不可写 / 当前二进制路径无法定位），data.items 逐项
+	// 说明（v3.8，D-P32）。
+	ErrUpdateEnvUnsupported = New("PANEL_021", "当前运行环境不支持在面板内安装更新", "The current runtime environment does not support installing updates from within the panel")
+	// ErrUpdateConfirmMismatch PANEL_022 输入的版本号与暂存版本（回滚时为上一版版本号）
+	// 不一致——强确认失败；data.expected（v3.8，D-P34）。
+	ErrUpdateConfirmMismatch = New("PANEL_022", "输入的版本号与暂存版本不一致，请核对后重新输入", "The entered version does not match the staged version; check and re-enter it")
+	// ErrUpdateRollbackUnavailable PANEL_023 没有可回退的版本——无上一版，或上一版已在
+	// 自动回滚中用掉；data.reason（v3.8，D-P32/D-P33）。
+	ErrUpdateRollbackUnavailable = New("PANEL_023", "没有可回退的版本", "No version available to roll back to")
+	// ErrUpdateSwapFailed PANEL_024 面板程序替换失败，已恢复原状，面板继续以当前版本
+	// 运行；data.reason（v3.8，D-P32）。
+	ErrUpdateSwapFailed = New("PANEL_024", "面板程序替换失败，已恢复原状，面板继续以当前版本运行", "Replacing the panel binary failed; the original state was restored and the panel keeps running the current version")
+	// ErrUpdateNotRollbackSafe PANEL_025 目标版本相对当前新增的迁移含非纯新增语句，
+	// 不允许在面板内安装；data={version, migrations:[{id, kind}]}（v3.8，D-P31）。
+	ErrUpdateNotRollbackSafe = New("PANEL_025", "该版本的数据库变更不能在面板内回退，请在服务器终端执行安装脚本升级", "The database changes in this version cannot be rolled back from within the panel; upgrade by running the install script in the server terminal")
 )

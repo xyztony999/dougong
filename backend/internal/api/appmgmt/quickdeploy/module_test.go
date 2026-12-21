@@ -342,14 +342,14 @@ func TestQuickDeployHTTPFlow(t *testing.T) {
 			Items []qsvc.DeployTemplateItem `json:"items"`
 		}
 		decodeData(t, out, &data)
-		if len(data.Items) != 8 {
+		if len(data.Items) != 16 {
 			t.Fatalf("templates = %d", len(data.Items))
 		}
-		ids := make([]string, 0, 8)
+		ids := make([]string, 0, 16)
 		for _, it := range data.Items {
 			ids = append(ids, it.ID)
 		}
-		if got := strings.Join(ids, ","); got != "wordpress,cloudreve,halo,typecho,alist,gitea,wikijs,nextcloud" {
+		if got := strings.Join(ids, ","); got != "wordpress,cloudreve,halo,typecho,alist,gitea,wikijs,nextcloud,uptime-kuma,vaultwarden,n8n,ghost,memos,syncthing,nocodb,freshrss" {
 			t.Fatalf("template order = %s", got)
 		}
 		wp := data.Items[0]

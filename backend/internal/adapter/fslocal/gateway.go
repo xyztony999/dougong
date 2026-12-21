@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -19,11 +20,22 @@ import (
 	filemansvc "github.com/dougong/dougong/internal/service/fileman"
 )
 
-// Gateway 实现 fileman.FSGateway（无状态；每次调用直达文件系统实况）。
-type Gateway struct{}
+// Gateway 实现 fileman.FSGateway（每次调用直达文件系统实况；versionRoot
+// 为面板数据目录 file-versions/ 根，v1.3 版本内容载体）。
+type Gateway struct {
+	versionRoot string
+}
 
-// New 构造本机文件系统网关。
+// New 构造本机文件系统网关（版本内容未配置根——版本存储相关方法返回错误，
+// 由服务层按 I-14 降级处理）。
 func New() *Gateway { return &Gateway{} }
+
+// NewWithVersionRoot 构造带版本内容根的本机网关（main 装配用；root 为
+// {面板数据目录}/file-versions）。
+func NewWithVersionRoot(root string) *Gateway { return &Gateway{versionRoot: root} }
+
+// SetVersionRoot 设置版本内容根（装配期/测试注入）。
+func (g *Gateway) SetVersionRoot(root string) { g.versionRoot = root }
 
 var _ filemansvc.FSGateway = (*Gateway)(nil)
 
@@ -439,6 +451,250 @@ func (g *Gateway) Exists(ctx context.Context, realPath string) (bool, error) {
 func (g *Gateway) RemoveSingle(ctx context.Context, realPath string) error {
 	if err := os.Remove(realPath); err != nil {
 		return mapStatErr(err)
+	}
+	return nil
+}
+
+// ---- v1.3（B3）：搜索 / 占用统计 / 版本内容存储 ----
+
+// isExcludedDir 报告目录路径是否命中排除清单（等于或位于排除目录下）。
+func isExcludedDir(dir string, excluded []string) bool {
+	clean := filepath.Clean(dir)
+	for _, ex := range excluded {
+		ex = filepath.Clean(ex)
+		if clean == ex || strings.HasPrefix(clean, ex+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// SearchTree 目录内名称搜索（D-21）：不跟随符号链接；跳过排除目录与
+// .dougong-trash/；按名称子串不区分大小写匹配；结果按 path 升序；命中或
+// 扫描达限即停止并置 Truncated=true。
+func (g *Gateway) SearchTree(ctx context.Context, realDir, q string, recursive bool,
+	maxResults, maxScanned int, excludedDirs []string) (filemansvc.SearchResult, error) {
+	res := filemansvc.SearchResult{}
+	if maxResults <= 0 {
+		maxResults = filemansvc.SearchMaxResults
+	}
+	if maxScanned <= 0 {
+		maxScanned = filemansvc.SearchMaxScanned
+	}
+	needle := strings.ToLower(q)
+	owners := loadOwners()
+
+	type dirJob struct{ dir string }
+	queue := []dirJob{{dir: realDir}}
+	stop := false
+	for len(queue) > 0 && !stop {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		job := queue[0]
+		queue = queue[1:]
+		entries, err := os.ReadDir(job.dir)
+		if err != nil {
+			if job.dir == realDir {
+				return res, mapStatErr(err)
+			}
+			continue // 子目录读取失败跳过（不中断整体搜索）
+		}
+		for _, e := range entries {
+			if err := ctx.Err(); err != nil {
+				return res, err
+			}
+			if res.ScannedCount >= maxScanned {
+				res.Truncated = true
+				stop = true
+				break
+			}
+			name := e.Name()
+			full := filepath.Join(job.dir, name)
+			info, ierr := e.Info()
+			if ierr != nil {
+				if errors.Is(ierr, fs.ErrNotExist) {
+					res.ScannedCount++
+					continue
+				}
+				res.ScannedCount++
+				continue
+			}
+			res.ScannedCount++
+			isDir := info.IsDir() && info.Mode()&fs.ModeSymlink == 0
+			skipSubtree := isDir && (name == filemansvc.TrashDirName || isExcludedDir(full, excludedDirs))
+			if strings.Contains(strings.ToLower(name), needle) {
+				res.Items = append(res.Items, filemansvc.SearchItem{
+					Path:     full,
+					Snapshot: g.snapshot(info, owners),
+				})
+				if len(res.Items) >= maxResults {
+					res.Truncated = true
+					stop = true
+					break
+				}
+			}
+			if recursive && isDir && !skipSubtree {
+				queue = append(queue, dirJob{dir: full})
+			}
+		}
+	}
+	sort.SliceStable(res.Items, func(i, j int) bool { return res.Items[i].Path < res.Items[j].Path })
+	return res, nil
+}
+
+// WalkUsage 目录占用统计（D-24）：不跟随符号链接；跳过排除目录；
+// .dougong-trash/ 在目录内时计入；读取失败条目跳过并置 Partial=true。
+func (g *Gateway) WalkUsage(ctx context.Context, realDir string, excludedDirs []string) (filemansvc.UsageResult, error) {
+	res := filemansvc.UsageResult{}
+	info, err := os.Lstat(realDir)
+	if err != nil {
+		return res, mapStatErr(err)
+	}
+	if !info.IsDir() {
+		return res, filemansvc.ErrNotADirectory
+	}
+	var walk func(dir string)
+	walk = func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			res.Partial = true
+			res.ErrReason = "read_error"
+			return
+		}
+		for _, e := range entries {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				res.Partial = true
+				res.ErrReason = "timeout"
+				return
+			}
+			name := e.Name()
+			full := filepath.Join(dir, name)
+			fi, ierr := e.Info()
+			if ierr != nil {
+				res.Partial = true
+				res.ErrReason = "read_error"
+				continue
+			}
+			if fi.Mode()&fs.ModeSymlink != 0 {
+				continue // 不跟随符号链接
+			}
+			if fi.IsDir() {
+				if isExcludedDir(full, excludedDirs) {
+					continue
+				}
+				res.Dirs++
+				walk(full)
+				continue
+			}
+			if fi.Mode().IsRegular() {
+				res.Files++
+				res.Bytes += fi.Size()
+			}
+		}
+	}
+	walk(realDir)
+	if err := ctx.Err(); err != nil {
+		res.Partial = true
+		res.ErrReason = "timeout"
+	}
+	return res, nil
+}
+
+// versionBlobPath 组装并校验版本内容路径（仅接受相对 file-versions 根且不越界）。
+func (g *Gateway) versionBlobPath(relPath string) (string, error) {
+	if g.versionRoot == "" {
+		return "", filemansvc.ErrUnsupportedPlatform
+	}
+	if relPath == "" || filepath.IsAbs(relPath) {
+		return "", fmt.Errorf("fslocal version blob: invalid relpath %q", relPath)
+	}
+	cleanRel := filepath.Clean(relPath)
+	if cleanRel == "." || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("fslocal version blob: relpath escapes root %q", relPath)
+	}
+	root := filepath.Clean(g.versionRoot)
+	full := filepath.Join(root, cleanRel)
+	if !strings.HasPrefix(full, root+string(filepath.Separator)) {
+		return "", fmt.Errorf("fslocal version blob: relpath escapes root %q", relPath)
+	}
+	return full, nil
+}
+
+// WriteVersionBlob 版本内容原子写（临时文件+rename，0644）。
+func (g *Gateway) WriteVersionBlob(relPath string, data []byte) error {
+	full, err := g.versionBlobPath(relPath)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return fmt.Errorf("fslocal version mkdir %s: %w", filepath.Dir(full), err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(full), ".dougong-ver-*")
+	if err != nil {
+		return fmt.Errorf("fslocal version temp: %w", err)
+	}
+	tmpName := tmp.Name()
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		return fmt.Errorf("fslocal version write: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fmt.Errorf("fslocal version sync: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("fslocal version close: %w", err)
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		return fmt.Errorf("fslocal version chmod: %w", err)
+	}
+	if err := os.Rename(tmpName, full); err != nil {
+		return fmt.Errorf("fslocal version rename: %w", err)
+	}
+	committed = true
+	return nil
+}
+
+// ReadVersionBlob 读取版本内容（limit>0 时至多 limit 字节）。
+func (g *Gateway) ReadVersionBlob(relPath string, limit int64) ([]byte, error) {
+	full, err := g.versionBlobPath(relPath)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		return nil, mapStatErr(err)
+	}
+	defer func() { _ = f.Close() }()
+	if limit > 0 {
+		buf := make([]byte, limit)
+		n, rerr := io.ReadFull(f, buf)
+		if rerr != nil && !errors.Is(rerr, io.ErrUnexpectedEOF) && !errors.Is(rerr, io.EOF) {
+			return nil, fmt.Errorf("fslocal version read %s: %w", relPath, rerr)
+		}
+		return buf[:n], nil
+	}
+	b, rerr := io.ReadAll(f)
+	if rerr != nil {
+		return nil, fmt.Errorf("fslocal version read %s: %w", relPath, rerr)
+	}
+	return b, nil
+}
+
+// RemoveVersionBlob 删除版本内容文件（不存在视为成功）。
+func (g *Gateway) RemoveVersionBlob(relPath string) error {
+	full, err := g.versionBlobPath(relPath)
+	if err != nil {
+		return err
+	}
+	if rerr := os.Remove(full); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+		return fmt.Errorf("fslocal version remove %s: %w", relPath, rerr)
 	}
 	return nil
 }

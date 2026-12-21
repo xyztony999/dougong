@@ -47,6 +47,9 @@ func (q *QuickDeploy) operate(ctx context.Context, actor *authsvc.Identity,
 			map[string]any{"project": rec.Project, "action": action},
 			audit.ResultFailure, symbolOf(err))
 	}()
+	if oce := q.ensureNoInFlight(ctx, rec.Project); oce != nil {
+		return nil, oce
+	}
 	if q.compose == nil {
 		return nil, composeUnavailable(ctx,
 			i18n.T(ctx, "本机不能执行 docker compose", "docker compose cannot be executed on this host"))
@@ -84,6 +87,9 @@ func (q *QuickDeploy) Remove(ctx context.Context, actor *authsvc.Identity, req R
 			audit.ResultFailure, symbolOf(err))
 	}()
 
+	if oce := q.ensureNoInFlight(ctx, rec.Project); oce != nil {
+		return nil, oce
+	}
 	// 1) compose down（项目/容器不存在/DK_015 视为已清理）。
 	if q.compose != nil {
 		fact := dockerx.ComposeProjectFact{

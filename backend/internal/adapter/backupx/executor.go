@@ -154,8 +154,14 @@ type Executor struct {
 	mongoLookupErr error  // mongodump 未检出原因（MongoDB 源执行时如实失败，不预阻断）
 	pgDumpBin      string // pg_dump 二进制（配置键 cron.pg_dump_bin；LookPath 预解析）
 	pgLookupErr    error  // pg_dump 未检出原因（PostgreSQL 源执行时如实失败，不预阻断）
-	dump           DumpSource
-	clock          func() time.Time
+	// v2.4 备份还原通道（WithRestoreTools 装配）。
+	mongorestoreBin       string      // mongorestore 二进制（配置键 cron.mongorestore_bin）
+	mongoRestoreLookupErr error       // mongorestore 未检出原因（MongoDB 源还原时如实失败）
+	psqlBin               string      // psql 二进制（配置键 cron.psql_bin）
+	psqlLookupErr         error       // psql 未检出原因（PostgreSQL 源还原时如实失败）
+	restore               RestoreSink // database-mgmt RestoreStream OHS（MySQL 族覆盖导入）
+	dump                  DumpSource
+	clock                 func() time.Time
 }
 
 // NewExecutor 构造（rsyncBin 默认 "rsync"；mongodumpBin 默认 "mongodump"、

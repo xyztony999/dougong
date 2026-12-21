@@ -46,8 +46,9 @@ func wantCode(t *testing.T, env envelope, want string) {
 // testApp 聚合全栈测试依赖（真实 :memory: SQLite + 真实临时目录文件系统，
 // 不 mock；镜像 main 装配）。
 type testApp struct {
-	ts   *httptest.Server
-	root string
+	ts      *httptest.Server
+	root    string
+	dataDir string
 }
 
 func newTestApp(t *testing.T) *testApp {
@@ -77,7 +78,13 @@ func newTestApp(t *testing.T) *testApp {
 	}
 	authSvcObj := authsvc.New(repo, hasher, authsvc.NewTotpService(nil), authsvc.DefaultSessionPolicy())
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
-	fileSvc := filemansvc.New(fslocal.New(), st, auditSvc, guard)
+	dataDir := t.TempDir()
+	fileSvc := filemansvc.New(
+		fslocal.NewWithVersionRoot(filepath.Join(dataDir, filemansvc.VersionStorageDirName)),
+		st, auditSvc, guard)
+	if err := fileSvc.InitVersionSettings(ctx); err != nil {
+		t.Fatalf("init version settings: %v", err)
+	}
 	server := api.NewServer()
 	server.RegisterModules(
 		authapi.NewModule(authSvcObj, auditSvc, false),
@@ -85,7 +92,7 @@ func newTestApp(t *testing.T) *testApp {
 	)
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &testApp{ts: ts, root: root}
+	return &testApp{ts: ts, root: root, dataDir: dataDir}
 }
 
 type session struct{ cookie, csrf string }

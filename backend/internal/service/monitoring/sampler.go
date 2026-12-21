@@ -26,18 +26,27 @@ type MetricsSampler struct {
 	lastWall     time.Time // 上一轮采样时刻（速率差分基线时钟；零值 = 无基线）
 	lastDiskRead uint64    // 磁盘 IO 累计字节基线
 	lastDiskWr   uint64
-	lastNet      map[string]netCounterBase // 接口名 → 收发累计字节基线（v1.1 逐网卡差分）
-	lastProcCPU  map[int32]float64         // pid → 累计 CPU 秒基线（瞬时占比差分依据）
-	deviceProbe  func(string) bool         // 物理网卡判定探针（默认 sysfs；测试注入）
+	lastDiskDev  map[string]diskCounterBase // 设备名 → 读写累计字节基线（v1.5 逐磁盘差分）
+	lastNet      map[string]netCounterBase  // 接口名 → 收发累计字节基线（v1.1 逐网卡差分）
+	lastProcCPU  map[int32]float64          // pid → 累计 CPU 秒基线（瞬时占比差分依据）
+	deviceProbe  func(string) bool          // 物理网卡判定探针（默认 sysfs；测试注入）
 }
 
 // netCounterBase 是单接口的收发累计字节差分基线。
 type netCounterBase struct{ sent, recv uint64 }
 
+// diskCounterBase 是单磁盘的读写累计字节差分基线（v1.5 逐磁盘明细）。
+type diskCounterBase struct{ read, write uint64 }
+
+// virtualDiskPrefixes 逐磁盘明细剔除的虚拟设备前缀（⚠️A13 v1.3 修订：回环 /
+// 内存盘等虚拟设备不计入）。
+var virtualDiskPrefixes = []string{"loop", "ram", "zram", "sr", "fd"}
+
 // NewMetricsSampler 构造采样器（首轮仅建立基线，速率类指标 nil，A-M7）。
 func NewMetricsSampler() *MetricsSampler {
 	return &MetricsSampler{
 		lastProcCPU: make(map[int32]float64),
+		lastDiskDev: make(map[string]diskCounterBase),
 		deviceProbe: sysfsDeviceEntry,
 	}
 }
@@ -86,9 +95,9 @@ func (s *MetricsSampler) Sample(ctx context.Context) Sample {
 	}
 	degraded = degraded || capDegraded
 
-	// 磁盘 IO 速率（全设备合计 ⚠️A13；首轮无基线 → nil 不计 degraded）。
-	diskRead, diskWrite, derr := s.sampleDiskIO(ctx, hasBaseline, elapsed)
-	smp.DiskIOReadBps, smp.DiskIOWriteBps = diskRead, diskWrite
+	// 磁盘 IO 速率（全设备合计 + 逐磁盘明细 v1.5 ⚠️A13；首轮无基线 → nil 不计 degraded）。
+	diskRead, diskWrite, diskDev, derr := s.sampleDiskIO(ctx, hasBaseline, elapsed)
+	smp.DiskIOReadBps, smp.DiskIOWriteBps, smp.DiskIO = diskRead, diskWrite, diskDev
 	degraded = degraded || derr
 	// 网络速率（v1.1 D-09：逐接口计数差分；合计 = 所列网卡有值项之和，I-09；
 	// 单网卡无值不置 degraded，整轮网络采集失败才置位）。
@@ -145,24 +154,54 @@ func (s *MetricsSampler) sampleDiskCapacity(ctx context.Context) ([]DiskCapacity
 	return items, degraded
 }
 
-// sampleDiskIO 读取全设备合计磁盘 IO 速率（差分基线；计数器回绕 → 本轮 nil 并
-// 重同步基线）。
-func (s *MetricsSampler) sampleDiskIO(ctx context.Context, hasBaseline bool, elapsed float64) (*int64, *int64, bool) {
+// sampleDiskIO 读取全设备合计磁盘 IO 速率与逐磁盘读写速率（差分基线；计数器
+// 回绕 → 本轮 nil 并重同步基线）。逐磁盘明细剔除回环 / 内存盘等虚拟设备
+// （v1.5 D-10 / ⚠️A13 v1.3 修订），按设备名升序（设备消失即弃置基线）。
+func (s *MetricsSampler) sampleDiskIO(ctx context.Context, hasBaseline bool, elapsed float64) (*int64, *int64, []DiskIORate, bool) {
 	stats, ok := safeRead(ctx, "disk.io", func() (map[string]disk.IOCountersStat, error) {
 		return disk.IOCountersWithContext(ctx)
 	})
 	if !ok {
-		return nil, nil, true
+		return nil, nil, nil, true
 	}
 	var totalRead, totalWrite uint64
-	for _, st := range stats {
+	names := make([]string, 0, len(stats))
+	for name, st := range stats {
 		totalRead += st.ReadBytes
 		totalWrite += st.WriteBytes
+		if !isVirtualDiskName(name) {
+			names = append(names, name)
+		}
 	}
 	read := diffRate(s.lastDiskRead, totalRead, hasBaseline, elapsed)
 	write := diffRate(s.lastDiskWr, totalWrite, hasBaseline, elapsed)
 	s.lastDiskRead, s.lastDiskWr = totalRead, totalWrite
-	return read, write, false
+
+	sort.Strings(names)
+	next := make(map[string]diskCounterBase, len(names))
+	perDev := make([]DiskIORate, 0, len(names))
+	for _, name := range names {
+		st := stats[name]
+		next[name] = diskCounterBase{read: st.ReadBytes, write: st.WriteBytes}
+		item := DiskIORate{Name: name}
+		if prev, seen := s.lastDiskDev[name]; seen && hasBaseline {
+			item.ReadBps = diffRate(prev.read, st.ReadBytes, true, elapsed)
+			item.WriteBps = diffRate(prev.write, st.WriteBytes, true, elapsed)
+		}
+		perDev = append(perDev, item)
+	}
+	s.lastDiskDev = next
+	return read, write, perDev, false
+}
+
+// isVirtualDiskName 逐磁盘明细的虚拟设备判定（回环 / 内存盘 / 光驱 / 软驱）。
+func isVirtualDiskName(name string) bool {
+	for _, p := range virtualDiskPrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // sampleNetIO 逐接口读取网络计数器（v1.1 D-09①：gopsutil pernic=true，每块
@@ -322,6 +361,15 @@ func (s *MetricsSampler) sampleProcesses(ctx context.Context, hasBaseline bool, 
 		} else {
 			degraded = true
 		}
+		// v1.5（D-14）：nice 当前值（读取失败为 null，不置 degraded——辅助信息）。
+		if nice, nok := safeRead(ctx, "process.nice", func() (int32, error) {
+			return p.NiceWithContext(ctx)
+		}); nok {
+			item.Nice = &nice
+		}
+		// 派生标记：pid > 1 且非面板自身（D-14）。
+		can := pid > 1 && pid != panelPID
+		item.CanSetPriority, item.CanKill = can, can
 		list = append(list, item)
 	}
 	s.lastProcCPU = next
@@ -401,3 +449,6 @@ func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
 // round2 负载 2 位小数（D-02）。
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+// panelPID 面板自身进程号（进程操作 / 优先级调整的拒绝对象，MON_006 / MON_012）。
+var panelPID = int32(os.Getpid())

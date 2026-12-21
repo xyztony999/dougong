@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"math"
+	"sort"
 	"time"
 )
 
@@ -21,18 +22,23 @@ func NewMinuteAggregator(buf *MetricsBuffer) *MinuteAggregator {
 	return &MinuteAggregator{buf: buf}
 }
 
-// Offer 提交一轮采样：归属分钟未变则累计；跨分钟则先终结算上一分钟入缓冲。
-// 采样时间戳视为单调（采集链路同 goroutine 顺序提交；偶发时钟回拨样本并入
-// 当前累计桶，不影响后续分钟对齐）。
-func (a *MinuteAggregator) Offer(s Sample) {
+// Offer 提交一轮采样：归属分钟未变则累计；跨分钟则先终结算上一分钟入缓冲并
+// 返回该分钟条目（供落库写入器写入——v1.5 D-10；无终结算时返回 nil）。采样
+// 时间戳视为单调（采集链路同 goroutine 顺序提交；偶发时钟回拨样本并入当前
+// 累计桶，不影响后续分钟对齐）。
+func (a *MinuteAggregator) Offer(s Sample) *MinuteEntry {
 	minute := s.TS.Truncate(time.Minute)
 	if a.acc == nil {
 		a.acc = newMinuteAccumulator(minute)
 	} else if !a.acc.minute.Equal(minute) {
-		a.buf.AppendMinute(a.acc.entry())
+		fin := a.acc.entry()
+		a.buf.AppendMinute(fin)
 		a.acc = newMinuteAccumulator(minute)
+		a.acc.offer(s)
+		return &fin
 	}
 	a.acc.offer(s)
+	return nil
 }
 
 // minuteAccumulator 是单个分钟窗口的聚合累加器。
@@ -57,6 +63,17 @@ type minuteAccumulator struct {
 	netDownSum float64
 	netCount   int
 
+	// v1.5：逐磁盘（DiskIO）与逐网卡（NetRates）分钟级速率累加（仅非 nil 值计数，
+	// 缺失不虚构，I-05）。
+	diskDevReadSum  map[string]float64
+	diskDevReadCnt  map[string]int
+	diskDevWriteSum map[string]float64
+	diskDevWriteCnt map[string]int
+	netIfUpSum      map[string]float64
+	netIfUpCnt      map[string]int
+	netIfDownSum    map[string]float64
+	netIfDownCnt    map[string]int
+
 	load1Sum  float64
 	load5Sum  float64
 	load15Sum float64
@@ -68,7 +85,17 @@ type minuteAccumulator struct {
 }
 
 func newMinuteAccumulator(minute time.Time) *minuteAccumulator {
-	return &minuteAccumulator{minute: minute}
+	return &minuteAccumulator{
+		minute:          minute,
+		diskDevReadSum:  map[string]float64{},
+		diskDevReadCnt:  map[string]int{},
+		diskDevWriteSum: map[string]float64{},
+		diskDevWriteCnt: map[string]int{},
+		netIfUpSum:      map[string]float64{},
+		netIfUpCnt:      map[string]int{},
+		netIfDownSum:    map[string]float64{},
+		netIfDownCnt:    map[string]int{},
+	}
 }
 
 // offer 累加单轮采样（nil 指针 = 该指标本轮缺失，不计数）。
@@ -106,6 +133,26 @@ func (a *minuteAccumulator) offer(s Sample) {
 		a.load5Sum += *s.Load5
 		a.load15Sum += *s.Load15
 		a.loadCount++
+	}
+	for _, d := range s.DiskIO {
+		if d.ReadBps != nil {
+			a.diskDevReadSum[d.Name] += float64(*d.ReadBps)
+			a.diskDevReadCnt[d.Name]++
+		}
+		if d.WriteBps != nil {
+			a.diskDevWriteSum[d.Name] += float64(*d.WriteBps)
+			a.diskDevWriteCnt[d.Name]++
+		}
+	}
+	for _, n := range s.NetInterfaces {
+		if n.UpBps != nil {
+			a.netIfUpSum[n.Name] += float64(*n.UpBps)
+			a.netIfUpCnt[n.Name]++
+		}
+		if n.DownBps != nil {
+			a.netIfDownSum[n.Name] += float64(*n.DownBps)
+			a.netIfDownCnt[n.Name]++
+		}
 	}
 	if s.DiskCapacity != nil {
 		a.capacity = s.DiskCapacity
@@ -169,5 +216,71 @@ func (a *minuteAccumulator) entry() MinuteEntry {
 		l15 := round2(a.load15Sum / n)
 		e.Load1, e.Load5, e.Load15 = &l1, &l5, &l15
 	}
+	e.DiskIO = buildDiskIO(a.diskDevReadSum, a.diskDevReadCnt, a.diskDevWriteSum, a.diskDevWriteCnt)
+	e.NetRates = buildNetRates(a.netIfUpSum, a.netIfUpCnt, a.netIfDownSum, a.netIfDownCnt)
 	return e
+}
+
+// buildDiskIO 逐磁盘分钟均值（按设备名升序；无任何有值样本 → nil）。
+func buildDiskIO(readSum map[string]float64, readCnt map[string]int, writeSum map[string]float64, writeCnt map[string]int) []DiskIORate {
+	names := make([]string, 0, len(readCnt)+len(writeCnt))
+	seen := map[string]bool{}
+	for _, m := range []map[string]int{readCnt, writeCnt} {
+		for name, c := range m {
+			if c > 0 && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	out := make([]DiskIORate, 0, len(names))
+	for _, name := range names {
+		item := DiskIORate{Name: name}
+		if c := readCnt[name]; c > 0 {
+			v := int64(math.Round(readSum[name] / float64(c)))
+			item.ReadBps = &v
+		}
+		if c := writeCnt[name]; c > 0 {
+			v := int64(math.Round(writeSum[name] / float64(c)))
+			item.WriteBps = &v
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// buildNetRates 逐网卡分钟均值（按接口名升序；无任何有值样本 → nil）。
+func buildNetRates(upSum map[string]float64, upCnt map[string]int, downSum map[string]float64, downCnt map[string]int) []NetInterfaceRate {
+	names := make([]string, 0, len(upCnt)+len(downCnt))
+	seen := map[string]bool{}
+	for _, m := range []map[string]int{upCnt, downCnt} {
+		for name, c := range m {
+			if c > 0 && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	out := make([]NetInterfaceRate, 0, len(names))
+	for _, name := range names {
+		item := NetInterfaceRate{Name: name}
+		if c := upCnt[name]; c > 0 {
+			v := int64(math.Round(upSum[name] / float64(c)))
+			item.UpBps = &v
+		}
+		if c := downCnt[name]; c > 0 {
+			v := int64(math.Round(downSum[name] / float64(c)))
+			item.DownBps = &v
+		}
+		out = append(out, item)
+	}
+	return out
 }

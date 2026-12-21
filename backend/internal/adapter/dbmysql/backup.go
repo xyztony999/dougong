@@ -153,3 +153,39 @@ func (g *Gateway) ImportDatabase(ctx context.Context, t dbconn.Target, c dbconn.
 
 // cmdEnv 返回子进程环境基线（继承进程环境；每命令追加凭据变量）。
 func cmdEnv() []string { return os.Environ() }
+
+// restoreTimeout 备份还原导入的执行上限（cron-backup 单源还原超时 6h，
+// api-cron-backup.md v2.4 D-26；还原不受交互导入 10min 上限约束）。
+const restoreTimeout = 6 * time.Hour
+
+// RestoreDatabase 备份还原导入（api-database-mgmt.md v2.10 §4.10 RestoreStream
+// 的 mysql 客户端通道）：与 ImportDatabase 同一参数数组形态，仅执行上限放宽到
+// restoreTimeout。dbmgmt 经可选接口探测调用，不改 MySQLGateway 契约。
+func (g *Gateway) RestoreDatabase(ctx context.Context, t dbconn.Target, c dbconn.Creds, db string, r io.Reader) error {
+	if g.lookupErr != nil {
+		return g.lookupErr
+	}
+	cctx, cancel := context.WithTimeout(ctx, restoreTimeout)
+	defer cancel()
+	args := append(connArgs(t), "-u", c.Username, db) // 字面量参数数组
+	cmd := exec.CommandContext(cctx, g.mysqlBin, args...)
+	cmd.Env = append(cmdEnv(), "MYSQL_PWD="+c.Password)
+	cmd.Stdin = r
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, ErrAuthRejected) {
+			return err
+		}
+		detail := classifyRun(err, stderr.String(), "")
+		if errors.Is(detail, ErrAuthRejected) || errors.Is(detail, ErrConnFailed) {
+			return detail
+		}
+		reason := firstLine(stderr.String())
+		if reason == "" {
+			reason = err.Error()
+		}
+		return fmt.Errorf("%w: %s", ErrImportFailed, reason)
+	}
+	return nil
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/sysd"
@@ -44,9 +45,12 @@ const (
 	AuditActionEnvPackageUpgradeStarted   = "env_package_upgrade_started"
 	AuditActionEnvPackageUninstallStarted = "env_package_uninstall_started"
 	AuditActionEnvPackageTaskFinished     = "env_package_task_finished"
-	ObjectTypeEnvTask                     = "env_install_task"
-	ObjectTypeEnvPackageTask              = "env_package_task"
-	ObjectTypeEnv                         = "env"
+	// v1.11 PHP 版本级任务审计动作码（api §3.4）。
+	AuditActionEnvPHPVersionInstallStarted   = "env_php_version_install_started"
+	AuditActionEnvPHPVersionUninstallStarted = "env_php_version_uninstall_started"
+	ObjectTypeEnvTask                        = "env_install_task"
+	ObjectTypeEnvPackageTask                 = "env_package_task"
+	ObjectTypeEnv                            = "env"
 )
 
 // ---- DTO（api §4.1.4）----
@@ -58,16 +62,20 @@ type ChannelDTO struct {
 }
 
 // EnvItem 环境全景条目（目录+实况+在途标记；探测不可用字段为 null，D-01）。
+// v1.11：php_fpm 条目 +phpVersions / defaultPhpVersion / multiVersionSupported。
 type EnvItem struct {
-	EnvType        string  `json:"envType"`
-	DisplayName    string  `json:"displayName"`
-	Description    string  `json:"description"`
-	Installed      *bool   `json:"installed"`
-	Version        *string `json:"version"`
-	ServiceRunning *bool   `json:"serviceRunning"`
-	ServiceEnabled *bool   `json:"serviceEnabled"`
-	UnitName       string  `json:"unitName"`
-	RunningTaskID  *int64  `json:"runningTaskId"`
+	EnvType               string   `json:"envType"`
+	DisplayName           string   `json:"displayName"`
+	Description           string   `json:"description"`
+	Installed             *bool    `json:"installed"`
+	Version               *string  `json:"version"`
+	ServiceRunning        *bool    `json:"serviceRunning"`
+	ServiceEnabled        *bool    `json:"serviceEnabled"`
+	UnitName              string   `json:"unitName"`
+	RunningTaskID         *int64   `json:"runningTaskId"`
+	PHPVersions           []string `json:"phpVersions"`
+	DefaultPHPVersion     *string  `json:"defaultPhpVersion"`
+	MultiVersionSupported *bool    `json:"multiVersionSupported"`
 }
 
 // EnvListData GET /env/env/list 响应。
@@ -97,6 +105,8 @@ type TaskItem struct {
 	// 引导结果（v1.2 安装后配置就绪，D-18）：null=无引导步骤；与 status 独立。
 	BootstrapStatus *string `json:"bootstrapStatus"`
 	BootstrapNote   *string `json:"bootstrapNote"`
+	// 目标版本（v1.11 PHP 多版本）：环境级任务 null。
+	TargetVersion *string `json:"targetVersion"`
 }
 
 // TaskListData GET /env/task/list 响应。
@@ -163,6 +173,7 @@ func taskItemOf(r storeenv.Task) TaskItem {
 		RequestedBy: r.RequestedBy, CreatedAt: formatTS(r.CreatedAt),
 		StartedAt: timePtrStr(r.StartedAt), FinishedAt: timePtrStr(r.FinishedAt),
 		Error: r.Error, BootstrapStatus: r.BootstrapStatus, BootstrapNote: r.BootstrapNote,
+		TargetVersion: r.TargetVersion,
 	}
 }
 
@@ -172,7 +183,7 @@ func taskItemOf(r storeenv.Task) TaskItem {
 // v1.8（W-05）：start/stop/restart 必须检查 JobResult——网关对 Job 非 done 终态
 // 返回 Succeeded=false 且 err 为 nil，只看 err 会把 systemd 侧失败当成功
 // （Succeeded=false → ENV_006，data.reason 取 Reason；ErrJobTimeout 超时同码）。
-func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envType, op string) (*ServiceOpData, error) {
+func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envType, op string, phpVersion ...string) (*ServiceOpData, error) {
 	entry := CatalogByType(envType)
 	if entry == nil {
 		return nil, errcodeInvalidEnvType()
@@ -185,15 +196,29 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 				"运行时环境无常驻服务单元，服务操作不适用（"+envType+"）",
 				"The runtime environment has no long-running service unit; service operations are not applicable ("+envType+")")})
 	}
-	ch := s.pack.DetectChannel()
-	if ch.Available {
-		if _, _, found, ok := s.installedPkg(ctx, entry, ch.Family); ok && !found {
+	reqVersion := ""
+	if len(phpVersion) > 0 {
+		reqVersion = phpVersion[0]
+	}
+	var unit string
+	if strings.TrimSpace(reqVersion) != "" {
+		// v1.11 D-36 ⑤：按版本寻址单元 php{X.Y}-fpm.service。
+		u, ec := s.resolveServiceUnit(ctx, envType, reqVersion)
+		if ec != nil {
+			return nil, ec
+		}
+		unit = u
+	} else {
+		ch := s.pack.DetectChannel()
+		if ch.Available {
+			if _, _, found, ok := s.installedPkg(ctx, entry, ch.Family); ok && !found {
+				return nil, errcodeNotInstalled()
+			}
+		}
+		unit, _, _ = s.unitFor(ctx, entry, ch.Family)
+		if unit == "" {
 			return nil, errcodeNotInstalled()
 		}
-	}
-	unit, _, _ := s.unitFor(ctx, entry, ch.Family)
-	if unit == "" {
-		return nil, errcodeNotInstalled()
 	}
 	switch op {
 	case "start":

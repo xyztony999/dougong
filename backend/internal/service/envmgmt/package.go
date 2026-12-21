@@ -30,6 +30,15 @@ const (
 	// PkgVersionQueryTimeout 可用版本列表查询超时（D-31；pip index versions 命令
 	// 与 npm 源元数据 HTTP 请求）。
 	PkgVersionQueryTimeout = 15 * time.Second
+	// PkgBatchMax 批量安装/批量升级单次包数上限（v1.12，D-38；与卸载上限同值）。
+	PkgBatchMax = 20
+	// PkgUpdateCheckTimeout 包更新检测命令超时（v1.12，D-37）。
+	PkgUpdateCheckTimeout = 30 * time.Second
+	// PkgTreeMaxDepth / PkgTreeMaxNodes 依赖树深度与节点上限（v1.12，D-39）。
+	PkgTreeMaxDepth = 10
+	PkgTreeMaxNodes = 500
+	// ConfigHistoryKeep 每「环境+文件+PHP 版本」保留的配置历史快照份数（D-40）。
+	ConfigHistoryKeep = 20
 )
 
 // PanelUsageGateway 面板依赖包在用判定的读契约（api §4.1.5 v1.9 用户裁决增补，
@@ -47,10 +56,13 @@ func (s *Service) SetPanelUsage(gw PanelUsageGateway) { s.panelUsage = gw }
 // packageManagersByEnv 环境→包管理器候选集（编译期，R-14 组合校验；D-27）。
 // 候选首项为该环境的默认管理器（请求省略 manager 时取用）。
 var packageManagersByEnv = map[string][]string{
-	storeenv.EnvPHPFPM: {storeenv.ManagerDistro},
+	storeenv.EnvPHPFPM: {storeenv.ManagerDistro, storeenv.ManagerPecl},
 	storeenv.EnvPython: {storeenv.ManagerPip},
 	storeenv.EnvNode:   {storeenv.ManagerNpm, storeenv.ManagerBun, storeenv.ManagerPnpm},
 }
+
+// peclNamePattern PECL 包名白名单（v1.12 D-38；首字符字母杜绝 - 选项注入）。
+var peclNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
 
 // npmPackageNameRe npm 系包名白名单。首字符类排除 `-`：api D-29 给出的正则
 // 首字符类写作 [a-z0-9-~]（含连字符），与其「首字符恒非 -」的自述矛盾——
@@ -66,6 +78,7 @@ var packageNamePatterns = map[string]*regexp.Regexp{
 	storeenv.ManagerBun:    npmPackageNameRe,
 	storeenv.ManagerPnpm:   npmPackageNameRe,
 	storeenv.ManagerDistro: regexp.MustCompile(`^php([0-9.]+)?-[a-z0-9][a-z0-9.+-]{0,63}$`),
+	storeenv.ManagerPecl:   peclNamePattern,
 }
 
 // validatePackageName 包名是否通过该管理器的白名单（不合 → AUTH_012
@@ -157,11 +170,13 @@ type packageContext struct {
 	manager    string   // 解析后的管理器（入参为空取默认）
 	candidates []string // 该环境的管理器候选集（managers[] 下发用）
 	family     string   // distro 通道的发行版族（apt/dnf/yum）；其余管理器为空
+	phpVersion string   // pecl 通道解析后的 PHP 版本（X.Y）；其余管理器为空
 }
 
 // resolvePackageContext 包管理请求前置链（list/install/upgrade/uninstall/
-// versions 共用，PackageManagerResolver）。
-func (s *Service) resolvePackageContext(ctx context.Context, envType, manager string) (*packageContext, *errcode.Error) {
+// versions 共用，PackageManagerResolver）。v1.12：manager=pecl 走 pecl 前置
+// （仅 Debian/Ubuntu 且所选 PHP 版本已装 ENV_016，D-38）。
+func (s *Service) resolvePackageContext(ctx context.Context, envType, manager, phpVersion string) (*packageContext, *errcode.Error) {
 	entry := CatalogByType(envType)
 	if entry == nil {
 		return nil, errcodeInvalidEnvType()
@@ -190,6 +205,14 @@ func (s *Service) resolvePackageContext(ctx context.Context, envType, manager st
 			return nil, errcodeChannelUnavailable(ctx, "包管理器不可用（未检出 apt/dnf/yum）")
 		}
 		pc.family = ch.Family
+		return pc, nil
+	}
+	if manager == storeenv.ManagerPecl {
+		ver, ec := s.ensurePeclReady(ctx, envType, phpVersion)
+		if ec != nil {
+			return nil, ec
+		}
+		pc.phpVersion = ver
 		return pc, nil
 	}
 	if _, ok := s.packageManagerVersion(ctx, manager); !ok {
@@ -229,7 +252,7 @@ func (s *Service) resolveListFallback(ctx context.Context, envType string, orig 
 		return nil, orig
 	}
 	for _, m := range cands[1:] {
-		if pc, ec := s.resolvePackageContext(ctx, envType, m); ec == nil {
+		if pc, ec := s.resolvePackageContext(ctx, envType, m, ""); ec == nil {
 			return pc, nil
 		}
 	}
@@ -251,6 +274,8 @@ func (s *Service) rawPackageEntries(ctx context.Context, pc *packageContext) (en
 		entries, err = s.pack.BunListGlobal(ctx)
 	case storeenv.ManagerPnpm:
 		entries, err = s.pack.PnpmListGlobal(ctx)
+	case storeenv.ManagerPecl:
+		entries, err = s.pack.ListPeclPackages(ctx, pc.phpVersion)
 	}
 	var ln *envpack.ListNote
 	if errors.As(err, &ln) {
@@ -337,8 +362,15 @@ type PackageListData struct {
 // PackageList GET /env/package/list（D-27）：管理器候选集探测 → 按解析出的管理器
 // 查询清单 → distro 呈现过滤 → 面板依赖包警示（按实际使用情况）→ php -m 参考区
 // 与 PEP 668 结论。清单为空 → packages=[] + note（非错误）。
-func (s *Service) PackageList(ctx context.Context, envType, manager string) (*PackageListData, error) {
-	pc, ec := s.resolvePackageContext(ctx, envType, manager)
+func (s *Service) PackageList(ctx context.Context, envType, manager string, phpVersion ...string) (*PackageListData, error) {
+	if CatalogByType(envType) == nil {
+		return nil, errcodeInvalidEnvType()
+	}
+	pv, pvErr := s.validatePackagePHPVersionFor(ctx, envType, manager, firstOpt(phpVersion))
+	if pvErr != nil {
+		return nil, pvErr
+	}
+	pc, ec := s.resolvePackageContext(ctx, envType, manager, pv)
 	if ec != nil && manager == "" {
 		// 省略 manager 且默认管理器未检出：退到第一个检出的候选管理器
 		pc, ec = s.resolveListFallback(ctx, envType, ec)
@@ -349,9 +381,12 @@ func (s *Service) PackageList(ctx context.Context, envType, manager string) (*Pa
 	managers := make([]PackageManagerDTO, 0, len(pc.candidates))
 	for _, m := range pc.candidates {
 		item := PackageManagerDTO{Manager: m}
-		if m == storeenv.ManagerDistro {
+		switch m {
+		case storeenv.ManagerDistro:
 			item.Available = pc.family != ""
-		} else {
+		case storeenv.ManagerPecl:
+			item.Available = s.peclAvailable(ctx, pv)
+		default:
 			item.Version, item.Available = s.packageManagerVersion(ctx, m)
 		}
 		managers = append(managers, item)
@@ -374,6 +409,10 @@ func (s *Service) PackageList(ctx context.Context, envType, manager string) (*Pa
 	packages := make([]PackageEntryDTO, 0, len(entries))
 	for _, e := range entries {
 		if pc.manager == storeenv.ManagerDistro && !phpDisplayPackage(pc.family, e.Name) {
+			continue
+		}
+		// v1.11 D-36 ④：带 phpVersion 时 distro 清单限定为该版本（php{X.Y}-*）。
+		if pc.manager == storeenv.ManagerDistro && pv != "" && !strings.HasPrefix(e.Name, "php"+pv+"-") {
 			continue
 		}
 		packages = append(packages, PackageEntryDTO{

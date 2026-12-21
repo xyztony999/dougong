@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,6 +35,26 @@ type fakeCompose struct {
 	logsCalls    int
 	logsFact     dockerx.ComposeProjectFact
 	logsTail     int
+	// v1.8 扩展（Pull / ConfigCheck）。
+	pullCalls        []string
+	pullErr          error
+	configCheckCalls int
+	configInvalid    bool
+	configOutput     string
+	configErr        error
+}
+
+func (f *fakeCompose) Pull(_ context.Context, fact dockerx.ComposeProjectFact) error {
+	f.pullCalls = append(f.pullCalls, fact.Project)
+	return f.pullErr
+}
+
+func (f *fakeCompose) ConfigCheck(_ context.Context, composeYAML string) (bool, string, error) {
+	f.configCheckCalls++
+	if f.configErr != nil {
+		return false, f.configOutput, f.configErr
+	}
+	return !f.configInvalid, f.configOutput, nil
 }
 
 func (f *fakeCompose) Run(_ context.Context, fact dockerx.ComposeProjectFact, verb string) error {
@@ -89,6 +110,21 @@ type fakeDB struct {
 	validateErr error
 	calls       []dbCall
 	errByOp     map[string]error
+	// v1.8 DumpStream 替身。
+	dumpData  string
+	dumpErr   error
+	dumpCalls int
+}
+
+func (f *fakeDB) DumpStream(_ context.Context, _ int64, database string) (io.ReadCloser, error) {
+	f.dumpCalls++
+	if f.dumpErr != nil {
+		return nil, f.dumpErr
+	}
+	if f.dumpData == "" {
+		return io.NopCloser(strings.NewReader("SQLDUMP:" + database)), nil
+	}
+	return io.NopCloser(strings.NewReader(f.dumpData)), nil
 }
 
 func (f *fakeDB) ValidateInstance(_ context.Context, instanceID int64) (DatabaseInstance, error) {

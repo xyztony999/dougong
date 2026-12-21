@@ -343,6 +343,26 @@ func DirAcceptsNew(report *IncludeReport, dir string) bool {
 	return false
 }
 
+// DirAcceptsFile 报告目录是否允许放入指定文件名（v3.6 D-36：∃ 边满足
+// 「目录部分等于该目录 ∧ 基名含通配符 ∧ 基名能匹配 baseName ∧ 上下文链
+// 末端为 http 段」）。
+func DirAcceptsFile(report *IncludeReport, dir, baseName string) bool {
+	dir = filepath.Clean(dir)
+	for i := range report.Edges {
+		e := &report.Edges[i]
+		if e.Dir != dir || !hasGlobMeta(e.Base) {
+			continue
+		}
+		if ok, err := filepath.Match(e.Base, baseName); err != nil || !ok {
+			continue
+		}
+		if len(e.Context) > 0 && strings.EqualFold(e.Context[len(e.Context)-1], "http") {
+			return true
+		}
+	}
+	return false
+}
+
 // FileLoaded 报告站点配置文件是否在主配置 include 链内（D-22）。
 func FileLoaded(report *IncludeReport, file string) bool {
 	return report.IncludedFiles[filepath.Clean(file)]

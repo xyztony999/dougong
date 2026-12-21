@@ -108,6 +108,19 @@ type alertEngine struct {
 	tracks map[int64]*alertTrack
 	events []AlertEvent
 	nextID int64
+	// onEvent 事件回调（锁外调用；v1.5：告警通知发送编排的驱动入口，D-16）。
+	onEvent func(events []emittedEvent)
+}
+
+// emittedEvent 是一次告警判定产出的新事件（带规则快照与是否静默标记）。
+// Silent=true：规则被修改 / 停用 / 删除导致的关闭——不触发恢复通知（D-16）。
+type emittedEvent struct {
+	Event       AlertEvent
+	RuleID      int64
+	Metric      string
+	Threshold   float64 // 判定时的规则快照（通知正文渲染用）
+	DurationMin int
+	Silent      bool
 }
 
 func newAlertEngine() *alertEngine {
@@ -128,6 +141,10 @@ func (s *Service) attachAlertStore(prefs PrefStore) {
 	}
 	if db := binder.SharedDB(); db != nil {
 		s.audit = audit.New(storeauth.NewAuditRepo(db), time.Now)
+		// v1.5：历史落库（迁移 037）与通知渠道 / 发送记录（迁移 038）仓储同源自同一连接。
+		s.history = storemon.NewHistoryRepo(db)
+		s.notifyChannels = storemon.NewNotifyChannelRepo(db)
+		s.notifyLogs = storemon.NewNotifyLogRepo(db)
 	}
 }
 
@@ -142,7 +159,10 @@ func (s *Service) EvaluateAlerts(ctx context.Context, sample Sample) {
 		slog.WarnContext(ctx, "monitoring: list alert rules", "err", err)
 		return
 	}
-	s.engine.apply(sample, rules)
+	events := s.engine.apply(sample, rules)
+	if len(events) > 0 && s.engine.onEvent != nil {
+		s.engine.onEvent(events) // 锁外回调：入通知队列（不阻塞采样与告警判定，D-16）
+	}
 }
 
 // Alerts 返回当前告警与内存事件（不读库）。
@@ -232,11 +252,21 @@ func (s *Service) DeleteAlertRule(ctx context.Context, actor *authsvc.Identity, 
 	if id <= 0 {
 		return errcode.ErrValidation.WithFields(errcode.Field("id", "请指定规则", "Rule must be specified"))
 	}
-	if err := s.rules.DeleteAlertRule(ctx, id); err != nil {
-		if errors.Is(err, storemon.ErrAlertRuleNotFound) {
+	// I-10（规则删除编排，2.3）：删除规则行并从所有渠道 rule_ids 移除该标识（同事务，
+	// 不阻断删除）；仓库未提供同事务实现时回落单删（渠道绑定残留由后续校验兜底）。
+	var delErr error
+	if unbinder, ok := s.rules.(interface {
+		DeleteAlertRuleAndUnbindChannels(ctx context.Context, id int64) error
+	}); ok {
+		delErr = unbinder.DeleteAlertRuleAndUnbindChannels(ctx, id)
+	} else {
+		delErr = s.rules.DeleteAlertRule(ctx, id)
+	}
+	if delErr != nil {
+		if errors.Is(delErr, storemon.ErrAlertRuleNotFound) {
 			return errcode.ErrMonitoringRuleNotFound
 		}
-		return err
+		return delErr
 	}
 	s.writeAudit(ctx, actor, auditActionRuleDelete, auditObjectRule, itoa(id), audit.ResultSuccess, map[string]any{"id": id})
 	s.EvaluateAlerts(ctx, s.latestSample())
@@ -341,9 +371,19 @@ func validateRule(body AlertRuleBody, needID bool) (metric string, threshold flo
 	return metric, threshold, minutes, enabled, nil
 }
 
-func (e *alertEngine) apply(sample Sample, rules []storemon.AlertRule) {
+func (e *alertEngine) apply(sample Sample, rules []storemon.AlertRule) []emittedEvent {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	var out []emittedEvent
+	// emit 记录事件并收集通知驱动用的规则快照；silent=true 的关闭（规则修改 / 停用 /
+	// 删除引起）不触发恢复通知（D-16）。
+	emit := func(at time.Time, tr *alertTrack, ruleID int64, kind, message string, silent bool) {
+		ev := e.push(at, tr, ruleID, kind, message)
+		out = append(out, emittedEvent{
+			Event: ev, RuleID: ruleID, Metric: tr.metric,
+			Threshold: tr.threshold, DurationMin: tr.duration, Silent: silent,
+		})
+	}
 	seen := make(map[int64]bool, len(rules))
 	for _, rule := range rules {
 		seen[rule.ID] = true
@@ -354,7 +394,7 @@ func (e *alertEngine) apply(sample Sample, rules []storemon.AlertRule) {
 		}
 		if tr.metric != rule.Metric || tr.threshold != rule.Threshold || tr.duration != rule.DurationMin {
 			if tr.firing {
-				e.push(sample.TS, tr, rule.ID, eventClose, "规则已修改，告警解除")
+				emit(sample.TS, tr, rule.ID, eventClose, "规则已修改，告警解除", true)
 			}
 			tr.breaching = false
 			tr.firing = false
@@ -364,7 +404,7 @@ func (e *alertEngine) apply(sample Sample, rules []storemon.AlertRule) {
 		}
 		if !rule.Enabled {
 			if tr.firing {
-				e.push(sample.TS, tr, rule.ID, eventClose, "规则已停用，告警解除")
+				emit(sample.TS, tr, rule.ID, eventClose, "规则已停用，告警解除", true)
 			}
 			tr.firing = false
 			tr.breaching = false
@@ -385,12 +425,12 @@ func (e *alertEngine) apply(sample Sample, rules []storemon.AlertRule) {
 			need := tr.breachSince.Add(time.Duration(rule.DurationMin) * time.Minute)
 			if !tr.firing && !sample.TS.Before(need) {
 				tr.firing = true
-				e.push(sample.TS, tr, rule.ID, eventOpen, openMessage(tr, sample.TS))
+				emit(sample.TS, tr, rule.ID, eventOpen, openMessage(tr, sample.TS), false)
 			}
 			continue
 		}
 		if tr.firing {
-			e.push(sample.TS, tr, rule.ID, eventClose, closeMessage(rule.Metric, tr.mount))
+			emit(sample.TS, tr, rule.ID, eventClose, closeMessage(rule.Metric, tr.mount), false)
 		}
 		tr.firing = false
 		tr.breaching = false
@@ -400,13 +440,14 @@ func (e *alertEngine) apply(sample Sample, rules []storemon.AlertRule) {
 			continue
 		}
 		if tr.firing {
-			e.push(sample.TS, tr, id, eventClose, "规则已删除，告警解除")
+			emit(sample.TS, tr, id, eventClose, "规则已删除，告警解除", true)
 		}
 		delete(e.tracks, id)
 	}
+	return out
 }
 
-func (e *alertEngine) push(at time.Time, tr *alertTrack, ruleID int64, kind, message string) {
+func (e *alertEngine) push(at time.Time, tr *alertTrack, ruleID int64, kind, message string) AlertEvent {
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
@@ -425,6 +466,7 @@ func (e *alertEngine) push(at time.Time, tr *alertTrack, ruleID int64, kind, mes
 	if len(e.events) > alertEventCap {
 		e.events = append([]AlertEvent(nil), e.events[len(e.events)-alertEventCap:]...)
 	}
+	return ev
 }
 
 func (e *alertEngine) snapshot() AlertsData {

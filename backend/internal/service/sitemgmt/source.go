@@ -27,6 +27,9 @@ func (s *Service) ReadSource(ctx context.Context, siteID string) (*SourceData, e
 	if err != nil {
 		return nil, err
 	}
+	if webServerOf(e) != WebServerNginx {
+		return nil, s.capabilityUnsupported(webServerOf(e), "source_edit")
+	}
 	_ = file
 	content, mtime, rerr := s.gw.ReadFile(e.File)
 	if rerr != nil {
@@ -60,11 +63,14 @@ func (s *Service) SaveSource(ctx context.Context, actor *authsvc.Identity, req S
 				fmt.Sprintf("Content size %d bytes exceeds the edit limit of %d bytes", len(req.Content), SourceSizeLimit)),
 		})
 	}
-	if err := s.requireNginx(); err != nil {
-		return nil, err
-	}
 	e, err := s.resolveSite(ctx, req.SiteID)
 	if err != nil {
+		return nil, err
+	}
+	if webServerOf(e) != WebServerNginx {
+		return nil, s.capabilityUnsupported(webServerOf(e), "source_edit")
+	}
+	if err := s.requireNginx(); err != nil {
 		return nil, err
 	}
 	_, cur, rerr := s.gw.ReadFile(e.File)

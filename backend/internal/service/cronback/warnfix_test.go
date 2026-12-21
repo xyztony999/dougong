@@ -200,6 +200,7 @@ type stubTx struct {
 
 func (s *stubTx) Job() JobRepoAPI             { return s.job }
 func (s *stubTx) Run() RunRepoAPI             { return s.run }
+func (s *stubTx) Restore() RestoreRepoAPI     { return nil } // 本装置不触还原仓储
 func (s *stubTx) Audit() *storeauth.AuditRepo { return nil } // 注入路径不触 Audit
 func (s *stubTx) Commit() error               { return s.commitErr }
 func (s *stubTx) Rollback() error             { return nil }

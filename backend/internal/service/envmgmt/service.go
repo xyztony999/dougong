@@ -46,6 +46,7 @@ type Service struct {
 	bootstrap  BootstrapGateway // db-mgmt 安装后配置就绪 OHS（v1.2，D-15；nil=未装配）
 	cfs        configFS         // 配置文件 IO（测试注入；生产 os/exec）
 	taskPins   sync.Map         // taskID → taskPin（指定版本 / 跨大版本 / 清数据路径；面板重启时在途任务会标 failed，不必落库）
+	pkgPins    sync.Map         // package taskID → pkgTaskPin（v1.12 pecl 通道按 PHP 版本寻址；重启后不续跑）
 	upgCache   *upgradeCache    // C5 新版本检测结论缓存（D-24：TTL 600s + 单飞合并）
 	// panelUsage 面板依赖包卸载警示的在用判定读契约（v1.9 D-30；nil=未装配 →
 	// 保守按在用）。启动期经 SetPanelUsage 注入，其后只读。
@@ -53,21 +54,25 @@ type Service struct {
 	// goos 运行平台（runtime.GOOS）——仅 profile.packageSupported 一个字段用到
 	// （非 Linux 隐藏「包与扩展」页签，D-32），接口侧不做平台特判。
 	goos string
+	// phpUsage PHP 版本卸载在用守卫读契约（v1.11 D-35；site-mgmt 提供，main 装配
+	// 注入；nil=未装配 → 保守按 usage_unknown 拒绝）。
+	phpUsage PhpVersionUsageGateway
 }
 
 // Options 构造选项（taskOutput 为测试注入钩子，生产用默认内存 ring；Bootstrap
 // 为 db-mgmt OHS 消费注入，v1.2）。
 type Options struct {
-	Clock      func() time.Time
-	TaskOutput *outputRing
-	Bootstrap  BootstrapGateway
-	ConfigFS   *ConfigFS
+	Clock           func() time.Time
+	TaskOutput      *outputRing
+	Bootstrap       BootstrapGateway
+	ConfigFS        *ConfigFS
+	PhpVersionUsage PhpVersionUsageGateway
 }
 
 // New 构造服务。
 func New(pack *envpack.Gateway, sysdGw SysdGateway, store *storeenv.Store, opts Options) *Service {
 	s := &Service{pack: pack, sysd: sysdGw, store: store, clock: time.Now, taskOutput: opts.TaskOutput, bootstrap: opts.Bootstrap,
-		upgCache: newUpgradeCache(), goos: runtime.GOOS}
+		upgCache: newUpgradeCache(), goos: runtime.GOOS, phpUsage: opts.PhpVersionUsage}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -232,6 +237,23 @@ func (s *Service) probeInstalled(ctx context.Context, e *CatalogEntry, family st
 		}
 		return nil, true, true // 已装（包数据库判定）但版本查询不可用→null 如实
 	}
+	if e.Type == storeenv.EnvPHPFPM {
+		// v1.11 D-33 ⑥：已装 = 元包 php-fpm 已装 ∪ 任一 phpX.Y-fpm 已装。
+		// 元包已命中时不追加额外探测命令（version 由 EnvList 的 phpVersions
+		// 分支以已装最高版本覆盖）；元包未命中或探测失败时再查版本化包。
+		if found && probeOK {
+			return &v, true, true
+		}
+		if facts, lerr := s.pack.ListPhpVersions(ctx, family); lerr == nil && len(facts) > 0 {
+			hv := facts[0].Version
+			for _, f := range facts[1:] {
+				if comparePHPVersionStrings(f.Version, hv) > 0 {
+					hv = f.Version
+				}
+			}
+			return &hv, true, true
+		}
+	}
 	return &v, true, true
 }
 
@@ -347,6 +369,7 @@ func (s *Service) EnvList(ctx context.Context) (*EnvListData, error) {
 		item := EnvItem{
 			EnvType: e.Type, DisplayName: e.DisplayName, Description: e.Description,
 			Installed: nil, Version: nil, ServiceRunning: nil, ServiceEnabled: nil,
+			PHPVersions: []string{},
 		}
 		if id, ok := inFlight[e.Type]; ok {
 			v := id
@@ -363,6 +386,27 @@ func (s *Service) EnvList(ctx context.Context) (*EnvListData, error) {
 				installed := false
 				item.Installed = &installed
 			}
+		}
+		if e.Type == storeenv.EnvPHPFPM {
+			// v1.11 D-33 ⑦：php_fpm 条目 +phpVersions / defaultPhpVersion / multiVersionSupported。
+			platSupported := false
+			if ch.Available {
+				if facts, lerr := s.pack.ListPhpVersions(ctx, ch.Family); lerr == nil && len(facts) > 0 {
+					versions := phpFactsVersions(facts)
+					item.PHPVersions = versions
+					hv := phpHighestVersion(facts)
+					if hv != "" {
+						v := hv
+						item.DefaultPHPVersion = &v
+						if item.Installed != nil && *item.Installed {
+							item.Version = &v // 条目 version = 默认版本（已装最高，D-33 ⑥）
+						}
+					}
+				}
+			}
+			plat := s.phpPlatform(ctx)
+			platSupported = plat.Supported
+			item.MultiVersionSupported = &platSupported
 		}
 		if item.Installed != nil && *item.Installed {
 			item.DisplayName = s.mysqlDisplayName(ctx, e, ch.Family)

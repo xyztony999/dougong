@@ -8,10 +8,14 @@ import (
 // DTO（camelCase JSON；时间 RFC3339 UTC 由 time.Time 默认编码满足）。
 
 // UserBrief 登录成功/初始化响应中的用户摘要。
+// v2.12 additive：Role 为有效角色 code（admin/readonly/custom-<id>）；RoleName
+// 为展示名；Permissions 为规范化后的有效权限键数组。
 type UserBrief struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	ID          int64    `json:"id"`
+	Username    string   `json:"username"`
+	Role        string   `json:"role"`
+	RoleName    string   `json:"roleName"`
+	Permissions []string `json:"permissions"`
 }
 
 // SessionIssued 签发会话结果：RawToken 仅用于写 Cookie（D-01），不进响应体。
@@ -63,6 +67,8 @@ type UserInfo struct {
 	ID              int64      `json:"id"`
 	Username        string     `json:"username"`
 	Role            string     `json:"role"`
+	RoleName        string     `json:"roleName"`
+	RoleID          *int64     `json:"roleId"`
 	Status          string     `json:"status"`
 	TotpEnabled     bool       `json:"totpEnabled"`
 	TotpConfirmedAt *time.Time `json:"totpConfirmedAt"`
@@ -88,11 +94,12 @@ type CreateUserRequest struct {
 	Role     string `json:"role" binding:"required"`
 }
 
-// CreatedUser 创建用户响应。
+// CreatedUser 创建用户响应（v2.12 +roleName）。
 type CreatedUser struct {
 	ID        int64     `json:"id"`
 	Username  string    `json:"username"`
 	Role      string    `json:"role"`
+	RoleName  string    `json:"roleName"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -175,4 +182,83 @@ type RecoveryCountResponse struct {
 type RecoveryLoginRequest struct {
 	Username string `json:"username" binding:"required"`
 	Code     string `json:"code" binding:"required"`
+}
+
+// ---- v2.12 角色与权限管理 DTO ----
+
+// LocalizedText 双语文本对象（权限目录 name/description 双语）。
+type LocalizedText struct {
+	Zh string `json:"zh"`
+	En string `json:"en"`
+}
+
+// RoleItem 角色列表/角色响应项（内置角色 id/createdAt/updatedAt 为 null）。
+type RoleItem struct {
+	ID          *int64   `json:"id"`
+	Code        string   `json:"code"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Builtin     bool     `json:"builtin"`
+	Permissions []string `json:"permissions"`
+	UserCount   int64    `json:"userCount"`
+	CreatedAt   *string  `json:"createdAt"`
+	UpdatedAt   *string  `json:"updatedAt"`
+}
+
+// RoleListData GET /auth/role/list 响应。
+type RoleListData struct {
+	Items       []RoleItem `json:"items"`
+	Total       int        `json:"total"`
+	GeneratedAt string     `json:"generatedAt"`
+}
+
+// PermissionGroupItem 权限分组项。
+type PermissionGroupItem struct {
+	Key  string        `json:"key"`
+	Name LocalizedText `json:"name"`
+}
+
+// PermissionListItem 权限目录项。
+type PermissionListItem struct {
+	Code        string        `json:"code"`
+	Group       string        `json:"group"`
+	Name        LocalizedText `json:"name"`
+	Description LocalizedText `json:"description"`
+	Category    string        `json:"category"`
+	Reserved    bool          `json:"reserved"`
+	Implies     []string      `json:"implies"`
+}
+
+// PermissionListData GET /auth/permission/list 响应（38 键）。
+type PermissionListData struct {
+	Groups      []PermissionGroupItem `json:"groups"`
+	Items       []PermissionListItem  `json:"items"`
+	Total       int                   `json:"total"`
+	GeneratedAt string                `json:"generatedAt"`
+}
+
+// RoleCreateRequest POST /auth/role/create 入参。
+type RoleCreateRequest struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions"`
+}
+
+// RoleUpdateRequest POST /auth/role/update 入参（至少一项可选字段）。
+type RoleUpdateRequest struct {
+	RoleID      int64     `json:"roleId"`
+	Name        *string   `json:"name"`
+	Description *string   `json:"description"`
+	Permissions *[]string `json:"permissions"`
+}
+
+// RoleResponseData POST /auth/role/create·update 响应。
+type RoleResponseData struct {
+	Role RoleItem `json:"role"`
+}
+
+// RoleDeleteData POST /auth/role/delete 响应。
+type RoleDeleteData struct {
+	Deleted  bool   `json:"deleted"`
+	RoleCode string `json:"roleCode"`
 }

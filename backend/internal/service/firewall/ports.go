@@ -65,6 +65,37 @@ type Gateway interface {
 	SetDefaultZone(ctx context.Context, zone string) (firewallx.DualResult, error)
 	// BindInterface 调整网卡所属区域（permanent 先写、runtime 后应用）。
 	BindInterface(ctx context.Context, zone, iface string) (firewallx.DualResult, error)
+
+	// —— v1.12 扩展（api-firewall.md v1.2 §F，D-22~D-29）——
+	// 端口转发（firewalld）
+	ListForwardPorts(ctx context.Context) ([]firewallx.BackendForwardRule, error)
+	AddForwardPort(ctx context.Context, spec firewallx.ForwardSpec) (firewallx.AddResult, error)
+	DeleteForwardPort(ctx context.Context, ruleKey string) (firewallx.DelResult, error)
+	// 地址伪装（firewalld）
+	QueryMasquerade(ctx context.Context) (bool, error)
+	SetMasquerade(ctx context.Context, enabled bool) (firewallx.DualResult, error)
+	// ICMP 阻断（firewalld）
+	ListIcmpBlocks(ctx context.Context) ([]string, error)
+	AvailableIcmpTypes(ctx context.Context) ([]string, error)
+	AddIcmpBlock(ctx context.Context, icmpType string) (firewallx.AddResult, error)
+	DeleteIcmpBlock(ctx context.Context, icmpType string) (firewallx.DelResult, error)
+	// 出站规则（ufw / firewalld）
+	ListOutboundRules(ctx context.Context) ([]firewallx.BackendOutboundRule, error)
+	AddOutboundRule(ctx context.Context, spec firewallx.OutboundSpec) (firewallx.AddResult, error)
+	DeleteOutboundRule(ctx context.Context, ruleKey string) (firewallx.DelResult, error)
+	// 地区封禁（firewalld）
+	ListGeoCidrs(ctx context.Context) ([]string, error)
+	IpSetEntries(ctx context.Context, name string) (int, error)
+	CreateIpSet(ctx context.Context, name, family, cidrFile string) (firewallx.DualResult, error)
+	DeleteIpSet(ctx context.Context, name string) (firewallx.DualResult, error)
+	AddGeoDropRule(ctx context.Context, cidrSet string, ipv6 bool) (firewallx.AddResult, error)
+	DeleteGeoDropRule(ctx context.Context, cidrSet string, ipv6 bool) (firewallx.DelResult, error)
+	// 应用配置规则（ufw）
+	AvailableAppProfiles(ctx context.Context) ([]string, error)
+	AppProfilePorts(ctx context.Context, app string) ([]firewallx.PortSpec, error)
+	ListAppRules(ctx context.Context) ([]firewallx.BackendAppRule, error)
+	AddAppRule(ctx context.Context, spec firewallx.AppRuleSpec) (firewallx.AddResult, error)
+	DeleteAppRule(ctx context.Context, ruleKey string) (firewallx.DelResult, error)
 }
 
 // HostInterfaceSource 是主机网卡清单取数契约（v1.1 D-16；实现为

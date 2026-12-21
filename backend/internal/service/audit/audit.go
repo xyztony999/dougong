@@ -52,6 +52,10 @@ const (
 	ActionAuditExported        = "audit_exported"
 	ActionAuditPurged          = "audit_purged"
 	ActionSecondFactorDisabled = "second_factor_disabled"
+	// v2.12 角色 CRUD 审计动作码。
+	ActionRoleCreated = "role_created"
+	ActionRoleUpdated = "role_updated"
+	ActionRoleDeleted = "role_deleted"
 )
 
 // 审计对象类型（object_type 常用取值，业务模块可扩展）。
@@ -60,6 +64,7 @@ const (
 	ObjectTypeSession  = "session"
 	ObjectTypeAuditLog = "audit_log"
 	ObjectTypeInit     = "init"
+	ObjectTypeRole     = "role"
 )
 
 // RetentionDays 审计保留天数（ADR-020 固定 90 天，编译期常量，非配置键不入库）。

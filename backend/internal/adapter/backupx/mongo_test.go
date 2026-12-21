@@ -25,6 +25,14 @@ func TestMain(m *testing.M) {
 		runPgDumpHelper()
 		return
 	}
+	if os.Getenv("BE_MONGORESTORE_HELPER") == "1" {
+		runMongorestoreHelper()
+		return
+	}
+	if os.Getenv("BE_PSQL_HELPER") == "1" {
+		runPsqlHelper()
+		return
+	}
 	os.Exit(m.Run())
 }
 

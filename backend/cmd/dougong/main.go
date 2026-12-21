@@ -134,7 +134,7 @@ func main() {
 	explicitStart := false
 	if len(args) > 0 {
 		switch args[0] {
-		case "status", "info", "reset-password", "rename-user", "unbind-domain", "disable-2fa", "visit-urls", "https-off", "cert-detach", "set-port", "entrypath", "service":
+		case "status", "info", "reset-password", "rename-user", "unbind-domain", "disable-2fa", "visit-urls", "https-off", "cert-detach", "migrations-list", "update-guard", "set-port", "entrypath", "service":
 			os.Exit(runCLI(args, newCLIEnv()))
 		case "start", "serve":
 			// 显式启动别名（systemd ExecStart 推荐 dougong start）；剥离后走启动路径。
@@ -244,8 +244,15 @@ func run(args []string) error {
 			TrustedProxiesFromEnv: cfg.TrustedProxiesFromEnv,
 		}),
 		panelsvc.WithAcmeChannel(acmeGw, nginxxGw, panelDataDir),
-		// 版本源接线（D-P09，A-P8 延期落地）：GitHub Releases 最新 tag，检查更新可用。
-		panelsvc.WithVersionSource(&panelsvc.GitHubReleaseSource{}))
+		// 版本源接线（D-P09，A-P8 延期落地）：GitHub Releases 最新 tag，检查更新可用；
+		// v3.8（D-P30）：接口地址前缀经配置键 update.api_base_url（默认 api.github.com）。
+		panelsvc.WithVersionSource(&panelsvc.GitHubReleaseSource{BaseURL: cfg.Update.APIBaseURL}),
+		// v3.8（ADR-037，D-P30/D-P32/D-P33）：在线更新装配（update/ 目录、下载地址前缀
+		// 与守护 -config 参数；默认关闭由 panel_config.online_update 门控）。
+		panelsvc.WithUpdateOptions(panelsvc.UpdateOptions{
+			DataDir: panelDataDir, APIBaseURL: cfg.Update.APIBaseURL,
+			DownloadBaseURL: cfg.Update.DownloadBaseURL, ConfigPath: *cfgPath,
+		}))
 	bootCfg, err := panelSvc.Bootstrap(ctx)
 	if err != nil {
 		closeErr := db.Close()
@@ -259,9 +266,9 @@ func run(args []string) error {
 	// 构建期菜单登记（D-P07：ModuleMenuRegistry 单一数据源；业务模块随
 	// 其 Module 挂载在此追加；面板设置/关于为本模块自身页面，PageSpec 5.1/5.2）。
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "panel-settings", Title: "面板设置", Path: "/settings",
+		panelsvc.MenuItem{Key: "panel-settings", Permission: "panel.view", Title: "面板设置", Path: "/settings",
 			Icon: "settings", Order: 900, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-		panelsvc.MenuItem{Key: "panel-about", Title: "关于", Path: "/about",
+		panelsvc.MenuItem{Key: "panel-about", Permission: "panel.view", Title: "关于", Path: "/about",
 			Icon: "info", Order: 910, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -273,12 +280,15 @@ func run(args []string) error {
 		panelsvc.MenuItem{Key: "user-security", Title: "用户与安全", Path: "",
 			Icon: "people", Order: 150, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly},
 			Children: []panelsvc.MenuItem{
-				{Key: "users", Title: "用户管理", Path: "/users", Icon: "person", Order: 10,
+				{Key: "users", Permission: "account.user.view", Title: "用户管理", Path: "/users", Icon: "person", Order: 10,
 					Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-				{Key: "sessions", Title: "在线会话", Path: "/sessions", Icon: "time", Order: 20,
+				{Key: "sessions", Permission: "account.user.view", Title: "在线会话", Path: "/sessions", Icon: "time", Order: 20,
 					Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-				{Key: "audit-logs", Title: "审计日志", Path: "/audit-logs", Icon: "document", Order: 30,
+				{Key: "audit-logs", Permission: "account.audit.view", Title: "审计日志", Path: "/audit-logs", Icon: "document", Order: 30,
 					Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+				{Key: "roles", Title: "角色管理", Path: "/roles", Icon: "shield", Order: 35,
+					Permission: "account.role.manage",
+					Visibility: []string{storeauth.RoleAdmin}},
 				{Key: "profile", Title: "个人安全设置", Path: "/profile", Icon: "person-circle", Order: 40,
 					Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 			}},
@@ -287,10 +297,17 @@ func run(args []string) error {
 	// monitoring：监控服务（ADR-014 监控指标零持久化不变；v1.3 起携带用户视图
 	// 偏好仓库——概览布局存 user_pref 表，迁移 028）。菜单登记对齐 PageSpec 第 7 节路由（A-M12）。
 	monSvc := monitoringsvc.NewServiceWithPrefs(storemon.NewPrefRepo(db))
+	// v0.8.1 B1（ADR-034/ADR-036）：通知机密保险库目录（monitoring-notify.key）与
+	// 历史保留单例行（EnsureSingleton 幂等写入；迁移不含种子行，W-05）。
+	monSvc.SetDataDir(panelDataDir)
+	if err := monSvc.InitHistory(ctx); err != nil {
+		closeErr := db.Close()
+		return errors.Join(fmt.Errorf("monitoring history init: %w", err), closeErr)
+	}
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "monitoring", Title: "监控概览", Path: "/monitoring",
+		panelsvc.MenuItem{Key: "monitoring", Permission: "monitoring.view", Title: "监控概览", Path: "/monitoring",
 			Icon: "pulse", Order: 100, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-		panelsvc.MenuItem{Key: "monitoring-history", Title: "历史趋势", Path: "/monitoring/history",
+		panelsvc.MenuItem{Key: "monitoring-history", Permission: "monitoring.view", Title: "历史趋势", Path: "/monitoring/history",
 			Icon: "trend", Order: 110, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -302,7 +319,7 @@ func run(args []string) error {
 	sysdGateway := sysd.NewGateway(svcsvc.ActionWaitLimit)
 	svcMgmtSvc := svcsvc.New(sysdGateway, journalx.New(cfg.Cron.JournalctlBin), auditSvc)
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "services", Title: "服务管理", Path: "/services",
+		panelsvc.MenuItem{Key: "services", Permission: "service.view", Title: "服务管理", Path: "/services",
 			Icon: "services", Order: 200, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -310,8 +327,8 @@ func run(args []string) error {
 	// 受管根白名单内存副本 R-04/D-02；FSGateway 本机文件系统通道，fslocal 纯
 	// Go 实现无外部命令 R-08/R-09）。启动自检：fs_path_scope 单行落库（SQL 清单
 	// #1，幂等）+ 副本加载（#2）。菜单对齐 PageSpec 第 7 节路由（/files、
-	// /files/trash 两角色可见——entry/list 与 trash/list 全可看 ADR-018；
-	// edit 页为 /files 内导航非菜单项）。
+	// /files/trash、/files/quota 两角色可见——entry/list、trash/list 与配额只读
+	// 三接口全可看 ADR-018；edit 页为 /files 内导航非菜单项）。
 	fileStore := storefileman.New(db)
 	if err := fileStore.Scope().EnsureRow(ctx, time.Now()); err != nil {
 		closeErr := db.Close()
@@ -324,17 +341,20 @@ func run(args []string) error {
 	}
 	fsGuard := filemansvc.NewGuard(filemansvc.ScopeConfig{
 		RootPath: scopeRow.RootPath, ExcludedDirs: scopeRow.ExcludedDirs})
-	fileSvc := filemansvc.New(fslocal.New(), fileStore, auditSvc, fsGuard)
+	// v1.3（B3）：版本内容存面板数据目录 file-versions/（D-22）；启动
+	// EnsureSingleton 写入 file_version_setting 默认行（迁移 044 无种子行）。
+	fileSvc := filemansvc.New(
+		fslocal.NewWithVersionRoot(filepath.Join(panelDataDir, filemansvc.VersionStorageDirName)),
+		fileStore, auditSvc, fsGuard)
+	if err := fileSvc.InitVersionSettings(ctx); err != nil {
+		closeErr := db.Close()
+		return errors.Join(err, closeErr)
+	}
 	// v0.7 TrashIntake 保护集（PANEL_OWNED_DIRS 面板自有目录，api-file-manager
 	// v1.2 D-18 Gate 1 补强）：取值权威在 site-mgmt 侧（api-site-mgmt.md §3.4），
 	// R3 落码后在 siteSvc 构造处注入其清单（nginx 配置根 / 面板数据目录及其
 	// conf.backup·certs 子目录 / /var/www/dougong-acme / /var/www/dougong-tools）。
-	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "files", Title: "文件管理", Path: "/files",
-			Icon: "files", Order: 300, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-		panelsvc.MenuItem{Key: "files-trash", Title: "回收站", Path: "/files/trash",
-			Icon: "trash", Order: 310, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-	)
+	registerFileMenus(panelSvc.Menus())
 
 	// site-mgmt：网站管理（核心卖点，M3）——nginxx 自研解析器（ADR-010 承载
 	// round-trip 保真 span 模型）+ WritePipeline 安全写入管线（R-06 四步）+
@@ -363,6 +383,12 @@ func run(args []string) error {
 			// 面板」指纹比对数据源（panelSvc 实现其消费契约，main 装配注入，
 			// 与 TrashIntake 同型、不引入包级循环）。
 			PanelCertFingerprinter: panelSvc,
+			// v3.6（D-35）：Apache/Caddy 适配器配置键（sites.apache_bin /
+			// sites.apache_conf_root / sites.caddy_bin / sites.caddy_conf_root）。
+			ApacheBin:      cfg.Sites.ApacheBin,
+			ApacheConfRoot: cfg.Sites.ApacheConfRoot,
+			CaddyBin:       cfg.Sites.CaddyBin,
+			CaddyConfRoot:  cfg.Sites.CaddyConfRoot,
 		})
 	// v3.4（D-P26③/F3）：panel-core cert/deploy 的证书行与材料只读读取通道
 	// ——site-mgmt OHS PanelCertRecordReader（接口定义在消费方 panel，main
@@ -377,9 +403,9 @@ func run(args []string) error {
 	// 集（取值权威在本模块；对自身及上下级恒拒 FILE_016 reason=protected）。
 	fileSvc.SetPanelOwnedDirs(sitesvc.PanelOwnedDirs(cfg.Sites.ConfRoot, panelDataDir))
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "sites", Title: "网站管理", Path: "/sites",
+		panelsvc.MenuItem{Key: "sites", Permission: "site.view", Title: "网站管理", Path: "/sites",
 			Icon: "globe", Order: 400, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-		panelsvc.MenuItem{Key: "certificates", Title: "SSL 证书", Path: "/certificates",
+		panelsvc.MenuItem{Key: "certificates", Permission: "site.view", Title: "SSL 证书", Path: "/certificates",
 			Icon: "lock", Order: 410, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -407,7 +433,7 @@ func run(args []string) error {
 	// v2.8（§4.10/D-31）：PgDumpTarget 临时密码文件（tmp-pg-dump）启动清扫。
 	dbSvc.SweepPgDumpTempFiles()
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "database", Title: "数据库", Path: "/databases",
+		panelsvc.MenuItem{Key: "database", Permission: "database.view", Title: "数据库", Path: "/databases",
 			Icon: "database", Order: 500, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -416,7 +442,7 @@ func run(args []string) error {
 	// 工具访问整体 admin 专属 ⚠️A10：readonly 操作面不渲染 + 工具路径 gating 网络层
 	// 闸门不可达）。HTTP 模块（/dbtool 路由组）随后端 B 阶段落仓挂载。
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "db-tools", Title: "数据库工具", Path: "/db-tools",
+		panelsvc.MenuItem{Key: "db-tools", Permission: "dbtools.view", Title: "数据库工具", Path: "/db-tools",
 			Icon: "dbtool", Order: 550, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -432,7 +458,7 @@ func run(args []string) error {
 		// 文件载体重启生效；经 ready 帧 limits.pasteConfirm 下发，判定在前端）。
 		terminalsvc.WithPasteConfirm(cfg.Terminal.PasteConfirmLines, cfg.Terminal.PasteConfirmChars))
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "terminal", Title: "终端", Path: "/terminal",
+		panelsvc.MenuItem{Key: "terminal", Permission: "terminal.use", Title: "终端", Path: "/terminal",
 			Icon: "terminal", Order: 600, Visibility: []string{storeauth.RoleAdmin}},
 	)
 
@@ -461,9 +487,12 @@ func run(args []string) error {
 		// v0.7 C9：主机网卡清单（区域查看/绑定的 D-16 数据源）+ 可信代理列表
 		//（来源归因判定与 D-P25 同源——名单条目 isClientSource 与涉险二次确认）。
 		firewallsvc.WithInterfaces(netlisten.New()),
-		firewallsvc.WithTrustedProxies(cfg.TrustedProxies))
+		firewallsvc.WithTrustedProxies(cfg.TrustedProxies),
+		// v1.12 地区封禁：配置键 firewall.geoip_base_url + 面板数据目录缓存落位。
+		firewallsvc.WithGeoIPBaseURL(cfg.Firewall.GeoIPBaseURL),
+		firewallsvc.WithDataDir(panelDataDir))
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "firewall", Title: "防火墙", Path: "/firewall",
+		panelsvc.MenuItem{Key: "firewall", Permission: "firewall.view", Title: "防火墙", Path: "/firewall",
 			Icon: "shield", Order: 700, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -492,7 +521,7 @@ func run(args []string) error {
 		dockersvc.WithTerminalExec(dockerGw),
 		dockersvc.WithTerminalHost(termSvc))
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "docker", Title: "容器管理", Path: "/docker",
+		panelsvc.MenuItem{Key: "docker", Permission: "docker.view", Title: "容器管理", Path: "/docker",
 			Icon: "container", Order: 800, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -518,10 +547,24 @@ func run(args []string) error {
 	} else if orphans > 0 {
 		slog.Warn("recovered orphan backup runs", "count", orphans)
 	}
+	// v2.4（api-cron-backup D-25）：还原通道装配（mongorestore / psql 二进制 +
+	// MySQL/MariaDB 覆盖导入经 database-mgmt RestoreStream OHS）；启动恢复善后：
+	// 孤儿 restore_run 置 failure + 残留暂存/旧目录善后；S3 孤儿轮转记录可达性
+	// 收敛（§4.2.6，尽力而为，失败不阻断启动）。
+	cronSvc.SetRestoreOps(backupExec.WithRestoreTools(cfg.Cron.MongorestoreBin, cfg.Cron.PsqlBin, dbSvc))
+	if restored, rerr := cronSvc.RecoverRestoreOrphans(ctx); rerr != nil {
+		closeErr := db.Close()
+		return errors.Join(fmt.Errorf("recover orphan restore runs: %w", rerr), closeErr)
+	} else if restored > 0 {
+		slog.Warn("recovered orphan restore runs", "count", restored)
+	}
+	if _, serr := cronSvc.RecoverS3Orphans(ctx); serr != nil {
+		slog.Warn("converge s3 orphan records", "err", serr)
+	}
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "cron", Title: "计划任务", Path: "/cron",
+		panelsvc.MenuItem{Key: "cron", Permission: "backup.view", Title: "计划任务", Path: "/cron",
 			Icon: "cron", Order: 750, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-		panelsvc.MenuItem{Key: "cron-backup", Title: "备份", Path: "/cron/backup",
+		panelsvc.MenuItem{Key: "cron-backup", Permission: "backup.view", Title: "备份", Path: "/cron/backup",
 			Icon: "backup", Order: 760, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -542,9 +585,16 @@ func run(args []string) error {
 	envPackGw := envpack.NewGateway()
 	envPackGw.SetNpmRegistry(cfg.Tools.NpmRegistry)
 	envSvc := envsvc.New(envPackGw, sysdGateway, envStore, envsvc.Options{Bootstrap: dbSvc})
+	// v0.8.1 B2（api-env-mgmt v1.11 F / api-site-mgmt v3.5 F）：
+	// env-mgmt ← site-mgmt PhpVersionUsage（卸载在用守卫）；site-mgmt ← env-mgmt
+	// PhpVersionSource（已装版本清单）+ 共享 SysdGateway（pool 变更重启版本服务）。
+	// Go 包依赖方向为单向 site-mgmt → env-mgmt（接口定义在消费方，main 装配注入）。
+	siteSvc.SetPhpVersionSource(envSvc)
+	siteSvc.SetSysdGateway(sysdGateway)
+	envSvc.SetPhpVersionUsage(siteSvc)
 	envSvc.RecoverInFlight(ctx)
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "env", Title: "环境管理", Path: "/env",
+		panelsvc.MenuItem{Key: "env", Permission: "env.view", Title: "环境管理", Path: "/env",
 			Icon: "env", Order: 850, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -582,8 +632,10 @@ func run(args []string) error {
 		auditSvc,
 		quicksvc.WithPanelDataDir(panelDataDir),
 	)
+	// v1.8（D-28 ④）：启动恢复——在途升级/备份任务终态化 + 清理 .partial 临时文件。
+	quickDeploy.RecoverInFlight(ctx)
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "quick-deploy", Title: "一键部署", Path: "/deploy",
+		panelsvc.MenuItem{Key: "quick-deploy", Permission: "app.view", Title: "一键部署", Path: "/deploy",
 			Icon: "container", Order: 820, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 	// v0.8 Kubernetes 接管已有集群（粘贴的 kubeconfig 加密存迁移 033，接口不回显）。
@@ -593,7 +645,7 @@ func run(args []string) error {
 		return errors.Join(fmt.Errorf("k8s kubeconfig vault: %w", err), closeErr)
 	}
 	panelSvc.Menus().Register(
-		panelsvc.MenuItem{Key: "k8s", Title: "Kubernetes", Path: "/k8s",
+		panelsvc.MenuItem{Key: "k8s", Permission: "k8s.view", Title: "Kubernetes", Path: "/k8s",
 			Icon: "k8s", Order: 830, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
@@ -736,6 +788,55 @@ func run(args []string) error {
 			slog.ErrorContext(ctx, "monitoring collector exited", "err", err)
 		}
 	}()
+	// v0.8.1 B1（ADR-034/ADR-036）：监控历史落库写入器（分钟条目单写者，D-10）、
+	// 保留清理调度（每日；启动补跑，D-13）、告警通知发送协程（D-16）；ctx 取消退出。
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("monitoring history writer panic", "panic", r)
+			}
+		}()
+		if err := monSvc.RunHistoryWriter(ctx); err != nil {
+			slog.ErrorContext(ctx, "monitoring history writer exited", "err", err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("monitoring history maintenance panic", "panic", r)
+			}
+		}()
+		if err := monSvc.RunHistoryMaintenance(ctx); err != nil {
+			slog.ErrorContext(ctx, "monitoring history maintenance exited", "err", err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("monitoring notify dispatcher panic", "panic", r)
+			}
+		}()
+		if err := monSvc.RunNotifyDispatcher(ctx); err != nil {
+			slog.ErrorContext(ctx, "monitoring notify dispatcher exited", "err", err)
+		}
+	}()
+	// 备份还原前快照到期清理（每日；启动先跑一轮；v0.8.1 B1 D-22）。
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("cronback snapshot cleanup panic", "panic", r)
+			}
+		}()
+		if err := cronSvc.RunSnapshotCleanup(ctx); err != nil {
+			slog.ErrorContext(ctx, "cronback snapshot cleanup exited", "err", err)
+		}
+	}()
 
 	// file-manager 分块任务清理（未完成上传在最后一块之后保留 24 小时；
 	// goroutine 由 main 编排，ctx 取消退出——G-06；单轮 panic 隔离）。
@@ -763,6 +864,21 @@ func run(args []string) error {
 		}()
 		if err := fileSvc.TrashCleanupSweeper(ctx, 24*time.Hour); err != nil {
 			slog.ErrorContext(ctx, "trash cleanup sweeper exited", "err", err)
+		}
+	}()
+
+	// v1.3（B3）配额后台评估（D-24：启动 1 分钟后首轮、此后每 5 分钟一轮；
+	// goroutine 由 main 编排，ctx 取消退出）。
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("quota evaluator panic", "panic", r)
+			}
+		}()
+		if err := fileSvc.RunQuotaEvaluator(ctx); err != nil {
+			slog.ErrorContext(ctx, "quota evaluator exited", "err", err)
 		}
 	}()
 
@@ -921,6 +1037,9 @@ func run(args []string) error {
 	}
 	slog.Info("panel server listening", "addr", addr, "tls", useTLS,
 		"listenScope", bootCfg.ListenScope, "entryPathEnabled", bootCfg.EntryPathEnabled)
+	// v3.8（D-P32④/⑥）：在线更新启动自检——安装标记存在即写健康标记（新进程已完成
+	// 迁移并正常监听），并延迟兜底收尾；无安装标记时仅做暂存残留清理。
+	panelSvc.OnPanelStarted(ctx)
 	visitScheme := "http"
 	if useTLS {
 		visitScheme = "https"

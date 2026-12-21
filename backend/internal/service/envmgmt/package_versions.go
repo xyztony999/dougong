@@ -43,13 +43,23 @@ type PackageVersionsData struct {
 
 // PackageVersions GET /env/package/versions（PackageVersionLister，D-31）：查看类
 // 不写审计；查询失败/超时、包在源里不存在 → ENV_013 data.reason。
-func (s *Service) PackageVersions(ctx context.Context, envType, manager, packageName string) (*PackageVersionsData, error) {
-	pc, ec := s.resolvePackageContext(ctx, envType, manager)
+func (s *Service) PackageVersions(ctx context.Context, envType, manager, packageName string, phpVersion ...string) (*PackageVersionsData, error) {
+	if CatalogByType(envType) == nil {
+		return nil, errcodeInvalidEnvType()
+	}
+	pv, pvErr := s.validatePackagePHPVersionFor(ctx, envType, manager, firstOpt(phpVersion))
+	if pvErr != nil {
+		return nil, pvErr
+	}
+	pc, ec := s.resolvePackageContext(ctx, envType, manager, pv)
 	if ec != nil {
 		return nil, ec
 	}
 	if !validatePackageName(pc.manager, packageName) {
 		return nil, errcodeInvalidPackageName("")
+	}
+	if pv != "" && pc.manager != storeenv.ManagerPecl && !checkVersionedPackageName(pv, packageName) {
+		return nil, errcodeVersionedPackageNameMismatch(pv)
 	}
 	current := ""
 	if v, installed := s.installedPackageVersion(ctx, pc, packageName); installed {
@@ -91,6 +101,22 @@ func (s *Service) PackageVersions(ctx context.Context, envType, manager, package
 				"Package not found in the pip index, or the index is unreachable: "+detailEn)
 		}
 		list, latest = vers, vers[0]
+	case storeenv.ManagerPecl:
+		vers, err := s.pack.PeclListVersions(cctx, packageName)
+		switch {
+		case errors.Is(err, envpack.ErrPackageNotFound):
+			return fail("PECL 源里没有这个包，请确认包名",
+				"Package not found on PECL; check the package name")
+		case err != nil:
+			return fail("查询 PECL 源失败："+firstLineOf(err.Error()),
+				"Failed to query the PECL source: "+firstLineOf(err.Error()))
+		}
+		list = vers
+		if len(list) == 0 {
+			return fail("PECL 源里没有这个包的可用版本",
+				"No available versions for this package on PECL")
+		}
+		latest = list[0]
 	default: // npm / bun / pnpm 三通道共用 npm 源包元数据
 		reg, err := s.pack.NpmRegistryVersions(cctx, packageName)
 		switch {

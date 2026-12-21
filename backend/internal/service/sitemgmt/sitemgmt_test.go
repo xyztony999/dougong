@@ -197,10 +197,78 @@ func (f *fakeAcme) Issue(_ context.Context, domains []string, challenge, webroot
 	return f.res, f.err
 }
 
-// fakePhp 注入 pool 清单。
-type fakePhp struct{ pools []phpfpm.Pool }
+// fakePhp 注入 pool 清单与 pool 管理文件/检测替身。
+type fakePhp struct {
+	pools      []phpfpm.Pool
+	details    []phpfpm.PoolDetail
+	files      map[string]string
+	dirs       map[string]string
+	testOK     bool
+	testOutput string
+	testErr    error
+}
 
 func (f *fakePhp) ListPools(context.Context) ([]phpfpm.Pool, error) { return f.pools, nil }
+
+func (f *fakePhp) ListPoolsByVersion(context.Context) ([]phpfpm.PoolDetail, error) {
+	if f.details != nil {
+		return f.details, nil
+	}
+	out := make([]phpfpm.PoolDetail, 0, len(f.pools))
+	for _, p := range f.pools {
+		out = append(out, phpfpm.PoolDetail{PhpVersion: "8.2", Name: p.Name, Socket: p.Socket})
+	}
+	return out, nil
+}
+
+func (f *fakePhp) ReadPoolFile(_ context.Context, file string) (string, int64, error) {
+	if f.files != nil {
+		if c, ok := f.files[file]; ok {
+			return c, int64(len(c)), nil
+		}
+		return "", 0, os.ErrNotExist
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", 0, err
+	}
+	return string(b), int64(len(b)), nil
+}
+
+func (f *fakePhp) WritePoolFile(_ context.Context, file, content string) error {
+	if f.files != nil {
+		f.files[file] = content
+		return nil
+	}
+	return os.WriteFile(file, []byte(content), 0o644)
+}
+
+func (f *fakePhp) RemovePoolFile(_ context.Context, file string) error {
+	if f.files != nil {
+		delete(f.files, file)
+		return nil
+	}
+	err := os.Remove(file)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func (f *fakePhp) TestPoolConfig(context.Context, string) (bool, string, error) {
+	if f.testErr != nil || f.testOutput != "" || f.testOK {
+		return f.testOK, f.testOutput, f.testErr
+	}
+	return true, "", nil
+}
+
+func (f *fakePhp) PoolDir(phpVersion string) (string, bool) {
+	if f.dirs != nil {
+		d, ok := f.dirs[phpVersion]
+		return d, ok
+	}
+	return filepath.Join(os.TempDir(), "dougong-php", phpVersion, "fpm", "pool.d"), false
+}
 
 // recordingAudit 包装审计服务（计数 + 真库写入）。
 type recordingAudit struct {

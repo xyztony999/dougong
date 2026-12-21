@@ -67,6 +67,69 @@ type TrashCleanup struct {
 	UpdatedAt  time.Time
 }
 
+// FileVersion 对应 file_version 行（v1.3 D-22 版本快照记录）。
+type FileVersion struct {
+	ID             int64
+	FilePath       string
+	Size           int64
+	StorageRelpath string
+	OperatorID     *int64
+	OperatorName   string
+	CreatedAt      time.Time
+}
+
+// FileVersionSetting 对应 file_version_setting 单行（id=1，v1.3 D-22）。
+type FileVersionSetting struct {
+	KeepPerFile   int
+	CapacityBytes int64
+	UpdatedAt     time.Time
+}
+
+// quota_status 枚举取值（api-file-manager.md v1.3 §3.4 入池）。
+const (
+	QuotaStatusOK          = "ok"
+	QuotaStatusWarning     = "warning"
+	QuotaStatusExceeded    = "exceeded"
+	QuotaStatusUnavailable = "unavailable"
+)
+
+// quota_alert_level 枚举取值（api-file-manager.md v1.3 §3.4 入池）。
+const (
+	QuotaAlertWarning   = "warning"
+	QuotaAlertExceeded  = "exceeded"
+	QuotaAlertRecovered = "recovered"
+)
+
+// DirQuota 对应 dir_quota 行（v1.3 D-23 配额定义 + 最近评估结论）。
+type DirQuota struct {
+	ID              int64
+	Path            string
+	LimitBytes      int64
+	WarnPercent     int
+	Enabled         bool
+	LastStatus      *string
+	LastUsedBytes   *int64
+	LastFileCount   *int64
+	LastDirCount    *int64
+	LastPartial     bool
+	LastError       *string
+	LastEvaluatedAt *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// DirQuotaAlert 对应 dir_quota_alert 行（v1.3 D-24 只增告警账本）。
+type DirQuotaAlert struct {
+	ID          int64
+	QuotaID     int64
+	Path        string
+	Level       string
+	UsedBytes   int64
+	LimitBytes  int64
+	UsedPercent float64
+	CreatedAt   time.Time
+}
+
 // ---- 时间映射：DDL 中 DATETIME 列以 TEXT(RFC3339, UTC) 存储，
 // 字典序即时间序（与 store/auth 同口径）。 ----
 

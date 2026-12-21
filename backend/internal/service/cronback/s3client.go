@@ -93,6 +93,26 @@ func (c *httpS3) Delete(ctx context.Context, key string) error {
 	return c.do(ctx, http.MethodDelete, key, nil, 0, emptyPayloadHash)
 }
 
+// Exists 对象存在性探测（HEAD；404→false，其他非 2xx 报错）。还原预检 artifact
+// 可用性判定用（D-21），避免整对象取回。
+func (c *httpS3) Exists(ctx context.Context, key string) (bool, error) {
+	resp, err := c.request(ctx, http.MethodHead, key, nil, 0, emptyPayloadHash)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return false, nil
+	case resp.StatusCode < 200 || resp.StatusCode >= 300:
+		return false, httpStatusErr("HEAD", key, resp)
+	}
+	return true, nil
+}
+
+// 编译期：生产客户端实现存在性探测面（s3restore.go s3Exister）。
+var _ s3Exister = (*httpS3)(nil)
+
 func (c *httpS3) do(ctx context.Context, method, key string, body io.Reader, size int64, sum string) error {
 	resp, err := c.request(ctx, method, key, body, size, sum)
 	if err != nil {

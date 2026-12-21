@@ -3,7 +3,7 @@
 // §3.1/§4.1.4/§4.2.4/§4.3.4）。
 //
 // 中间件链（api §3.1）：InitGuard → AuthRequired → CsrfGuard(POST) →
-// RoleRequired（读/WS=admin+readonly「全可看」ADR-018；写=admin）→
+// RequirePerm（读/WS=admin+readonly「全可看」ADR-018；写=admin）→
 // DaemonGuard（业务面前置复核 daemon 可用性 D-01，unavailable → DK_002——
 // daemon/status 豁免：本接口即探测面；WS 路径的 DK_002 在握手 handler 内
 // 以 HTTP 状态+包络拒绝，A-D13）。
@@ -48,14 +48,14 @@ func (m *Module) Prefix() string { return "/docker" }
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
-	// 探测面（无 DaemonGuard——本接口即探测结论本身，D-01）。
+	// 探测面（无 DaemonGuard——本接口即探测结论本身，D-01；v2.12 docker.view）。
 	probe := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermDockerView))
 	probe.GET("/daemon/status", m.h.DaemonStatus)
 
-	// 读组（GET 豁免 CSRF；两角色全可看，ADR-018；DaemonGuard 业务面前置）。
+	// 读组（GET 豁免 CSRF；两角色全可看，ADR-018；v2.12 docker.view；DaemonGuard 业务面前置）。
 	read := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly),
+		middleware.RequirePerm(authsvc.PermDockerView),
 		DaemonGuard(m.svc))
 	read.GET("/container/list", m.h.ContainerList)
 	read.GET("/container/logs", m.h.ContainerLogs)
@@ -76,19 +76,19 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	ws.GET("/compose/logs-follow", m.h.ComposeLogsFollow)
 
 	// v1.3 容器内终端（C7，admin 专属）：预检走 HTTP 包络（AuthRequired →
-	// RoleRequired(admin) → DaemonGuard，§3.1 中间件链）；通道复用终端模块
+	// RequirePerm(admin) → DaemonGuard，§3.1 中间件链）；通道复用终端模块
 	// 握手守卫（Origin → Cookie 会话 VerifyWs → 角色 admin，D-23），daemon
 	// 可用 / 运行态 / 并发 / shell 探测在握手校验链内复核（terminalValidate）。
 	// 两端点请求均计入 panel-core 全局访问频次（D-P24，全局中间件自动覆盖）。
 	termRead := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin), DaemonGuard(m.svc))
+		middleware.RequirePerm(authsvc.PermTerminalUse), DaemonGuard(m.svc))
 	termRead.GET("/container/terminal-check", m.h.TerminalCheck)
 	termWS := rg.Group("", middleware.TerminalHandshakeGuard(m.auth))
 	termWS.GET("/container/terminal-connect", m.h.TerminalConnect)
 
-	// 写组（POST 全部 admin 专属 + CSRF 双重校验，R-02；DaemonGuard 前置）。
+	// 写组（POST 全部 admin 专属 + CSRF 双重校验，R-02；v2.12 docker.manage；DaemonGuard 前置）。
 	write := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin),
+		middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermDockerManage),
 		DaemonGuard(m.svc))
 	write.POST("/container/start", m.h.ContainerStart)
 	write.POST("/container/stop", m.h.ContainerStop)

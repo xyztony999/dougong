@@ -20,6 +20,7 @@ type Store interface {
 	Devices() *storeauth.DeviceRepo
 	Init() *storeauth.InitRepo
 	Audit() *storeauth.AuditRepo
+	Roles() *storeauth.RoleRepo
 	BeginTx(ctx context.Context) (*storeauth.TxStore, error)
 }
 

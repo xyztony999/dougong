@@ -87,9 +87,30 @@ func (s *Service) ContentSave(ctx context.Context, actor *authsvc.Identity,
 	if err != nil {
 		return nil, fail(s.mapResolveErr(err, errcode.ErrFileEntryNotFound))
 	}
-	_ = existed
+	// v1.3 D-22：写回前读取旧内容（已存在、常规文件且 ≤1MiB 才留存版本）。
+	var oldData []byte
+	oldEligible := false
+	if existed {
+		if oldSnap, serr := s.gw.Stat(ctx, target); serr == nil &&
+			oldSnap.EntryType == TypeFile && oldSnap.Size <= EditSizeLimit {
+			if b, rerr := s.gw.ReadFile(ctx, target, EditSizeLimit); rerr == nil &&
+				int64(len(b)) <= EditSizeLimit {
+				oldData = b
+				oldEligible = true
+			}
+		}
+	}
 	if err := s.gw.WriteFileAtomic(ctx, target, raw); err != nil {
 		return nil, fail(s.mapFSErr(err))
+	}
+	// 写回成功后留存写前内容版本（任一失败不阻断保存，I-14）。
+	var versionID *int64
+	versionRecorded := false
+	if oldEligible {
+		if id, ok := s.recordContentVersion(ctx, target, oldData, actor); ok {
+			versionID = &id
+			versionRecorded = true
+		}
 	}
 	snap, err := s.gw.Stat(ctx, target)
 	if err != nil {
@@ -97,5 +118,8 @@ func (s *Service) ContentSave(ctx context.Context, actor *authsvc.Identity,
 	}
 	s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeFileEntry,
 		target, audit.ResultSuccess, nil)
-	return &SaveResultData{Path: target, Size: snap.Size, Mtime: formatTS(snap.Mtime)}, nil
+	return &SaveResultData{
+		Path: target, Size: snap.Size, Mtime: formatTS(snap.Mtime),
+		VersionID: versionID, VersionRecorded: versionRecorded,
+	}, nil
 }

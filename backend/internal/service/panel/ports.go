@@ -64,3 +64,21 @@ type NginxChannel interface {
 	// RemoveFile 删除文件（幂等；备份清理）。
 	RemoveFile(path string) error
 }
+
+// ReleaseAsset 是 release 资产（名称 + 下载地址，D-P30）。
+type ReleaseAsset struct {
+	Name string
+	URL  string
+}
+
+// ReleaseInfo 是 release 元数据（tag_name + 资产清单）。
+type ReleaseInfo struct {
+	TagName string
+	Assets  []ReleaseAsset
+}
+
+// ReleaseSource 是带资产清单的版本源扩展面（在线更新下载与版本检查共用同一
+// ACL 适配器，D-P30；GitHubReleaseSource 实现）。
+type ReleaseSource interface {
+	LatestRelease(ctx context.Context) (*ReleaseInfo, error)
+}

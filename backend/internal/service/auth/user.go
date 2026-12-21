@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
 )
@@ -26,10 +27,16 @@ func (s *Service) ListUsers(ctx context.Context) ([]UserInfo, error) {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("auth: list users totp: %w", err)
 		}
+		prof, perr := s.resolveUserProfile(ctx, s.st.Roles(), u)
+		if perr != nil {
+			return nil, perr
+		}
 		item := UserInfo{
 			ID:          u.ID,
 			Username:    u.Username,
-			Role:        u.Role,
+			Role:        prof.RoleCode,
+			RoleName:    prof.RoleName,
+			RoleID:      prof.RoleID,
 			Status:      u.Status,
 			TotpEnabled: err == nil && cred.Enabled,
 			LockedUntil: u.LockedUntil,
@@ -71,8 +78,33 @@ func (s *Service) CreateUser(ctx context.Context, actor *Identity, req CreateUse
 	if fe := validatePassword(req.Password); fe != nil {
 		fields = append(fields, *fe)
 	}
-	if fe := validateRole(req.Role); fe != nil {
-		fields = append(fields, *fe)
+	// v2.12：role 接受内置 code（admin/readonly）或自定义角色 code（custom-<id>）；
+	// 自定义角色写入 custom_role_id 且 role 列写 readonly 占位（D-15/D-20）。
+	roleCode := req.Role
+	roleName := ""
+	dbRole := req.Role
+	var customRoleID *int64
+	switch req.Role {
+	case RoleAdmin, RoleReadonly:
+		roleName = BuiltinRoleName(req.Role, i18n.FromContext(ctx))
+	default:
+		role, rerr := s.st.Roles().GetByCode(ctx, req.Role)
+		if errors.Is(rerr, sql.ErrNoRows) {
+			fields = append(fields, errcode.Field("role",
+				"角色不存在，请选择有效的内置或自定义角色",
+				"Role does not exist; choose a valid built-in or custom role"))
+		} else if rerr != nil {
+			return nil, fmt.Errorf("auth: create user role lookup: %w", rerr)
+		} else {
+			roleCode = role.Code
+			roleName = role.Name
+			if roleName == "" {
+				roleName = role.Code
+			}
+			id := role.ID
+			customRoleID = &id
+			dbRole = RoleReadonly // 占位（旧版本二进制回退按只读处理）
+		}
 	}
 	if len(fields) > 0 {
 		return nil, invalid(fields...)
@@ -89,18 +121,20 @@ func (s *Service) CreateUser(ctx context.Context, actor *Identity, req CreateUse
 	var created *CreatedUser
 	err = s.withTx(ctx, func(tx *storeauth.TxStore) error {
 		id, err := tx.Users().Create(ctx, storeauth.User{
-			Username: req.Username, PasswordHash: passwordHash, Role: req.Role,
+			Username: req.Username, PasswordHash: passwordHash, Role: dbRole,
+			CustomRoleID: customRoleID,
 		}, now)
 		if err != nil {
 			return fmt.Errorf("create user: %w", err)
 		}
 		entry := actorEntry(actor, audit.CategoryChange, audit.ActionUserCreated,
 			audit.ObjectTypeUser, strconv.FormatInt(id, 10))
-		entry.Detail = map[string]any{"username": req.Username, "role": req.Role}
+		entry.Detail = map[string]any{"username": req.Username, "role": roleCode}
 		if err := tx.Audit().Append(ctx, entry, now); err != nil {
 			return fmt.Errorf("audit user_created: %w", err)
 		}
-		created = &CreatedUser{ID: id, Username: req.Username, Role: req.Role, CreatedAt: now}
+		created = &CreatedUser{ID: id, Username: req.Username, Role: roleCode,
+			RoleName: roleName, CreatedAt: now}
 		return nil
 	})
 	if err != nil {
@@ -289,10 +323,20 @@ func (s *Service) TOTPDisable(ctx context.Context, id *Identity, password string
 }
 
 // CurrentUserInfo GET /auth/session/current 的 data 组装（authenticated/user/csrfToken）。
+// v2.12：user +roleName +permissions（与登录响应同源有效权限集）。
 func (s *Service) CurrentUserInfo(id *Identity) map[string]any {
+	perms := id.Permissions
+	if perms == nil {
+		perms = BuiltinPermissions(id.Role)
+	}
+	roleName := id.RoleName
+	if roleName == "" {
+		roleName = BuiltinRoleName(id.Role, "zh-CN")
+	}
 	return map[string]any{
 		"authenticated": true,
-		"user":          UserBrief{ID: id.UserID, Username: id.Username, Role: id.Role},
-		"csrfToken":     id.CsrfToken,
+		"user": UserBrief{ID: id.UserID, Username: id.Username, Role: id.Role,
+			RoleName: roleName, Permissions: perms},
+		"csrfToken": id.CsrfToken,
 	}
 }

@@ -31,7 +31,8 @@ const (
 	EndReasonCascade      = "cascade"
 )
 
-// User 对应 panel_user 行（含内嵌登录锁定字段组，D-04）。
+// User 对应 panel_user 行（含内嵌登录锁定字段组，D-04；v2.12 +custom_role_id
+// 可空外键——非空时 role 列保留 readonly 占位支持回退降级）。
 type User struct {
 	ID           int64
 	Username     string
@@ -42,6 +43,19 @@ type User struct {
 	LockedUntil  *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	CustomRoleID *int64
+}
+
+// Role 对应 role 行（v2.12 自定义角色，配置型聚合；内置角色为编译期常量不占表行）。
+type Role struct {
+	ID          int64
+	Code        string
+	Name        string
+	Description string
+	Permissions []string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // TotpCredential 对应 panel_user_totp 行（1:1，enabled=false 为待确认态）。

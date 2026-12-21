@@ -12,16 +12,30 @@ import (
 // 不存在行返回包装后的 sql.ErrNoRows，由 service 层转换业务语义。
 type UserRepo struct{ x Executor }
 
-const userCols = `id, username, password_hash, role, status, fail_count, locked_until, created_at, updated_at`
+const userCols = `id, username, password_hash, role, status, fail_count, locked_until, created_at, updated_at, custom_role_id`
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
-	var lockedUntil, createdAt, updatedAt any
+	var lockedUntil, createdAt, updatedAt, customRoleID any
 	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.Status,
-		&u.FailCount, &lockedUntil, &createdAt, &updatedAt); err != nil {
+		&u.FailCount, &lockedUntil, &createdAt, &updatedAt, &customRoleID); err != nil {
 		return User{}, err
 	}
 	var err error
+	if customRoleID != nil {
+		var id int64
+		switch v := customRoleID.(type) {
+		case int64:
+			id = v
+		case int32:
+			id = int64(v)
+		default:
+			if _, serr := fmt.Sscanf(fmt.Sprint(v), "%d", &id); serr != nil {
+				return User{}, fmt.Errorf("scan user custom_role_id: %v", v)
+			}
+		}
+		u.CustomRoleID = &id
+	}
 	if u.LockedUntil, err = scanTimePtr(lockedUntil); err != nil {
 		return User{}, fmt.Errorf("scan user locked_until: %w", err)
 	}
@@ -74,10 +88,14 @@ func (r *UserRepo) List(ctx context.Context) ([]User, error) {
 
 // Create 插入用户（新用户 status 恒 active、fail_count 恒 0），返回自增 id。
 func (r *UserRepo) Create(ctx context.Context, u User, now time.Time) (int64, error) {
+	var customRoleID any
+	if u.CustomRoleID != nil {
+		customRoleID = *u.CustomRoleID
+	}
 	res, err := r.x.ExecContext(ctx,
-		`INSERT INTO panel_user (username, password_hash, role, status, fail_count, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 0, ?, ?)`,
-		u.Username, u.PasswordHash, u.Role, UserStatusActive, formatTime(now), formatTime(now))
+		`INSERT INTO panel_user (username, password_hash, role, status, fail_count, created_at, updated_at, custom_role_id)
+		 VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
+		u.Username, u.PasswordHash, u.Role, UserStatusActive, formatTime(now), formatTime(now), customRoleID)
 	if err != nil {
 		return 0, wrapErr("user create", err)
 	}
@@ -88,11 +106,15 @@ func (r *UserRepo) Create(ctx context.Context, u User, now time.Time) (int64, er
 	return id, nil
 }
 
-// Update 更新用户全量可变列（用户名/密码/角色）。
+// Update 更新用户全量可变列（用户名/密码/角色/自定义角色）。
 func (r *UserRepo) Update(ctx context.Context, u User, now time.Time) error {
+	var customRoleID any
+	if u.CustomRoleID != nil {
+		customRoleID = *u.CustomRoleID
+	}
 	_, err := r.x.ExecContext(ctx,
-		`UPDATE panel_user SET username = ?, password_hash = ?, role = ?, updated_at = ? WHERE id = ?`,
-		u.Username, u.PasswordHash, u.Role, formatTime(now), u.ID)
+		`UPDATE panel_user SET username = ?, password_hash = ?, role = ?, custom_role_id = ?, updated_at = ? WHERE id = ?`,
+		u.Username, u.PasswordHash, u.Role, customRoleID, formatTime(now), u.ID)
 	return wrapErr("user update", err)
 }
 
@@ -119,12 +141,21 @@ func (r *UserRepo) Delete(ctx context.Context, id int64) error {
 	return wrapErr("user delete", err)
 }
 
-// CountAdmins 统计 admin 数量（I-03 唯一管理员保护）。
+// CountAdmins 统计内置 admin 数量（I-03 唯一管理员保护；v2.12 按
+// role='admin' AND custom_role_id IS NULL 口径）。
 func (r *UserRepo) CountAdmins(ctx context.Context) (int64, error) {
 	var n int64
 	err := r.x.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM panel_user WHERE role = ?`, RoleAdmin).Scan(&n)
+		`SELECT COUNT(*) FROM panel_user WHERE role = ? AND custom_role_id IS NULL`, RoleAdmin).Scan(&n)
 	return n, wrapErr("user count admins", err)
+}
+
+// CountBuiltinRole 统计内置角色（admin / readonly，custom_role_id IS NULL）用户数。
+func (r *UserRepo) CountBuiltinRole(ctx context.Context, role string) (int64, error) {
+	var n int64
+	err := r.x.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM panel_user WHERE role = ? AND custom_role_id IS NULL`, role).Scan(&n)
+	return n, wrapErr("user count builtin role", err)
 }
 
 func wrapErr(op string, err error) error {

@@ -172,6 +172,11 @@ type EnvProfileData struct {
 	// 属于 php_fpm/python/node 才渲染页签；非 Linux 不显示，接口侧仍如实拒绝）。
 	PackageSupported bool   `json:"packageSupported"`
 	GeneratedAt      string `json:"generatedAt"`
+	// v1.11 PHP 多版本 additive 字段（其余环境 phpVersion 恒 null）。
+	PHPVersion            *string                 `json:"phpVersion"`
+	PHPVersions           []PHPVersionProfileItem `json:"phpVersions"`
+	DefaultPHPVersion     *string                 `json:"defaultPhpVersion"`
+	MultiVersionSupported *bool                   `json:"multiVersionSupported"`
 }
 
 // ConfigFileContentData GET /env/env/config-file。
@@ -181,18 +186,22 @@ type ConfigFileContentData struct {
 	Content string `json:"content"`
 }
 
-// ConfigFileSavedData POST /env/env/save-config-file（apply=v1.7 D-25 additive）。
+// ConfigFileSavedData POST /env/env/save-config-file（apply=v1.7 D-25 additive；
+// historyRecorded=v1.12 D-40 additive——快照是否留存，失败不阻断保存）。
 type ConfigFileSavedData struct {
-	FileID string      `json:"fileId"`
-	Path   string      `json:"path"`
-	Apply  ApplyResult `json:"apply"`
+	FileID          string      `json:"fileId"`
+	Path            string      `json:"path"`
+	Apply           ApplyResult `json:"apply"`
+	HistoryRecorded bool        `json:"historyRecorded"`
 }
 
-// SettingsSavedData POST /env/env/save-settings（apply=v1.7 D-25 additive）。
+// SettingsSavedData POST /env/env/save-settings（apply=v1.7 D-25 additive；
+// historyRecorded=v1.12 D-40 additive）。
 type SettingsSavedData struct {
-	EnvType string      `json:"envType"`
-	Keys    []string    `json:"keys"`
-	Apply   ApplyResult `json:"apply"`
+	EnvType         string      `json:"envType"`
+	Keys            []string    `json:"keys"`
+	Apply           ApplyResult `json:"apply"`
+	HistoryRecorded bool        `json:"historyRecorded"`
 }
 
 // VersionItem 仓库可装版本（relation=v1.8 W-10 additive：newer/same/older；
@@ -460,7 +469,11 @@ func isPlaceholderValue(v string) bool {
 	return strings.HasPrefix(v, "<") && strings.HasSuffix(v, ">")
 }
 
-func (s *Service) resolveFiles(envType string) []ConfigFileView {
+func (s *Service) resolveFiles(envType string, phpVersion ...string) []ConfigFileView {
+	version := ""
+	if len(phpVersion) > 0 {
+		version = strings.TrimSpace(phpVersion[0])
+	}
 	defs := envFileDefs(envType)
 	out := make([]ConfigFileView, 0, len(defs))
 	for _, d := range defs {
@@ -469,7 +482,13 @@ func (s *Service) resolveFiles(envType string) []ConfigFileView {
 			if s.cfs.glob == nil {
 				continue
 			}
-			hits, err := s.cfs.glob(g)
+			pattern := g
+			// v1.11 D-36 ②：php_fpm 的 globs 按请求的 phpVersion 定字
+			// （/etc/php/{X.Y}/fpm/php.ini 与 pool.d/www.conf）。
+			if envType == storeenv.EnvPHPFPM && version != "" {
+				pattern = strings.Replace(g, "/etc/php/*/fpm/", "/etc/php/"+version+"/fpm/", 1)
+			}
+			hits, err := s.cfs.glob(pattern)
 			if err == nil {
 				cands = append(hits, cands...)
 			}
@@ -487,6 +506,9 @@ func (s *Service) resolveFiles(envType string) []ConfigFileView {
 				view.Path = p
 			}
 		}
+		if view.Exists && envType == storeenv.EnvPHPFPM && version != "" && !strings.Contains(view.Path, "/etc/php/"+version+"/") {
+			// 该版本定字路径不存在时仍回退候选（既有行为）。
+		}
 		if view.Exists && s.cfs.fileSize != nil {
 			if size, err := s.cfs.fileSize(view.Path); err == nil {
 				sz := size
@@ -499,13 +521,20 @@ func (s *Service) resolveFiles(envType string) []ConfigFileView {
 	return out
 }
 
-func (s *Service) fileByID(envType, fileID string) (ConfigFileView, bool) {
-	for _, f := range s.resolveFiles(envType) {
+func (s *Service) fileByID(envType, fileID string, phpVersion ...string) (ConfigFileView, bool) {
+	for _, f := range s.resolveFiles(envType, phpVersion...) {
 		if f.ID == fileID {
 			return f, true
 		}
 	}
 	return ConfigFileView{}, false
+}
+
+func firstOpt(vals []string) string {
+	if len(vals) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(vals[0])
 }
 
 func (s *Service) listItem(ctx context.Context, envType string) (EnvItem, error) {
@@ -523,16 +552,25 @@ func (s *Service) listItem(ctx context.Context, envType string) (EnvItem, error)
 
 // EnvProfile GET /env/env/profile。v1.7（D-26）：超过 CONFIG_FILE_MAX_BYTES 的
 // 文件不读内容——其常用项当前值为空串，configFiles[] 以 tooLarge=true 标注。
-func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileData, error) {
+// v1.11：+query phpVersion?（php_fpm 按版本解析配置文件；响应 +phpVersion /
+// phpVersions / defaultPhpVersion / multiVersionSupported）。
+func (s *Service) EnvProfile(ctx context.Context, envType string, phpVersion ...string) (*EnvProfileData, error) {
 	entry := CatalogByType(envType)
 	if entry == nil {
 		return nil, errcodeInvalidEnvType()
+	}
+	verPtr, phpVersions, defPtr, multiPtr, resolvedVer, ec := s.resolveProfilePHP(ctx, envType, firstOpt(phpVersion))
+	if ec != nil {
+		return nil, ec
+	}
+	if phpVersions == nil {
+		phpVersions = []PHPVersionProfileItem{}
 	}
 	item, err := s.listItem(ctx, envType)
 	if err != nil {
 		return nil, err
 	}
-	files := s.resolveFiles(envType)
+	files := s.resolveFiles(envType, resolvedVer)
 	fileContent := map[string]string{}
 	for _, f := range files {
 		if !f.Exists || f.TooLarge {
@@ -561,6 +599,8 @@ func (s *Service) EnvProfile(ctx context.Context, envType string) (*EnvProfileDa
 		Item: item, HasService: hasService, ConfigFiles: files, Settings: settings,
 		PackageSupported: s.goos == "linux" && packageManagersByEnv[envType] != nil,
 		GeneratedAt:      formatTS(s.clock()),
+		PHPVersion:       verPtr, PHPVersions: phpVersions,
+		DefaultPHPVersion: defPtr, MultiVersionSupported: multiPtr,
 	}, nil
 }
 
@@ -575,11 +615,15 @@ func errConfigTooLarge(ctx context.Context, path string, size int64) *errcode.Er
 
 // ConfigFileGet GET /env/env/config-file。v1.7（D-26）：读取前取文件大小，超限
 // 拒绝（不读取内容），ENV_007 data={path,sizeBytes,limitBytes,reason}。
-func (s *Service) ConfigFileGet(ctx context.Context, envType, fileID string) (*ConfigFileContentData, error) {
+func (s *Service) ConfigFileGet(ctx context.Context, envType, fileID string, phpVersion ...string) (*ConfigFileContentData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
 	}
-	f, ok := s.fileByID(envType, fileID)
+	resolvedVer, _, _, _, ec := s.resolvePHPVersionParam(ctx, envType, firstOpt(phpVersion))
+	if ec != nil {
+		return nil, ec
+	}
+	f, ok := s.fileByID(envType, fileID, resolvedVer)
 	if !ok {
 		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
 			"reason": i18n.T(ctx, "未知配置文件", "Unknown configuration file")})
@@ -604,9 +648,13 @@ func (s *Service) ConfigFileGet(ctx context.Context, envType, fileID string) (*C
 // 内容留内存 → 写入（0644）→ 配置校验（nginx/Apache）→ 校验失败还原原内容
 // （ENV_008）→ 通过后生效一次并把结果经 apply 回报（v1.7 D-25：生效失败不回滚
 // 文件、保存成功恒 code=0）→ 审计 env_config_updated（detail 含生效结果）。
-func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, envType, fileID, content string) (*ConfigFileSavedData, error) {
+func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, envType, fileID, content string, phpVersion ...string) (*ConfigFileSavedData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
+	}
+	resolvedVer, _, _, _, ec := s.resolvePHPVersionParam(ctx, envType, firstOpt(phpVersion))
+	if ec != nil {
+		return nil, ec
 	}
 	if len(content) > ConfigFileMaxBytes {
 		return nil, errcode.ErrValidation.WithFields(errcode.Field(
@@ -614,7 +662,7 @@ func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, e
 			"内容超过 "+ConfigFileMaxBytesHuman+" 大小上限",
 			"Content exceeds the "+ConfigFileMaxBytesHuman+" size limit"))
 	}
-	f, ok := s.fileByID(envType, fileID)
+	f, ok := s.fileByID(envType, fileID, resolvedVer)
 	if !ok || !f.Exists {
 		return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
 			"reason": i18n.T(ctx, "配置文件不存在", "Configuration file does not exist")})
@@ -624,13 +672,16 @@ func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, e
 			return nil, errConfigTooLarge(ctx, f.Path, size)
 		}
 	}
-	apply, perr := s.saveConfigPipeline(ctx, envType, []saveItem{{file: f, content: []byte(content)}})
+	apply, perr := s.saveConfigPipeline(ctx, envType, resolvedVer, []saveItem{{file: f, content: []byte(content)}})
 	if perr != nil {
 		return nil, perr
 	}
 	s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
 		applyAuditDetail(map[string]any{"envType": envType, "fileId": fileID, "path": f.Path}, apply))
-	return &ConfigFileSavedData{FileID: f.ID, Path: f.Path, Apply: apply}, nil
+	// v1.12 D-40：保存成功后留存快照（insert+裁剪同一 DB 事务；失败不阻断保存）。
+	hist := s.recordConfigHistory(ctx, actor, envType, resolvedVer, "config_file",
+		[]saveItem{{file: f, content: []byte(content)}})
+	return &ConfigFileSavedData{FileID: f.ID, Path: f.Path, Apply: apply, HistoryRecorded: hist}, nil
 }
 
 // SettingsSave POST /env/env/save-settings（v1.7 D-22 全有或全无）：未知键
@@ -639,9 +690,13 @@ func (s *Service) ConfigFileSave(ctx context.Context, actor *authsvc.Identity, e
 // → 按清单顺序逐个写入 → 任一文件写入失败：已写入的文件全部还原后才返回
 // ENV_008 → 校验失败：全部还原并返回 ENV_008 → 全部写入且校验通过后生效一次
 // （D-25 apply 回报）→ 审计（不含取值）。
-func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, envType string, values map[string]string) (*SettingsSavedData, error) {
+func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, envType string, values map[string]string, phpVersion ...string) (*SettingsSavedData, error) {
 	if CatalogByType(envType) == nil {
 		return nil, errcodeInvalidEnvType()
+	}
+	resolvedVer, _, _, _, ec := s.resolvePHPVersionParam(ctx, envType, firstOpt(phpVersion))
+	if ec != nil {
+		return nil, ec
 	}
 	defs := envSettingDefs(envType)
 	if len(defs) == 0 {
@@ -680,7 +735,7 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 			"There are no configuration items to save"), "")
 		s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
 			applyAuditDetail(map[string]any{"envType": envType, "keys": keys}, skip))
-		return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: skip}, nil
+		return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: skip, HistoryRecorded: false}, nil
 	}
 	// 涉及文件按清单顺序排列。
 	var fileIDs []string
@@ -694,7 +749,7 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 	// 先在内存算好全部新内容（读取 + 大小前置校验 + 改写），失败即拒绝写入。
 	items := make([]saveItem, 0, len(fileIDs))
 	for _, fileID := range fileIDs {
-		f, ok := s.fileByID(envType, fileID)
+		f, ok := s.fileByID(envType, fileID, resolvedVer)
 		if !ok || !f.Exists {
 			return nil, errcode.ErrEnvConfigUnavailable.WithData(map[string]any{
 				"reason": i18n.T(ctx, "配置文件不存在", "Configuration file does not exist"), "fileId": fileID})
@@ -731,13 +786,14 @@ func (s *Service) SettingsSave(ctx context.Context, actor *authsvc.Identity, env
 		}
 		items = append(items, saveItem{file: f, content: []byte(content)})
 	}
-	apply, perr := s.saveConfigPipeline(ctx, envType, items)
+	apply, perr := s.saveConfigPipeline(ctx, envType, resolvedVer, items)
 	if perr != nil {
 		return nil, perr
 	}
 	s.recordAudit(ctx, actor, "env_config_updated", ObjectTypeEnv, envType,
 		applyAuditDetail(map[string]any{"envType": envType, "keys": keys}, apply))
-	return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: apply}, nil
+	hist := s.recordConfigHistory(ctx, actor, envType, resolvedVer, "settings", items)
+	return &SettingsSavedData{EnvType: envType, Keys: keys, Apply: apply, HistoryRecorded: hist}, nil
 }
 
 // saveItem 单文件待写入项（原内容留在内存，失败还原用）。
@@ -752,7 +808,7 @@ type saveItem struct {
 // 文件已还原）；**生效失败不是错误**——文件已保存，结果经 ApplyResult
 // outcome=failed 回报，保存成功恒 code=0（D-25 ⑤）。原内容仅在管线内存中
 // 保留，不落备份文件。
-func (s *Service) saveConfigPipeline(ctx context.Context, envType string, items []saveItem) (ApplyResult, error) {
+func (s *Service) saveConfigPipeline(ctx context.Context, envType, phpVersion string, items []saveItem) (ApplyResult, error) {
 	// 读原内容留内存（还原依据）。
 	origins := make([][]byte, len(items))
 	for i, it := range items {
@@ -793,7 +849,7 @@ func (s *Service) saveConfigPipeline(ctx context.Context, envType string, items 
 		}
 		return ApplyResult{}, errcode.ErrEnvConfigInvalid.WithData(map[string]any{"reason": i18n.T(ctx, zh, en)})
 	}
-	return s.applyConfig(ctx, envType), nil
+	return s.applyConfig(ctx, envType, phpVersion), nil
 }
 
 // restoreAll 还原全部已写入文件（返回还原失败的路径清单；逐个尽力还原）。
@@ -812,14 +868,27 @@ func (s *Service) restoreAll(items []saveItem, origins [][]byte) []string {
 // **不因保存而启动服务**；②nginx 且运行中 → nginx -s reload（失败不再自动
 // 回退重启）；③其余 → RestartUnit（网关等待 Job 终态 ≤90s，与 service-mgmt
 // 同口径），必须检查 JobResult.Succeeded（W-05）；④生效只做一次。
-func (s *Service) applyConfig(ctx context.Context, envType string) ApplyResult {
+func (s *Service) applyConfig(ctx context.Context, envType string, phpVersion ...string) ApplyResult {
 	entry := CatalogByType(envType)
 	if entry == nil || (len(entry.UnitByFamily) == 0 && len(entry.UnitPatternByFamily) == 0) {
 		return applySkipped(i18n.T(ctx, "该环境没有需要重新加载的服务",
 			"This environment has no services that need reloading"), "")
 	}
-	ch := s.pack.DetectChannel()
-	unit, detail, _ := s.unitFor(ctx, entry, ch.Family)
+	var unit string
+	var detail sysd.UnitDetail
+	ver := firstOpt(phpVersion)
+	if envType == storeenv.EnvPHPFPM && ver != "" {
+		// v1.11 D-36 ③：生效动作对该版本单元 php{X.Y}-fpm.service 执行。
+		unit = phpFPMUnit(ver)
+		if s.sysd != nil {
+			if d, err := s.sysd.GetUnit(ctx, unit); err == nil {
+				detail = d
+			}
+		}
+	} else {
+		ch := s.pack.DetectChannel()
+		unit, detail, _ = s.unitFor(ctx, entry, ch.Family)
+	}
 	if unit == "" {
 		return applySkipped(i18n.T(ctx, "该环境没有需要重新加载的服务",
 			"This environment has no services that need reloading"), "")

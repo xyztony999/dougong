@@ -9,13 +9,26 @@ type DiskCapacityItem struct {
 	UsedBytes  uint64 `json:"usedBytes"`
 }
 
+// DiskIORate 是逐磁盘读写速率（v1.5 D-10：分钟聚合条目承载并落库明细子表；
+// 回环 / 内存盘等虚拟设备不计入，⚠️A13 v1.3 修订）。
+type DiskIORate struct {
+	Name     string `json:"name"`
+	ReadBps  *int64 `json:"readBps"`
+	WriteBps *int64 `json:"writeBps"`
+}
+
 // ProcessInfo 是 TOP 进程清单单项（I-06：≤10、cpuPercent 降序；cpuPercent/memBytes
-// 为 null 表该进程本轮读取失败或无基线——D-08 不虚构默认值）。
+// 为 null 表该进程本轮读取失败或无基线——D-08 不虚构默认值）。v1.5 additive：
+// Nice（当前 nice 值，读取失败 null）、CanSetPriority / CanKill（派生标记：
+// pid > 1 且非面板自身，供前端决定是否渲染入口，D-14）。
 type ProcessInfo struct {
-	PID        int32    `json:"pid"`
-	Name       string   `json:"name"`
-	CPUPercent *float64 `json:"cpuPercent"`
-	MemBytes   *uint64  `json:"memBytes"`
+	PID            int32    `json:"pid"`
+	Name           string   `json:"name"`
+	CPUPercent     *float64 `json:"cpuPercent"`
+	MemBytes       *uint64  `json:"memBytes"`
+	Nice           *int32   `json:"nice"`
+	CanSetPriority bool     `json:"canSetPriority"`
+	CanKill        bool     `json:"canKill"`
 }
 
 // NetInterfaceRate 是逐网卡上下行速率（v1.1 C4/D-09：仅实时层条目携带，分钟
@@ -41,6 +54,9 @@ type Sample struct {
 	DiskCapacity   []DiskCapacityItem // 按挂载点（nil = 分区读取整体失败）
 	DiskIOReadBps  *int64             // 全设备合计 IO 速率（⚠️A13；首轮无基线 → nil）
 	DiskIOWriteBps *int64
+	// DiskIO 逐磁盘读写速率（v1.5 D-10；虚拟设备不计入；首轮无基线时各项为 nil；
+	// 按设备名升序）。
+	DiskIO []DiskIORate
 
 	NetUpBps   *int64 // 所列网卡合计上行速率（⚠️A13 v1.1：= NetInterfaces 有值项之和，I-09）
 	NetDownBps *int64 // 所列网卡合计下行速率（同上）
@@ -73,9 +89,14 @@ type MinuteEntry struct {
 	DiskCapacity   []DiskCapacityItem // 该分钟最后一次成功值
 	DiskIOReadBps  *int64
 	DiskIOWriteBps *int64
+	// DiskIO 逐磁盘分钟级均值（v1.5 D-10：落库 monitoring_minute_disk；按设备名升序）。
+	DiskIO []DiskIORate
 
 	NetUpBps   *int64
 	NetDownBps *int64
+	// NetRates 逐网卡分钟级均值（v1.5 D-10：落库 monitoring_minute_net；所列网卡
+	// 口径，按接口名升序；实时层条目同口径见 Sample.NetInterfaces）。
+	NetRates []NetInterfaceRate
 
 	Load1  *float64
 	Load5  *float64

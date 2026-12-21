@@ -3,6 +3,7 @@ package quickdeploy
 import (
 	"context"
 	"errors"
+	"io"
 	"strconv"
 
 	"github.com/dougong/dougong/internal/i18n"
@@ -121,6 +122,16 @@ func (a *dbProvisionerAdapter) DeleteDatabase(ctx context.Context, actor *authsv
 	return err
 }
 
+// DumpStream database-mgmt 公开 OHS（v1.8 D-27/D-30；应用备份 database.sql
+// 来源——凭据值不进入本域，流由调用方 Close）。
+func (a *dbProvisionerAdapter) DumpStream(ctx context.Context, instanceID int64, database string) (io.ReadCloser, error) {
+	if a == nil || a.svc == nil {
+		return nil, errors.New(i18n.T(ctx,
+			"数据库管理模块不可用", "Database management is unavailable"))
+	}
+	return a.svc.DumpStream(ctx, instanceID, database)
+}
+
 // SiteCreateParams 是自动建反代站参数。
 type SiteCreateParams struct {
 	Domain   string
@@ -164,13 +175,27 @@ func (a *siteAdapter) CreateReverseProxySite(ctx context.Context, actor *authsvc
 		Type:        sitesvc.SiteTypeReverseProx,
 		ServerNames: []string{p.Domain},
 		Listen:      "80",
-		Upstream:    "127.0.0.1:" + strconv.Itoa(p.HostPort),
-		Websocket:   &ws,
+		// site-mgmt 上游形态校验要求 http(s)://host[:port]（SITE_008）。
+		Upstream:  "http://127.0.0.1:" + strconv.Itoa(p.HostPort),
+		Websocket: &ws,
 	})
 	if err != nil {
 		return "", err
 	}
 	return data.SiteID, nil
+}
+
+// UpdateReverseProxySiteUpstream 反代上游端口联动（应用 hostPort 修改后同步
+// 自动建站的上游地址；site-mgmt UpdateProxy 既有服务方法）。
+func (a *siteAdapter) UpdateReverseProxySiteUpstream(ctx context.Context, actor *authsvc.Identity,
+	siteID string, hostPort int) error {
+	ws := true
+	_, err := a.svc.UpdateProxy(ctx, actor, sitesvc.UpdateProxyRequest{
+		SiteID:    siteID,
+		Upstream:  "http://127.0.0.1:" + strconv.Itoa(hostPort),
+		Websocket: &ws,
+	})
+	return err
 }
 
 func (a *siteAdapter) CertList(ctx context.Context) ([]CertInfo, error) {
@@ -211,6 +236,8 @@ func (a *siteAdapter) DeleteSite(ctx context.Context, actor *authsvc.Identity, s
 
 // 编译期断言：适配器满足消费契约。
 var (
-	_ DatabaseProvisioner = (*dbProvisionerAdapter)(nil)
-	_ AutoSiteGateway     = (*siteAdapter)(nil)
+	_ DatabaseProvisioner     = (*dbProvisionerAdapter)(nil)
+	_ dumpStreamer            = (*dbProvisionerAdapter)(nil)
+	_ AutoSiteGateway         = (*siteAdapter)(nil)
+	_ siteUpstreamSyncGateway = (*siteAdapter)(nil)
 )

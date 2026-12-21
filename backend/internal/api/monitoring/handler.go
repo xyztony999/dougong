@@ -33,10 +33,13 @@ func (h *Handler) Snapshot(c *gin.Context) {
 }
 
 // History GET /monitoring/metrics/history（admin+readonly）：query
-// {window, dimension, scope?}——枚举校验与序列投影均在 service（ParamsGuard）。
+// {window, dimension, scope?, device?, from?, to?}（v1.5 扩参）——枚举校验、读取
+// 源选择与序列投影均在 service（ParamsGuard）。
 func (h *Handler) History(c *gin.Context) {
-	data, err := h.svc.History(c.Request.Context(),
-		c.Query("window"), c.Query("dimension"), c.Query("scope"))
+	data, err := h.svc.QueryHistory(c.Request.Context(), monsvc.HistoryParams{
+		Window: c.Query("window"), Dimension: c.Query("dimension"), Scope: c.Query("scope"),
+		Device: c.Query("device"), From: c.Query("from"), To: c.Query("to"),
+	})
 	if err != nil {
 		response.Fail(c, err)
 		return

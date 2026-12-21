@@ -56,12 +56,20 @@ type LoadSnapshot struct {
 }
 
 // HistoryData 是 GET /monitoring/metrics/history 的 data 结构（D-03 统一形状：
-// 窗口 × 维度 × 口径 → series[]；startTime 表达重启清零边界，v=null 表缺失）。
+// 窗口 × 维度 × 口径 → series[]；startTime=窗口内最早有效点，v=null 表缺失）。
+// v1.5 additive：device（设备名，无则空串）、from / to（查询范围 ISO-8601）、
+// step（降采样步长秒数：60/300/1800/21600/86400，D-11）、dataStart（落库最早可
+// 回看时间，W-05 无落库数据时 null）。
 type HistoryData struct {
 	Window    string       `json:"window"`
 	Dimension string       `json:"dimension"`
 	Scope     string       `json:"scope"`
+	Device    string       `json:"device"`
+	From      string       `json:"from"`
+	To        string       `json:"to"`
+	Step      int          `json:"step"`
 	StartTime *string      `json:"startTime"`
+	DataStart *string      `json:"dataStart"`
 	Partial   bool         `json:"partial"`
 	Series    []SeriesData `json:"series"`
 }

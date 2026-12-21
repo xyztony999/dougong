@@ -386,37 +386,6 @@ func (s *Service) pullS3(ctx context.Context, runID int64, name string) (string,
 	return tmpName, cleanup, nil
 }
 
-func (s *Service) deleteS3Run(ctx context.Context, runID int64) error {
-	rec, err := s.readS3RunRecord(runID)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	secret, err := s.unsealSecret(rec.SecretEnc)
-	if err != nil {
-		return err
-	}
-	api, err := s.dialS3(s3Conn{
-		Endpoint: rec.Endpoint, Bucket: rec.Bucket, Region: rec.Region,
-		AccessKey: rec.AccessKey, Secret: secret,
-	})
-	if err != nil {
-		return err
-	}
-	var first error
-	for _, key := range rec.Keys {
-		if err := api.Delete(ctx, key); err != nil && first == nil {
-			first = err
-		}
-	}
-	if first != nil {
-		return first
-	}
-	return os.Remove(filepath.Join(s.dataDir, "s3-runs", strconv.FormatInt(runID, 10)+".json"))
-}
-
 func s3Prefix(jobID int64, name string, runID int64, started time.Time) string {
 	ts := started.UTC().Format("20060102-150405")
 	return path.Join(strconv.FormatInt(jobID, 10)+"-"+sanitizeKey(name), ts+"-"+strconv.FormatInt(runID, 10))

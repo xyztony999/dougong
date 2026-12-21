@@ -89,7 +89,9 @@ func TestBackendStatusCapabilitiesV11(t *testing.T) {
 	if data.Backend != "firewalld" || len(data.SupportedActions) != 3 {
 		t.Fatalf("supportedActions = %v（v1.1 allow/deny/reject）", data.SupportedActions)
 	}
-	if len(data.Capabilities) != 4 {
+	// v1.2 能力面扩六项（firewalld 九项：含 forward_port / masquerade / icmp_block /
+	// geo_block / outbound_rule）。
+	if len(data.Capabilities) != 9 {
 		t.Fatalf("capabilities = %v", data.Capabilities)
 	}
 }

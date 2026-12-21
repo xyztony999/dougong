@@ -56,6 +56,7 @@ type testEnv struct {
 	outside string // 受管根外目录（越界用例）
 	rec     *fakeAudit
 	guard   *PathScopeGuard
+	dataDir string
 }
 
 var testActor = &authsvc.Identity{UserID: 1, Username: "admin", Role: "admin"}
@@ -83,8 +84,12 @@ func newTestEnv(t *testing.T) *testEnv {
 	outside := t.TempDir()
 	guard := NewGuard(ScopeConfig{RootPath: root, ExcludedDirs: []string{excluded}})
 	rec := &fakeAudit{}
-	svc := New(fslocal.New(), st, rec, guard)
-	return &testEnv{svc: svc, db: db, root: root, outside: outside, rec: rec, guard: guard}
+	dataDir := t.TempDir()
+	svc := New(fslocal.NewWithVersionRoot(filepath.Join(dataDir, VersionStorageDirName)), st, rec, guard)
+	if err := svc.InitVersionSettings(ctx); err != nil {
+		t.Fatalf("init version settings: %v", err)
+	}
+	return &testEnv{svc: svc, db: db, root: root, outside: outside, rec: rec, guard: guard, dataDir: dataDir}
 }
 
 // wantFileErr 断言错误码符号。

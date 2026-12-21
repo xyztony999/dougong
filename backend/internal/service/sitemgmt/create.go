@@ -25,14 +25,39 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 		return nil, fieldError("type", "type 须为 static|php_fpm|reverse_proxy",
 			"type must be static|php_fpm|reverse_proxy")
 	}
+	ws := req.WebServer
+	if ws == "" {
+		ws = WebServerNginx
+	}
+	if ws != WebServerNginx && ws != WebServerApache && ws != WebServerCaddy {
+		return nil, fieldError("webServer", "webServer 须为 nginx|apache|caddy",
+			"webServer must be nginx|apache|caddy")
+	}
 	if e := validateDomainList(req.ServerNames); e != nil {
 		return nil, e
 	}
 	if e := validateListenDecl(req.Listen); e != nil {
 		return nil, e
 	}
-	if err := s.requireNginx(); err != nil { // I-12/D-15：nginx 未检出空态前置
-		return nil, err
+	if ws == WebServerNginx {
+		if err := s.requireNginx(); err != nil { // I-12/D-15：nginx 未检出空态前置
+			return nil, err
+		}
+	} else {
+		// v3.6 D-35：所选后端可用性（SITE_030）与能力矩阵（SITE_029）。
+		adapter := s.webServers.byType(ws)
+		status := adapter.probe(ctx)
+		if !status.Available {
+			reason := "other"
+			if status.Reason != nil {
+				reason = *status.Reason
+			}
+			return nil, errcode.ErrWebServerUnavailable.WithData(map[string]any{
+				"backend": ws, "reason": reason})
+		}
+		if req.Type == SiteTypePHPFPM {
+			return nil, s.capabilityUnsupported(ws, "php_fpm")
+		}
 	}
 	primary := req.ServerNames[0]
 	switch req.Type {
@@ -54,18 +79,21 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	}
 	var poolSocket string
 	if req.Type == SiteTypePHPFPM {
-		pool, err := s.requirePool(ctx, req.PoolName)
+		// v3.5 D-29 ④：poolName 按 (phpVersion? 或唯一确定版本, poolName) 寻址；
+		// 跨多版本同名且未指定 → AUTH_012 field=phpVersion；fastcgi_pass 绑定
+		// 目标 pool 的 listen 实况值（D-14）。
+		pool, err := s.requirePoolVersioned(ctx, req.PoolName, req.PHPVersion)
 		if err != nil {
 			return nil, err
 		}
-		poolSocket = pool.Socket // fastcgi_pass 绑定 socket 实况（D-14）
+		poolSocket = pool // fastcgi_pass 绑定 socket 实况（D-14）
 	}
 	if req.Root != "" && !s.gw.Exists(req.Root) {
 		return nil, fieldError("root", "根目录不存在", "Root directory does not exist")
 	}
 	// D-15 防重：同「主域名+监听端口」server 块已存在（扫描实况；v0.7 以
 	// 全量为准——命中已移出管理的站点时 existingSiteId=null、unmanaged=true，
-	// 移出不会使重复建站可行，D-26/v3.1）。
+	// 移出不会使重复建站可行，D-26/v3.1；v3.6 跨全部在管后端统一判定）。
 	scan, err := s.scanSites(ctx)
 	if err != nil {
 		return nil, err
@@ -73,16 +101,37 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	if existing := findDuplicateSite(scan, primary, listenPort(req.Listen)); existing != "" {
 		e := scan.Find(existing)
 		unmanaged := false
+		hitWS := ws
 		if e != nil {
+			hitWS = webServerOf(e)
 			managed, merr := s.managedView(ctx, scan)
 			unmanaged = merr == nil && !containsEntry(managed, existing)
 		}
-		payload := ExistingSiteData{Unmanaged: unmanaged}
+		payload := ExistingSiteData{Unmanaged: unmanaged, WebServer: hitWS}
 		if !unmanaged {
 			id := existing
 			payload.ExistingSiteID = &id
 		}
 		return nil, errcode.ErrSiteExists.WithData(payload)
+	}
+	if ws != WebServerNginx {
+		// v3.6 D-35：Apache/Caddy 面板片段创建（模板 → 校验 → 重启）。
+		adapter := s.webServers.byType(ws)
+		file, dir, reloadErr, cerr := adapter.createSite(ctx, req, listenPort(req.Listen))
+		if cerr != nil {
+			return nil, cerr
+		}
+		data := &CreateSiteData{
+			SiteID: buildSiteID(file, 0), Type: req.Type,
+			ServerNames: req.ServerNames, Listen: req.Listen,
+			SourceFile: file, SourceDir: dir, WebServer: ws,
+		}
+		if reloadErr != nil {
+			return data, reloadErr
+		}
+		s.auditAction(ctx, actor, AuditActionSiteCreated, ObjectTypeSite, data.SiteID,
+			map[string]any{"type": req.Type, "sourceDir": dir, "webServer": ws}, true)
+		return data, nil
 	}
 	// v0.7 D-22 落点：写入目录由配置加载结论择定（被 nginx 加载且可写；多
 	// 可用沿既有优先级取首个——既有择一结果不回退；结论 ok 且无候选 →
@@ -103,7 +152,7 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 		return &CreateSiteData{
 			SiteID: buildSiteID(file, 0), Type: req.Type,
 			ServerNames: req.ServerNames, Listen: req.Listen,
-			SourceFile: file, SourceDir: dir,
+			SourceFile: file, SourceDir: dir, WebServer: WebServerNginx,
 		}, rerr
 	}
 	s.auditAction(ctx, actor, AuditActionSiteCreated, ObjectTypeSite, buildSiteID(file, 0),
@@ -111,7 +160,7 @@ func (s *Service) CreateSite(ctx context.Context, actor *authsvc.Identity, req C
 	return &CreateSiteData{
 		SiteID: buildSiteID(file, 0), Type: req.Type,
 		ServerNames: req.ServerNames, Listen: req.Listen,
-		SourceFile: file, SourceDir: dir,
+		SourceFile: file, SourceDir: dir, WebServer: WebServerNginx,
 	}, nil
 }
 
@@ -125,19 +174,47 @@ func containsEntry(entries []SiteEntry, siteID string) bool {
 	return false
 }
 
-// requirePool pool 实况存在性（SITE_009，D-14 实时读取）；命中返回 pool
-// （socket 供 fastcgi_pass 模板绑定）。
-func (s *Service) requirePool(ctx context.Context, name string) (*phpfpm.Pool, error) {
-	pools, err := s.phpfpm.ListPools(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("site-mgmt: list php pools: %w", err)
-	}
-	for i := range pools {
-		if pools[i].Name == name {
-			return &pools[i], nil
+// requirePoolVersioned pool 实况存在性 / 版本解析（SITE_009，D-14；v3.5 按
+// (phpVersion?, poolName) 寻址）：命中返回 pool listen 值（供 fastcgi_pass
+// 模板绑定）。
+func (s *Service) requirePoolVersioned(ctx context.Context, name, phpVersion string) (string, error) {
+	name = strings.TrimSpace(name)
+	phpVersion = strings.TrimSpace(phpVersion)
+	if phpVersion != "" {
+		if !phpVersionFmtPattern.MatchString(phpVersion) {
+			return "", phpVersionFieldError("phpVersion", "phpVersion 格式不合法（形如 8.2）",
+				"Invalid phpVersion format (for example 8.2)")
+		}
+		if ec := s.requirePHPVersionInstalled(ctx, phpVersion); ec != nil {
+			return "", ec
 		}
 	}
-	return nil, errcode.ErrPoolNotFound.WithData(ReasonData{Reason: name})
+	pools, err := s.phpfpm.ListPoolsByVersion(ctx)
+	if err != nil {
+		return "", fmt.Errorf("site-mgmt: list php pools: %w", err)
+	}
+	var matches []phpfpm.PoolDetail
+	versions := map[string]bool{}
+	for _, p := range pools {
+		if p.Name != name {
+			continue
+		}
+		if phpVersion != "" && p.PhpVersion != "" && p.PhpVersion != phpVersion {
+			continue
+		}
+		matches = append(matches, p)
+		versions[p.PhpVersion] = true
+	}
+	if len(matches) == 0 {
+		return "", errcode.ErrPoolNotFound.WithData(map[string]any{
+			"phpVersion": phpVersion, "pool": name})
+	}
+	if phpVersion == "" && len(versions) > 1 {
+		return "", phpVersionFieldError("phpVersion",
+			"pool 名在多个 PHP 版本中存在，请指定 phpVersion",
+			"This pool name exists in multiple PHP versions; specify phpVersion")
+	}
+	return matches[0].Socket, nil
 }
 
 // listenPort 提取监听声明的端口部分（防重签名；形态已校验）。

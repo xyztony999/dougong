@@ -103,6 +103,7 @@ func (s *Service) Rename(ctx context.Context, actor *authsvc.Identity,
 	if err := s.gw.Rename(ctx, real, target); err != nil {
 		return nil, fail(real, s.mapFSErr(err)) // 同目录 rename 无 EXDEV 场景
 	}
+	s.followVersionPath(ctx, real, target, false) // v1.3 D-22 ⑤：单文件路径跟随（失败只记日志）
 	s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeFileEntry,
 		target, audit.ResultSuccess, map[string]any{"oldPath": real})
 	return &RenameData{Path: target}, nil
@@ -156,15 +157,17 @@ func (s *Service) Move(ctx context.Context, actor *authsvc.Identity,
 			srcReal, audit.ResultSuccess, map[string]any{"skippedCount": 1})
 		return &MoveData{Moved: []MoveItem{}, SkippedCount: 1}, nil
 	}
-	if occupied { // overwrite：先清占用（覆盖语义，D-07）
+	if occupied { // overwrite：先清占用（覆盖语义，D-07）；同时清理被覆盖路径旧版本（D-22 ①）
 		if err := s.gw.RemoveTree(ctx, dst); err != nil {
 			return nil, fail(srcReal, s.mapFSErr(err))
 		}
+		s.dropVersionsForPath(ctx, dst)
 	}
 	degraded, err := s.moveEntry(ctx, srcReal, dst)
 	if err != nil {
 		return nil, fail(srcReal, err)
 	}
+	s.followVersionPath(ctx, srcReal, dst, true) // v1.3 D-22 ⑤：移动（文件/目录前缀）路径跟随
 	detail := map[string]any{}
 	if degraded {
 		detail["degraded"] = true

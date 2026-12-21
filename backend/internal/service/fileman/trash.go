@@ -230,10 +230,11 @@ func (s *Service) TrashRestore(ctx context.Context, actor *authsvc.Identity,
 			Conflicts: []ConflictItem{{Path: row.OriginalPath}}, // 零动作（D-07）
 		}))
 	}
-	if occupied { // overwrite：先清占用（覆盖语义，D-07）
+	if occupied { // overwrite：先清占用（覆盖语义，D-07）；清理被覆盖路径旧版本（D-22 ①）
 		if err := s.gw.RemoveTree(ctx, origReal); err != nil {
 			return nil, fail(fmt.Sprint(trashID), s.mapFSErr(err))
 		}
+		s.dropVersionsForPath(ctx, origReal)
 	}
 	trashPath := trashPathOf(trashDir, row.TrashName)
 	if _, err := s.moveEntry(ctx, trashPath, origReal); err != nil {
@@ -302,6 +303,7 @@ func (s *Service) TrashPurge(ctx context.Context, actor *authsvc.Identity) (*Pur
 	// 已删内容成孤儿由 list 对账剔除）。
 	var txErr error
 	reason := "db_error"
+	var purgedPaths []string
 	tx, txErr := s.store.BeginTx(ctx)
 	if txErr == nil {
 		for _, r := range rows {
@@ -313,6 +315,7 @@ func (s *Service) TrashPurge(ctx context.Context, actor *authsvc.Identity) (*Pur
 				txErr, reason = err, "db_error"
 				break
 			}
+			purgedPaths = append(purgedPaths, r.OriginalPath)
 		}
 	}
 	if txErr == nil {
@@ -325,6 +328,11 @@ func (s *Service) TrashPurge(ctx context.Context, actor *authsvc.Identity) (*Pur
 			}
 		}
 		return nil, fail(errcode.ErrFilesystem.WithData(ReasonData{Reason: reason}))
+	}
+	// v1.3 D-22 ⑤：清空成功提交后同步清理对应路径版本（与业务事务分离，
+	// 避免单连接 SQLite 事务内再开连接）。
+	for _, p := range purgedPaths {
+		s.dropVersionsForPath(ctx, p)
 	}
 	s.auditAction(ctx, actor, audit.CategoryChange, action, ObjectTypeTrashEntry,
 		"", audit.ResultSuccess, map[string]any{"purgedCount": len(rows)})
@@ -407,6 +415,7 @@ func (s *Service) CleanupExpiredTrash(ctx context.Context, now time.Time) (int, 
 			}
 			continue
 		}
+		s.dropVersionsForPath(ctx, r.OriginalPath) // v1.3 D-22 ⑤：自动清理同步清理对应路径版本
 		purged++
 	}
 	return purged, firstErr

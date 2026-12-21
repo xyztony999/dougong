@@ -10,7 +10,7 @@ import (
 
 // Module 是终端路由模块（实现 api.Module，挂载 /terminal 前缀）。
 // 中间件链（api §3.1）：
-//   - HTTP：InitGuard → AuthRequired → RoleRequired(admin)（GET 豁免 CSRF）；
+//   - HTTP：InitGuard → AuthRequired → RequirePerm(admin)（GET 豁免 CSRF）；
 //   - WS：TerminalHandshakeGuard（①Origin 同源→②VerifyWs→③admin，
 //     D-09/I-01；帧层无 CSRF 面）。
 //
@@ -36,7 +36,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 
 	// HTTP 读组：GET /user/options（候选系统用户清单，D-02）。
 	read := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.RequirePerm(authsvc.PermTerminalUse))
 	read.GET("/user/options", m.h.Options)
 
 	// WS 组：GET /session/connect（升级端点；握手准入守卫 D-09）。

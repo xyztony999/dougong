@@ -54,11 +54,13 @@ func asFwErr(err error, tgt **errcode.Error) bool {
 // none 空；FW_004 收窄至 limit（deny/reject 经富规则支持——Gate 1 W-01 订正
 // 后口径）。
 func TestCapabilitiesMatrix(t *testing.T) {
-	if caps := Capabilities(firewallx.BackendFirewalld); len(caps) != 4 {
-		t.Fatalf("firewalld capabilities = %v, want 4 值", caps)
+	// v1.2 能力面扩项：firewalld 九项 / ufw 四项（含 app_rule / outbound_rule）。
+	if caps := Capabilities(firewallx.BackendFirewalld); len(caps) != 9 {
+		t.Fatalf("firewalld capabilities = %v, want 9 值", caps)
 	}
-	if caps := Capabilities(firewallx.BackendUFW); len(caps) != 2 ||
-		caps[0] != CapPortRule || caps[1] != CapAddressRule {
+	if caps := Capabilities(firewallx.BackendUFW); len(caps) != 4 ||
+		caps[0] != CapPortRule || caps[1] != CapAddressRule ||
+		caps[2] != CapAppRule || caps[3] != CapOutboundRule {
 		t.Fatalf("ufw capabilities = %v", caps)
 	}
 	if caps := Capabilities(firewallx.BackendNone); len(caps) != 0 {
@@ -83,7 +85,7 @@ func TestBackendStatusShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("status = %v", err)
 	}
-	if len(data.Capabilities) != 4 {
+	if len(data.Capabilities) != 9 {
 		t.Fatalf("capabilities = %v", data.Capabilities)
 	}
 	// ufw：zone=null。

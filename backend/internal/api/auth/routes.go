@@ -10,7 +10,7 @@ import (
 )
 
 // Module 是 account-auth 路由模块（实现 api.Module，挂载 /auth 前缀）。
-// 中间件链（§3.1）：InitGuard → AuthRequired → CsrfGuard(POST) → RoleRequired。
+// 中间件链（§3.1）：InitGuard → AuthRequired → CsrfGuard(POST) → RequirePerm。
 type Module struct {
 	svc    *authsvc.Service
 	audits *auditsvc.Service
@@ -52,14 +52,17 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	// 会话组（AuthRequired：I-11 校验 + 滑动续期）。
 	sess := rg.Group("", middleware.AuthRequired(m.svc))
 	sess.GET("/session/current", m.h.CurrentSession)
-	sess.GET("/session/list", m.h.ListSessions)
-	sess.GET("/user/list", m.h.ListUsers)
-	// admin 专属 GET：用户名可用性只读探测（v0.7 B5①/D-11；只读角色不可用——
-	// 新增用户为管理员专属操作；不落审计）。
-	sess.GET("/user/check", middleware.RequireRole(authsvc.RoleAdmin), m.h.CheckUsername)
-	sess.GET("/audit-log/list", m.h.AuditList)
-	// admin 专属 GET：审计导出（解释性决策，ADR-018）。
-	sess.GET("/audit-log/export", middleware.RequireRole(authsvc.RoleAdmin), m.h.AuditExport)
+	sess.GET("/session/list", middleware.RequirePerm(authsvc.PermAccountUserView), m.h.ListSessions)
+	sess.GET("/user/list", middleware.RequirePerm(authsvc.PermAccountUserView), m.h.ListUsers)
+	// admin 专属 GET：用户名可用性只读探测（v0.7 B5①/D-11；v2.12 权限键
+	// account.user.manage 保留）。
+	sess.GET("/user/check", middleware.RequirePerm(authsvc.PermAccountUserManage), m.h.CheckUsername)
+	sess.GET("/audit-log/list", middleware.RequirePerm(authsvc.PermAccountAuditView), m.h.AuditList)
+	// admin 专属 GET：审计导出（解释性决策，ADR-018；v2.12 权限键保留）。
+	sess.GET("/audit-log/export", middleware.RequirePerm(authsvc.PermAccountAuditExport), m.h.AuditExport)
+	// v2.12 角色管理（admin 专属，保留权限 account.role.manage）。
+	sess.GET("/role/list", middleware.RequirePerm(authsvc.PermAccountRoleManage), m.h.RoleList)
+	sess.GET("/permission/list", middleware.RequirePerm(authsvc.PermAccountRoleManage), m.h.PermissionList)
 	// 登录安全增量：passkey/恢复码 查询（会话）。
 	sess.GET("/webauthn/list", m.h.WebAuthnList)
 	// 恢复码剩余数量（v2.2 订正：两段式 → 三段式 /recovery-codes/count，
@@ -69,14 +72,18 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	// 变更组（CsrfGuard：POST 一律 CSRF 校验，R-02）。
 	write := sess.Group("", middleware.CsrfGuard())
 	write.POST("/session/logout", m.h.Logout)
-	write.POST("/session/revoke", middleware.RequireRole(authsvc.RoleAdmin), m.h.RevokeSession)
+	write.POST("/session/revoke", middleware.RequirePerm(authsvc.PermAccountUserManage), m.h.RevokeSession)
 	write.POST("/user/password-change", m.h.ChangePassword)
 	write.POST("/user/totp-setup", m.h.TOTPSetup)
 	write.POST("/user/totp-enable", m.h.TOTPEnable)
 	write.POST("/user/totp-disable", m.h.TOTPDisable)
-	write.POST("/user/create", middleware.RequireRole(authsvc.RoleAdmin), m.h.CreateUser)
-	write.POST("/user/delete", middleware.RequireRole(authsvc.RoleAdmin), m.h.DeleteUser)
-	write.POST("/user/reset-password", middleware.RequireRole(authsvc.RoleAdmin), m.h.ResetPassword)
+	write.POST("/user/create", middleware.RequirePerm(authsvc.PermAccountUserManage), m.h.CreateUser)
+	write.POST("/user/delete", middleware.RequirePerm(authsvc.PermAccountUserManage), m.h.DeleteUser)
+	write.POST("/user/reset-password", middleware.RequirePerm(authsvc.PermAccountUserManage), m.h.ResetPassword)
+	// v2.12 角色 CRUD（admin+CSRF；保留权限 account.role.manage）。
+	write.POST("/role/create", middleware.RequirePerm(authsvc.PermAccountRoleManage), m.h.RoleCreate)
+	write.POST("/role/update", middleware.RequirePerm(authsvc.PermAccountRoleManage), m.h.RoleUpdate)
+	write.POST("/role/delete", middleware.RequirePerm(authsvc.PermAccountRoleManage), m.h.RoleDelete)
 	// 登录安全增量：passkey 注册/管理 + 恢复码生成（会话+CSRF）。
 	write.POST("/webauthn/register-begin", m.h.WebAuthnRegisterBegin)
 	write.POST("/webauthn/register-finish", m.h.WebAuthnRegisterFinish)

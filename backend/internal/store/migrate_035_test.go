@@ -37,7 +37,7 @@ func TestMigration035QuickDeployApp(t *testing.T) {
 	rows.Close()
 	want := []string{"id", "project", "template_id", "directory", "host_port", "domain",
 		"https", "site_id", "db_instance_id", "db_name", "db_user", "created_by",
-		"created_at", "updated_at"}
+		"created_at", "updated_at", "image", "memory_limit_mb", "cpu_limit"}
 	for _, c := range want {
 		if !cols[c] {
 			t.Fatalf("missing column %s (have %v)", c, cols)

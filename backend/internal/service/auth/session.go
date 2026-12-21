@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/internal/i18n"
 	"github.com/dougong/dougong/internal/service/audit"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
 )
@@ -58,15 +59,26 @@ func (s *Service) VerifyToken(ctx context.Context, rawToken string) (*Identity, 
 	if err != nil {
 		return nil, fmt.Errorf("auth: verify get user: %w", err)
 	}
+	pctx := i18n.WithLanguage(ctx, s.UserLanguage(ctx, u.ID))
+	prof, err := s.resolveUserProfile(pctx, s.st.Roles(), u)
+	if err != nil {
+		return nil, err
+	}
 	// 滑动续期：写失败不影响本次认证（记日志），下次请求重试。
 	idle := now.Add(s.policy.IdleTimeout)
 	if err := s.st.Sessions().Touch(ctx, hash, now, idle); err != nil {
 		slog.WarnContext(ctx, "auth: session touch failed", "digest", sess.Digest(), "err", err)
 	}
+	perms := prof.Permissions
+	if perms == nil {
+		perms = []string{}
+	}
 	return &Identity{
 		UserID:        u.ID,
 		Username:      u.Username,
-		Role:          u.Role,
+		Role:          prof.RoleCode,
+		RoleName:      prof.RoleName,
+		Permissions:   perms,
 		TokenHash:     hash,
 		SessionDigest: sess.Digest(),
 		CsrfToken:     sess.CsrfToken,
@@ -100,7 +112,12 @@ func (s *Service) VerifyWs(ctx context.Context, rawToken string) (userID int64, 
 	if err != nil {
 		return 0, "", fmt.Errorf("auth: verify ws get user: %w", err)
 	}
-	return u.ID, u.Role, nil
+	pctx := i18n.WithLanguage(ctx, s.UserLanguage(ctx, u.ID))
+	prof, err := s.resolveUserProfile(pctx, s.st.Roles(), u)
+	if err != nil {
+		return 0, "", err
+	}
+	return u.ID, prof.RoleCode, nil
 }
 
 // Logout POST /auth/session/logout：吊销当前会话（self_logout）+ 审计 logout。

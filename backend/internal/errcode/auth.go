@@ -39,6 +39,16 @@ var (
 	ErrCredentialNotFound = New("AUTH_017", "passkey 不存在", "Passkey not found")
 	// ErrWebAuthnUnavailable AUTH_018 当前访问地址不支持 passkey（需 HTTPS/有效域名）。
 	ErrWebAuthnUnavailable = New("AUTH_018", "当前访问地址不支持 passkey，请改用 HTTPS 域名访问", "The current address does not support passkeys; please use an HTTPS domain")
+	// ErrRoleNotFound AUTH_019 角色不存在（v2.12，D-17）；data.roleId / roleCode。
+	ErrRoleNotFound = New("AUTH_019", "角色不存在", "Role does not exist")
+	// ErrRoleBuiltinImmutable AUTH_020 内置角色不可修改或删除（v2.12，D-15）；data.roleCode。
+	ErrRoleBuiltinImmutable = New("AUTH_020", "内置角色不可修改或删除", "Built-in roles cannot be modified or deleted")
+	// ErrRoleInUse AUTH_021 角色仍被用户使用（v2.12，D-17）；data={roleCode, userCount}。
+	ErrRoleInUse = New("AUTH_021", "该角色仍被用户使用，请先删除或调整这些用户", "This role is still in use by users; delete or reassign those users first")
+	// ErrRoleNameTaken AUTH_022 角色名称已存在（v2.12，I-17）；data.name。
+	ErrRoleNameTaken = New("AUTH_022", "角色名称已存在", "Role name already exists")
+	// ErrRoleLimitReached AUTH_023 自定义角色数量已达上限 50（v2.12，D-15/I-19）。
+	ErrRoleLimitReached = New("AUTH_023", "自定义角色数量已达上限 50", "Custom role limit of 50 has been reached")
 )
 
 // 跨模块公共错误标识（前端 http.ts 对 NOT_FOUND 有既有处理分支）。

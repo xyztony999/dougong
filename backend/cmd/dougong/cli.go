@@ -170,8 +170,12 @@ func runCLI(args []string, env cliEnv) int {
 		return cliHTTPSOff(ctx, env, rest)
 	case "cert-detach": // v3.4 救援扩展（D-P26/F8）
 		return cliCertDetach(ctx, env, rest)
+	case "migrations-list": // v3.8 在线更新预检（D-P34）：只读输出内嵌迁移清单
+		return cliMigrationsList(env, rest)
+	case "update-guard": // v3.8 在线更新安装守护（D-P32③；不面向人工操作）
+		return cliUpdateGuard(ctx, env, rest)
 	default:
-		fmt.Fprintf(env.stdout, "AUTH_012: 参数错误 — 未知子命令 %q（可用：status / info / reset-password / rename-user / unbind-domain / disable-2fa / visit-urls / https-off / cert-detach / set-port / entrypath / service）\n", args[0])
+		fmt.Fprintf(env.stdout, "AUTH_012: 参数错误 — 未知子命令 %q（可用：status / info / reset-password / rename-user / unbind-domain / disable-2fa / visit-urls / https-off / cert-detach / migrations-list / update-guard / set-port / entrypath / service）\n", args[0])
 		return cliExitUsage
 	}
 }

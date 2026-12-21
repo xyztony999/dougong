@@ -41,4 +41,10 @@ var (
 	// ErrFileArchiveDownloadLimit FILE_017 目录打包下载超出文件数或未压缩总量上限
 	// （v0.8；data.reason 写明哪一项超了、上限是多少，响应前零字节）。
 	ErrFileArchiveDownloadLimit = New("FILE_017", "目录超出打包下载上限", "Directory exceeds archive download limit")
+	// ErrFileVersionNotFound FILE_018 文件版本不存在，或版本内容文件已缺失（v1.3 D-22）。
+	ErrFileVersionNotFound = New("FILE_018", "文件版本不存在，或版本内容文件已缺失", "File version does not exist, or its content file is missing")
+	// ErrFileQuotaNotFound FILE_019 目录配额不存在（v1.3 D-23）。
+	ErrFileQuotaNotFound = New("FILE_019", "目录配额不存在", "Directory quota not found")
+	// ErrFileQuotaExists FILE_020 该目录已设置配额（v1.3 D-23；data.path 为已存在配额目录）。
+	ErrFileQuotaExists = New("FILE_020", "该目录已设置配额", "A quota is already configured for this directory")
 )

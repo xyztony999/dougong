@@ -55,6 +55,8 @@ type fakeGateway struct {
 
 	// v1.1（C9）状态：字段与实现见 v11_fake_test.go。
 	v11 apiFakeV11
+	// v1.2 状态：字段与实现见 v12_fake_test.go。
+	v12 apiFakeV12
 }
 
 func (f *fakeGateway) Detect(context.Context) (firewallx.BackendInfo, error) {

@@ -77,7 +77,9 @@ func newTestApp(t *testing.T) *testApp {
 	authSvcObj := authsvc.New(repo, hasher, authsvc.NewTotpService(nil), authsvc.DefaultSessionPolicy())
 	auditSvc := auditsvc.New(repo.Audit(), time.Now)
 
-	panelSvc := panelsvc.New(storepanel.New(db), panelsvc.WithPrefStore(storemon.NewPrefRepo(db)))
+	panelSvc := panelsvc.New(storepanel.New(db), panelsvc.WithPrefStore(storemon.NewPrefRepo(db)),
+		// v3.8 在线更新：数据目录与发布源地址前缀（测试内不触发外呼；状态视图可读）。
+		panelsvc.WithUpdateOptions(panelsvc.UpdateOptions{DataDir: t.TempDir(), APIBaseURL: "https://api.example.com"}))
 	if _, err := panelSvc.Bootstrap(ctx); err != nil {
 		t.Fatalf("panel bootstrap: %v", err)
 	}

@@ -4,19 +4,22 @@ import (
 	"sort"
 	"sync"
 
+	authsvc "github.com/dougong/dougong/internal/service/auth"
 	storeauth "github.com/dougong/dougong/internal/store/auth"
 )
 
 // MenuItem 是构建期菜单登记项（D-P07：模块以 {key,title,path,icon,order,
 // visibility} 登记，GET /panel/menu/list 单一数据源，前端不硬编码菜单）。
 // Visibility 为可见角色集合（admin/readonly）；空集视作 admin 专属
-// （保守缺省，防误暴露）。
+// （保守缺省，防误暴露）。v2.12：Permission 为菜单所需权限键（新登记项声明；
+// 无 Permission 的旧项回退按 Visibility 判定）。
 type MenuItem struct {
 	Key        string
 	Title      string
 	Path       string
 	Icon       string
 	Order      int
+	Permission string
 	Visibility []string
 	Children   []MenuItem
 }
@@ -54,29 +57,84 @@ func (r *MenuRegistry) Register(items ...MenuItem) {
 // readonly 的查看类节点（D-P07）。同级按 Order 升序、Key 字典序稳定排序；
 // 节点被过滤时其子树一并隐藏。
 func (r *MenuRegistry) Tree(role string) []MenuNode {
+	return r.TreeFor(role, nil)
+}
+
+// TreeFor 按有效权限过滤构建菜单树（v2.12 D-19）：有 Permission 的节点按
+// Identity.Has 语义判定（admin 通配）；无 Permission 的旧项回退按 Visibility
+// 判定（内置 admin/readonly 与现状一致）；自定义角色对无 Permission 且
+// Visibility 同时含 admin/readonly 的自助项可见。
+func (r *MenuRegistry) TreeFor(role string, permissions []string) []MenuNode {
 	r.mu.RLock()
 	items := make([]MenuItem, len(r.items))
 	copy(items, r.items)
 	r.mu.RUnlock()
-	nodes := filterMenu(items, role)
+	nodes := filterMenu(items, role, permissions)
 	sortMenu(nodes)
 	return nodes
 }
 
 // filterMenu 递归过滤可见节点（children 深拷贝，不复用登记切片）。
-func filterMenu(items []MenuItem, role string) []MenuNode {
+func filterMenu(items []MenuItem, role string, permissions []string) []MenuNode {
 	var out []MenuNode
 	for _, it := range items {
-		if !visibleTo(it.Visibility, role) {
+		if !menuVisible(it, role, permissions) {
 			continue
 		}
 		node := MenuNode{Key: it.Key, Title: it.Title, Path: it.Path, Icon: it.Icon, Order: it.Order}
-		if children := filterMenu(it.Children, role); len(children) > 0 {
+		if children := filterMenu(it.Children, role, permissions); len(children) > 0 {
 			node.Children = children
+		} else if len(it.Children) > 0 && it.Path == "" {
+			continue // 分组子项全部被过滤时隐藏空分组
 		}
 		out = append(out, node)
 	}
 	return out
+}
+
+func menuVisible(it MenuItem, role string, permissions []string) bool {
+	if role == storeauth.RoleAdmin {
+		return true
+	}
+	if it.Permission != "" {
+		if permissions != nil {
+			for _, p := range permissions {
+				if p == it.Permission {
+					return true
+				}
+			}
+			return false
+		}
+		if role == storeauth.RoleReadonly {
+			for _, p := range authsvc.ReadonlyPermissions() {
+				if p == it.Permission {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if visibleTo(it.Visibility, role) {
+		return true
+	}
+	// 自定义角色：无 Permission 且同时声明 admin+readonly 的旧项视为自助可见。
+	if role != storeauth.RoleReadonly && hasBothBuiltinVisibility(it.Visibility) {
+		return true
+	}
+	return false
+}
+
+func hasBothBuiltinVisibility(visibility []string) bool {
+	hasAdmin, hasRO := false, false
+	for _, v := range visibility {
+		switch v {
+		case storeauth.RoleAdmin:
+			hasAdmin = true
+		case storeauth.RoleReadonly:
+			hasRO = true
+		}
+	}
+	return hasAdmin && hasRO
 }
 
 // visibleTo 判定可见性：admin 全量（D-P07）；其余角色须显式列入。
@@ -109,4 +167,10 @@ func sortMenu(nodes []MenuNode) {
 // MenuList GET /panel/menu/list 的数据组装（构建期登记派生，无 IO）。
 func (s *Service) MenuList(role string) []MenuNode {
 	return s.menus.Tree(role)
+}
+
+// MenuListFor 按有效权限集过滤菜单（v2.12；handler 传入 Identity 的 Role 与
+// Permissions 同源解析结果）。
+func (s *Service) MenuListFor(role string, permissions []string) []MenuNode {
+	return s.menus.TreeFor(role, permissions)
 }

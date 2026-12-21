@@ -76,6 +76,7 @@ type RunRepoAPI interface {
 type TxAPI interface {
 	Job() JobRepoAPI
 	Run() RunRepoAPI
+	Restore() RestoreRepoAPI // v2.4：INSERT 还原记录与审计同事务、终态回写与审计同事务
 	Audit() *storeauth.AuditRepo
 	Commit() error
 	Rollback() error
@@ -85,6 +86,7 @@ type TxAPI interface {
 type StoreAPI interface {
 	Job() JobRepoAPI
 	Run() RunRepoAPI
+	Restore() RestoreRepoAPI // v2.4
 	BeginTx(ctx context.Context) (TxAPI, error)
 }
 
@@ -101,4 +103,37 @@ type InstanceArchiveInfo = dbmgmtsvc.InstanceArchiveInfo
 // v2.0 引擎/连接方式可备份性判定 D-18 与执行期引擎分流的档案解析源，§4.1.1）。
 type InstanceArchiveAPI interface {
 	InstanceArchive(ctx context.Context, instanceID int64) (InstanceArchiveInfo, error)
+}
+
+// RestoreRepoAPI 是 restore_run 仓储契约（§4.4.5 RestoreRunRepository，v2.4；
+// 实现=store/cronback）。
+type RestoreRepoAPI interface {
+	Create(ctx context.Context, run storecron.RestoreRun, startedAt time.Time) (int64, error)
+	UpdateProgress(ctx context.Context, id int64, sources []storecron.RestoreSource) (int64, error)
+	Finish(ctx context.Context, id int64, status string, sources []storecron.RestoreSource,
+		errorMessage *string, finishedAt time.Time) (int64, error)
+	UpdateSnapshots(ctx context.Context, id int64, sources []storecron.RestoreSource) (int64, error)
+	GetByID(ctx context.Context, id int64) (*storecron.RestoreRun, error)
+	ListRunning(ctx context.Context) ([]storecron.RestoreRun, error)
+	CountByRun(ctx context.Context, runID int64) (int64, error)
+	Search(ctx context.Context, f storecron.RestoreFilter, offset, limit int) ([]storecron.RestoreRun, int64, error)
+	MarkOrphanFailed(ctx context.Context, now time.Time, reason string) ([]storecron.RestoreRun, error)
+}
+
+// RestoreOps 是还原执行契约（§3.2 RestoreExecutor，v2.4；backupx 承载）：站点目录
+// 同盘暂存解压与改名换入（D-24）、快照打包、数据库按引擎分流导入（D-25）。
+// 未装配（nil）时还原接口与预检按内部错误拒绝（fail-closed）。
+type RestoreOps interface {
+	// ExtractSiteDir 把站点目录产物 tar.gz 解压到同盘暂存目录（拒绝越界条目）。
+	ExtractSiteDir(ctx context.Context, archivePath, stagingDir string) (int, error)
+	// SwapInDir 改名换入：目标 → old、暂存 → 目标；失败恢复原状。
+	SwapInDir(ctx context.Context, target, staging, old string) error
+	// SnapshotSiteDir 站点目录恢复前快照（tar.gz 打包当前目录）。
+	SnapshotSiteDir(ctx context.Context, srcDir, outFile string) (int64, error)
+	// RestoreMySQL MySQL/MariaDB 覆盖导入（sql.gz → database-mgmt RestoreStream）。
+	RestoreMySQL(ctx context.Context, instanceID int64, database, sqlGzPath string) error
+	// RestorePostgres PostgreSQL 删库重建后 psql 导入。
+	RestorePostgres(ctx context.Context, instanceID int64, database, sqlGzPath string) error
+	// RestoreMongoDB mongorestore --archive --gzip --drop。
+	RestoreMongoDB(ctx context.Context, instanceID int64, archiveGzPath string) error
 }

@@ -1,46 +1,82 @@
 package quickdeploy
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
 
 func TestTemplatesCatalogExact(t *testing.T) {
 	q := NewQuickDeploy(nil, nil, nil, nil, nil)
-	list := q.Templates()
+	list, err := q.Templates(context.Background(), "")
+	if err != nil {
+		t.Fatalf("templates: %v", err)
+	}
 	want := []DeployTemplateItem{
 		{ID: "wordpress", Name: "WordPress", Summary: "WordPress 博客与内容站点",
 			Description: "开源博客与内容管理系统；需要 MySQL 或 MariaDB，首次访问向导设置管理员。",
 			Category:    "blog", Image: "wordpress:6-apache", ContainerPort: 80,
-			DefaultHostPort: 8080, RequiresDatabase: true, DatabaseEngine: "mysql"},
+			DefaultHostPort: 8080, RequiresDatabase: true, DatabaseEngine: "mysql", Source: "builtin"},
 		{ID: "cloudreve", Name: "Cloudreve", Summary: "Cloudreve 网盘与文件分享",
 			Description: "自建网盘与分享服务；使用内置 SQLite 存储，管理员密码在首次启动日志查看。",
 			Category:    "cloud", Image: "cloudreve/cloudreve:3.8.3", ContainerPort: 5212,
-			DefaultHostPort: 5212},
+			DefaultHostPort: 5212, Source: "builtin"},
 		{ID: "halo", Name: "Halo", Summary: "Halo 博客与内容站点",
 			Description: "现代化博客与内容管理系统；使用内置 H2 存储，首次访问设置管理员。",
 			Category:    "blog", Image: "halohub/halo:2.20", ContainerPort: 8090,
-			DefaultHostPort: 8090},
+			DefaultHostPort: 8090, Source: "builtin"},
 		{ID: "typecho", Name: "Typecho", Summary: "Typecho 轻量博客",
 			Description: "轻量博客系统；需要 MySQL 或 MariaDB，使用部署结果中的数据库信息在首次向导中配置。",
 			Category:    "blog", Image: "joyqi/typecho:1.2.1-php8.2-apache", ContainerPort: 80,
-			DefaultHostPort: 8081, RequiresDatabase: true, DatabaseEngine: "mysql"},
+			DefaultHostPort: 8081, RequiresDatabase: true, DatabaseEngine: "mysql", Source: "builtin"},
 		{ID: "alist", Name: "Alist", Summary: "Alist 网盘与目录列表",
 			Description: "多存储网盘与目录列表；使用内置 SQLite 存储，首次启动日志查看初始密码。",
 			Category:    "cloud", Image: "xhofe/alist:v3.44.0", ContainerPort: 5244,
-			DefaultHostPort: 5244},
+			DefaultHostPort: 5244, Source: "builtin"},
 		{ID: "gitea", Name: "Gitea", Summary: "Gitea 代码托管",
 			Description: "轻量代码托管与协作平台；使用内置 SQLite 存储，仅暴露 Web 端口，首次访问设置管理员。",
 			Category:    "code", Image: "gitea/gitea:1.23", ContainerPort: 3000,
-			DefaultHostPort: 3000},
+			DefaultHostPort: 3000, Source: "builtin"},
 		{ID: "wikijs", Name: "Wiki.js", Summary: "Wiki.js 知识库",
 			Description: "团队知识库与文档系统；使用 SQLite 存储模式，首次访问设置管理员。",
 			Category:    "knowledge", Image: "requarks/wiki:2", ContainerPort: 3000,
-			DefaultHostPort: 3001},
+			DefaultHostPort: 3001, Source: "builtin"},
 		{ID: "nextcloud", Name: "Nextcloud", Summary: "Nextcloud 私有云盘",
 			Description: "私有云盘与协作平台；需要 MySQL 或 MariaDB，自动创建管理员 admin 与随机密码（只显示一次）。",
 			Category:    "cloud", Image: "nextcloud:30-apache", ContainerPort: 80,
-			DefaultHostPort: 8082, RequiresDatabase: true, DatabaseEngine: "mysql"},
+			DefaultHostPort: 8082, RequiresDatabase: true, DatabaseEngine: "mysql", Source: "builtin"},
+		{ID: "uptime-kuma", Name: "Uptime Kuma", Summary: "Uptime Kuma 站点与端口监控",
+			Description: "自托管可用性监控工具；使用内置 SQLite 存储，首次访问设置管理员账号。",
+			Category:    "tools", Image: "louislam/uptime-kuma:1", ContainerPort: 3001,
+			DefaultHostPort: 3003, Source: "builtin"},
+		{ID: "vaultwarden", Name: "Vaultwarden", Summary: "Vaultwarden 密码管理器",
+			Description: "兼容 Bitwarden 的轻量密码管理服务；使用内置 SQLite 存储，首次访问创建账号。",
+			Category:    "tools", Image: "vaultwarden/server:1", ContainerPort: 80,
+			DefaultHostPort: 8083, Source: "builtin"},
+		{ID: "n8n", Name: "n8n", Summary: "n8n 工作流自动化",
+			Description: "可视化工作流自动化平台；使用内置 SQLite 存储，首次访问设置管理员。",
+			Category:    "tools", Image: "n8nio/n8n:1", ContainerPort: 5678,
+			DefaultHostPort: 5678, Source: "builtin"},
+		{ID: "ghost", Name: "Ghost", Summary: "Ghost 博客与出版平台",
+			Description: "现代化博客与内容出版平台；使用内置 SQLite 存储，首次访问设置站点与管理员。",
+			Category:    "blog", Image: "ghost:5-alpine", ContainerPort: 2368,
+			DefaultHostPort: 2368, Source: "builtin"},
+		{ID: "memos", Name: "Memos", Summary: "Memos 轻量笔记与知识碎片",
+			Description: "轻量自托管笔记工具；使用内置 SQLite 存储，首次访问创建管理员账号。",
+			Category:    "tools", Image: "usememos/memos:stable", ContainerPort: 5230,
+			DefaultHostPort: 5230, Source: "builtin"},
+		{ID: "syncthing", Name: "Syncthing", Summary: "Syncthing 文件同步",
+			Description: "开源点对点文件同步工具；Web 管理界面默认监听 8384 端口，首次访问设置管理密码。",
+			Category:    "tools", Image: "syncthing/syncthing:1", ContainerPort: 8384,
+			DefaultHostPort: 8384, Source: "builtin"},
+		{ID: "nocodb", Name: "NocoDB", Summary: "NocoDB 表格数据库",
+			Description: "把数据库变成在线表格的协作平台；使用内置 SQLite 存储，首次访问创建管理员。",
+			Category:    "tools", Image: "nocodb/nocodb:latest", ContainerPort: 8080,
+			DefaultHostPort: 8084, Source: "builtin"},
+		{ID: "freshrss", Name: "FreshRSS", Summary: "FreshRSS 订阅阅读器",
+			Description: "自托管 RSS 订阅阅读器；使用内置 SQLite 存储，首次访问完成安装向导。",
+			Category:    "tools", Image: "freshrss/freshrss:latest", ContainerPort: 80,
+			DefaultHostPort: 8085, Source: "builtin"},
 	}
 	if len(list.Items) != len(want) {
 		t.Fatalf("templates = %d, want %d", len(list.Items), len(want))

@@ -45,6 +45,9 @@ func (s *Service) TailLog(ctx context.Context, siteID, logType, linesParam strin
 	if err != nil {
 		return nil, err
 	}
+	if webServerOf(e) != WebServerNginx {
+		return nil, s.capabilityUnsupported(webServerOf(e), "log_tail")
+	}
 	logPath := s.resolveLogPath(e, logType)
 	if logPath == "" || !s.gw.Exists(logPath) {
 		return nil, errcode.ErrLogNotFound.WithData(ReasonData{
@@ -171,15 +174,4 @@ func (s *Service) NginxReload(ctx context.Context, actor *authsvc.Identity) (*Re
 	return &ReloadData{Reloaded: true}, nil
 }
 
-// ListPhpPools GET /sites/php-pools/list（D-14 实时读取；无 pool 空数组）。
-func (s *Service) ListPhpPools(ctx context.Context) (*PhpPoolsData, error) {
-	pools, err := s.phpfpm.ListPools(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("site-mgmt: list php pools: %w", err)
-	}
-	out := make([]PhpPoolDTO, 0, len(pools))
-	for _, p := range pools {
-		out = append(out, PhpPoolDTO{Name: p.Name, Socket: p.Socket})
-	}
-	return &PhpPoolsData{Pools: out}, nil
-}
+// ListPhpPools 已迁至 php_pools.go（v3.5 按版本分组完整投影）。

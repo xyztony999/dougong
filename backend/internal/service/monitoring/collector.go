@@ -52,7 +52,9 @@ func (c *Collector) tick(ctx context.Context) {
 	}()
 	s := c.sampler.Sample(ctx)
 	c.buf.SetLatest(s)
-	c.agg.Offer(s)
+	if fin := c.agg.Offer(s); fin != nil && c.svc != nil {
+		c.svc.enqueueMinute(*fin) // v1.5：分钟条目异步落库（单写者，D-10）
+	}
 	if c.svc != nil {
 		c.svc.EvaluateAlerts(ctx, s)
 	}

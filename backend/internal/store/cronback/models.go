@@ -52,7 +52,101 @@ var (
 	ErrJobNameTaken = errors.New("cronback: backup job name taken")
 	// ErrRunMutex idx_run_running 部分唯一索引冲突（I-01 → CB_006 手动侧/调度侧跳过）。
 	ErrRunMutex = errors.New("cronback: backup job already running")
+	// ErrRestoreMutex idx_restore_running 部分唯一索引冲突（v2.4 I-13 → CB_013 全机单还原）。
+	ErrRestoreMutex = errors.New("cronback: a restore run is already running")
 )
+
+// 还原记录状态机（restore_run_status 枚举，v2.4，ADR-035）。
+const (
+	RestoreStatusRunning = "running"
+	RestoreStatusSuccess = "success"
+	RestoreStatusPartial = "partial"
+	RestoreStatusFailure = "failure"
+)
+
+// 逐源还原结果（restore_item_status 枚举，v2.4；终态记录内不出现 pending/running）。
+const (
+	RestoreItemPending = "pending"
+	RestoreItemRunning = "running"
+	RestoreItemSuccess = "success"
+	RestoreItemFailure = "failure"
+	RestoreItemSkipped = "skipped"
+)
+
+// 恢复前快照状态（snapshot.state：事实标注非状态机，v2.4）。
+const (
+	SnapshotAvailable = "available"
+	SnapshotDeleted   = "deleted"
+	SnapshotExpired   = "expired"
+)
+
+// 还原失败阶段（restore_item_status=failure 时 error 所注阶段，v2.4 §3.4）。
+const (
+	RestoreStageSnapshot = "snapshot" // 恢复前快照创建失败（目标未被改动）
+	RestoreStageFetch    = "fetch"    // 产物取回
+	RestoreStageExtract  = "extract"  // 解压换入
+	RestoreStageImport   = "import"   // 导入
+)
+
+// RestoreSnapshot 是恢复前快照内嵌值对象：接口形态 {size, state}；Path/Dir 为快照
+// 物理定位，随 sources JSON 持久化（下划线键名=内部字段），不外发——service 以
+// 视图类型（RestoreSourceView）输出，不经本类型直接序列化到响应。
+type RestoreSnapshot struct {
+	Size  int64  `json:"size"`
+	State string `json:"state"`
+	Path  string `json:"_path,omitempty"` // 快照文件（站点=tar.gz；数据库=转储文件）
+	Dir   string `json:"_dir,omitempty"`  // 删除单位（站点=同一文件；数据库=该源快照目录）
+}
+
+// RestoreSource 是 restore_run.sources JSON 元素（§4.4.1：逐源还原结果 + 恢复前
+// 快照清单）。接口形态 {index, type, ref, engine, path?, instanceId?,
+// instanceName?, database?, artifact:{name,size}, status, error?, snapshot?}；
+// 下划线键名为编排内部字段（回退与启动善后须自库还原，故持久化）不外发。
+type RestoreSource struct {
+	Index        int              `json:"index"`
+	Type         string           `json:"type"`
+	Ref          string           `json:"ref"`
+	Engine       *string          `json:"engine"`
+	Path         *string          `json:"path,omitempty"`
+	InstanceID   *int64           `json:"instanceId,omitempty"`
+	InstanceName *string          `json:"instanceName,omitempty"`
+	Database     *string          `json:"database,omitempty"`
+	Artifact     FileEntry        `json:"artifact"`
+	Status       string           `json:"status"`
+	Error        string           `json:"error,omitempty"`
+	Snapshot     *RestoreSnapshot `json:"snapshot,omitempty"`
+	// Stage 失败阶段（snapshot/fetch/extract/import）；对外以 error 文本「[阶段] 原因」呈现。
+	Stage string `json:"_stage,omitempty"`
+	// SiteDir 站点目录源（还原目标=Path；按源类型而非任务定义判定）。
+	SiteDir bool `json:"_siteDir"`
+	// SourceSnapshotPath 回退来源=原记录快照文件路径（回退记录专用）。
+	SourceSnapshotPath string `json:"_sourceSnapshotPath,omitempty"`
+}
+
+// RestoreRun 是 restore_run 行（v2.4，迁移 036；sources 在读写边界与 JSON 文本列互转）。
+type RestoreRun struct {
+	ID           int64
+	RunID        int64
+	JobID        int64
+	JobName      string
+	RollbackOf   *int64
+	Status       string
+	RequestedBy  string
+	Sources      []RestoreSource
+	ErrorMessage *string
+	StartedAt    time.Time
+	FinishedAt   *time.Time
+}
+
+// RestoreFilter 是还原记录检索条件（§4.4.4 list query）。
+type RestoreFilter struct {
+	JobID        *int64
+	RunID        *int64
+	Status       string
+	RollbackOnly bool
+	From         *time.Time
+	To           *time.Time
+}
 
 // SourceItem 是备份源清单项（source_items JSON 值集合元素，§4.1.1）：
 // site_dir 项只填 Path；database 项填 InstanceID，Database 可缺省=整实例全库

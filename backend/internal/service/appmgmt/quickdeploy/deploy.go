@@ -21,10 +21,18 @@ import (
 // → 数据库配套 → 建目录/写编排(0600) → compose up → 自动建站/HTTPS 复用 →
 // 登记 quick_deploy_app → 审计；任一步失败尽力回滚本次新建并记录 failure 审计。
 func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req CreateRequest) (out *CreateData, err error) {
-	def, ok := findTemplate(strings.TrimSpace(req.TemplateID))
-	if !ok {
-		return nil, errcode.ErrQuickDeployTemplateNotFound
+	item, def, custom, terr := q.lookupTemplate(ctx, strings.TrimSpace(req.TemplateID))
+	if terr != nil {
+		return nil, terr
 	}
+	// v1.8：自定义模板部署前复验占位符（DB 占位符须模板声明需要数据库）。
+	if custom != nil {
+		if hits := checkPlaceholders(custom.ComposeContent, custom.RequiresDatabase); len(hits) > 0 {
+			return nil, errcode.ErrQuickDeployTemplateContentInvalid.WithData(map[string]any{
+				"reason": "placeholder", "hits": hits})
+		}
+	}
+	requiresDB := item.RequiresDatabase
 	dir, dirExisted, derr := q.validateDeployDir(ctx, req.Directory)
 	if derr != nil {
 		return nil, derr
@@ -59,7 +67,7 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 	}
 	var dbTarget DatabaseInstance
 	var dbInstanceID int64
-	if def.requiresDatabase {
+	if requiresDB {
 		if req.DBInstanceID == nil || *req.DBInstanceID <= 0 {
 			return nil, errReason(errcode.ErrQuickDeployDatabaseUnavailable,
 				i18n.T(ctx, "请选择数据库实例", "Please select a database instance"))
@@ -98,13 +106,13 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 			return
 		}
 		rb.rollback(ctx)
-		detail := createAuditDetail(def.id, project, dir, req.HostPort, domain,
-			httpsAttached, siteID, dbName, dbInstanceID, def.requiresDatabase)
+		detail := createAuditDetail(item.ID, project, dir, req.HostPort, domain,
+			httpsAttached, siteID, dbName, dbInstanceID, requiresDB)
 		q.recordAudit(ctx, actor, AuditActionCreated, project, detail, audit.ResultFailure, symbolOf(err))
 	}()
 
 	// ① 数据库配套（复用已装 MySQL/MariaDB：建库 → 建用户 → 授权）。
-	if def.requiresDatabase {
+	if requiresDB {
 		dbName = databaseSlug(project)
 		dbUser = dbName
 		pw, rerr := q.randomPassword()
@@ -128,8 +136,16 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 			Name: dbName, User: dbUser, Password: dbPassword,
 		}
 	}
-	// Nextcloud 管理员 admin + 随机密码（仅创建响应返回一次）。
-	if def.id == "nextcloud" {
+	// Nextcloud 管理员 admin + 随机密码（仅创建响应返回一次）；自定义模板
+	// 在出现 {{ADMIN_PASSWORD}} 时生成并返回 credentials.admin。
+	if def != nil && def.id == "nextcloud" {
+		pw, rerr := q.randomPassword()
+		if rerr != nil {
+			return nil, fmt.Errorf("quickdeploy: generate admin password: %w", rerr)
+		}
+		adminPassword = pw
+		adminCreds = &AdminCredentials{Username: "admin", Password: pw}
+	} else if custom != nil && strings.Contains(custom.ComposeContent, "{{ADMIN_PASSWORD}}") {
 		pw, rerr := q.randomPassword()
 		if rerr != nil {
 			return nil, fmt.Errorf("quickdeploy: generate admin password: %w", rerr)
@@ -146,12 +162,31 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 		}
 		rb.createdDir = true
 	}
-	body := renderCompose(def, composeParams{
-		hostPort: req.HostPort, dbPort: dbTarget.Port,
-		dbName: dbName, dbUser: dbUser, dbPassword: dbPassword,
-		domain: domain, adminPassword: adminPassword,
-		memoryLimitMB: req.MemoryLimitMB, cpuLimit: req.CPULimit,
-	})
+	var body string
+	if custom != nil {
+		replaced := replacePlaceholders(custom.ComposeContent, map[string]string{
+			"PROJECT_NAME":   project,
+			"HOST_PORT":      fmt.Sprintf("%d", req.HostPort),
+			"INSTALL_DIR":    dir,
+			"DB_HOST":        "host.docker.internal",
+			"DB_PORT":        fmt.Sprintf("%d", dbTarget.Port),
+			"DB_NAME":        dbName,
+			"DB_USER":        dbUser,
+			"DB_PASSWORD":    dbPassword,
+			"ADMIN_PASSWORD": adminPassword,
+		})
+		body = quickMarker + "# template=" + item.ID + "\n" + replaced
+		if !strings.HasSuffix(body, "\n") {
+			body += "\n"
+		}
+	} else {
+		body = renderCompose(*def, composeParams{
+			hostPort: req.HostPort, dbPort: dbTarget.Port,
+			dbName: dbName, dbUser: dbUser, dbPassword: dbPassword,
+			domain: domain, adminPassword: adminPassword,
+			memoryLimitMB: req.MemoryLimitMB, cpuLimit: req.CPULimit,
+		})
+	}
 	if werr := writeComposeFile(rb.configPath, body); werr != nil {
 		if !hadConfig {
 			_ = os.Remove(rb.configPath)
@@ -204,18 +239,27 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 
 	// ⑤ 插入 quick_deploy_app 记录。
 	var recDBInstanceID *int64
-	if def.requiresDatabase {
+	if requiresDB {
 		v := dbInstanceID
 		recDBInstanceID = &v
 	}
 	if q.store == nil {
 		return nil, errors.New("quickdeploy: app store unavailable")
 	}
+	memLimit := 0
+	if req.MemoryLimitMB != nil {
+		memLimit = *req.MemoryLimitMB
+	}
+	cpuLimit := ""
+	if req.CPULimit != nil {
+		cpuLimit = formatCPULimit(*req.CPULimit)
+	}
 	rec := storequick.App{
-		Project: project, TemplateID: def.id, Directory: dir, HostPort: req.HostPort,
+		Project: project, TemplateID: item.ID, Directory: dir, HostPort: req.HostPort,
 		Domain: domain, HTTPS: httpsAttached, SiteID: siteID,
 		DBInstanceID: recDBInstanceID, DBName: dbName, DBUser: dbUser,
-		CreatedBy: actorName(actor),
+		CreatedBy: actorName(actor), Image: item.Image,
+		MemoryLimitMB: memLimit, CPULimit: cpuLimit,
 	}
 	id, ierr := q.store.Create(ctx, rec)
 	if ierr != nil {
@@ -231,8 +275,8 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 
 	// ⑥ 审计 quick_deploy_app_created（detail 不含任何密码）。
 	q.recordAudit(ctx, actor, AuditActionCreated, project,
-		createAuditDetail(def.id, project, dir, req.HostPort, domain,
-			httpsAttached, siteID, dbName, dbInstanceID, def.requiresDatabase),
+		createAuditDetail(item.ID, project, dir, req.HostPort, domain,
+			httpsAttached, siteID, dbName, dbInstanceID, requiresDB),
 		audit.ResultSuccess, "")
 
 	facts, factsErr := q.projectFacts(ctx)
@@ -245,7 +289,8 @@ func (q *QuickDeploy) Create(ctx context.Context, actor *authsvc.Identity, req C
 			}
 		}
 	}
-	appItem := q.buildItem(rec, factPtr, factsErr, q.now())
+	appItem := q.buildItem(rec, factPtr, factsErr, q.now(),
+		itemMeta{templateName: item.Name, templateImage: item.Image})
 	if warnings == nil {
 		warnings = []WarningItem{}
 	}

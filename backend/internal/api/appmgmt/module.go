@@ -36,18 +36,18 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
 	readBoth := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermAppView))
 	readBoth.GET("/app/list", m.list)
 	readBoth.GET("/task/list", m.taskList)
 	readBoth.GET("/task/detail", m.taskDetail)
 
 	readAdmin := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.RequirePerm(authsvc.PermAppManage))
 	readAdmin.GET("/app/env", m.envGet)
 	readAdmin.GET("/log/tail", m.logTail) // v1.6 路径订正：旧两段式 /app/log 不留（按未注册路由 404）
 
 	write := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermAppManage))
 	write.POST("/app/create", m.create)
 	write.POST("/app/delete", m.delete)
 	write.POST("/app/params", m.paramsSave)

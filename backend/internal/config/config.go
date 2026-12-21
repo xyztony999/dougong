@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -39,6 +40,15 @@ type Config struct {
 	// Terminal Web 终端（terminal）粘贴确认阈值（v1.2 D-11，api-terminal.md
 	// §3.4 配置项：配置文件载体、重启生效；非限流档位）。
 	Terminal Terminal `json:"terminal"`
+	// Firewall 防火墙（firewall）地区封禁地址段数据源（v1.2 D-26：配置键
+	// firewall.geoip_base_url，模板含 {cc}；仅接受 https，非法值启动失败；
+	// 仅配置文件可改、重启生效；页面不可改）。
+	Firewall Firewall `json:"firewall"`
+	// Update 面板在线更新发布源地址前缀（v3.8 D-P30，api-panel-core.md §3.4：
+	// update.api_base_url 默认 https://api.github.com；update.download_base_url
+	// 默认空=直接使用 release 资产 browser_download_url；非空时以其为前缀拼接
+	// 资产文件名；仅接受 https，非法值启动失败；仅配置文件可改、重启生效）。
+	Update Update `json:"update"`
 	// RateLimit 接口访问频次管控阈值（v0.7 D-P24，api-panel-core.md §3.4：
 	// ratelimit.global_per_minute / ratelimit.auth_per_minute——配置文件载体、
 	// 重启生效、取值 1..1,000,000、非法启动失败；页面只读展示无写接口）。
@@ -52,6 +62,12 @@ type Config struct {
 	// （v3.2 detail.rateLimit.trustedProxiesFromEnv 依据；true 时改配置文件
 	// 不生效，页面据此刻意标注。非配置键，不落文件）。
 	TrustedProxiesFromEnv bool `json:"-"`
+}
+
+// Firewall 是 firewall 模块地区封禁数据源配置键（firewall.geoip_base_url，
+// api-firewall.md v1.2 §G / 3.4：默认公开 CIDR 列表基地址，模板含 {cc}）。
+type Firewall struct {
+	GeoIPBaseURL string `json:"geoip_base_url"`
 }
 
 // Terminal 是 terminal 模块的粘贴确认阈值配置键（terminal.paste_confirm_lines /
@@ -99,6 +115,14 @@ type Sites struct {
 	NginxBin string `json:"nginx_bin"`
 	// ConfRoot nginx 配置根目录（默认 /etc/nginx）。
 	ConfRoot string `json:"conf_root"`
+	// ApacheBin Apache 可执行文件（v3.6 D-35；空=自动探测 apache2ctl/apachectl/httpd）。
+	ApacheBin string `json:"apache_bin"`
+	// ApacheConfRoot Apache 配置根目录（空=自动探测 /etc/apache2 或 /etc/httpd）。
+	ApacheConfRoot string `json:"apache_conf_root"`
+	// CaddyBin Caddy 二进制（默认 "caddy"）。
+	CaddyBin string `json:"caddy_bin"`
+	// CaddyConfRoot Caddy 配置根目录（默认 /etc/caddy）。
+	CaddyConfRoot string `json:"caddy_conf_root"`
 }
 
 // DB 是 database-mgmt 模块的引擎 CLI 客户端参数（api-database-mgmt §3.2：
@@ -131,6 +155,21 @@ type Cron struct {
 	RsyncBin string `json:"rsync_bin"`
 	// ShellBin 代执行 shell（默认 "/bin/sh"；D-05 shell 语义）。
 	ShellBin string `json:"shell_bin"`
+	// MongorestoreBin mongorestore 二进制（默认 "mongorestore"；v2.4 备份还原
+	// MongoDB 源时调用，api-cron-backup D-25）。
+	MongorestoreBin string `json:"mongorestore_bin"`
+	// PsqlBin psql 二进制（默认 "psql"；v2.4 备份还原 PostgreSQL 源时调用，D-25）。
+	PsqlBin string `json:"psql_bin"`
+}
+
+// Update 是面板在线更新（panel-core）发布源地址前缀配置键（v3.8 D-P30）。
+type Update struct {
+	// APIBaseURL GitHub Releases 接口地址前缀（默认 https://api.github.com；
+	// 镜像 / 自建反向代理用；仅接受 https）。
+	APIBaseURL string `json:"api_base_url"`
+	// DownloadBaseURL 下载地址前缀（默认空=直接使用 release 资产
+	// browser_download_url；非空时以其为前缀拼接资产文件名；仅接受 https）。
+	DownloadBaseURL string `json:"download_base_url"`
 }
 
 // ACME 是证书签发配置（D-09：CA 目录 URL 可指向 staging 测试环境）。
@@ -153,10 +192,17 @@ func Defaults() Config {
 		Addr:    "127.0.0.1:8687",
 		DBPath:  "data/dougong.db",
 		Session: Session{AbsoluteTimeout: "12h", IdleTimeout: "2h"},
-		Sites:   Sites{NginxBin: "nginx", ConfRoot: "/etc/nginx"},
-		ACME:    ACME{DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory"},
-		DB:      DB{MySQLBin: "mysql", MysqldumpBin: "mysqldump", RedisCliBin: "redis-cli"},
-		Cron:    Cron{CrontabBin: "crontab", JournalctlBin: "journalctl", MongodumpBin: "mongodump", PgDumpBin: "pg_dump", RsyncBin: "rsync", ShellBin: "/bin/sh"},
+		Sites: Sites{
+			NginxBin: "nginx", ConfRoot: "/etc/nginx",
+			// v3.6 D-35：Apache/Caddy 默认探测（Apache 空=发行版自动探测）。
+			ApacheBin: "", ApacheConfRoot: "",
+			CaddyBin: "caddy", CaddyConfRoot: "/etc/caddy",
+		},
+		ACME:     ACME{DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory"},
+		DB:       DB{MySQLBin: "mysql", MysqldumpBin: "mysqldump", RedisCliBin: "redis-cli"},
+		Cron:     Cron{CrontabBin: "crontab", JournalctlBin: "journalctl", MongodumpBin: "mongodump", PgDumpBin: "pg_dump", MongorestoreBin: "mongorestore", PsqlBin: "psql", RsyncBin: "rsync", ShellBin: "/bin/sh"},
+		Firewall: Firewall{GeoIPBaseURL: "https://www.ipdeny.com/ipblocks/data/aggregated/{cc}-aggregated.zone"},
+		Update:   Update{APIBaseURL: "https://api.github.com"},
 		// 与 service/dockermgmt.DefaultComposeRootDir 同值（create_test.go 锁定两处一致）。
 		Docker: Docker{ComposeRoot: "/opt/dougong-compose"},
 		// api-terminal.md v1.2 D-11 粘贴确认阈值默认值（行数 30 / 字符数 4096）。
@@ -229,6 +275,18 @@ func overrideByEnv(cfg *Config) error {
 	if v := os.Getenv("DOUGONG_NGINX_CONF_ROOT"); v != "" {
 		cfg.Sites.ConfRoot = v
 	}
+	if v := os.Getenv("DOUGONG_APACHE_BIN"); v != "" {
+		cfg.Sites.ApacheBin = v
+	}
+	if v := os.Getenv("DOUGONG_APACHE_CONF_ROOT"); v != "" {
+		cfg.Sites.ApacheConfRoot = v
+	}
+	if v := os.Getenv("DOUGONG_CADDY_BIN"); v != "" {
+		cfg.Sites.CaddyBin = v
+	}
+	if v := os.Getenv("DOUGONG_CADDY_CONF_ROOT"); v != "" {
+		cfg.Sites.CaddyConfRoot = v
+	}
 	if v := os.Getenv("DOUGONG_ACME_DIRECTORY_URL"); v != "" {
 		cfg.ACME.DirectoryURL = v
 	}
@@ -258,6 +316,18 @@ func overrideByEnv(cfg *Config) error {
 	}
 	if v := os.Getenv("DOUGONG_SHELL_BIN"); v != "" {
 		cfg.Cron.ShellBin = v
+	}
+	if v := os.Getenv("DOUGONG_MONGORESTORE_BIN"); v != "" {
+		cfg.Cron.MongorestoreBin = v
+	}
+	if v := os.Getenv("DOUGONG_PSQL_BIN"); v != "" {
+		cfg.Cron.PsqlBin = v
+	}
+	if v := os.Getenv("DOUGONG_UPDATE_API_BASE_URL"); v != "" {
+		cfg.Update.APIBaseURL = v
+	}
+	if v := os.Getenv("DOUGONG_UPDATE_DOWNLOAD_BASE_URL"); v != "" {
+		cfg.Update.DownloadBaseURL = v
 	}
 	if v := os.Getenv("DOUGONG_TOOLS_MIRROR"); v != "" {
 		cfg.Tools.Mirror = v
@@ -356,8 +426,22 @@ func (c *Config) validate() error {
 			root)
 	}
 	if c.Cron.CrontabBin == "" || c.Cron.JournalctlBin == "" || c.Cron.MongodumpBin == "" ||
-		c.Cron.PgDumpBin == "" || c.Cron.RsyncBin == "" || c.Cron.ShellBin == "" {
+		c.Cron.PgDumpBin == "" || c.Cron.MongorestoreBin == "" || c.Cron.PsqlBin == "" ||
+		c.Cron.RsyncBin == "" || c.Cron.ShellBin == "" {
 		return fmt.Errorf("cron.* binary names must not be empty")
+	}
+	// firewall.geoip_base_url（v1.2 D-26）：仅接受 https 且模板含 {cc}（或 {CC}）。
+	if !isHTTPSURL(c.Firewall.GeoIPBaseURL) ||
+		(!strings.Contains(c.Firewall.GeoIPBaseURL, "{cc}") && !strings.Contains(c.Firewall.GeoIPBaseURL, "{CC}")) {
+		return fmt.Errorf("firewall.geoip_base_url %q must be an https URL template containing {cc}", c.Firewall.GeoIPBaseURL)
+	}
+	// update.api_base_url / update.download_base_url（v3.8 D-P30）：仅接受 https，
+	// 非法值启动失败（download_base_url 为空=使用 release 资产原始下载地址）。
+	if !isHTTPSURL(c.Update.APIBaseURL) {
+		return fmt.Errorf("update.api_base_url %q must be an https URL", c.Update.APIBaseURL)
+	}
+	if c.Update.DownloadBaseURL != "" && !isHTTPSURL(c.Update.DownloadBaseURL) {
+		return fmt.Errorf("update.download_base_url %q must be an https URL (or empty)", c.Update.DownloadBaseURL)
 	}
 	// terminal.paste_confirm_*：非负整数（D-11 启动期一次性校验，非法 fail-fast
 	// ——与 config 包既有校验口径一致；0=该维度不设限）。
@@ -433,4 +517,10 @@ func (c *Config) TrustedProxyNets() ([]*net.IPNet, error) {
 		out = append(out, ipnet)
 	}
 	return out, nil
+}
+
+// isHTTPSURL 校验绝对 https 地址（v3.8 D-P30：update.* 配置键只接受 https）。
+func isHTTPSURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && u.Scheme == "https" && u.Host != ""
 }

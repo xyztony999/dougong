@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/acme"
@@ -38,12 +39,38 @@ type Service struct {
 	// nil=不回写（测试与未装配）。
 	panelSync PanelCertMaterialSync
 	clock     func() time.Time
+	// v3.5（D-30）：PHP 版本清单读契约（env-mgmt 提供）+ systemd 通道（pool
+	// 变更后重启版本服务）+ pool 快照目录 + 用户/组存在性查询（测试可注入）。
+	phpVersionSrc   PhpVersionSource
+	sysd            SysdGateway
+	poolBackupRoot  string
+	poolUserExists  func(string) bool
+	poolGroupExists func(string) bool
+	// v3.6（D-35）：Web 服务器注册表（nginx 封装既有 gw；Apache/Caddy 适配器）
+	// 与 OCSP resolver 配置文件路径（测试可注入）＋迁移进程内锁。
+	webServers *webServerRegistry
+	resolvConf string
+	migrateMu  sync.Mutex
 }
 
 // SetPanelCertSync 注入面板证书回写通道（main 装配期调用一次）。
 func (s *Service) SetPanelCertSync(sync PanelCertMaterialSync) {
 	if sync != nil {
 		s.panelSync = sync
+	}
+}
+
+// SetPhpVersionSource 注入 env-mgmt PHP 版本清单读契约（main 装配期调用）。
+func (s *Service) SetPhpVersionSource(src PhpVersionSource) {
+	if src != nil {
+		s.phpVersionSrc = src
+	}
+}
+
+// SetSysdGateway 注入 systemd 通道（main 装配期调用）。
+func (s *Service) SetSysdGateway(gw SysdGateway) {
+	if gw != nil {
+		s.sysd = gw
 	}
 }
 
@@ -63,6 +90,22 @@ type Options struct {
 	// PanelCertFingerprinter v3.2：panel-core 当前面板证书指纹供给（cert/list
 	// installedOnPanel 比对数据源；nil 时全部行如实 false——fail-closed 不虚构）。
 	PanelCertFingerprinter PanelCertFingerprinter
+	// v3.5（D-30）：env-mgmt PHP 版本清单读契约（main 装配注入）。
+	PhpVersionSource PhpVersionSource
+	// v3.5：systemd 通道（pool 变更后重启该版本 PHP-FPM 服务）。
+	SysdGateway SysdGateway
+	// 测试注入：运行用户/组存在性查询（nil=os/user 查询系统口令库）。
+	PoolUserExists  func(string) bool
+	PoolGroupExists func(string) bool
+	// v3.6（D-35）：Apache/Caddy 适配器配置与探测命令注入。
+	ApacheBin        string
+	ApacheConfRoot   string
+	CaddyBin         string
+	CaddyConfRoot    string
+	WebServerCommand func(ctx context.Context, bin string, args []string) (stdout string, exitCode int, err error)
+	LookPath         func(file string) (string, error)
+	// ResolvConfPath OCSP resolver 读取路径（默认 /etc/resolv.conf）。
+	ResolvConfPath string
 }
 
 // New 构造服务；clock 为 nil 用 time.Now（白盒测试可覆写）。
@@ -75,13 +118,24 @@ func New(gw NginxGateway, phpfpmGw PhpFpmGateway, acmeGw AcmeGateway,
 	s := &Service{
 		gw: gw, phpfpm: phpfpmGw, acme: acmeGw, store: store, audit: auditRec,
 		trash: opts.TrashIntake, dataDir: dataDir, clock: time.Now, dnsVault: opts.DnsVault,
-		panelFP: opts.PanelCertFingerprinter,
+		panelFP:       opts.PanelCertFingerprinter,
+		phpVersionSrc: opts.PhpVersionSource, sysd: opts.SysdGateway,
+		poolUserExists: opts.PoolUserExists, poolGroupExists: opts.PoolGroupExists,
 	}
+	if s.poolUserExists == nil {
+		s.poolUserExists = systemUserExists
+	}
+	if s.poolGroupExists == nil {
+		s.poolGroupExists = systemGroupExists
+	}
+	s.poolBackupRoot = filepath.Join(dataDir, PoolBackupDirName)
 	s.backupRoot = orDefault(opts.BackupRoot, filepath.Join(dataDir, BackupDirName))
 	s.defaultAccessLog = orDefault(opts.DefaultAccessLog, NginxDefaultAccessLog)
 	s.defaultErrorLog = orDefault(opts.DefaultErrorLog, NginxDefaultErrorLog)
 	s.certsDir = orDefault(opts.CertsDir, filepath.Join(dataDir, "certs"))
 	s.webrootDir = orDefault(opts.WebrootDir, acme.DefaultWebrootDir) // v2.4 公共可读
+	s.resolvConf = orDefault(opts.ResolvConfPath, OCSPResolvConf)
+	s.webServers = newWebServerRegistry(s, opts)
 	return s
 }
 
@@ -99,12 +153,18 @@ func (s *Service) panelWebroot() string { return s.webrootDir }
 // D-12 写入失败重试一次，仍失败记面板运行日志兜底，不影响操作结果返回）。
 func (s *Service) auditAction(ctx context.Context, actor *authsvc.Identity,
 	action, objectType, objectID string, detail any, success bool) {
+	s.auditActionCategory(ctx, actor, audit.CategoryChange, action, objectType, objectID, detail, success)
+}
+
+// auditActionCategory 按指定 category 记审计（v3.6 cert_exported 为 security）。
+func (s *Service) auditActionCategory(ctx context.Context, actor *authsvc.Identity,
+	category, action, objectType, objectID string, detail any, success bool) {
 	result := audit.ResultSuccess
 	if !success {
 		result = audit.ResultFailure
 	}
 	entry := audit.Entry{
-		Category:   audit.CategoryChange,
+		Category:   category,
 		Action:     action,
 		ObjectType: objectType,
 		ObjectID:   objectID,

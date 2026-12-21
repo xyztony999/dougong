@@ -40,6 +40,9 @@ func (s *Store) Audit() *AuditRepo { return &AuditRepo{x: s.db} }
 // Init 返回 init_state 仓储。
 func (s *Store) Init() *InitRepo { return &InitRepo{x: s.db} }
 
+// Roles 返回 role 仓储（v2.12）。
+func (s *Store) Roles() *RoleRepo { return &RoleRepo{x: s.db} }
+
 // BeginTx 开启事务并返回事务绑定仓储视图（TxStore 与 Store 同构 accessor，
 // 并提供 Commit/Rollback）；service 层经接口消费，保证业务变更与审计
 // 原子落库（I-05）。
@@ -95,3 +98,6 @@ func (t *TxStore) Audit() *AuditRepo { return &AuditRepo{x: t.tx} }
 
 // Init 返回事务内 init_state 仓储。
 func (t *TxStore) Init() *InitRepo { return &InitRepo{x: t.tx} }
+
+// Roles 返回事务内 role 仓储。
+func (t *TxStore) Roles() *RoleRepo { return &RoleRepo{x: t.tx} }

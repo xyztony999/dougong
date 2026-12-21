@@ -102,8 +102,8 @@ func parseUFWStatus(out string) []BackendRule {
 			source = &src
 		}
 		portPart, proto, hasProto := strings.Cut(toSpec, "/")
-		if portPart == "" || portPart == "Anywhere" {
-			continue // 非端口级规则
+		if portPart == "" || portPart == "Anywhere" || !ufwPortPartRe.MatchString(portPart) {
+			continue // 非端口级规则（含 ufw 应用配置名行，v1.2 归 app-rule 投影）
 		}
 		if hasProto && proto != "tcp" && proto != "udp" {
 			continue

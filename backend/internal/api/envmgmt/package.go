@@ -16,16 +16,17 @@ type packageRequest struct {
 	PackageName  string   `json:"packageName"`
 	PackageNames []string `json:"packageNames"`
 	Version      string   `json:"version"`
+	PhpVersion   string   `json:"phpVersion"`
 }
 
 func (m *Module) packageList(c *gin.Context) {
-	data, err := m.svc.PackageList(c.Request.Context(), c.Query("envType"), c.Query("manager"))
+	data, err := m.svc.PackageList(c.Request.Context(), c.Query("envType"), c.Query("manager"), c.Query("phpVersion"))
 	respond(c, data, err)
 }
 
 func (m *Module) packageVersions(c *gin.Context) {
 	data, err := m.svc.PackageVersions(c.Request.Context(),
-		c.Query("envType"), c.Query("manager"), c.Query("packageName"))
+		c.Query("envType"), c.Query("manager"), c.Query("packageName"), c.Query("phpVersion"))
 	respond(c, data, err)
 }
 
@@ -35,8 +36,25 @@ func (m *Module) packageInstall(c *gin.Context) {
 		response.Fail(c, bindError(err))
 		return
 	}
+	if req.PackageNames != nil {
+		if req.PackageName != "" {
+			respond(c, nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"packageNames", "不能同时提供 packageName 与 packageNames",
+				"Cannot provide both packageName and packageNames")))
+			return
+		}
+		if req.Version != "" {
+			respond(c, nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"version", "批量操作不支持指定版本", "Batch operations do not support a specific version")))
+			return
+		}
+		data, err := m.svc.PackageInstallBatch(c.Request.Context(), identity(c),
+			req.EnvType, req.Manager, req.PackageNames, req.PhpVersion)
+		respond(c, data, err)
+		return
+	}
 	data, err := m.svc.PackageInstall(c.Request.Context(), identity(c),
-		req.EnvType, req.Manager, req.PackageName, req.Version)
+		req.EnvType, req.Manager, req.PackageName, req.Version, req.PhpVersion)
 	respond(c, data, err)
 }
 
@@ -46,8 +64,25 @@ func (m *Module) packageUpgrade(c *gin.Context) {
 		response.Fail(c, bindError(err))
 		return
 	}
+	if req.PackageNames != nil {
+		if req.PackageName != "" {
+			respond(c, nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"packageNames", "不能同时提供 packageName 与 packageNames",
+				"Cannot provide both packageName and packageNames")))
+			return
+		}
+		if req.Version != "" {
+			respond(c, nil, errcode.ErrValidation.WithFields(errcode.Field(
+				"version", "批量操作不支持指定版本", "Batch operations do not support a specific version")))
+			return
+		}
+		data, err := m.svc.PackageUpgradeBatch(c.Request.Context(), identity(c),
+			req.EnvType, req.Manager, req.PackageNames, req.PhpVersion)
+		respond(c, data, err)
+		return
+	}
 	data, err := m.svc.PackageUpgrade(c.Request.Context(), identity(c),
-		req.EnvType, req.Manager, req.PackageName)
+		req.EnvType, req.Manager, req.PackageName, req.PhpVersion)
 	respond(c, data, err)
 }
 
@@ -58,7 +93,7 @@ func (m *Module) packageUninstall(c *gin.Context) {
 		return
 	}
 	data, err := m.svc.PackageUninstall(c.Request.Context(), identity(c),
-		req.EnvType, req.Manager, req.PackageNames)
+		req.EnvType, req.Manager, req.PackageNames, req.PhpVersion)
 	respond(c, data, err)
 }
 

@@ -80,10 +80,14 @@ type ContentData struct {
 }
 
 // SaveResultData 是 content-save / 单点写后快照（新值供前端刷新）。
+// v1.3 additive：VersionID = 本次留存写前内容的版本 id（未留存 null）；
+// VersionRecorded = 是否成功留存版本（失败不阻断保存，I-14）。
 type SaveResultData struct {
-	Path  string `json:"path"`
-	Size  int64  `json:"size"`
-	Mtime string `json:"mtime"`
+	Path            string `json:"path"`
+	Size            int64  `json:"size"`
+	Mtime           string `json:"mtime"`
+	VersionID       *int64 `json:"versionId"`
+	VersionRecorded bool   `json:"versionRecorded"`
 }
 
 // CreateData 是 POST /files/entry/create 响应。
@@ -230,4 +234,167 @@ type ConflictData struct {
 // ReasonData 是 FILE_002/FILE_013 的 data.reason 载荷。
 type ReasonData struct {
 	Reason string `json:"reason"`
+}
+
+// ---- v1.3（B3）：搜索 / 路径解析 / 版本历史 / 磁盘配额 ----
+
+// SearchData 是 GET /files/entry/search 响应（D-21）。
+type SearchData struct {
+	Path         string      `json:"path"`
+	Q            string      `json:"q"`
+	Recursive    bool        `json:"recursive"`
+	Items        []EntryItem `json:"items"`
+	Total        int         `json:"total"`
+	Truncated    bool        `json:"truncated"`
+	ScannedCount int         `json:"scannedCount"`
+	GeneratedAt  string      `json:"generatedAt"`
+}
+
+// ResolveData 是 GET /files/entry/resolve 响应（D-21）。
+type ResolveData struct {
+	RequestedPath string  `json:"requestedPath"`
+	Path          string  `json:"path"`
+	EntryType     string  `json:"entryType"`
+	Name          string  `json:"name"`
+	ParentPath    *string `json:"parentPath"`
+}
+
+// VersionItem 是 version/list 条目（D-22）。
+type VersionItem struct {
+	ID           int64  `json:"id"`
+	Size         int64  `json:"size"`
+	CreatedAt    string `json:"createdAt"`
+	OperatorName string `json:"operatorName"`
+}
+
+// VersionRetention 是版本设置与全局已用（version/list、version/setting 共用）。
+type VersionRetention struct {
+	KeepPerFile   int   `json:"keepPerFile"`
+	CapacityBytes int64 `json:"capacityBytes"`
+	UsedBytes     int64 `json:"usedBytes"`
+	VersionCount  int64 `json:"versionCount"`
+}
+
+// VersionListData 是 GET /files/version/list 响应。
+type VersionListData struct {
+	Path      string           `json:"path"`
+	Items     []VersionItem    `json:"items"`
+	Total     int              `json:"total"`
+	Retention VersionRetention `json:"retention"`
+}
+
+// VersionContentData 是 GET /files/version/content 响应。
+type VersionContentData struct {
+	ID           int64  `json:"id"`
+	Path         string `json:"path"`
+	Size         int64  `json:"size"`
+	CreatedAt    string `json:"createdAt"`
+	OperatorName string `json:"operatorName"`
+	Content      string `json:"content"`
+	Binary       bool   `json:"binary"`
+}
+
+// VersionRestoreData 是 POST /files/version/restore 响应。
+type VersionRestoreData struct {
+	Path              string `json:"path"`
+	RestoredVersionID int64  `json:"restoredVersionId"`
+	PreviousVersionID *int64 `json:"previousVersionId"`
+	Changed           bool   `json:"changed"`
+	Size              int64  `json:"size"`
+	Mtime             string `json:"mtime"`
+}
+
+// VersionSettingData 是 GET /files/version/setting 响应。
+type VersionSettingData struct {
+	KeepPerFile   int   `json:"keepPerFile"`
+	CapacityBytes int64 `json:"capacityBytes"`
+	UsedBytes     int64 `json:"usedBytes"`
+	VersionCount  int64 `json:"versionCount"`
+}
+
+// VersionSettingSaveData 是 POST /files/version/setting-save 响应。
+type VersionSettingSaveData struct {
+	KeepPerFile   int   `json:"keepPerFile"`
+	CapacityBytes int64 `json:"capacityBytes"`
+	UsedBytes     int64 `json:"usedBytes"`
+	VersionCount  int64 `json:"versionCount"`
+	PrunedCount   int   `json:"prunedCount"`
+}
+
+// QuotaItem 是配额项（quota/list 条目与 create/update 响应同形，D-24）。
+type QuotaItem struct {
+	ID              int64    `json:"id"`
+	Path            string   `json:"path"`
+	LimitBytes      int64    `json:"limitBytes"`
+	WarnPercent     int      `json:"warnPercent"`
+	Enabled         bool     `json:"enabled"`
+	Status          *string  `json:"status"`
+	UsedBytes       *int64   `json:"usedBytes"`
+	FileCount       *int64   `json:"fileCount"`
+	DirCount        *int64   `json:"dirCount"`
+	UsedPercent     *float64 `json:"usedPercent"`
+	Partial         bool     `json:"partial"`
+	LastError       *string  `json:"lastError"`
+	LastEvaluatedAt *string  `json:"lastEvaluatedAt"`
+	CreatedAt       string   `json:"createdAt"`
+	UpdatedAt       string   `json:"updatedAt"`
+}
+
+// QuotaTotals 是配额清单汇总（quota/list totals）。
+type QuotaTotals struct {
+	Count            int `json:"count"`
+	ExceededCount    int `json:"exceededCount"`
+	WarningCount     int `json:"warningCount"`
+	UnavailableCount int `json:"unavailableCount"`
+	OKCount          int `json:"okCount"`
+	PendingCount     int `json:"pendingCount"`
+}
+
+// QuotaListData 是 GET /files/quota/list 响应。
+type QuotaListData struct {
+	Items       []QuotaItem `json:"items"`
+	Totals      QuotaTotals `json:"totals"`
+	GeneratedAt string      `json:"generatedAt"`
+}
+
+// QuotaUsageData 是 GET /files/quota/usage 响应。
+type QuotaUsageData struct {
+	Path        string  `json:"path"`
+	UsedBytes   int64   `json:"usedBytes"`
+	FileCount   int64   `json:"fileCount"`
+	DirCount    int64   `json:"dirCount"`
+	Partial     bool    `json:"partial"`
+	Error       *string `json:"error"`
+	GeneratedAt string  `json:"generatedAt"`
+}
+
+// QuotaAlertItem 是告警记录条目（quota/alert-list 与 refresh alertsAdded 同形）。
+type QuotaAlertItem struct {
+	ID          int64   `json:"id"`
+	QuotaID     int64   `json:"quotaId"`
+	Path        string  `json:"path"`
+	Level       string  `json:"level"`
+	UsedBytes   int64   `json:"usedBytes"`
+	LimitBytes  int64   `json:"limitBytes"`
+	UsedPercent float64 `json:"usedPercent"`
+	CreatedAt   string  `json:"createdAt"`
+}
+
+// QuotaAlertListData 是 GET /files/quota/alert-list 响应。
+type QuotaAlertListData struct {
+	Items       []QuotaAlertItem `json:"items"`
+	Total       int              `json:"total"`
+	GeneratedAt string           `json:"generatedAt"`
+}
+
+// QuotaDeleteData 是 POST /files/quota/delete 响应。
+type QuotaDeleteData struct {
+	ID            int64 `json:"id"`
+	DeletedAlerts int64 `json:"deletedAlerts"`
+}
+
+// QuotaRefreshData 是 POST /files/quota/refresh 响应。
+type QuotaRefreshData struct {
+	Item        QuotaItem        `json:"item"`
+	AlertsAdded []QuotaAlertItem `json:"alertsAdded"`
 }

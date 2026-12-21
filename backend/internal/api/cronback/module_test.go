@@ -795,3 +795,50 @@ func TestBackupJobDetailEnableDisableChain(t *testing.T) {
 	env = doReq(t, app, "POST", "/cron/backup-job/enable", &admin, map[string]any{"jobId": 404}, true)
 	wantCode(t, env, "CB_004")
 }
+
+// TestRestoreRoutesRolesAndCSRF 备份还原六接口（v2.4）权限矩阵与错误码薄壳：
+// preview〔admin〕、execute/rollback/snapshot-delete〔admin+CSRF〕、list/detail〔两角色〕。
+func TestRestoreRoutesRolesAndCSRF(t *testing.T) {
+	app := newTestApp(t)
+	admin := initWizardAndLogin(t, app)
+	doReq(t, app, "POST", "/auth/user/create", &admin,
+		map[string]any{"username": "watcher", "password": testCred, "role": "readonly"}, true)
+	ro := loginAs(t, app, "watcher")
+
+	// 两角色可读：list → 0；detail 不存在 → CB_010；形态错误 → CB_001。
+	for _, sess := range []*session{&admin, &ro} {
+		env := doReq(t, app, "GET", "/cron/backup-restore/list", sess, nil, false)
+		wantCode(t, env, "0")
+		env = doReq(t, app, "GET", "/cron/backup-restore/detail?restoreRunId=404", sess, nil, false)
+		wantCode(t, env, "CB_010")
+		env = doReq(t, app, "GET", "/cron/backup-restore/detail?restoreRunId=abc", sess, nil, false)
+		wantCode(t, env, "CB_001")
+	}
+	// readonly：preview 与三个写接口越界 → AUTH_008。
+	env := doReq(t, app, "GET", "/cron/backup-restore/preview?runId=1", &ro, nil, false)
+	wantCode(t, env, "AUTH_008")
+	for _, p := range []string{"/cron/backup-restore/execute", "/cron/backup-restore/rollback", "/cron/backup-restore/snapshot-delete"} {
+		env := doReq(t, app, "POST", p, &ro, map[string]any{"runId": 1}, true)
+		wantCode(t, env, "AUTH_008")
+	}
+	// admin：preview 形态 / 不存在 / 预检通道未装配（service 测试装置未 SetRestoreOps）。
+	env = doReq(t, app, "GET", "/cron/backup-restore/preview?runId=0", &admin, nil, false)
+	wantCode(t, env, "CB_001")
+	env = doReq(t, app, "GET", "/cron/backup-restore/preview?runId=404", &admin, nil, false)
+	wantCode(t, env, "CB_007")
+	// admin 写接口缺 CSRF → AUTH_003；带 CSRF 后进入业务校验（不存在 → CB_007）。
+	env = doReq(t, app, "POST", "/cron/backup-restore/execute", &admin, map[string]any{"runId": 1, "confirmRunId": 1}, false)
+	wantCode(t, env, "AUTH_003")
+	for _, tc := range []struct {
+		path string
+		body map[string]any
+		want string
+	}{
+		{"/cron/backup-restore/execute", map[string]any{"runId": 404, "confirmRunId": 404}, "CB_007"},
+		{"/cron/backup-restore/rollback", map[string]any{"restoreRunId": 404, "confirmRestoreRunId": 404}, "CB_010"},
+		{"/cron/backup-restore/snapshot-delete", map[string]any{"restoreRunId": 404}, "CB_010"},
+	} {
+		env := doReq(t, app, "POST", tc.path, &admin, tc.body, true)
+		wantCode(t, env, tc.want)
+	}
+}

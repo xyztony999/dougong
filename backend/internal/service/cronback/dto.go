@@ -251,7 +251,9 @@ type BackupRunListData struct {
 }
 
 // BackupRunDetail 是 GET /cron/backup-run/detail data（running 态产物字段为
-// null；sources 来自 manifest 语义，A-C5）。
+// null；sources 来自 manifest 语义，A-C5）。v2.4 additive：Restorable（status=
+// success 且 target_type ∈ {local, s3}，I-15）与 RestoreCount（以该记录为来源的
+// 还原记录数，SQL #18）均为读时派生、零写副作用。
 type BackupRunDetail struct {
 	ID           int64                 `json:"id"`
 	JobID        int64                 `json:"jobId"`
@@ -266,6 +268,8 @@ type BackupRunDetail struct {
 	Files        []storecron.FileEntry `json:"files"`
 	ErrorMessage *string               `json:"errorMessage"`
 	Sources      []backupx.SourceSpec  `json:"sources"`
+	Restorable   bool                  `json:"restorable"`
+	RestoreCount int64                 `json:"restoreCount"`
 }
 
 // DownloadTarget 是产物下载定位（handler 开流载荷；Name=manifest 内原名 D-10）。

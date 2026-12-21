@@ -13,10 +13,12 @@ package sitemgmt
 
 import (
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/dougong/dougong/internal/adapter/acme"
 	"github.com/dougong/dougong/internal/adapter/nginxx"
+	"github.com/dougong/dougong/internal/adapter/phpfpm"
 )
 
 // 业务常量（api-site-mgmt.md §3.4 操作参数与阈值，编译期常量非配置键）。
@@ -118,6 +120,16 @@ const (
 	AuditActionCertReplaced       = "cert_replaced"          // v1.2（D-18）
 	AuditActionDnsCredCreated     = "dns_credential_created" // v2.0（D-20）
 	AuditActionDnsCredDeleted     = "dns_credential_deleted" // v2.0（D-20）
+	// v3.5（D-31）PHP-FPM pool 管理与站点 PHP 版本切换。
+	AuditActionPHPPoolCreated  = "php_pool_created"
+	AuditActionPHPPoolUpdated  = "php_pool_updated"
+	AuditActionPHPPoolDeleted  = "php_pool_deleted"
+	AuditActionSitePHPSwitched = "site_php_switched"
+	// v3.6（D-37）新增 4 码（登记 api-account-auth.md §3.4 字典 v2.11）。
+	AuditActionCertExported       = "cert_exported" // category=security
+	AuditActionSiteTLSUpdated     = "site_tls_updated"
+	AuditActionSiteOCSPUpdated    = "site_ocsp_updated"
+	AuditActionSiteConfigMigrated = "site_config_migrated"
 )
 
 // 审计对象类型（object_type 取值，api §3.4）。
@@ -125,7 +137,69 @@ const (
 	ObjectTypeSite          = "site"
 	ObjectTypeCertificate   = "certificate"
 	ObjectTypeDnsCredential = "dns_credential" // v2.0（D-20）
+	ObjectTypePHPPool       = "php_fpm_pool"   // v3.5（D-31）
 )
+
+// ---- v3.5 PHP-FPM pool 管理常量（api §3.4 业务常量表）----
+
+const (
+	// PoolListenTemplate 面板创建 pool 的 socket 路径模板。
+	PoolListenTemplate = "/run/php/php{X.Y}-fpm-{pool}.sock"
+	// PoolMarkerPrefix 面板创建 pool 文件首行标记前缀。
+	PoolMarkerPrefix = phpfpm.PoolMarkerPrefix
+	// PoolListenMode listen.mode 固定值（D-28 ③⑤）。
+	PoolListenMode = "0660"
+	// PoolBackupDirName pool 写前快照目录名（{面板数据目录}/pool.backup/）。
+	PoolBackupDirName = "pool.backup"
+	// PoolBackupKeep 每 pool 文件快照保留份数。
+	PoolBackupKeep = 20
+	// PHPFPMTestBinTemplate 配置检测二进制路径模板（/usr/sbin/php-fpm{X.Y}）。
+	PHPFPMTestBinTemplate = "/usr/sbin/php-fpm{X.Y}"
+	// PHPFPMUnitTemplate 版本化服务单元模板。
+	PHPFPMUnitTemplate = "php{X.Y}-fpm.service"
+	// PoolContentMaxBytes php-pools/detail 读取配置文件内容上限（64 KiB）。
+	PoolContentMaxBytes = 65536
+	// WarnServiceNotRunning pool 变更 / 版本切换时目标版本服务未运行的警告 kind。
+	WarnServiceNotRunning = "service_not_running"
+)
+
+// PoolNamePattern / POOL_RESERVED_NAMES / POOL_PM_MODES / POOL_PM_COUNT_RANGE /
+// POOL_SIZE_VALUE_PATTERN / FASTCGI_SOCKET_PATTERN（编译期常量）。
+var (
+	PoolNamePattern         = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	PoolReservedNames       = map[string]bool{"www": true}
+	PoolPMModes             = map[string]bool{"static": true, "dynamic": true, "ondemand": true}
+	PoolSizeValuePattern    = regexp.MustCompile(`^[0-9]+[KMG]?$`)
+	FastCGISocketPattern    = regexp.MustCompile(`^/run/php/php([0-9]+\.[0-9]+)-fpm(-([a-z0-9][a-z0-9_-]{0,31}))?\.sock$`)
+	poolPMCountMin          = 1
+	poolPMCountMax          = 10000
+	poolMaxRequestsMax      = 1000000
+	poolMaxExecutionTimeMax = 86400
+	phpVersionFmtPattern    = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
+	poolIdleTimeoutPattern  = regexp.MustCompile(`^([0-9]+)(s|m|h)?$`)
+)
+
+// PoolManagedKeys 表单管理键集（D-28 ③；编辑只替换这些键，文件内其余行
+// 原样保留）。
+var PoolManagedKeys = []string{
+	"user", "group", "pm",
+	"pm.max_children", "pm.start_servers", "pm.min_spare_servers",
+	"pm.max_spare_servers", "pm.max_requests", "pm.process_idle_timeout",
+	"listen", "listen.owner", "listen.group", "listen.mode",
+	"php_admin_value[upload_max_filesize]", "php_admin_value[post_max_size]",
+	"php_admin_value[memory_limit]", "php_admin_value[max_execution_time]",
+}
+
+// poolTemplateKeyOrder 新建 pool 文件模板键序（api-site-mgmt.md v3.5 B 节：
+// marker → [name] → user/group → listen 组 → pm 组 → 限额组；缺键补入同序）。
+var poolTemplateKeyOrder = []string{
+	"user", "group",
+	"listen", "listen.owner", "listen.group", "listen.mode",
+	"pm", "pm.max_children", "pm.start_servers", "pm.min_spare_servers",
+	"pm.max_spare_servers", "pm.max_requests", "pm.process_idle_timeout",
+	"php_admin_value[upload_max_filesize]", "php_admin_value[post_max_size]",
+	"php_admin_value[memory_limit]", "php_admin_value[max_execution_time]",
+}
 
 // defaultHostHeader 反代 Host 头默认值（模板内置默认，api 1.3 D-03）。
 const defaultHostHeader = "$host"
@@ -151,6 +225,113 @@ const hstsHeaderName = "Strict-Transport-Security"
 
 // securityHeadersAlways 预设固定携带的 always 参数（错误响应同样携带）。
 const securityHeadersAlways = "always"
+
+// ---- v3.6（B3）安全响应头逐项自定义 / TLS / OCSP / Web 服务器 / 导出 / 迁移常量 ----
+
+const (
+	// SecurityHeaderValueMax 安全响应头取值最大长度（D-33）。
+	SecurityHeaderValueMax = 256
+	// TLSProtocolTLS12 / TLSProtocolTLS13 tls_protocol 枚举取值（D-34）。
+	TLSProtocolTLS12 = "tls12"
+	TLSProtocolTLS13 = "tls13"
+	// TLSCipherDefault / Modern / Intermediate / Custom tls_cipher_preset 枚举（D-34）。
+	TLSCipherDefault      = "default"
+	TLSCipherModern       = "modern"
+	TLSCipherIntermediate = "intermediate"
+	TLSCipherCustom       = "custom"
+	// OCSPResolverValid 补写 resolver 指令的 valid 参数（D-34）。
+	OCSPResolverValid = "300s"
+	// OCSPResolvConf 默认 DNS 解析配置路径（D-34；测试可经 Options 注入）。
+	OCSPResolvConf = "/etc/resolv.conf"
+	// OCSPMinCertChain 开启 OCSP 装订要求的最少证书链张数（D-34）。
+	OCSPMinCertChain = 2
+	// CERTMaterialSizeLimit 证书导出材料单文件读取上限 1MiB（D-32）。
+	CERTMaterialSizeLimit = 1 << 20
+	// WebServerNginx / Apache / Caddy web_server 枚举取值（D-35）。
+	WebServerNginx  = "nginx"
+	WebServerApache = "apache"
+	WebServerCaddy  = "caddy"
+)
+
+// SecurityHeaderNames 四项安全响应头规范顺序（D-33）。
+var SecurityHeaderNames = []string{
+	"Strict-Transport-Security",
+	"X-Content-Type-Options",
+	"X-Frame-Options",
+	"Referrer-Policy",
+}
+
+// securityHeaderValues 其余三项头的值白名单（D-33）。
+var securityHeaderValues = map[string]map[string]bool{
+	"X-Content-Type-Options": {"nosniff": true},
+	"X-Frame-Options":        {"DENY": true, "SAMEORIGIN": true},
+	"Referrer-Policy": {
+		"no-referrer": true, "no-referrer-when-downgrade": true, "origin": true,
+		"origin-when-cross-origin": true, "same-origin": true, "strict-origin": true,
+		"strict-origin-when-cross-origin": true, "unsafe-url": true,
+	},
+}
+
+// hstsValuePattern HSTS 取值白名单（D-33）。
+var hstsValuePattern = regexp.MustCompile(`^max-age=[0-9]+(\s*;\s*includeSubDomains)?(\s*;\s*preload)?$`)
+
+// TLSProtocolTokens tls_protocol 值 → nginx ssl_protocols 记号映射（固定序）。
+var TLSProtocolTokens = map[string]string{
+	TLSProtocolTLS12: "TLSv1.2",
+	TLSProtocolTLS13: "TLSv1.3",
+}
+
+// TLSCipherPresets 内置套件字符串（D-34）。
+var TLSCipherPresets = map[string]string{
+	TLSCipherModern:       "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305",
+	TLSCipherIntermediate: "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384",
+}
+
+// TLSCipherStringPattern 自定义套件字符串白名单（D-34）。
+var TLSCipherStringPattern = regexp.MustCompile(`^[A-Za-z0-9:_\-!+.,= ]{1,512}$`)
+
+// WebServerTypes 后端取值域与探测输出固定顺序（D-35）。
+var WebServerTypes = []string{WebServerNginx, WebServerApache, WebServerCaddy}
+
+// webServerCapabilityKeys 能力矩阵键集（D-35）。
+var webServerCapabilityKeys = []string{
+	"create", "static", "reverse_proxy", "php_fpm", "enable_disable",
+	"proxy_update", "cert_deploy", "delete", "source_edit", "basic_edit",
+	"log_tail", "security_headers", "tls", "ocsp", "migrate", "reload",
+}
+
+// externalWSFullCapabilities Apache/Caddy 能力矩阵（D-35：仅首批范围 true）。
+var externalWSFullCapabilities = map[string]bool{
+	"create": true, "static": true, "reverse_proxy": true, "php_fpm": false,
+	"enable_disable": true, "proxy_update": true, "cert_deploy": true,
+	"delete": true, "source_edit": false, "basic_edit": false, "log_tail": false,
+	"security_headers": false, "tls": false, "ocsp": false, "migrate": false,
+	"reload": true,
+}
+
+// WebServerCapabilities 返回指定后端的能力矩阵（固定键集全量填充）。
+func WebServerCapabilities(ws string) map[string]bool {
+	out := make(map[string]bool, len(webServerCapabilityKeys))
+	for _, k := range webServerCapabilityKeys {
+		if ws == WebServerNginx {
+			out[k] = true
+		} else {
+			out[k] = externalWSFullCapabilities[k]
+		}
+	}
+	return out
+}
+
+// 外部后端文件布局常量（D-35；发行版差异为实现期核对项）。
+const (
+	ApacheSiteFilePrefix  = NewSiteFilePrefix // dougong-
+	ApacheSiteFileSuffix  = ".conf"
+	CaddySiteFileSuffix   = ".caddy"
+	apacheDebianFragDir   = "sites-enabled"
+	apacheRHELFragDir     = "conf.d"
+	caddyFragmentDir      = "conf.d"
+	externalSiteMarkerFmt = SiteMarkerPrefix + " type=%s webServer=%s listen=%s"
+)
 
 // AcmeChallengeDir 面板证书验证目录（/var/www/dougong-acme；acme.DefaultWebrootDir
 // 单一事实源——webroot 缺省与 PANEL_OWNED_DIRS 同源）。

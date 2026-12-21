@@ -167,6 +167,19 @@ func (r *CertRepo) ClearDeployPrevRef(ctx context.Context, id int64, siteID stri
 	return wrapErr("cert clear deploy ref", err)
 }
 
+// ReplaceDeployPrevRefs 整表覆盖某证书的部署前引用快照 map（v3.6 D-36
+// site/migrate-config 重映射 siteId 键用；空 map 写 NULL）。
+func (r *CertRepo) ReplaceDeployPrevRefs(ctx context.Context, id int64, refs map[string]DeployRef) error {
+	b, err := marshalRefs(refs)
+	if err != nil {
+		return err
+	}
+	_, err = r.x.ExecContext(ctx,
+		`UPDATE certificate SET deploy_prev_refs = ?, updated_at = ? WHERE id = ?`,
+		b, formatTime(time.Now().UTC()), id)
+	return wrapErr("cert replace deploy refs", err)
+}
+
 // Delete 删除行（SQL #6；I-02 引用守卫在 service 层完成后调用）。
 func (r *CertRepo) Delete(ctx context.Context, id int64) error {
 	_, err := r.x.ExecContext(ctx, `DELETE FROM certificate WHERE id = ?`, id)

@@ -29,7 +29,7 @@ import (
 
 // Module 是业务模块路由注册契约：Prefix 为挂载路径段（如 "/auth"），
 // Register 在该前缀的路由组上注册子路由与模块级中间件
-// （推荐链序：InitGuard → AuthRequired → CsrfGuard(POST) → RoleRequired）。
+// （推荐链序：InitGuard → AuthRequired → CsrfGuard(POST) → RequirePerm）。
 type Module interface {
 	Prefix() string
 	Register(rg *gin.RouterGroup)

@@ -80,7 +80,7 @@ func (s *Service) assessRemove(ctx context.Context, siteID string, allowExcluded
 		if e.File != entry.File || grpIDs[e.SiteID] || isNonSiteConf(e.File) {
 			continue
 		}
-		a.otherSites = append(a.otherSites, SiteRef{SiteID: e.SiteID, ServerNames: nonEmpty(e.Block.ServerNames)})
+		a.otherSites = append(a.otherSites, SiteRef{SiteID: e.SiteID, ServerNames: nonEmpty(e.Block.ServerNames), WebServer: webServerOf(e)})
 	}
 	// 根目录：聚合组内首个非空 root（去空白）。
 	for _, g := range grp {
@@ -353,8 +353,17 @@ func isUnderPath(child, parent string) bool {
 // （SITE_003）；reload 失败=配置已删除不回滚、根目录不处理（SITE_004 带
 // data，rootTrashed=false）；移入回收站失败=站点删除成立 + warnings。
 func (s *Service) DeleteSite(ctx context.Context, actor *authsvc.Identity, req SiteDeleteRequest) (*SiteDeleteData, error) {
-	if err := s.requireNginx(); err != nil { // (0) I-12
-		return nil, err
+	// v3.6：外部后端（Apache/Caddy）删除不经 nginx 可用性前置；nginx 维持
+	// 既有 (0) I-12 顺序语义。
+	if peek, perr := s.resolveSite(ctx, req.SiteID); perr != nil {
+		if err := s.requireNginx(); err != nil {
+			return nil, err
+		}
+		return nil, perr
+	} else if webServerOf(peek) == WebServerNginx {
+		if err := s.requireNginx(); err != nil { // (0) I-12
+			return nil, err
+		}
 	}
 	a, err := s.assessRemove(ctx, req.SiteID, false) // I-08 寻址（含在管视图过滤）
 	if err != nil {
@@ -399,6 +408,43 @@ func (s *Service) DeleteSite(ctx context.Context, actor *authsvc.Identity, req S
 		ReleasedCerts:   a.deployed,
 		RootTrashed:     false,
 		Warnings:        warnings,
+	}
+	if webServerOf(a.entry) != WebServerNginx {
+		// v3.6 D-35 ⑨：Apache/Caddy 面板创建站点经适配器删除（备份 → 删除 →
+		// 校验失败恢复 → 重启）。
+		bak, out, reloaded, reloadErr2, derr := s.webServers.byType(webServerOf(a.entry)).deleteSite(ctx, a.entry)
+		if derr != nil {
+			return nil, derr
+		}
+		data.BackupFile = bak
+		s.clearGroupDeployRefs(ctx, a.deployed, blockIDs, &warnings)
+		data.Warnings = warnings
+		if reloadErr2 != nil {
+			data.Warnings = append(data.Warnings, WarningItem{Kind: WarnRootTrashSkipped,
+				Message: i18n.T(ctx,
+					"重启失败，网站根目录未移入回收站；手动重启成功后可在文件管理处理该目录",
+					"Restart failed; the site root was not moved to trash; handle the directory in File Manager after a successful manual restart")})
+			data.Output = out
+			data.Reloaded = false
+			s.auditAction(ctx, actor, AuditActionSiteDeleted, ObjectTypeSite, a.entry.SiteID,
+				s.siteDeletedDetail(a, req.TrashRoot, false, nil, nil, "failed", data.ReleasedCerts, data.Warnings), true)
+			return data, reloadErr2
+		}
+		data.Reloaded = reloaded
+		if trashRoot {
+			s.trashSiteRoot(ctx, actor, a, data)
+		}
+		var trashID *int64
+		var trashPath *string
+		if data.TrashID != nil {
+			trashID = data.TrashID
+		}
+		if data.TrashOriginalPath != nil {
+			trashPath = data.TrashOriginalPath
+		}
+		s.auditAction(ctx, actor, AuditActionSiteDeleted, ObjectTypeSite, a.entry.SiteID,
+			s.siteDeletedDetail(a, req.TrashRoot, data.RootTrashed, trashID, trashPath, reloadState(data), data.ReleasedCerts, data.Warnings), true)
+		return data, nil
 	}
 	// (1) removePipeline（删除形态；SITE_013/SITE_003〔已自动恢复〕/SITE_012）。
 	backupFile, err := s.removePipeline(ctx, a.entry.File)
@@ -540,6 +586,9 @@ func (s *Service) siteDeletedDetail(a *removalAssess, trashRoot, rootTrashed boo
 	}
 	if len(warnings) > 0 {
 		d["warnings"] = warnings
+	}
+	if ws := webServerOf(a.entry); ws != WebServerNginx {
+		d["webServer"] = ws
 	}
 	return d
 }

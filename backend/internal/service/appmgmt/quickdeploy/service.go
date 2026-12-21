@@ -15,7 +15,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -46,12 +48,24 @@ type ChangeAudit interface {
 	Record(ctx context.Context, e audit.Entry) error
 }
 
-// AppStore 是 quick_deploy_app 仓储契约（*storequick.Store 实现）。
+// AppStore 是 quick_deploy_app / deploy_template / deploy_app_task /
+// deploy_app_backup 仓储契约（*storequick.Store 实现）。
 type AppStore interface {
 	Create(ctx context.Context, a storequick.App) (int64, error)
 	GetByProject(ctx context.Context, project string) (storequick.App, error)
 	List(ctx context.Context) ([]storequick.App, error)
 	DeleteByProject(ctx context.Context, project string) error
+	UpdateImage(ctx context.Context, project, image string) error
+	UpdateConfig(ctx context.Context, project string, u storequick.AppConfigUpdate) error
+	ListProjectsByTemplate(ctx context.Context, templateID string) ([]string, error)
+	CreateTemplate(ctx context.Context, t storequick.Template) (int64, error)
+	UpdateTemplate(ctx context.Context, t storequick.Template) error
+	DeleteTemplate(ctx context.Context, slug string) error
+	GetTemplateBySlug(ctx context.Context, slug string) (storequick.Template, error)
+	ListTemplates(ctx context.Context) ([]storequick.Template, error)
+	BeginTx(ctx context.Context) (*storequick.Tx, error)
+	DeployTask() *storequick.DeployTaskRepo
+	DeployBackup() *storequick.DeployBackupRepo
 }
 
 // QuickDeploy 一键部署应用目录。
@@ -64,6 +78,9 @@ type QuickDeploy struct {
 	panelDataDir string
 	clock        func() time.Time
 	rand         io.Reader
+	wg           sync.WaitGroup
+	taskPins     sync.Map // taskID → backupPin
+	syncTasks    bool     // 测试注入：异步任务同步执行
 }
 
 // Option 是 QuickDeploy 构造选项。
@@ -91,6 +108,14 @@ func WithRandomReader(r io.Reader) Option {
 		}
 	}
 }
+
+// WithSyncTasks 让升级/备份任务同步执行（测试用；生产保持异步 goroutine）。
+func WithSyncTasks() Option {
+	return func(q *QuickDeploy) { q.syncTasks = true }
+}
+
+// WaitTasks 等待全部后台任务结束（main 优雅退出 / 测试用）。
+func (q *QuickDeploy) WaitTasks() { q.wg.Wait() }
 
 // NewQuickDeploy 构造实例。compose/db/site/store/audit 均可为 nil（对应能力
 // 缺失时按错误码如实拒绝）；生产由 main 装配注入。
@@ -147,33 +172,72 @@ func (q *QuickDeploy) List(ctx context.Context) (*AppListData, error) {
 			byProject[facts[i].Project] = &facts[i]
 		}
 	}
+	// v1.8：在途任务归组（runningTaskId）与模板当前镜像（离线比对）。
+	inFlight := map[string]int64{}
+	if q.store != nil {
+		if tasks, terr := q.store.DeployTask().ListInFlight(ctx); terr == nil {
+			for _, t := range tasks {
+				inFlight[t.Project] = t.ID
+			}
+		}
+	}
 	for _, rec := range recs {
-		out.Items = append(out.Items, q.buildItem(rec, byProject[rec.Project], factsErr, now))
+		meta := itemMeta{
+			templateName:  q.templateNameFor(ctx, rec.TemplateID),
+			templateImage: q.templateImageFor(ctx, rec.TemplateID),
+		}
+		if id, ok := inFlight[rec.Project]; ok {
+			v := id
+			meta.runningTaskID = &v
+		}
+		out.Items = append(out.Items, q.buildItem(rec, byProject[rec.Project], factsErr, now, meta))
 	}
 	return out, nil
+}
+
+// itemMeta 是组装条目时的模板/任务附加信息（v1.8）。
+type itemMeta struct {
+	templateName  string
+	templateImage string
+	runningTaskID *int64
 }
 
 // buildItem 组装已部署应用条目并推导状态：
 // daemon 不可用 → unavailable；无项目/目录/编排缺失 → missing；全 running →
 // running；部分 running → partial；无 running（exited/created/paused 等）→ stopped。
 func (q *QuickDeploy) buildItem(rec storequick.App, fact *dockerx.ComposeProjectFact,
-	factsErr error, now time.Time) DeployedAppItem {
+	factsErr error, now time.Time, meta itemMeta) DeployedAppItem {
+	if meta.templateName == "" {
+		meta.templateName = templateName(rec.TemplateID)
+	}
 	item := DeployedAppItem{
-		Project:      rec.Project,
-		TemplateID:   rec.TemplateID,
-		TemplateName: templateName(rec.TemplateID),
-		Directory:    rec.Directory,
-		HostPort:     rec.HostPort,
-		Domain:       rec.Domain,
-		HTTPS:        rec.HTTPS,
-		SiteID:       rec.SiteID,
-		DBInstanceID: rec.DBInstanceID,
-		DBName:       rec.DBName,
-		DBUser:       rec.DBUser,
-		Status:       StatusUnavailable,
-		AccessURL:    accessURL(rec.Domain, rec.HTTPS),
-		CreatedBy:    rec.CreatedBy,
-		CreatedAt:    formatTS(rec.CreatedAt),
+		Project:          rec.Project,
+		TemplateID:       rec.TemplateID,
+		TemplateName:     meta.templateName,
+		Directory:        rec.Directory,
+		HostPort:         rec.HostPort,
+		Domain:           rec.Domain,
+		HTTPS:            rec.HTTPS,
+		SiteID:           rec.SiteID,
+		DBInstanceID:     rec.DBInstanceID,
+		DBName:           rec.DBName,
+		DBUser:           rec.DBUser,
+		Status:           StatusUnavailable,
+		AccessURL:        accessURL(rec.Domain, rec.HTTPS),
+		CreatedBy:        rec.CreatedBy,
+		CreatedAt:        formatTS(rec.CreatedAt),
+		Image:            rec.Image,
+		TemplateImage:    meta.templateImage,
+		UpgradeAvailable: meta.templateImage != "" && meta.templateImage != rec.Image,
+		RunningTaskID:    meta.runningTaskID,
+	}
+	if rec.MemoryLimitMB > 0 {
+		v := rec.MemoryLimitMB
+		item.MemoryLimitMb = &v
+	}
+	if rec.CPULimit != "" {
+		v := rec.CPULimit
+		item.CPULimit = &v
 	}
 	if factsErr != nil {
 		return item
@@ -298,9 +362,15 @@ func (q *QuickDeploy) lookup(ctx context.Context, project string) (storequick.Ap
 	return rec, nil
 }
 
-// recordAudit 写审计（detail 不含任何密码；失败附 error 码）。
+// recordAudit 写审计（quick_deploy_app 对象；detail 不含任何密码）。
 func (q *QuickDeploy) recordAudit(ctx context.Context, actor *authsvc.Identity,
 	action, project string, detail map[string]any, result, symbol string) {
+	q.recordAuditObj(ctx, actor, action, auditObjectType, project, detail, result, symbol)
+}
+
+// recordAuditObj 按指定对象类型写审计（模板对象 / 应用对象共用；detail 不含密码）。
+func (q *QuickDeploy) recordAuditObj(ctx context.Context, actor *authsvc.Identity,
+	action, objectType, objectID string, detail map[string]any, result, symbol string) {
 	if q.audit == nil || actor == nil {
 		return
 	}
@@ -320,12 +390,54 @@ func (q *QuickDeploy) recordAudit(ctx context.Context, actor *authsvc.Identity,
 		ActorName:  actor.Username,
 		Category:   audit.CategoryChange,
 		Action:     action,
-		ObjectType: auditObjectType,
-		ObjectID:   project,
+		ObjectType: objectType,
+		ObjectID:   objectID,
 		Detail:     detail,
 		Result:     result,
 		Source:     audit.SourceWeb,
 	})
+}
+
+// buildAuditEntry 构造审计条目（供事务内同写；与 recordAuditObj 同口径）。
+func buildAuditEntry(actor *authsvc.Identity, action, objectType, objectID string,
+	detail map[string]any, result string) audit.Entry {
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	e := audit.Entry{
+		Category: audit.CategoryChange, Action: action,
+		ObjectType: objectType, ObjectID: objectID,
+		Detail: detail, Result: result, Source: audit.SourceWeb,
+	}
+	if actor != nil {
+		if actor.UserID != 0 {
+			id := actor.UserID
+			e.ActorID = &id
+		}
+		e.ActorName = actor.Username
+	}
+	return e
+}
+
+// inFlightTask 查询该应用的在做升级/备份任务（无则 nil）。
+func (q *QuickDeploy) inFlightTask(ctx context.Context, project string) (*storequick.DeployTask, error) {
+	if q.store == nil {
+		return nil, nil
+	}
+	return q.store.DeployTask().InFlightByProject(ctx, project)
+}
+
+// ensureNoInFlight 在途任务互斥（QD_016 data={taskId, action}）。
+func (q *QuickDeploy) ensureNoInFlight(ctx context.Context, project string) *errcode.Error {
+	t, err := q.inFlightTask(ctx, project)
+	if err != nil {
+		return nil
+	}
+	if t != nil {
+		return errcode.ErrQuickDeployAppTaskInFlight.WithData(map[string]any{
+			"taskId": t.ID, "action": t.Action})
+	}
+	return nil
 }
 
 // symbolOf 提取错误码符号；非 errcode 错误归 INTERNAL（仅用于审计 detail）。
@@ -466,4 +578,18 @@ func validateDomain(domain string) bool {
 // logWarn 记录回滚等非主因失败（slog.Warn，不改变返回的主错误）。
 func logWarn(ctx context.Context, msg string, args ...any) {
 	slog.WarnContext(ctx, "quickdeploy: "+msg, args...)
+}
+
+// replacePlaceholders 替换自定义模板白名单占位符（{{KEY}} 形态）。
+func replacePlaceholders(content string, vals map[string]string) string {
+	for k, v := range vals {
+		content = strings.ReplaceAll(content, "{{"+k+"}}", v)
+	}
+	return content
+}
+
+// formatCPULimit 统一 CPU 上限字符串形态（最多两位小数、无多余零）。
+func formatCPULimit(v float64) string {
+	s := strconv.FormatFloat(v, 'f', -1, 64)
+	return s
 }

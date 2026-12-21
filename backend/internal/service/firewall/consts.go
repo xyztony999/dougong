@@ -41,6 +41,31 @@ const (
 	AuditActionZoneDefaultChanged   = "firewall_zone_default_changed"
 	AuditActionZoneInterfaceChanged = "firewall_zone_interface_changed"
 	ObjectTypeZone                  = "firewall_zone"
+
+	// v1.2 审计动作码（api-firewall.md v1.2 §D：+12 码）。
+	AuditActionForwardRuleCreated = "firewall_forward_rule_created"
+	AuditActionForwardRuleDeleted = "firewall_forward_rule_deleted"
+	ObjectTypeForwardRule         = "firewall_forward_rule"
+
+	AuditActionMasqueradeEnabled  = "firewall_masquerade_enabled"
+	AuditActionMasqueradeDisabled = "firewall_masquerade_disabled"
+	ObjectTypeMasqueradeState     = "firewall_masquerade_state"
+
+	AuditActionIcmpRuleCreated = "firewall_icmp_rule_created"
+	AuditActionIcmpRuleDeleted = "firewall_icmp_rule_deleted"
+	ObjectTypeIcmpRule         = "firewall_icmp_rule"
+
+	AuditActionOutboundRuleCreated = "firewall_outbound_rule_created"
+	AuditActionOutboundRuleDeleted = "firewall_outbound_rule_deleted"
+	ObjectTypeOutboundRule         = "firewall_outbound_rule"
+
+	AuditActionGeoRuleCreated = "firewall_geo_rule_created"
+	AuditActionGeoRuleDeleted = "firewall_geo_rule_deleted"
+	ObjectTypeGeoRule         = "firewall_geo_rule"
+
+	AuditActionAppRuleCreated = "firewall_app_rule_created"
+	AuditActionAppRuleDeleted = "firewall_app_rule_deleted"
+	ObjectTypeAppRule         = "firewall_app_rule"
 )
 
 // DangerHint FW_005 data.hint 固定文案（两段式确认引导，I-05/D-06；v1.1 三
@@ -59,6 +84,35 @@ const (
 	DangerHintClientSourceEn        = "This list rule applies to all ports, and its address range covers the address you are currently using to access the panel; once confirmed it may lock you out of the panel; if you are sure, resubmit with confirmDanger=true"
 	DangerHintClientSourceUnknownEn = "Unable to determine your current access address; this list rule may lock you out of the panel; if you are sure, resubmit with confirmDanger=true"
 	DangerHintZoneSwitchEn          = "The target zone may not allow the panel port, and switching may cut off access to the panel; if you are sure, resubmit with confirmDanger=true"
+
+	// v1.2 FW_016 高风险动作二次确认提示（D-21）。
+	HighRiskHintForwardAdd   = "端口转发会改变主机入站流量的去向，属于高风险操作；如确认继续，请重新提交并携带 confirmDanger=true"
+	HighRiskHintForwardDel   = "删除端口转发规则会改变主机入站流量去向，属于高风险操作；如确认继续，请重新提交并携带 confirmDanger=true"
+	HighRiskHintMasqEnable   = "开启地址伪装会使主机成为路由/NAT 网关，属于高风险操作；如确认继续，请重新提交并携带 confirmDanger=true"
+	HighRiskHintMasqDisable  = "关闭地址伪装会影响现有 NAT 转发，属于高风险操作；如确认继续，请重新提交并携带 confirmDanger=true"
+	HighRiskHintGeoAdd       = "按国家/地区封禁会丢弃来自该地区的全部流量，可能影响正常访问；如确认继续，请重新提交并携带 confirmDanger=true"
+	HighRiskHintGeoDel       = "删除国家/地区封禁会放行该地区的全部流量，属于高风险操作；如确认继续，请重新提交并携带 confirmDanger=true"
+	HighRiskHintForwardAddEn = "Port forwarding changes where inbound traffic is routed and is a high-risk operation; if you are sure, resubmit with confirmDanger=true"
+	HighRiskHintForwardDelEn = "Deleting a port-forwarding rule changes inbound traffic routing and is a high-risk operation; if you are sure, resubmit with confirmDanger=true"
+	HighRiskHintMasqEn       = "Changing IP masquerading changes whether the host acts as a NAT gateway and is a high-risk operation; if you are sure, resubmit with confirmDanger=true"
+	HighRiskHintMasqDisEn    = "Disabling IP masquerading affects existing NAT forwarding and is a high-risk operation; if you are sure, resubmit with confirmDanger=true"
+	HighRiskHintGeoAddEn     = "Banning a country/region drops all traffic from that region and may affect legitimate access; if you are sure, resubmit with confirmDanger=true"
+	HighRiskHintGeoDelEn     = "Removing a country/region ban allows all traffic from that region and is a high-risk operation; if you are sure, resubmit with confirmDanger=true"
+
+	// DangerHintGeo 地区封禁来源维度警示（D-26）。
+	DangerHintGeo   = "封禁该国家/地区会丢弃来自其地址段的全部流量，且可能覆盖你当前访问面板所用的地址；如确认继续，请重新提交并携带 confirmDanger=true"
+	DangerHintGeoEn = "Banning this country/region drops all traffic from its address ranges and may cover the address you are currently using to access the panel; if you are sure, resubmit with confirmDanger=true"
+)
+
+// FW_016 data.action 取值域（D-21）。
+const (
+	RiskActionForwardAdd    = "forward_add"
+	RiskActionForwardDelete = "forward_delete"
+	RiskActionMasqueradeOn  = "masquerade_enable"
+	RiskActionMasqueradeOff = "masquerade_disable"
+	RiskActionGeoAdd        = "geo_add"
+	RiskActionGeoDelete     = "geo_delete"
+	HighRiskFlag            = "high_risk"
 )
 
 // FW_005 data.hit 涉险维度标识（D-16）。
@@ -71,11 +125,18 @@ const (
 // v1.1 业务常量（api-firewall.md v1.1 §3.4：capabilities / listType / family /
 // 区域名与网卡名形态；非枚举池条目）。
 const (
-	// capabilities 取值（backend/status 响应 capabilities 字段，服务端权威能力面 D-19）。
-	CapPortRule    = "port_rule"
-	CapAddressRule = "address_rule"
-	CapServiceRule = "service_rule"
-	CapZone        = "zone"
+	// capabilities 取值（backend/status 响应 capabilities 字段，服务端权威能力面 D-19；
+	// v1.2 扩六项 D-27）。
+	CapPortRule     = "port_rule"
+	CapAddressRule  = "address_rule"
+	CapServiceRule  = "service_rule"
+	CapZone         = "zone"
+	CapForwardPort  = "forward_port"
+	CapMasquerade   = "masquerade"
+	CapIcmpBlock    = "icmp_block"
+	CapGeoBlock     = "geo_block"
+	CapOutboundRule = "outbound_rule"
+	CapAppRule      = "app_rule"
 
 	// 名单类型 listType（由 action 派生的展示值）。
 	ListTypeWhitelist = "whitelist"
@@ -129,9 +190,10 @@ func SupportedActions(backendType string) []string {
 func Capabilities(backendType string) []string {
 	switch backendType {
 	case firewallx.BackendFirewalld:
-		return []string{CapPortRule, CapAddressRule, CapServiceRule, CapZone}
+		return []string{CapPortRule, CapAddressRule, CapServiceRule, CapZone,
+			CapForwardPort, CapMasquerade, CapIcmpBlock, CapGeoBlock, CapOutboundRule}
 	case firewallx.BackendUFW:
-		return []string{CapPortRule, CapAddressRule}
+		return []string{CapPortRule, CapAddressRule, CapAppRule, CapOutboundRule}
 	default:
 		return []string{}
 	}

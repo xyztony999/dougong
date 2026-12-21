@@ -79,6 +79,12 @@ func (s *Service) runTask(taskID int64) {
 		return
 	}
 	ring.append(fmt.Sprintf("[channel] %s", ch.Family))
+	// v1.11：PHP 版本级任务（target_version 非空）走版本化执行链（sury 代配 /
+	// php{X.Y}-fpm 单包安装 / 卸载三重守卫复查 + 逐包显式移除）。
+	if task.TargetVersion != nil && *task.TargetVersion != "" {
+		s.runPhpVersionTask(ctx, task, ch, ring, finish)
+		return
+	}
 	// D-06 v1.1 次序：代配先于索引刷新（新写入源须参与本次 update/makecache）；
 	// 仅变更安装类动作（卸载不需要网络与第三方源）。
 	if task.Action != storeenv.ActionUninstall && entry.VendorRepo[ch.Family] {
@@ -242,6 +248,9 @@ func (s *Service) finishTask(ctx context.Context, taskID int64, status string, t
 		result = audit.ResultFailure
 	}
 	detail := map[string]any{"action": task.Action, "status": status}
+	if task.TargetVersion != nil && *task.TargetVersion != "" {
+		detail["targetVersion"] = *task.TargetVersion
+	}
 	for k, v := range extra {
 		detail[k] = v
 	}

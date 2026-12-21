@@ -78,9 +78,19 @@ func (h *Handler) TailLog(c *gin.Context) {
 	response.OK(c, data)
 }
 
-// ListPhpPools GET /sites/php-pools/list（admin）。
+// ListPhpPools GET /sites/php-pools/list（v3.5：两角色可看；query phpVersion?）。
 func (h *Handler) ListPhpPools(c *gin.Context) {
-	data, err := h.svc.ListPhpPools(c.Request.Context())
+	data, err := h.svc.ListPhpPools(c.Request.Context(), c.Query("phpVersion"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, data)
+}
+
+// PoolDetail GET /sites/php-pools/detail（v3.5；两角色；query phpVersion?, pool）。
+func (h *Handler) PoolDetail(c *gin.Context) {
+	data, err := h.svc.PoolDetail(c.Request.Context(), c.Query("phpVersion"), c.Query("pool"))
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -340,6 +350,52 @@ func (h *Handler) CertDelete(c *gin.Context) {
 		return
 	}
 	data, err := h.svc.CertDelete(c.Request.Context(), identity(c), req.CertID)
+	h.respond(c, data, err)
+}
+
+// ---- v3.5（D-28/D-29）：PHP-FPM pool 管理与站点 PHP 版本切换 ----
+
+// PoolCreate POST /sites/php-pools/create（admin+CSRF）。
+func (h *Handler) PoolCreate(c *gin.Context) {
+	var req sitesvc.PoolWriteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.PoolCreate(c.Request.Context(), identity(c), req)
+	h.respond(c, data, err)
+}
+
+// PoolUpdate POST /sites/php-pools/update（admin+CSRF）。
+func (h *Handler) PoolUpdate(c *gin.Context) {
+	var req sitesvc.PoolWriteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.PoolUpdate(c.Request.Context(), identity(c), req)
+	h.respond(c, data, err)
+}
+
+// PoolDelete POST /sites/php-pools/delete（admin+CSRF）。
+func (h *Handler) PoolDelete(c *gin.Context) {
+	var req sitesvc.PoolRefRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.PoolDelete(c.Request.Context(), identity(c), req.PHPVersion, req.Pool)
+	h.respond(c, data, err)
+}
+
+// PHPSwitch POST /sites/site/php-switch（admin+CSRF）。
+func (h *Handler) PHPSwitch(c *gin.Context) {
+	var req sitesvc.PoolRefRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError(err))
+		return
+	}
+	data, err := h.svc.SitePHPSwitch(c.Request.Context(), identity(c), req)
 	h.respond(c, data, err)
 }
 

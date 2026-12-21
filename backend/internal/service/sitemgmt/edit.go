@@ -238,6 +238,13 @@ func (s *Service) UpdateSite(ctx context.Context, actor *authsvc.Identity, req U
 		// listen 声明整体原样写回（"443 ssl" 是多参数形态而非单参数值，不加引号）
 		listenLines = append(listenLines, renderDirective("listen", l))
 	}
+	entry, err := s.resolveSite(ctx, req.SiteID)
+	if err != nil {
+		return nil, err
+	}
+	if webServerOf(entry) != WebServerNginx {
+		return nil, s.capabilityUnsupported(webServerOf(entry), "basic_edit")
+	}
 	if err := s.requireNginx(); err != nil { // I-12 写前置
 		return nil, err
 	}
@@ -348,6 +355,26 @@ func (s *Service) UpdateProxy(ctx context.Context, actor *authsvc.Identity, req 
 	if e := validateUpstream(req.Upstream); e != nil {
 		return nil, e
 	}
+	hostHeader := req.HostHeader
+	if hostHeader == "" {
+		hostHeader = defaultHostHeader
+	}
+	websock := true
+	if req.Websocket != nil {
+		websock = *req.Websocket
+	}
+	proxy := ProxyDTO{Upstream: req.Upstream, HostHeader: hostHeader, Websocket: websock}
+	entry, err := s.resolveSite(ctx, req.SiteID)
+	if err != nil {
+		return nil, err
+	}
+	if webServerOf(entry) != WebServerNginx {
+		if err := s.webServers.byType(webServerOf(entry)).updateProxy(ctx, entry, proxy); err != nil {
+			return nil, err
+		}
+		s.auditAction(ctx, actor, AuditActionProxyUpdated, ObjectTypeSite, req.SiteID, nil, true)
+		return &UpdateProxyData{SiteID: req.SiteID, Proxy: proxy}, nil
+	}
 	if err := s.requireNginx(); err != nil {
 		return nil, err
 	}
@@ -362,14 +389,6 @@ func (s *Service) UpdateProxy(ctx context.Context, actor *authsvc.Identity, req 
 				"Site has no reverse proxy configuration (proxy)"),
 		})
 	}
-	hostHeader := req.HostHeader
-	if hostHeader == "" {
-		hostHeader = defaultHostHeader
-	}
-	websock := true
-	if req.Websocket != nil {
-		websock = *req.Websocket
-	}
 	if err := applyProxyParams(tgt.tree, loc, req.Upstream, hostHeader, websock); err != nil {
 		return nil, fmt.Errorf("site-mgmt: edit proxy params: %w", err)
 	}
@@ -378,7 +397,7 @@ func (s *Service) UpdateProxy(ctx context.Context, actor *authsvc.Identity, req 
 	}
 	return &UpdateProxyData{
 		SiteID: req.SiteID,
-		Proxy:  ProxyDTO{Upstream: req.Upstream, HostHeader: hostHeader, Websocket: websock},
+		Proxy:  proxy,
 	}, nil
 }
 
@@ -449,17 +468,34 @@ func (s *Service) DisableSite(ctx context.Context, actor *authsvc.Identity, site
 // toggleSite 启停编排：目标态已达成 → 幂等成功零写回；否则 span 注释/还原
 // → WritePipeline → reload → 审计。
 func (s *Service) toggleSite(ctx context.Context, actor *authsvc.Identity, siteID string, enable bool) (*ToggleData, error) {
-	if err := s.requireNginx(); err != nil {
-		return nil, err
-	}
 	entry, err := s.resolveSite(ctx, siteID)
 	if err != nil {
+		if entry == nil {
+			// 兼容既有顺序：nginx 不可用且站点寻址失败时仍按 SITE_012 前置语义。
+			if wsErr := s.requireNginx(); wsErr != nil {
+				return nil, wsErr
+			}
+		}
 		return nil, err
 	}
 	targetState := SiteDisabled
 	action := AuditActionSiteDisabled
 	if enable {
 		targetState, action = SiteEnabled, AuditActionSiteEnabled
+	}
+	if webServerOf(entry) != WebServerNginx {
+		if entry.Enabled() == targetState {
+			return &ToggleData{SiteID: siteID, Enabled: targetState}, nil
+		}
+		if terr := s.webServers.byType(webServerOf(entry)).toggleSite(ctx, entry, enable); terr != nil {
+			s.auditAction(ctx, actor, action, ObjectTypeSite, siteID, nil, false)
+			return nil, terr
+		}
+		s.auditAction(ctx, actor, action, ObjectTypeSite, siteID, nil, true)
+		return &ToggleData{SiteID: siteID, Enabled: targetState}, nil
+	}
+	if err := s.requireNginx(); err != nil {
+		return nil, err
 	}
 	if entry.Enabled() == targetState { // 幂等（I-06 实况即真）
 		return &ToggleData{SiteID: siteID, Enabled: targetState}, nil

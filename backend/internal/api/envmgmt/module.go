@@ -37,7 +37,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 
 	readBoth := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermEnvView))
 	readBoth.GET("/env/list", m.list)
 	readBoth.GET("/env/profile", m.profile)
 	readBoth.GET("/env/config-file", m.configFileGet)
@@ -45,7 +45,7 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	readBoth.GET("/env/upgrade-check", m.upgradeCheck)
 
 	write := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermEnvManage))
 	write.POST("/env/install", m.install)
 	write.POST("/env/uninstall", m.uninstall)
 	write.POST("/env/major-upgrade", m.majorUpgrade)
@@ -70,11 +70,27 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	write.POST("/package/install", m.packageInstall)
 	write.POST("/package/upgrade", m.packageUpgrade)
 	write.POST("/package/uninstall", m.packageUninstall)
+
+	// v1.11 PHP 多版本并存（D-33~D-35）：版本清单两角色可看；安装/卸载 admin+CSRF。
+	readBoth.GET("/php/versions", m.phpVersions)
+	write.POST("/php/install", m.phpInstall)
+	write.POST("/php/uninstall", m.phpUninstall)
+
+	// v1.12 包管理增强与配置历史（D-37~D-40）：更新检测/依赖树/配置历史两角色
+	// 可看；包清单导出仅 admin（下载类，readonly → AUTH_008）。
+	readBoth.GET("/package/upgrade-check", m.packageUpgradeCheck)
+	readBoth.GET("/package/tree", m.packageTree)
+	readBoth.GET("/config-history/list", m.configHistoryList)
+	readBoth.GET("/config-history/content", m.configHistoryContent)
+	adminRead := rg.Group("", middleware.AuthRequired(m.auth),
+		middleware.RequirePerm(authsvc.PermEnvManage))
+	adminRead.GET("/package/export", m.packageExport)
 }
 
 type envRequest struct {
-	EnvType string `json:"envType"`
-	Version string `json:"version"`
+	EnvType    string `json:"envType"`
+	Version    string `json:"version"`
+	PhpVersion string `json:"phpVersion"`
 }
 
 func (m *Module) list(c *gin.Context) {
@@ -134,7 +150,7 @@ func (m *Module) serviceOp(op string) gin.HandlerFunc {
 			response.Fail(c, bindError(err))
 			return
 		}
-		data, err := m.svc.ServiceOp(c.Request.Context(), identity(c), req.EnvType, op)
+		data, err := m.svc.ServiceOp(c.Request.Context(), identity(c), req.EnvType, op, req.PhpVersion)
 		respond(c, data, err)
 	}
 }
@@ -160,12 +176,12 @@ func (m *Module) taskDetail(c *gin.Context) {
 }
 
 func (m *Module) profile(c *gin.Context) {
-	data, err := m.svc.EnvProfile(c.Request.Context(), c.Query("envType"))
+	data, err := m.svc.EnvProfile(c.Request.Context(), c.Query("envType"), c.Query("phpVersion"))
 	respond(c, data, err)
 }
 
 func (m *Module) configFileGet(c *gin.Context) {
-	data, err := m.svc.ConfigFileGet(c.Request.Context(), c.Query("envType"), c.Query("fileId"))
+	data, err := m.svc.ConfigFileGet(c.Request.Context(), c.Query("envType"), c.Query("fileId"), c.Query("phpVersion"))
 	respond(c, data, err)
 }
 
@@ -180,9 +196,10 @@ func (m *Module) upgradeCheck(c *gin.Context) {
 }
 
 type configFileSaveRequest struct {
-	EnvType string `json:"envType"`
-	FileID  string `json:"fileId"`
-	Content string `json:"content"`
+	EnvType    string `json:"envType"`
+	FileID     string `json:"fileId"`
+	Content    string `json:"content"`
+	PhpVersion string `json:"phpVersion"`
 }
 
 func (m *Module) configFileSave(c *gin.Context) {
@@ -198,13 +215,14 @@ func (m *Module) configFileSave(c *gin.Context) {
 		response.Fail(c, bindError(err))
 		return
 	}
-	data, err := m.svc.ConfigFileSave(c.Request.Context(), identity(c), req.EnvType, req.FileID, req.Content)
+	data, err := m.svc.ConfigFileSave(c.Request.Context(), identity(c), req.EnvType, req.FileID, req.Content, req.PhpVersion)
 	respond(c, data, err)
 }
 
 type settingsSaveRequest struct {
-	EnvType string            `json:"envType"`
-	Values  map[string]string `json:"values"`
+	EnvType    string            `json:"envType"`
+	Values     map[string]string `json:"values"`
+	PhpVersion string            `json:"phpVersion"`
 }
 
 func (m *Module) settingsSave(c *gin.Context) {
@@ -220,7 +238,7 @@ func (m *Module) settingsSave(c *gin.Context) {
 		response.Fail(c, bindError(err))
 		return
 	}
-	data, err := m.svc.SettingsSave(c.Request.Context(), identity(c), req.EnvType, req.Values)
+	data, err := m.svc.SettingsSave(c.Request.Context(), identity(c), req.EnvType, req.Values, req.PhpVersion)
 	respond(c, data, err)
 }
 

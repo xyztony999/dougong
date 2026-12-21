@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
@@ -130,8 +131,8 @@ func referencedSites(entries []SiteEntry, row storesitemgmt.Certificate) []SiteR
 	var out []SiteRef
 	for i := range entries {
 		e := &entries[i]
-		if e.Block.SSLCert == refPath {
-			out = append(out, SiteRef{SiteID: e.SiteID, ServerNames: nonEmpty(e.Block.ServerNames)})
+		if e.Block.SSLCert != "" && filepath.Clean(e.Block.SSLCert) == filepath.Clean(refPath) {
+			out = append(out, SiteRef{SiteID: e.SiteID, ServerNames: nonEmpty(e.Block.ServerNames), WebServer: webServerOf(e)})
 		}
 	}
 	if out == nil {

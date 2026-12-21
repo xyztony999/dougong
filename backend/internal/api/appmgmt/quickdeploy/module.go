@@ -1,6 +1,7 @@
-// Package quickdeploy 是一键部署应用目录的 HTTP 入口（api-app-mgmt.md v1.7）：
-// 路由收在既有 /app 前缀下的 /deploy 子资源（/app/deploy/*，全部三段式）。
-// 3 个 GET 两角色可看；5 个 POST 仅管理员（+ CSRF）。
+// Package quickdeploy 是一键部署应用目录的 HTTP 入口（api-app-mgmt.md
+// v1.7/v1.8）：路由收在既有 /app 前缀下的 /deploy 子资源（/app/deploy/*，全部
+// 三段式）。v1.8 新增 11 个动作（模板管理 / 配置修改 / 升级 / 备份 / 备份下载
+// 与删除 / 任务台账与详情）。
 package quickdeploy
 
 import (
@@ -23,7 +24,8 @@ const (
 	maxLogTail     = 2000
 )
 
-// Module 是一键部署路由（清单/已部署清单/日志两角色可看；部署/启停/移除仅管理员）。
+// Module 是一键部署路由（清单/已部署清单/日志/备份/任务两角色可看；备份下载
+// 仅管理员；全部写动作仅管理员 + CSRF）。
 type Module struct {
 	auth  *authsvc.Service
 	quick *qsvc.QuickDeploy
@@ -37,26 +39,43 @@ func NewModule(auth *authsvc.Service, quick *qsvc.QuickDeploy) *Module {
 // Prefix 挂载前缀 /app（与 api/appmgmt 模块共存；deploy 子资源路径三段式）。
 func (m *Module) Prefix() string { return "/app" }
 
-// Register 注册 /app/deploy 8 接口（权限矩阵：3 GET 两角色 + 5 POST admin+CSRF）。
+// Register 注册 /app/deploy 19 接口（权限矩阵：5 GET 两角色 + 1 GET 仅管理员
+// 〔backup-download〕+ 13 POST admin+CSRF）。
 func (m *Module) Register(rg *gin.RouterGroup) {
 	rg.Use(middleware.InitGuard(m.auth))
 	read := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.RequireRole(authsvc.RoleAdmin, authsvc.RoleReadonly))
+		middleware.RequirePerm(authsvc.PermAppView))
 	read.GET("/deploy/templates", m.templates)
 	read.GET("/deploy/apps", m.apps)
 	read.GET("/deploy/logs", m.logs)
+	read.GET("/deploy/backups", m.backups)
+	read.GET("/deploy/task-list", m.taskList)
+	read.GET("/deploy/task-detail", m.taskDetail)
+
+	// 备份下载仅管理员（归档内编排含库密码，D-31）。
+	adminRead := rg.Group("", middleware.AuthRequired(m.auth),
+		middleware.RequirePerm(authsvc.PermAppManage))
+	adminRead.GET("/deploy/backup-download", m.backupDownload)
 
 	write := rg.Group("", middleware.AuthRequired(m.auth),
-		middleware.CsrfGuard(), middleware.RequireRole(authsvc.RoleAdmin))
+		middleware.CsrfGuard(), middleware.RequirePerm(authsvc.PermAppManage))
 	write.POST("/deploy/create", m.create)
 	write.POST("/deploy/start", m.action("start"))
 	write.POST("/deploy/stop", m.action("stop"))
 	write.POST("/deploy/restart", m.action("restart"))
 	write.POST("/deploy/remove", m.remove)
+	write.POST("/deploy/template-create", m.templateCreate)
+	write.POST("/deploy/template-update", m.templateUpdate)
+	write.POST("/deploy/template-delete", m.templateDelete)
+	write.POST("/deploy/update", m.update)
+	write.POST("/deploy/upgrade", m.upgrade)
+	write.POST("/deploy/backup", m.backup)
+	write.POST("/deploy/backup-delete", m.backupDelete)
 }
 
 func (m *Module) templates(c *gin.Context) {
-	response.OK(c, m.quick.Templates())
+	data, err := m.quick.Templates(c.Request.Context(), strings.TrimSpace(c.Query("category")))
+	respond(c, data, err)
 }
 
 func (m *Module) apps(c *gin.Context) {
@@ -129,6 +148,153 @@ func (m *Module) remove(c *gin.Context) {
 	}
 	data, err := m.quick.Remove(c.Request.Context(), identity(c), req)
 	respond(c, data, err)
+}
+
+// ---- v1.8 模板管理 / 配置修改 / 升级 / 备份 / 任务 ----
+
+func (m *Module) templateCreate(c *gin.Context) {
+	var req qsvc.TemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.TemplateCreate(c.Request.Context(), identity(c), req)
+	respond(c, data, err)
+}
+
+func (m *Module) templateUpdate(c *gin.Context) {
+	var req qsvc.TemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.TemplateUpdate(c.Request.Context(), identity(c), req)
+	respond(c, data, err)
+}
+
+func (m *Module) templateDelete(c *gin.Context) {
+	var req qsvc.TemplateDeleteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.TemplateDelete(c.Request.Context(), identity(c), req.Slug)
+	respond(c, data, err)
+}
+
+func (m *Module) update(c *gin.Context) {
+	var req qsvc.UpdateAppRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.Update(c.Request.Context(), identity(c), req)
+	respond(c, data, err)
+}
+
+func (m *Module) upgrade(c *gin.Context) {
+	var req qsvc.ActionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.Upgrade(c.Request.Context(), identity(c), req.Project)
+	respond(c, data, err)
+}
+
+func (m *Module) backup(c *gin.Context) {
+	var req qsvc.BackupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.Backup(c.Request.Context(), identity(c), req)
+	respond(c, data, err)
+}
+
+func (m *Module) backups(c *gin.Context) {
+	data, err := m.quick.Backups(c.Request.Context(), strings.TrimSpace(c.Query("project")))
+	respond(c, data, err)
+}
+
+func (m *Module) backupDownload(c *gin.Context) {
+	backupID, perr := queryInt64(c, "backupId")
+	if perr != nil {
+		response.Fail(c, perr)
+		return
+	}
+	path, fileName, err := m.quick.BackupDownload(c.Request.Context(), backupID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	c.Header("Content-Type", "application/gzip")
+	c.FileAttachment(path, fileName)
+}
+
+func (m *Module) backupDelete(c *gin.Context) {
+	var req qsvc.BackupDeleteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, bindError())
+		return
+	}
+	data, err := m.quick.BackupDelete(c.Request.Context(), identity(c), req.BackupID)
+	respond(c, data, err)
+}
+
+func (m *Module) taskList(c *gin.Context) {
+	page, perr := queryOptionalInt(c, "page")
+	if perr != nil {
+		response.Fail(c, perr)
+		return
+	}
+	pageSize, perr := queryOptionalInt(c, "pageSize")
+	if perr != nil {
+		response.Fail(c, perr)
+		return
+	}
+	data, err := m.quick.TaskList(c.Request.Context(),
+		strings.TrimSpace(c.Query("project")),
+		strings.TrimSpace(c.Query("action")),
+		strings.TrimSpace(c.Query("status")),
+		page, pageSize)
+	respond(c, data, err)
+}
+
+func (m *Module) taskDetail(c *gin.Context) {
+	taskID, perr := queryInt64(c, "taskId")
+	if perr != nil {
+		response.Fail(c, perr)
+		return
+	}
+	data, err := m.quick.TaskDetail(c.Request.Context(), taskID)
+	respond(c, data, err)
+}
+
+func queryInt64(c *gin.Context, key string) (int64, *errcode.Error) {
+	raw := strings.TrimSpace(c.Query(key))
+	if raw == "" {
+		return 0, errcode.ErrValidation.WithFields(errcode.Field(key, key+" 必填", key+" is required"))
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || v <= 0 {
+		return 0, errcode.ErrValidation.WithFields(errcode.Field(key, key+" 须为正整数",
+			key+" must be a positive integer"))
+	}
+	return v, nil
+}
+
+func queryOptionalInt(c *gin.Context, key string) (int, *errcode.Error) {
+	raw := strings.TrimSpace(c.Query(key))
+	if raw == "" {
+		return 0, nil
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return 0, errcode.ErrValidation.WithFields(errcode.Field(key, key+" 须为正整数",
+			key+" must be a positive integer"))
+	}
+	return v, nil
 }
 
 func identity(c *gin.Context) *authsvc.Identity {

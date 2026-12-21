@@ -27,6 +27,15 @@ func (s *Store) Scope() *ScopeRepo { return &ScopeRepo{x: s.db} }
 // TrashCleanup 返回回收站自动清理单行配置仓储。
 func (s *Store) TrashCleanup() *TrashCleanupRepo { return &TrashCleanupRepo{x: s.db} }
 
+// Version 返回 file_version 版本记录仓储（v1.3 迁移 044）。
+func (s *Store) Version() *FileVersionRepo { return &FileVersionRepo{x: s.db} }
+
+// VersionSetting 返回 file_version_setting 单行配置仓储（v1.3）。
+func (s *Store) VersionSetting() *FileVersionSettingRepo { return &FileVersionSettingRepo{x: s.db} }
+
+// Quota 返回 dir_quota / dir_quota_alert 仓储（v1.3 迁移 045）。
+func (s *Store) Quota() *DirQuotaRepo { return &DirQuotaRepo{x: s.db} }
+
 // Audit 返回 audit_log 仓储（跨模块复用，store/auth 实现）。
 func (s *Store) Audit() *storeauth.AuditRepo { return storeauth.NewAuditRepo(s.db) }
 
@@ -69,6 +78,17 @@ func (t *TxStore) Scope() *ScopeRepo { return &ScopeRepo{x: t.tx} }
 
 // TrashCleanup 返回事务内回收站自动清理仓储。
 func (t *TxStore) TrashCleanup() *TrashCleanupRepo { return &TrashCleanupRepo{x: t.tx} }
+
+// Version 返回事务内 file_version 仓储。
+func (t *TxStore) Version() *FileVersionRepo { return &FileVersionRepo{x: t.tx} }
+
+// VersionSetting 返回事务内 file_version_setting 仓储。
+func (t *TxStore) VersionSetting() *FileVersionSettingRepo {
+	return &FileVersionSettingRepo{x: t.tx}
+}
+
+// Quota 返回事务内 dir_quota / dir_quota_alert 仓储。
+func (t *TxStore) Quota() *DirQuotaRepo { return &DirQuotaRepo{x: t.tx} }
 
 // Audit 返回事务内 audit_log 仓储。
 func (t *TxStore) Audit() *storeauth.AuditRepo { return storeauth.NewAuditRepo(t.tx) }
