@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.8 |
-| 状态 | 稳定（v1.8 增量 ⚠️A23 口径已于 2026-12-09 经 Gate 1 用户逐项拍板；含用户裁决增补） |
-| 最后更新 | 2026-12-09（v1.8 v0.7.1 环境包管理增量轮（数据源升 api v1.9 D-27~D-30 / prd v1.9 FR-14 ⚠️A23）：环境设置页新增第五页签「包与扩展」（php_fpm/python/node 三类已装环境；4.2.10）——包清单（node 多管理器二级页签）、安装弹窗（包名输入+白名单校验）、升级/卸载（单包气泡确认；卸载多选批量 NModal；面板依赖包加重警示不硬阻断）、页签内任务横幅+5s 轮询、任务 Drawer 增「包任务」类型切换；Action 16→22（+envPackageList/Install/Upgrade/Uninstall/TaskList/TaskDetail）；字典 +package_manager（7 Key）；4.2.2 入口链路 10→15（+安装包/升级包/卸载单包/卸载所选/重启 PHP-FPM 使扩展生效）；**用户裁决增补（2026-12-09，不升版本）：Action 22→23（+envPackageVersions）；安装弹窗增「查看可用版本」与版本下拉（指定版本可选）；已装包行增「其他版本」；未检出的 bun/pnpm 增「安装」入口（经 npm 代装）；非 Linux 不渲染页签（profile.packageSupported）；卸载警示按 packages[].warning 是否为空分流（在用判定在服务端）；入口链路 15→17**；**代码对齐订正（不升版本，2026-12-10；Gate 2 用户确认）：manager 二级页签改 segment 型、代装「安装」入口仅在 npm 可用时出现、任务结果呈现（失败常驻 / php_fpm 成功常驻生效提示 / 其余只弹提示）、「其他版本」打开即查版本、环境任务在途时包写入口一并禁用、「刷新」同时恢复在途跟踪**。v1.7 用户裁决落实——对 v0.6.0 已发布环境设置页的设计补全〔代码阶段落〕：①保存后生效结果必须提示——`apply.outcome=failed` 时不弹成功，页签内常驻警示条 +「重启服务」入口（新增 4.2.9）；②常用配置输入框与开关对 readonly 置为 disabled、「保存配置」只提交改动过的项；③配置文件超过读取上限（1 MB）不可查看/编辑/保存；④四类中断类操作二次确认登记为补齐（v0.6.0 实况停止/重启/升级到最新为直接执行）） |
+| 版本 | v1.11 |
+| 状态 | 稳定（v1.10 增量 ⚠️A25 原为设计默认、待用户复核〔v0.8.1 B4〕——用户 2026-12-21 已确认（ADR-042，原条目文字保留）；v1.9 增量 ⚠️A24 为用户 2026-12-21 已确认——ADR-038；v1.8 增量 ⚠️A23 口径已于 2026-12-09 经 Gate 1 用户逐项拍板；含用户裁决增补） |
+| 最后更新 | 2026-12-21（**v1.11 B5 文档同步**：补登 v0.8.0 已发布能力——env_type 十值 +postgresql（卡片十条目）；Action 31→33（+envMajorUpgrade / envUninstallPurge）；4.2.1 头部「卸载并删除数据」入口 + 4.2.8a 卸载并删除数据强确认；4.2.7 版本页签「跨大版本升级」区块 + 4.2.7a 跨大版本升级弹窗；数据源 api v1.13）；2026-12-21（**Gate 1 订正，不升版本，B5 文档同步**：W-04 当前态「其余六环境 / 其余八环境 / env_type 九值」改七环境 / 九环境 / 十值（4.2.3 / 4.2.11 / 第 6 节 / 第 7 节）；W-05 4.2.2 入口链路删重复 2 行（共 27 行），第 8 节检查 11 改「v1.11 起 27 行（+跨大版本升级 / 卸载并删除数据）」；9 节变更记录 +Gate 1 订正行）；2026-12-21（**Gate 1 订正，不升版本**：W-08 第 8 节检查 1 改 31/31、检查 2 改 package_manager 六值、检查 5 错误码改 ENV_001~019、检查 11 入口数按 v1.10 起 25 行、4.2.2 入口主表并入 v1.10 六入口；W-05 pecl ENV_016 build_tools_missing 文案对齐（不创建任务）；设计默认确认——用户 2026-12-21 已确认（ADR-042，原条目文字保留）；9 节变更记录 +Gate 1 订正行）；2026-12-21（v1.10 v0.8.1 B4 环境管理增强增量轮（数据源升 api v1.12 / prd v1.11 FR-14 扩充·FR-16；⚠️A25 设计默认待用户复核）：①**Action 26→31**（+envPackageUpgradeCheck / envPackageTree / envPackageExport / envConfigHistoryList / envConfigHistoryContent，S7 31/31）；②「包与扩展」页签（4.2.10）扩充——「检查更新」（用户主动）、批量安装/批量升级（多选升级所选）、pecl 二级通道、依赖树弹窗、导出清单（CSV）；③「配置文件」页签新增「历史版本」抽屉（4.2.6 增补；保存后快照回看，无恢复导出）；④字典 package_manager 五→六值（+pecl）；错误处理 +ENV_016~019；⑤第 8 节 +第 16 项）；2026-12-21（**Gate 1 订正，不升版本**：W-07 4.2.3 页签总览表补「PHP 版本（v1.9）」行（六页签，与 4.2.11 / 第 6 节一致））；2026-12-21（v1.9 v0.8.1 B2 PHP 多版本并存增量轮（数据源升 api v1.11 / prd v1.10 FR-15 ⚠️A24 / FL v1.8；ADR-038 设计默认待复核→用户 2026-12-21 已确认）：php_fpm 环境设置页新增第六页签「PHP 版本」（4.2.11）——版本清单（面板轨道 ∪ 发行版自带 ∪ 实况检出的轨道外版本）、并存安装 / 升级、卸载强确认与守卫提示（ENV_015 in_use / usage_unknown / last_installed）、默认版本与在用标记；多版本（已装 ≥2）时「常用配置」「配置文件」「包与扩展」页签顶部与头部服务操作呈现版本切换器（phpVersion 寻址，缺省默认版本）；**Action 23→26**（+envPhpVersions / envPhpInstall / envPhpUninstall，S7 26/26）；字典零新增；4.2.2 入口链路 17→19（+安装 PHP 版本 / 卸载 PHP 版本）；第 1 节错误处理 +ENV_014 / ENV_015 / AUTH_012 field=phpVersion；第 8 节 +第 15 项）；2026-12-09（v1.8 v0.7.1 环境包管理增量轮（数据源升 api v1.9 D-27~D-30 / prd v1.9 FR-14 ⚠️A23）：环境设置页新增第五页签「包与扩展」（php_fpm/python/node 三类已装环境；4.2.10）——包清单（node 多管理器二级页签）、安装弹窗（包名输入+白名单校验）、升级/卸载（单包气泡确认；卸载多选批量 NModal；面板依赖包加重警示不硬阻断）、页签内任务横幅+5s 轮询、任务 Drawer 增「包任务」类型切换；Action 16→22（+envPackageList/Install/Upgrade/Uninstall/TaskList/TaskDetail）；字典 +package_manager（7 Key）；4.2.2 入口链路 10→15（+安装包/升级包/卸载单包/卸载所选/重启 PHP-FPM 使扩展生效）；**用户裁决增补（2026-12-09，不升版本）：Action 22→23（+envPackageVersions）；安装弹窗增「查看可用版本」与版本下拉（指定版本可选）；已装包行增「其他版本」；未检出的 bun/pnpm 增「安装」入口（经 npm 代装）；非 Linux 不渲染页签（profile.packageSupported）；卸载警示按 packages[].warning 是否为空分流（在用判定在服务端）；入口链路 15→17**；**代码对齐订正（不升版本，2026-12-10；Gate 2 用户确认）：manager 二级页签改 segment 型、代装「安装」入口仅在 npm 可用时出现、任务结果呈现（失败常驻 / php_fpm 成功常驻生效提示 / 其余只弹提示）、「其他版本」打开即查版本、环境任务在途时包写入口一并禁用、「刷新」同时恢复在途跟踪**。v1.7 用户裁决落实——对 v0.6.0 已发布环境设置页的设计补全〔代码阶段落〕：①保存后生效结果必须提示——`apply.outcome=failed` 时不弹成功，页签内常驻警示条 +「重启服务」入口（新增 4.2.9）；②常用配置输入框与开关对 readonly 置为 disabled、「保存配置」只提交改动过的项；③配置文件超过读取上限（1 MB）不可查看/编辑/保存；④四类中断类操作二次确认登记为补齐（v0.6.0 实况停止/重启/升级到最新为直接执行）） |
 | 用户类型 | admin |
-| 唯一数据源 | 02-detailed/api/api-env-mgmt.md v1.9（含 2026-12-09 用户裁决增补 D-31/D-32） |
+| 唯一数据源 | 02-detailed/api/api-env-mgmt.md v1.13（含 D-33~D-41 与 2026-12-09 用户裁决增补 D-31/D-32） |
 | 组件体系 | Vue 3 + Naive UI（NGrid/NCard/NTag/NButton/NModal/NPopconfirm/NDrawer/NAlert/NSwitch/NSpin/NTabs/NTabPane/NInput/NSelect/NEmpty/NResult）；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-env-mgmt.md D-01~D-30）+ ⚠️A1~A23 + FL v1.7 + PRD FR-01~14 推导；其中 v0.6.0 补登部分按前端实况核对（views/env-mgmt/index.vue、detail.vue〔四页签实况〕、components/EnvTaskDrawer.vue），与栈规则不一致处按规则写目标态并标注；v1.7 部分为对 v0.6.0 已发布行为的设计补全（用户裁决 2026-11-30）；**v1.8 部分为 v0.7.1 包管理增量新设计（d0-clarification-v071-env-packages-2026-12-09.md v1.2 Q1~Q11 用户裁决，2026-12-09 拍板），代码阶段落** |
 
@@ -16,10 +16,10 @@
 |----|-----|---------|
 | 模块编码 | env-mgmt（域前缀 /env） | api 3.1 |
 | 业务类型 | master_data 子形态 + 工具动作混合（env_install_task：四态任务状态机；环境条目：实况投影；配置文件/版本/新版本结论：只读投影） | 分册 2.1 判据；api 1.4 功能类型判定 |
-| 页面类型 | env-list = **hybrid**（环境卡片网格 + 任务详情 Drawer 组合）；**env-detail = hybrid**（v0.6.0 起：头部操作区 + 四页签〔服务 / 常用配置 / 配置文件 / 版本〕） | 分册 2.2；设置页为多独立区块组合 |
+| 页面类型 | env-list = **hybrid**（环境卡片网格 + 任务详情 Drawer 组合）；**env-detail = hybrid**（v0.6.0 起：头部操作区 + 页签组〔服务 / 常用配置 / 配置文件 / 版本 / 包与扩展（v1.8）/ **PHP 版本（v1.9，仅 php_fpm）**〕） | 分册 2.2；设置页为多独立区块组合 |
 | UI 框架 | Naive UI | 栈版本表 |
-| 状态管理 | Pinia：envStore（环境投影缓存/generatedAt/通道状态/刷新、任务列表/当前任务详情、**v1.6：新版本结论表 upgradeMap**）；设置页局部状态留在页面组件（profile/页签/配置文件内容/常用项表单/版本列表；**v1.8：包页签局部状态——当前 manager/包清单/多选集/在途包任务与轮询句柄；用户裁决增补：安装弹窗的可用版本列表与所选版本**） | 栈版本表 |
-| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）；ENV_001→安装/升级/切换按钮禁用 + 通道不可用横幅（列表不报错，channel.available=false 呈现）、ENV_003→「该环境已有任务进行中」+ 查看任务引导（data.taskId）、ENV_004→「环境未安装」提示并刷新、ENV_005→任务不存在提示刷新、ENV_006→「服务操作失败」弹框 + 原因（data.reason）；**v1.6 补登：ENV_007→提示原因（data.reason，如「配置文件不存在」「未知配置文件」「该环境没有可调的常用项」）、ENV_008→提示原因（「取值不合法：X」「配置未能保存」——校验失败时文件已自动还原）、AUTH_012→字段级提示（「未知配置项」「版本号不合法」）**；**v1.7：ENV_007 另含「文件大小超过读取上限 1 MB，无法在面板中打开」（data.sizeBytes / data.limitBytes）——「配置文件」页签内警示条呈现、编辑与保存禁用（4.2.6）；AUTH_012 另含 content 超上限（「内容超过 1 MB 上限，无法保存」）；ENV_008 另含多文件写回失败（服务端已整体还原，文案说明「保存失败，已恢复为保存前的内容」）；保存成功后的生效失败不走错误码——按 `apply.outcome=failed` 渲染警示条（4.2.9）**；**v1.8（包与扩展页签，4.2.10）：ENV_003 → 「该环境已有任务进行中」按 data.taskScope 区分文案（env=「环境任务」/package=「包操作任务」）+ 查看任务引导；ENV_009 → 页签内 NAlert warning「包管理器不可用」+ data.reason（如「未检测到 bun」「该环境不提供包与扩展管理」），安装/升级/卸载入口禁用；ENV_010 → 清单加载失败 NResult error + data.reason +「重试」；ENV_011 → 「该包管理器已有任务进行中」+ 查看任务引导；ENV_012 → 「包未安装」提示并刷新清单；AUTH_012 field=packageName → 输入框下方字段级提示（「包名不合法」+ 该管理器的命名规则说明）；卸载时基础包名被服务端拒绝 → 提示「这是 PHP 运行时基础包，如需移除 PHP 请使用环境卸载」（清单内不出现基础包，正常界面不可达——API 直调兜底）**；**用户裁决增补：ENV_013 → 安装弹窗版本选择区内 NAlert warning「查不到可用版本」+ data.reason +「重试」（不影响不指定版本直接安装）；AUTH_012 field=version → 弹窗内字段级提示「版本号不合法」**；upgrade-check 失败静默（不显示标记，不打扰列表） | api 3.4 错误码表 + D-21~D-30 |
+| 状态管理 | Pinia：envStore（环境投影缓存/generatedAt/通道状态/刷新、任务列表/当前任务详情、**v1.6：新版本结论表 upgradeMap**）；设置页局部状态留在页面组件（profile/页签/配置文件内容/常用项表单/版本列表；**v1.8：包页签局部状态——当前 manager/包清单/多选集/在途包任务与轮询句柄；用户裁决增补：安装弹窗的可用版本列表与所选版本**；**v1.9：PHP 版本页签局部状态——版本清单与在途任务；版本切换器所选 phpVersion 为设置页级局部状态（「常用配置」「配置文件」「包与扩展」与头部服务操作共享，缺省=默认版本，切换页签不重置）**） | 栈版本表 |
+| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）；ENV_001→安装/升级/切换按钮禁用 + 通道不可用横幅（列表不报错，channel.available=false 呈现）、ENV_003→「该环境已有任务进行中」+ 查看任务引导（data.taskId）、ENV_004→「环境未安装」提示并刷新、ENV_005→任务不存在提示刷新、ENV_006→「服务操作失败」弹框 + 原因（data.reason）；**v1.6 补登：ENV_007→提示原因（data.reason，如「配置文件不存在」「未知配置文件」「该环境没有可调的常用项」）、ENV_008→提示原因（「取值不合法：X」「配置未能保存」——校验失败时文件已自动还原）、AUTH_012→字段级提示（「未知配置项」「版本号不合法」）**；**v1.7：ENV_007 另含「文件大小超过读取上限 1 MB，无法在面板中打开」（data.sizeBytes / data.limitBytes）——「配置文件」页签内警示条呈现、编辑与保存禁用（4.2.6）；AUTH_012 另含 content 超上限（「内容超过 1 MB 上限，无法保存」）；ENV_008 另含多文件写回失败（服务端已整体还原，文案说明「保存失败，已恢复为保存前的内容」）；保存成功后的生效失败不走错误码——按 `apply.outcome=failed` 渲染警示条（4.2.9）**；**v1.8（包与扩展页签，4.2.10）：ENV_003 → 「该环境已有任务进行中」按 data.taskScope 区分文案（env=「环境任务」/package=「包操作任务」）+ 查看任务引导；ENV_009 → 页签内 NAlert warning「包管理器不可用」+ data.reason（如「未检测到 bun」「该环境不提供包与扩展管理」），安装/升级/卸载入口禁用；ENV_010 → 清单加载失败 NResult error + data.reason +「重试」；ENV_011 → 「该包管理器已有任务进行中」+ 查看任务引导；ENV_012 → 「包未安装」提示并刷新清单；AUTH_012 field=packageName → 输入框下方字段级提示（「包名不合法」+ 该管理器的命名规则说明）；卸载时基础包名被服务端拒绝 → 提示「这是 PHP 运行时基础包，如需移除 PHP 请使用环境卸载」（清单内不出现基础包，正常界面不可达——API 直调兜底）**；**用户裁决增补：ENV_013 → 安装弹窗版本选择区内 NAlert warning「查不到可用版本」+ data.reason +「重试」（不影响不指定版本直接安装）；AUTH_012 field=version → 弹窗内字段级提示「版本号不合法」**；**v1.9（PHP 版本页签，4.2.11）：ENV_014 → 页签内 NAlert warning 按 data.reason 分文案（unsupported_distro=「该系统暂不支持多版本 PHP」+ 引导使用发行版自带 PHP-FPM / unsupported_version=「该版本不在面板支持范围」/ out_of_track=「该版本非面板轨道，不支持安装或升级」）；ENV_015 → 卸载强确认弹层内 NAlert error 按 data.reason 分流（in_use=列出 data.sites 站点名 +「到网站管理切换这些站点的 PHP 版本」链接 / usage_unknown=「暂时无法确认该版本是否仍被站点使用，请稍后重试或到网站管理确认」/ last_installed=「至少保留一个 PHP 版本；如需移除 PHP-FPM 请使用环境卸载」），弹层不关闭、不创建任务；AUTH_012 field=phpVersion → 字段级提示（正常界面不可达——版本切换器只列已装版本）；ENV_003 → 同 v1.8（data.taskScope）**；upgrade-check 失败静默（不显示标记，不打扰列表） | api 3.4 错误码表 + D-21~D-36 |
 
 **7 项交互确认**（headless 推导，逐项落点）：① 模块元信息见本节；② 查询条件见 4.3（任务列表 envType/status 筛选——环境全景与设置页均无筛选参数，诚实不虚构）；③ 表格列见 4.3；④ operList 见 4.1（卡片操作区）与 4.2（设置页头部操作区）；⑤ 表单分组见 4.2 常用配置页签（行式表单）与配置文件页签（全文编辑）；⑥ 详情 Card 见 4.2 设置页各页签与 4.3 任务 Drawer；⑦ 页面类型覆盖：env-list=hybrid、env-detail=hybrid。
 
@@ -36,6 +36,8 @@
 | envUpgradeCheck | GET | /env/env/upgrade-check | env-list（卡片「有新版本可升」标记，列表返回后异步调用；v1.6 C5） | admin+readonly | — |
 | envInstall | POST | /env/env/install | env-list 未装卡片「安装」；env-detail「安装」/「升级到最新」/「切换」（后两者可带 version） | admin | ✓ |
 | envUninstall | POST | /env/env/uninstall | env-detail 头部「卸载」强确认 | admin | ✓ |
+| envMajorUpgrade（v1.11） | POST | /env/env/major-upgrade | env-detail·「版本」页签「跨大版本升级」弹窗（仅 mysql 已装；4.2.7/4.2.7a） | admin | ✓ |
+| envUninstallPurge（v1.11） | POST | /env/env/uninstall-purge | env-detail 头部「卸载并删除数据」强确认（仅 mysql 已装；4.2.8a） | admin | ✓ |
 | envTaskList | GET | /env/task/list | env-list / env-detail 任务 Drawer「历史」区 | admin+readonly | — |
 | envTaskDetail | GET | /env/task/detail | env-list / env-detail 任务 Drawer「详情」区 | admin+readonly | — |
 | envServiceStart | POST | /env/service/start | env-detail 头部操作区 | admin | ✓ |
@@ -50,8 +52,16 @@
 | envPackageUninstall | POST | /env/package/uninstall | env-detail·「包与扩展」页签行内「卸载」与多选「卸载所选」（v1.8） | admin | ✓ |
 | envPackageTaskList | GET | /env/package-task/list | 任务 Drawer「包任务」类型（v1.8） | admin+readonly | — |
 | envPackageTaskDetail | GET | /env/package-task/detail | 任务 Drawer「包任务」详情区（v1.8） | admin+readonly | — |
+| envPhpVersions | GET | /env/php/versions | env-detail·「PHP 版本」页签（v1.9，仅 php_fpm；进入页签 / 写后 / 任务终态后重拉） | admin+readonly | — |
+| envPhpInstall | POST | /env/php/install | env-detail·「PHP 版本」页签行内「安装」/「升级」（v1.9；并存安装——不弹强确认） | admin | ✓ |
+| envPhpUninstall | POST | /env/php/uninstall | env-detail·「PHP 版本」页签行内「卸载」强确认（v1.9，4.2.11） | admin | ✓ |
+| envPackageUpgradeCheck | GET | /env/package/upgrade-check | env-detail·「包与扩展」页签工具栏「检查更新」（v1.10，用户主动触发） | admin+readonly | — |
+| envPackageTree | GET | /env/package/tree | env-detail·「包与扩展」页签行内「依赖树」（v1.10） | admin+readonly | — |
+| envPackageExport | GET | /env/package/export | env-detail·「包与扩展」页签工具栏「导出清单」（v1.10；CSV 流下载，写审计） | admin | — |
+| envConfigHistoryList | GET | /env/config-history/list | env-detail·「配置文件」页签「历史版本」抽屉（v1.10） | admin+readonly | — |
+| envConfigHistoryContent | GET | /env/config-history/content | env-detail·「配置历史」抽屉内容查看（v1.10） | admin+readonly | — |
 
-> S7 一致性：23 Action 与 api-env-mgmt.md 23 接口一一对应（无未覆盖接口、无虚构接口；v1.8 +7 包管理 Action——含用户裁决增补的 envPackageVersions）。CSRF Token 由全局拦截器统一注入。
+> S7 一致性：**v1.11：33 Action 与 api-env-mgmt.md v1.13 的 33 接口一一对应**（无未覆盖接口、无虚构接口；v1.8 +7 包管理 Action——含用户裁决增补的 envPackageVersions；v1.9 +3：envPhpVersions / envPhpInstall / envPhpUninstall；v1.10 +5：envPackageUpgradeCheck / envPackageTree / envPackageExport / envConfigHistoryList / envConfigHistoryContent；**v1.11 +2：envMajorUpgrade / envUninstallPurge**）。CSRF Token 由全局拦截器统一注入。
 
 **刷新纪律**（确认项 2/7 交叉）：
 
@@ -66,21 +76,25 @@
 | envPackageList | 进入「包与扩展」页签拉一次；切换 manager 二级页签重拉；手动「刷新」（**代码对齐订正 2026-12-10：同时重新接管在途包任务**——轮询因请求失败自停后的恢复入口）；包任务在途→终态跃迁后重拉（页签内轮询驱动）；**无自动轮询**（实时查询 D-27，手动 + 写后刷新） |
 | envPackageVersions | 用户在安装弹窗点「查看可用版本」时按需查询一次（切换包/切换 manager 后重新查询）；不预取、不轮询（联网查询——只在用户主动打开时发起，用户裁决增补） |
 | envPackageTaskDetail | 页签内任务横幅与 Drawer「包任务」详情区：running/pending 态 5s 轮询，终态即停（onUnmounted 清理；与 envTaskDetail 同构） |
+| envPhpVersions | 进入「PHP 版本」页签拉一次（仅 php_fpm）；安装 / 卸载发起后与任务终态跃迁后重拉（并重拉 envList——默认版本与版本集合变化）；**无自动轮询**（D-01 实时探测口径） |
+| envPackageUpgradeCheck（v1.10） | **仅用户点击「检查更新」时调用一次**（不预取、不随清单加载、不轮询）；检查结果保持在页签内（切 manager/切换 PHP 版本/刷新清单时清空，需重新点击）；包任务终态后清空旧结果（需重新点击） |
+| envPackageTree（v1.10） | 用户点击行内「依赖树」时按需查询一次（每次打开弹窗重查；不缓存不轮询） |
+| envConfigHistoryList / envConfigHistoryContent（v1.10） | 打开「历史版本」抽屉时拉一次清单；点击某版本时拉一次内容（同一版本不重复请求）；保存成功（含 status 提示）后若抽屉打开则重拉清单 |
 | 页面隐藏 / 卸载 | 无常驻定时器；任务详情轮询（环境任务与包任务）在卸载时清理；upgrade-check 为一次性请求无定时器 |
 
 ## 第 3 节 字典 Key 清单
 
 | Key | 取值（=01-solution/04-business-enum.md 定稿） | 用途 |
 |-----|--------------------------------------------|------|
-| env_type | nginx / apache / docker / mysql / redis / php_fpm / mongodb / node / python（九值，与池/DDL CHECK/api/前端 enums 同值） | 环境卡片标识、路由参数校验与任务筛选 |
+| env_type | nginx / apache / docker / mysql / redis / php_fpm / mongodb / node / python / **postgresql**（**v1.11 十值**，与池/DDL CHECK/api/前端 enums 同值） | 环境卡片标识、路由参数校验与任务筛选 |
 | env_task_action | install / upgrade / uninstall | 任务动作 Tag（Drawer；**v1.6：版本切换任务按实况显示为「安装」或「升级」，不新增动作值**；**v1.8：包任务复用同一取值域——Drawer「包任务」列表现「安装包/升级包/卸载包」**） |
 | env_task_status | pending / running / succeeded / failed | 任务状态 Tag（colorTag）+筛选（**v1.8：包任务同取值域同配色**） |
 | package_manager_family | apt / dnf / yum | 通道状态呈现 |
-| **package_manager（v1.8）** | npm / bun / pnpm / pip / distro | 「包与扩展」页签 manager 二级页签与任务列表 manager 列（distro 显示名「系统包管理器」，副文案呈现实际族 apt/dnf/yum） |
+| **package_manager（v1.8）** | npm / bun / pnpm / pip / distro / **pecl（v1.10）** | 「包与扩展」页签 manager 二级页签与任务列表 manager 列（distro 显示名「系统包管理器」，副文案呈现实际族 apt/dnf/yum；pecl 显示名「PECL 扩展」；php_fpm 页签内两通道并列：系统包管理器 / PECL 扩展） |
 | bootstrap_status | succeeded / failed / skipped（NULL=无引导步骤非枚举值，不渲染角标） | 任务引导结果角标（列表）+ 详情横幅（4.3；包任务无引导步骤，不涉及） |
 | panel_role | admin / readonly | 角色判断（按钮可见性） |
 
-> 非字典的取值集合（不入字典表）：常用项控件类型 `type ∈ {text, number, switch}` 仅决定渲染哪种控件（api 3.4 v1.6 说明，非枚举池条目）；新版本结论 `upgradeAvailable ∈ {true,false,null}` 为布尔可空字段；**（v1.8）ENV_003 的 `taskScope ∈ {"env","package"}` 为编译期判别值（决定提示文案），不入字典**。
+> 非字典的取值集合（不入字典表）：常用项控件类型 `type ∈ {text, number, switch}` 仅决定渲染哪种控件（api 3.4 v1.6 说明，非枚举池条目）；新版本结论 `upgradeAvailable ∈ {true,false,null}` 为布尔可空字段；**（v1.8）ENV_003 的 `taskScope ∈ {"env","package"}` 为编译期判别值（决定提示文案），不入字典**；**（v1.9）PHP 版本页签零新字典 Key**：版本号串（如 `8.3`）、`installBlock` 取值（installed / out_of_track / unsupported_distro / unsupported_version）、`inUseBySites ∈ {true, false, null}` 均为编译期取值或读时推导字段，不入字典（api 3.4 v1.11 说明）。
 
 **数据源规范偏差声明**（同 account-auth/panel-core/monitoring 先例）：不实现 `POST /{domain}/dict/batch`（分册 3.6）——枚举全部固定值，字典由前端 TS 常量提供（enums.ts 单一事实源）。此偏差为设计决策，待 Gate 1 复核。
 
@@ -103,6 +117,12 @@
 | 服务停止 / 自启关 | gray |
 | 通道 available=true | green；false=orange（变更不可用警示） |
 | **有新版本可升（v1.6 C5）** | **orange（提示可行动，非告警；已是最新与无法判断不着色）** |
+| PHP 版本行：已安装（默认版本） | green Tag「已安装」+ blue Tag「默认」 |
+| PHP 版本行：已安装（非默认） | green Tag「已安装」 |
+| PHP 版本行：未安装 | gray Tag「未安装」 |
+| PHP 版本行：非面板轨道（实况检出的轨道外已装） | gray Tag「非面板轨道」（只读、仅可卸载） |
+| PHP 版本行：被站点使用中（v1.9） | orange Tag「{n} 个站点在用」（inUseBySites=true）；null=gray「使用情况未知」不虚构 |
+| PHP 版本任务状态（v1.9） | 复用 env_task_status 配色（pending gray / running blue / succeeded green / failed red） |
 
 **度量单位与文本格式化**：卡片与设置页显示**短版本号**（只取开头数字段，丢弃发行版后缀：`29.1.3-0ubuntu3-24.04.2` → `29.1.3`；取不到数字段时原样显示）；完整版本号放在 title 悬浮；时间本地时区展示（接口原值 ISO-8601 UTC 不改写）。
 
@@ -114,7 +134,7 @@
 
 **页头**：通道状态条（channel.available=true → NTag green「包管理通道：{family}」；false → NTag orange「包管理器不可用（安装/卸载已禁用）」）+ generatedAt「探测于 HH:mm:ss」+「刷新」按钮（重新 envList）+「任务记录」按钮（打开任务 Drawer，4.3）。列表加载失败 → NAlert error「环境状态加载失败」+「重试」（不显示过期卡片）。
 
-**环境卡片网格**（NGrid 响应式；九条目 D-02；每卡片 = 左侧色条 + 环境图标 + 标题区 + 实况区 + 底部操作区；已装卡片整体可点击进入设置页，hover 高亮）：
+**环境卡片网格**（NGrid 响应式；**十条目 D-02（v1.11 +PostgreSQL）**；每卡片 = 左侧色条 + 环境图标 + 标题区 + 实况区 + 底部操作区；已装卡片整体可点击进入设置页，hover 高亮）：
 
 | 区块 | 内容 | 数据源 |
 |------|------|--------|
@@ -152,7 +172,7 @@
 
 **权限**：admin+readonly 可进入（只读角色点卡片进入）；头部操作区、保存按钮、「升级到最新」「切换」admin 专属（readonly 负空间）；**「常用配置」的输入框与开关对 readonly 置为 disabled（v1.7，不只是没有保存按钮）**。
 
-**进入**：env-list 已装卡片点击或「设置」按钮 → 路由 `/env/{envType}` → envProfile + envList（同步刷新全景）；未装环境也可经 URL 直达（显示「未安装」与安装入口）。envType 不在 env_type 九值内 → 重定向 /env。加载失败 → NResult error「加载失败」+「重试」。
+**进入**：env-list 已装卡片点击或「设置」按钮 → 路由 `/env/{envType}` → envProfile + envList（同步刷新全景）；未装环境也可经 URL 直达（显示「未安装」与安装入口）。envType 不在 env_type 十值内 → 重定向 /env。加载失败 → NResult error「加载失败」+「重试」。
 
 **面包屑**：「环境管理」（点击回列表）/ {displayName}。
 
@@ -162,7 +182,7 @@
 |------|------|---------------------|
 | 标识 | 环境图标（大）+ displayName | item.displayName |
 | 状态 chips | installed=true：短版本号 chip（title=完整版本）+ 单元非空时「运行中 / 已停止」chip（运行中绿色）+「自启开/关」chip；installed=false：「未安装」；null：「状态未知」 | item.installed / version / unitName / serviceRunning / serviceEnabled |
-| 操作区（admin only） | **有服务且已装**（hasService ∧ installed）：启动 / 停止 / 重启按钮组（按钮各自 loading；在途互斥——同一时刻只允许一个服务操作在途）+「自启」NSwitch；**已装**：「卸载」（error ghost）→ 强确认（4.2.8）；**未装**：「安装」（primary，NPopconfirm，文案同 4.1.2） | hasService / item.installed |
+| 操作区（admin only） | **有服务且已装**（hasService ∧ installed）：启动 / 停止 / 重启按钮组（按钮各自 loading；在途互斥——同一时刻只允许一个服务操作在途）+「自启」NSwitch；**已装**：「卸载」（error ghost）→ 强确认（4.2.8）；**v1.11：envType=mysql 且已装时另有「卸载并删除数据」（error ghost）→ 强确认（4.2.8a）**；**未装**：「安装」（primary，NPopconfirm，文案同 4.1.2） | hasService / item.installed |
 
 **服务操作**（4.2.2 入口链路见下表）：启动 / 停止 / 重启经 SysdGateway 等待终态（≤90s，service-mgmt D-01 同口径）；**停止与重启先经二次确认弹层（v1.7：PRD FR-06 登记为补齐，代码阶段必须落——v0.6.0 实况为点击直接执行）**；成功 toast「已执行」→ 重拉 envProfile；失败 ENV_006 → dialog.error「服务操作失败」+ data.reason（无原因时「服务端未返回原因」）。自启开关切换即调用 enable/disable（开关语义即操作语义，无需确认弹层），结果以重拉后的 serviceEnabled 为准（不做乐观更新）。
 
@@ -187,6 +207,16 @@
 | 重启 PHP-FPM 使扩展生效（v1.8） | 「包与扩展」页签 php_fpm 扩展任务终态提示条内「重启服务」 | NPopconfirm「确认重启 PHP-FPM？服务将短暂中断。」（与头部「重启」同一确认口径） | envServiceRestart（复用既有服务重启，不新增接口） | POST /env/service/restart |
 | 其他版本（已装包，用户裁决增补） | 「包与扩展」页签已装包行「其他版本」 | 安装弹窗（标题「切换版本」；包名锁定为该包、不可改；必须从可用版本里选一个非当前版本才能确认；选中比当前旧的版本时弹窗内提示「注意：这一版比当前版本旧」；确认按钮在弹窗内） | envPackageInstall（version=所选版本） | POST /env/package/install |
 | 安装 bun / pnpm（未检出的管理器，用户裁决增补） | 「包与扩展」页签「未检测到 bun/pnpm」旁的「安装」 | 安装弹窗（标题「安装 bun」/「安装 pnpm」；包名锁定、不可改；版本可选，不选=最新；确认按钮在弹窗内） | envPackageInstall（manager=npm） | POST /env/package/install |
+| 安装 PHP 版本（v1.9） | 「PHP 版本」页签行内「安装」（或已装版本的「升级」） | **无确认弹层**（并存安装——不影响已装版本与站点）；点击即发起，行进入在途态 → 追踪任务（4.2.11） | envPhpInstall（phpVersion） | POST /env/php/install |
+| 卸载 PHP 版本（v1.9） | 「PHP 版本」页签行内「卸载」 | NModal 强确认（写明版本、该版本服务状态、卸载后该版本及其扩展包将被移除且不可恢复、配置文件保留）；守卫拒绝（ENV_015）时弹层内呈现原因不关闭（4.2.11） | envPhpUninstall（phpVersion） | POST /env/php/uninstall |
+| 检查更新（v1.10） | 「包与扩展」页签工具栏「检查更新」（两角色） | 无弹窗；结果就地渲染「可升级到 {latest} / 无法判断 / 已是最新」列与 checkedAt 灰字（不缓存，切换后清空） | envPackageUpgradeCheck | GET /env/package/upgrade-check |
+| 跨大版本升级（v1.11） | 「版本」页签「跨大版本升级」按钮 | NModal 风险提示 + 目标版本输入（4.2.7a） | envMajorUpgrade（version） | POST /env/env/major-upgrade |
+| 卸载并删除数据（v1.11） | 头部「卸载并删除数据」（仅 mysql 已装） | NModal 强确认 + 输入实例显示名（4.2.8a） | envUninstallPurge（confirmName） | POST /env/env/uninstall-purge |
+| 批量安装（v1.10） | 「包与扩展」页签工具栏「批量安装」（admin） | NModal：多个包名（≤20，不指定版本；前端白名单校验）；确认后发起 | envPackageInstall（packageNames） | POST /env/package/install |
+| 升级所选（v1.10） | 包表格多选后批量操作条「升级所选（N）」（admin） | NModal：列出所选包名；确认后发起 | envPackageUpgrade（packageNames） | POST /env/package/upgrade |
+| 依赖树（v1.10） | 包行「依赖树」（两角色） | NModal/Drawer：NTree + truncated/note 说明 + ENV_017 重试 | envPackageTree | GET /env/package/tree |
+| 导出清单（v1.10） | 「包与扩展」页签工具栏「导出清单」（admin only） | 无弹窗；触发浏览器下载 CSV（readonly 不渲染） | envPackageExport | GET /env/package/export |
+| 历史版本（v1.10） | 「配置文件」页签「历史版本」按钮（两角色） | 4.2.6a NDrawer：版本列表 + 只读内容 + 与当前对比开关 | envConfigHistoryList / envConfigHistoryContent | GET /env/config-history/list · /content |
 
 > 确认类弹层（NPopconfirm / NModal）的触发按钮只负责打开弹层，执行一律发生在弹层内的确认动作上；未匹配确认条件（如卸载未输入显示名、批量卸载未勾选任何包）时确认按钮保持禁用。
 
@@ -198,7 +228,8 @@
 | 常用配置 | settings.length > 0 | 无服务但有常用项 → 默认 |
 | 配置文件 | configFiles.length > 0 | — |
 | 版本 | 恒显 | 既无服务也无常用项（Node / Python）→ 默认 |
-| **包与扩展（v1.8）** | profile.packageSupported === true（Linux 且 envType ∈ {php_fpm, python, node}；其余六环境与非 Linux〔如 Windows 开发机〕不渲染本页签——用户裁决增补） | —（不抢默认；未装环境页签保留、内容区提示先安装，同「服务」页签口径） |
+| **包与扩展（v1.8）** | profile.packageSupported === true（Linux 且 envType ∈ {php_fpm, python, node}；其余七环境与非 Linux〔如 Windows 开发机〕不渲染本页签——用户裁决增补） | —（不抢默认；未装环境页签保留、内容区提示先安装，同「服务」页签口径） |
+| **PHP 版本（v1.9）** | envType === php_fpm（仅 PHP-FPM 环境；其余九环境不渲染本页签；数据源 envPhpVersions / envPhpInstall / envPhpUninstall；见 4.2.11） | —（不抢默认；未装 PHP-FPM 时页签可见，内容区按版本清单引导安装；不参与多版本切换器） |
 
 运行时型 Node / Python：hasService=false、configFiles=[]、settings=[]，设置页只有「版本」与「包与扩展」两个页签（如实呈现，不显示空的服务/配置页签；v1.8 修订——原「只有版本一个页签」）；非 Linux 上 packageSupported=false，回到只有「版本」一个页签（用户裁决增补）。
 
@@ -219,16 +250,17 @@
 
 保存结果（v1.7）：`code=0` → 按响应 `apply.outcome` 分流（4.2.9）——applied → toast「已保存，服务已重新加载」；skipped → toast「已保存」+ 说明（服务未运行时「服务当前未运行，新配置将在服务下次启动时生效」）；failed → **不弹成功提示**，页签顶部渲染常驻警示条（4.2.9）；三种结果之后都重拉 envProfile（当前值以服务端回读为准）并重置脏检查基线。ENV_008 → message.error(data.reason，如「取值不合法：max_connections」；多文件写回失败时服务端已整体还原，文案说明「保存失败，已恢复为保存前的内容」)；AUTH_012 → message.error（「未知配置项」，正常 UI 不可达）；ENV_007 → message.error(data.reason，如「配置文件不存在」「文件大小超过读取上限 1 MB，无法在面板中打开」）。未改动任何项时不发起请求（不再有「未修改也可保存」）。
 
-#### 4.2.6「配置文件」页签（全文编辑；v0.6.0 补登）
+#### 4.2.6「配置文件」页签（全文编辑；v0.6.0 补登；v1.10 增历史版本）
 
 | 元素 | 组件 | 说明 |
 |------|------|------|
-| 编辑器栏 | NSelect（文件，label 显示；默认选中首个存在的文件，否则首个）+ 路径灰字（path）+「保存文件」 | configFiles[]（id / label / path / exists；v1.7 +sizeBytes / tooLarge） |
+| 编辑器栏 | NSelect（文件，label 显示；默认选中首个存在的文件，否则首个）+ 路径灰字（path）+「保存文件」+「历史版本」（v1.10） | configFiles[]（id / label / path / exists；v1.7 +sizeBytes / tooLarge）；「历史版本」打开 4.2.6a 抽屉（文件不存在时禁用） |
+| **历史版本抽屉（4.2.6a，v1.10，⚠️A25）** | NDrawer（宽 560px） | 标题「历史版本 · {文件 label}」；进入调 envConfigHistoryList（按当前 phpVersion）→ 列表（保存时间本地时区、操作者、来源 Tag〔配置文件保存 / 常用设置保存〕、大小；时间倒序，最多 20 条，不分页）+ 空态 NEmpty「暂无历史版本——每次在面板中保存成功后，这里会保留一份当时的文件内容」；点击任一版本行 → 右侧/下方只读内容区（NInput textarea disabled 等宽或等宽文本块，调 envConfigHistoryContent；超过 1 MB 不会出现——快照本身 ≤1 MB）；提供「与当前对比」开关（打开时按行对照当前文件内容——当前内容取 envConfigFile；仅前端对比，不另调接口；差异行着色，图例「+ 当前新增 / - 历史版本」）；抽屉底部灰字「保留最近 20 份保存后的内容。需要恢复时，可复制历史内容到编辑框后重新保存（会生成一份新的历史版本）。」；**无「恢复」「导出」「下载」按钮**（后端亦不提供） | 两角色同等可看（readonly 只读视图）；ENV_019（historyId 不存在/不匹配）→ 抽屉内 NAlert warning + 重拉清单；ENV_004（环境未装，按版本寻址）→ NAlert warning |
 | 正文 | NInput type=textarea rows=22、等宽字体 | envConfigFile data.content 原文（不转义不高亮；v0.6.0 为等宽多行文本框，不是代码编辑器） |
 | 切换文件 | watch fileId → 重拉 envConfigFile | 文件不存在（exists=false）→ 正文清空、路径显示候选路径、编辑框禁用、placeholder「文件不存在或尚未安装」；**文件超过读取上限（tooLarge=true，>1 MB；v1.7）→ 不请求内容，正文清空并禁用、「保存文件」禁用、编辑区顶部 NAlert warning「文件大小超过读取上限 1 MB，无法在面板中打开」+ 灰字「请在服务器上直接查看和修改」** |
 | 「保存文件」 | NButton primary（admin only；文件不存在或超过读取上限时禁用；loading 防抖） | 提交当前正文全文 → envSaveConfigFile；内容字节数超过 1 MB → 不发请求并提示「内容超过 1 MB 上限，无法保存」（服务端同以 AUTH_012 field=content 兜底） |
 
-保存结果（v1.7）：`code=0` → 按响应 `apply.outcome` 分流（4.2.9）——applied → toast「已保存，服务已重新加载」；skipped → toast「已保存」+ 说明；failed → **不弹成功提示**，页签顶部渲染常驻警示条（4.2.9）；之后重拉 envProfile。ENV_008 → message.error(data.reason——校验失败时服务端已把文件还原为保存前内容，提示文案说明「配置未能保存，已还原为保存前的内容」)；ENV_007 → message.error(data.reason，含「文件大小超过读取上限 1 MB，无法在面板中打开」)。保存后**不重拉文件内容**（以用户刚保存的正文为准，避免覆盖继续编辑）。无自动保存、无离开页签脏检查（如实登记：切换页签未保存的编辑会丢失——不在本轮修复范围，prd 未列为待对齐项）。
+保存结果（v1.7）：`code=0` → 按响应 `apply.outcome` 分流（4.2.9）——applied → toast「已保存，服务已重新加载」；skipped → toast「已保存」+ 说明；failed → **不弹成功提示**，页签顶部渲染常驻警示条（4.2.9）；之后重拉 envProfile。ENV_008 → message.error(data.reason——校验失败时服务端已把文件还原为保存前内容，提示文案说明「配置未能保存，已还原为保存前的内容」)；ENV_007 → message.error(data.reason，含「文件大小超过读取上限 1 MB，无法在面板中打开」)。保存后**不重拉文件内容**（以用户刚保存的正文为准，避免覆盖继续编辑）。无自动保存、无离开页签脏检查（如实登记：切换页签未保存的编辑会丢失——不在本轮修复范围，prd 未列为待对齐项）。**v1.10：保存成功（code=0）后若响应 `historyRecorded=false`，在保存结果提示（toast/警示条）下方追加一行 info「本次保存的历史快照未留存（不影响已保存的配置）」；historyRecorded=true 不额外提示（可在「历史版本」查看）。常用设置保存成功后同样留存（source=settings，与配置文件保存共用同一历史列表）。**
 
 #### 4.2.7「版本」页签（v0.6.0 补登 + v1.6 C5）
 
@@ -242,6 +274,15 @@
 
 发起升级 / 切换成功 → toast「任务已创建」/「切换任务已创建」→ 打开任务 Drawer 定位新任务 → envStore.refreshAfterWrite（全景 + 任务清单）→ 重拉 envProfile 与 envVersions（任务在途期间版本仍是旧值，终态跃迁后再次刷新）。ENV_003 → 「该环境已有任务进行中」+ 查看任务引导（在途互斥）；AUTH_012 field=version → 「版本号不合法」（正常 UI 不可达）。
 
+#### 4.2.7a 跨大版本升级（v1.11，仅 mysql 环境，admin）
+
+| 项 | 内容 |
+|----|------|
+| 入口 | 「版本」页签底部区块「跨大版本升级」：标题 + 说明「同大版本请用上面的「切换」。跨到另一个大版本用这个动作。」+ NButton「跨大版本升级」——仅 `envType==='mysql' && installed===true` 且 admin 渲染（readonly 不渲染） |
+| 弹窗 | NModal（480px，标题「跨大版本升级」，maskClosable=false）：NAlert warning 三行——「升级过程中数据库会重启，正在使用的连接会断开。」「不能降级。升上去之后，面板不能把它降回现在的大版本。」「面板不会自动备份。请先自行备份数据。」；NInput「目标版本，例如 8.4.3」；按钮「取消」/「确认升级」（目标版本为空禁用，请求中 loading） |
+| 提交 | envMajorUpgrade `{envType, version}` → 成功 toast「跨大版本升级任务已创建」+ 关闭弹窗 + 打开任务 Drawer 定位新任务；ENV_007 → error 呈现 data.reason（降级/同大版本/版本不合法/软件源无该版本/无完全一致版本/无法解析等，均为同步拒绝不创建任务）；ENV_001/003/004 同既有映射 |
+| 约束 | 请求进行中禁用重复提交；弹窗内不提供「自动备份」选项（面板不自动备份，文案如实告知） |
+
 #### 4.2.8 卸载强确认（NModal）
 
 | 元素 | 内容 |
@@ -252,6 +293,15 @@
 | 按钮 | 「取消」/「确认卸载」（error；loading；mask-closable=false） |
 | 链路 | 触发=头部「卸载」→ 弹窗=本 Modal → Action=envUninstall → 接口=POST /env/env/uninstall |
 | 结果 | 成功 toast「卸载任务已创建」→ 关闭 Modal、清空输入 → 打开任务 Drawer 定位新任务 → 刷新全景 + envProfile；ENV_004 → 「环境未安装」并刷新 |
+
+#### 4.2.8a 卸载并删除数据强确认（v1.11，仅 mysql 环境，admin）
+
+| 项 | 内容 |
+|----|------|
+| 入口 | 头部操作区「卸载并删除数据」（error ghost）——仅 `envType==='mysql' && installed===true` 且 admin 渲染（readonly 不渲染） |
+| 弹窗 | NModal（480px，标题「卸载并删除数据」，maskClosable=false）：NAlert warning「这不是普通卸载。普通卸载会留下数据和配置。这里会卸掉包装，并删除这个实例的数据目录和配置文件。删除后数据找不回来。」；NInput（placeholder「输入 {displayName} 确认」，必须与当前实例显示名完全一致——MySQL 或实况安装为 MariaDB 时的 MariaDB）；按钮「取消」/「确认删除」（error，输入不匹配时禁用，请求中 loading） |
+| 提交 | envUninstallPurge `{envType, confirmName}` → 成功 toast「卸载并删除数据的任务已创建」+ 关闭弹窗 + 打开任务 Drawer 定位新任务；ENV_007 → error 呈现 data.reason（确认名不一致、配置文件缺失、datadir 缺失/不安全/不像数据目录等，均为同步拒绝且未卸载未删除）；ENV_001/003/004 同既有映射 |
+| 约束 | 普通「卸载」入口保持原行为（保留数据与配置，4.2.8）；两入口并存、语义在弹窗文案中明确区分 |
 
 #### 4.2.9 配置生效结果呈现（v1.7，用户裁决 a；「常用配置」与「配置文件」页签共用）
 
@@ -280,6 +330,8 @@
 #### 4.2.10「包与扩展」页签（v1.8，⚠️A23/D-27~D-30；php_fpm/python/node 三类环境）
 
 **权限**：清单与任务观测两角色同等（ADR-018）；「安装包」「升级」「卸载」「卸载所选」「其他版本」「安装 bun/pnpm」admin 专属（readonly 负空间，见 readonly 文档）。
+
+**v1.10 增量（v0.8.1 B4，⚠️A25 原设计默认待用户复核——用户 2026-12-21 已确认〔ADR-042〕）**：在既有基础上扩充——①**php_fpm 二级通道页签**：php_fpm 页签内出现二级通道切换（segment 型）「系统包管理器（{family}）」/「PECL 扩展」；非 Debian/Ubuntu 时 PECL 通道以灰字说明「该系统暂不支持 PECL 扩展通道（二期）」且不可选；python/node 仍为单通道静态标签；②**「检查更新」按钮**（工具栏，两角色可点）：点击调 envPackageUpgradeCheck，逐包在表格「版本」列后新增「最新版本/可升级」标注列（可升级 → NTag orange「可升级到 {latest}」；无法判断 → 灰色「无法判断」+ Tooltip note；已是最新 → 空白）；上方灰字「检查于 {checkedAt} · 基于本机包索引（升级会先刷新索引）」或（联网通道无此句）；不自动检查，切换通道/版本/刷新后结果清空；③**批量安装**（工具栏「批量安装」按钮，admin）：NModal 内以 NSelect multiple filterable 或逐行输入多个包名（≤20，前端即时白名单校验；不指定版本；提示「将按顺序逐个安装，任一失败时其余已成功的不会撤销」）→ 确认后调 envPackageInstall（packageNames，不带 version）；④**批量升级**（多选勾选后操作条新增「升级所选（N）」，admin）：NModal 列出所选已装包 → 确认后调 envPackageUpgrade（packageNames）；与「卸载所选」并存；v1.10 起多选不再仅用于卸载；⑤**pecl 安装**：复用「安装包」弹窗（manager=pecl 时说明行改为「经 PECL 源码编译安装到所选 PHP 版本；面板会自动准备编译依赖，完成提示重启 PHP-FPM 生效」；包名白名单为 PECL 命名规则；「查看可用版本」查 PECL 源）；pecl 任务输出含 `[pecl]` 依赖准备注记；⑥**「依赖树」**（行内文字按钮，两角色）：NModal/Drawer 以 NTree 呈现依赖树（根节点包名+版本，子节点名称+版本，超深/超节点时 NAlert info「依赖树较大，已截断显示」；note 非空时显示对应说明——bun/pecl/distro 降级说明如实呈现）；加载失败 ENV_017 → 弹窗内 NAlert error + 重试；⑦**「导出清单」**（工具栏按钮，admin only）：点击调 envPackageExport（下载 CSV，文件名由服务端 Content-Disposition 给出；成功 toast「包清单已开始下载」；失败按包清单错误码提示）；readonly 不渲染该按钮；⑧**任务列表/详情**：批量任务「包名」列显示「a、b 等 N 个」（title 全量）；pecl 任务管理器列显示「PECL 扩展」；输出尾部含 `[pkg]`/`[pecl]` 注记行。
 
 **未安装环境**：NAlert info「安装后可在这里管理包与扩展。」（同「服务」页签口径；入口不渲染）。
 
@@ -384,20 +436,44 @@
 
 **详情区**：概要（envType/manager/action/packageNames/status/requestedBy/时间三项；指定版本时含「目标版本」）+ 失败原因 NAlert error（含 timeout/面板重启中断/批量失败包名如实）+ 输出尾部只读等宽块（含 [pkg]/[note]/[upgrade]/[version] 注记行）+ 刷新纪律同 4.3.2（running/pending 5s 轮询终态即停；终态跃迁触发 envPackageList 重拉〔若停留在包页签〕与包任务清单重拉；**不触发环境全景重拉**——包任务不改变环境条目实况，诚实不虚构刷新需求）。空态 NEmpty「暂无包操作任务」。
 
+#### 4.2.11 「PHP 版本」页签（v1.9，仅 php_fpm 环境；数据源 envPhpVersions / envPhpInstall / envPhpUninstall）
+
+**显示条件**：envType=php_fpm（其余九环境不渲染本页签）；页签始终渲染（非 Linux / 通道不可用：清单照常呈现、已装态「探测不可用」，安装 / 卸载如实拒绝 ENV_001）。新路由无（页签内承载）。
+
+**顶部提示**：`supported=false` → NAlert info「该系统暂不支持多版本 PHP，面板将使用发行版自带 PHP-FPM」（supportedReason=unsupported_distro）；通道不可用 → NAlert warning（ENV_001 同文案）；在途任务（任一版本 runningTaskId 非空）→ 页签内任务横幅（版本 + 动作 + 状态 +「查看任务」，5s 轮询终态即停；终态 → 重拉 envPhpVersions + envList）。
+
+**版本清单**（NDataTable，data.versions 原序——轨道版本在前、轨道外已装版本追加末尾）：
+
+| 列 | 内容 | 数据源 |
+|----|------|--------|
+| 版本 | 版本号（如 `8.3`）；非面板轨道 → 追加 gray Tag「非面板轨道」；默认版本 → 追加 blue Tag「默认」 | versions[].version / inTrack / isDefault |
+| 状态 | 已装（green）/ 未安装（gray）/ 探测不可用（orange，installed=null） | versions[].installed |
+| 服务 | serviceRunning / serviceEnabled → 「运行中 · 自启开/关」；未装或 null → 「—」/「未知」 | versions[].serviceRunning / serviceEnabled |
+| 使用情况 | inUseBySites=true → orange Tag「{n} 个站点在用」；false → 「未被站点使用」；null → gray「使用情况未知」（不虚构） | versions[].inUseBySites |
+| 操作 | 见下 | installable / installBlock / runningTaskId |
+
+**操作列**：①未装且可安装（installable=true）→「安装」（primary；点击即 envPhpInstall，**无确认弹层**；成功 toast「已发起安装 PHP {X.Y}」→ 在途态追踪任务）；②未装不可安装 → 灰色「安装」禁用 + tooltip（installBlock：out_of_track=「非面板轨道，不支持安装」/ unsupported_distro / unsupported_version）；③已装且 inTrack →「升级」（升级到该版本最新补丁版；envPhpInstall，无确认弹层）；④已装且 inTrack=false → 无「升级」（只读，仅可卸载）；⑤已装 →「卸载」（danger；打开 4.2.11 卸载强确认 NModal）；⑥该版本有在途任务（runningTaskId 非空，或同环境任务在途 runningTaskId 归组）→ 操作列替换为「查看任务」（打开任务 Drawer 定位）；⑦全部版本共用同一 env_type 互斥（api I-01）——有任一在途环境任务时其余版本操作按钮一并禁用并提示「该环境已有任务进行中」。
+
+**卸载强确认 NModal**：两段警示——第一段写明「将卸载 PHP {X.Y} 及其已安装的扩展包，卸载后不可恢复；该版本的配置文件（pool.d）保留在服务器上」+ 该版本服务运行态（运行中 → 额外提示「该版本上的站点服务将立即中断」）；确认按钮「卸载 PHP {X.Y}」；提交 envPhpUninstall → 成功 toast + 关闭弹层 + 在途追踪；**ENV_015 守卫拒绝** → 弹层内 NAlert error 呈现 data.reason 分支（in_use：列出 data.sites 站点名 +「到网站管理切换这些站点的 PHP 版本」链接；usage_unknown：保守拒绝说明；last_installed：「至少保留一个 PHP 版本；如需移除 PHP-FPM 请使用环境卸载」）——弹层不关闭、列表不刷新（未变更）。
+
+**多版本时的版本切换器**（已装版本数 ≥2 且 envType=php_fpm 时呈现）：置于「常用配置」「配置文件」「包与扩展」页签顶部与头部服务操作区旁——NSelect（选项=已装版本，升序；默认版本追加「默认」标注；缺省选中=默认版本）；切换即记录为设置页级 phpVersion 并以该版本重新拉取当前页签数据（profile 的 phpVersion / configFiles 定字 / 包清单过滤）与头部服务操作对象（`php{X.Y}-fpm.service`，req phpVersion）；「版本」页签（仓库版本列表，指环境本体）与「PHP 版本」页签（本页签）不受切换器影响。已装版本数 ≤1 时不渲染切换器（既有行为不变）。非 php_fpm 环境无切换器。
+
+**在途任务与列表**：PHP 版本任务落在 env_install_task（target_version）——任务 Drawer「环境任务」列表增「目标版本」列（targetVersion 非空时显示，环境级任务显示「—」）；详情输出尾部含 `[guard]` 注记（执行前复查未通过时）。任务终态 → 页签重拉 + envList 重拉（默认版本 / 已装版本集合 / 卡片版本 Tag 随之更新）。
+
 ## 第 5 节 表单页
 
-无独立表单路由页——安装确认（NPopconfirm）、卸载强确认（NModal + 输入锁定）、服务操作（按钮组 + NPopconfirm / NSwitch）均为即时动作形态；**v1.6 补登**：「常用配置」为设置页内的行式表单（页签内，无独立路由、无草稿态），「配置文件」为设置页内的全文编辑（页签内）。**v1.8**：包安装弹窗为「包与扩展」页签内的 NModal 表单（单字段包名 + 可选指定版本〔用户裁决增补〕+ 前端白名单即时校验，无草稿态、提交即任务，4.2.10）；批量卸载确认 NModal 为即时动作形态。
+无独立表单路由页——安装确认（NPopconfirm）、卸载强确认（NModal + 输入锁定）、服务操作（按钮组 + NPopconfirm / NSwitch）均为即时动作形态；**v1.6 补登**：「常用配置」为设置页内的行式表单（页签内，无独立路由、无草稿态），「配置文件」为设置页内的全文编辑（页签内）。**v1.8**：包安装弹窗为「包与扩展」页签内的 NModal 表单（单字段包名 + 可选指定版本〔用户裁决增补〕+ 前端白名单即时校验，无草稿态、提交即任务，4.2.10）；批量卸载确认 NModal 为即时动作形态。**v1.9**：PHP 版本「卸载」强确认 NModal（4.2.11）；「安装 / 升级 PHP 版本」无确认弹层（并存安装，点击即发起任务）。
 
 ## 第 6 节 详情页
 
-**环境设置页**（路由 /env/:envType，独立详情路由页；v0.6.0 起）：结构见 4.2（头部 + 页签组；**v1.8：四→五页签**——服务 / 常用配置 / 配置文件 / 版本 / 包与扩展〔Linux 上 php_fpm·python·node 限定（packageSupported），非 Linux 不渲染——用户裁决增补，4.2.3/4.2.10〕）。任务详情仍为 Drawer 详情区（4.3.2 环境任务 / 4.3.3 包任务），不是独立路由页。
+**环境设置页**（路由 /env/:envType，独立详情路由页；v0.6.0 起）：结构见 4.2（头部 + 页签组；**v1.8：四→五页签**——服务 / 常用配置 / 配置文件 / 版本 / 包与扩展〔Linux 上 php_fpm·python·node 限定（packageSupported），非 Linux 不渲染——用户裁决增补，4.2.3/4.2.10〕；**v1.9：五→六页签——php_fpm 增「PHP 版本」页签（4.2.11），其余九环境仍五页签**）。任务详情仍为 Drawer 详情区（4.3.2 环境任务 / 4.3.3 包任务），不是独立路由页。
 
 ## 第 7 节 路由定义
 
 | 路由 | 页面 | meta |
 |------|------|------|
 | /env | env-list | `{requiresAuth:true, title:'环境管理'}`（readonly 只读视图） |
-| /env/:envType | env-detail | `{requiresAuth:true}`；参数 envType ∈ env_type 九值，非法值重定向 /env（v1.6 补登） |
+| /env/:envType | env-detail | `{requiresAuth:true}`；参数 envType ∈ env_type 十值，非法值重定向 /env（v1.6 补登） |
 
 **守卫顺序**（与全局框架一致）：sessionCurrent 探测 → roles 校验（两角色均可达；unauthorized → 403 页）。
 
@@ -407,25 +483,34 @@
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-env-mgmt.md 接口一一对应（S7） | ✅ 23/23 全映射，无虚构（v1.6 +6：profile / config-file / save-config-file / save-settings / versions / upgrade-check；v1.3 引导为 worker 机制 + OHS，无新 HTTP Action；**v1.8 +7：package/list·versions·install·upgrade·uninstall·package-task/list·detail**） |
-| 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 7/7（env_type 九值/env_task_action/env_task_status/package_manager_family/bootstrap_status/panel_role/**package_manager 五值〔v1.8〕**，取值逐字对齐定稿）；常用项控件类型、upgradeAvailable 与 taskScope 为非字典取值集合，已在第 3 节声明不入字典 |
-| 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ 第 2 节（12 个 POST；v1.8 +package/install·upgrade·uninstall） |
-| 4 | ADR-018 边界：readonly 操作区/安装/卸载/服务操作/保存按钮/升级与切换不渲染 + 后端 AUTH_008 双保险；readonly 可进入设置页查看（**v1.8：包清单两角色可看，包安装/升级/卸载入口 readonly 不渲染**） | ✅ 4.1 / 4.2 / 4.2.10（详见 readonly 文档） |
-| 5 | 错误文案与 api 3.4 错误码一一对应（ENV_001~013 / AUTH 族；**v1.8 +ENV_009~013 与 ENV_003 taskScope 分流**） | ✅ 第 1 节错误处理 |
+| 1 | Action ↔ api-env-mgmt.md 接口一一对应（S7） | ✅ **v1.11：33/33 全映射，无虚构**（v1.11 +2：envMajorUpgrade / envUninstallPurge，数据源 api v1.13；v1.6 +6：profile / config-file / save-config-file / save-settings / versions / upgrade-check；v1.3 引导为 worker 机制 + OHS，无新 HTTP Action；**v1.8 +7：package/list·versions·install·upgrade·uninstall·package-task/list·detail**；**v1.9 +3：php/versions·install·uninstall**；**v1.10 +5：package/upgrade-check·tree·export、config-history/list·content**） |
+| 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 7/7（**v1.11：env_type 十值 +postgresql**/env_task_action/env_task_status/package_manager_family/bootstrap_status/panel_role/**package_manager 六值〔v1.8 五值；v1.10 +pecl〕**，取值逐字对齐定稿；**v1.9 零新增**、**v1.10 package_manager 扩为六值 +pecl**——PHP 版本串、installBlock 与更新检测三态/依赖树节点为编译期取值不入字典）；常用项控件类型、upgradeAvailable、taskScope 与 PHP 版本页签取值集合为非字典取值集合，已在第 3 节声明不入字典 |
+| 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ 第 2 节（**v1.11：16 个 POST**；v1.8 +package/install·upgrade·uninstall；v1.9 +php/install·uninstall；**v1.11 +env/major-upgrade·env/uninstall-purge**） |
+| 4 | ADR-018 边界：readonly 操作区/安装/卸载/服务操作/保存按钮/升级与切换不渲染 + 后端 AUTH_008 双保险；readonly 可进入设置页查看（**v1.11：跨大版本升级与卸载并删除数据入口 admin 专属，readonly 不渲染**）；（**v1.8：包清单两角色可看，包安装/升级/卸载入口 readonly 不渲染**；**v1.9：PHP 版本清单两角色可看，安装 / 卸载入口 readonly 不渲染**） | ✅ 4.1 / 4.2 / 4.2.10 / 4.2.11（详见 readonly 文档） |
+| 5 | 错误文案与 api 3.4 错误码一一对应（ENV_001~019 / AUTH 族；**v1.11：major-upgrade / uninstall-purge 的同步拒绝统一复用 ENV_007 data.reason（不新增错误码）**；v1.8 +ENV_009~013 与 ENV_003 taskScope 分流；**v1.9 +ENV_014 / ENV_015 三分支与 AUTH_012 field=phpVersion**；**v1.10 +ENV_016~019 与 AUTH_012 field=packageNames/packageName/version/historyId/phpVersion**） | ✅ 第 1 节错误处理 |
 | 6 | 查询条件仅含 API 真实参数（任务列表 envType/status；**包任务列表 envType/manager/status，v1.8**；环境全景、设置页、版本、新版本检测均无筛选；**包清单接口无筛选参数——页签内包名筛选为前端本地过滤，如实标注，v1.8**）——不虚构 | ✅ 4.3.1 / 4.3.3 / 4.2.10 |
 | 7 | 字典数据源偏差（无 dict/batch，前端常量）已声明 | ✅ 第 3 节 |
 | 8 | 实况如实呈现：三态区分（通道级不可用=页头横幅 + 整列 null；条目级真错误=「探测不可用」角标；未装=「未安装」）≠ 混同；面板重启中断任务如实展示；**新版本结论 null 不显示标记、不冒充「已是最新」（v1.6）** | ✅ 4.1 / 4.3.2 / 4.1.1 |
 | 9 | ⚠️A6 卸载强确认 + 输入显示名解锁；⚠️A5 安装后不强制启动（无「安装并启动」选项） | ✅ 4.2.8 / 4.1.2 |
 | 10 | 时间展示本地时区、提交 ISO UTC；generatedAt 投影时刻呈现（D-01） | ✅ 4.1 |
-| 11 | **v1.6 入口链路完整（触发→弹窗→Action→接口）且确认类按钮不自带执行** | ✅ 4.2.2 入口链路表（v1.8 起 17 行：既有 10 行〔含 v1.7 配置生效失败后的「重启服务」〕+ 包管理 7 行〔安装包/升级包/卸载单包/卸载所选/重启 PHP-FPM 使扩展生效/其他版本/安装 bun·pnpm〕） |
+| 11 | **v1.6 入口链路完整（触发→弹窗→Action→接口）且确认类按钮不自带执行** | ✅ 4.2.2 入口链路表（v1.8 起 17 行：既有 10 行〔含 v1.7 配置生效失败后的「重启服务」〕+ 包管理 7 行〔安装包/升级包/卸载单包/卸载所选/重启 PHP-FPM 使扩展生效/其他版本/安装 bun·pnpm〕；**v1.9 起 19 行：+安装 PHP 版本〔无弹层〕/ 卸载 PHP 版本〔NModal 强确认〕**；**v1.10 起 25 行：+检查更新〔无弹层〕/ 批量安装〔NModal〕/ 升级所选〔NModal〕/ 依赖树〔NModal/Drawer 只读〕/ 导出清单〔下载，admin only〕/ 历史版本〔4.2.6a NDrawer 只读〕**；**v1.11 起 27 行（+跨大版本升级 / 卸载并删除数据）**） |
 | 12 | **v1.6 新版本提示只提示不升级**：卡片标记与版本页签横幅均无自动升级动作；升级 / 切换均为 admin 主动点击并经二次确认 | ✅ 4.1.1 / 4.2.7 |
 | 13 | **v1.7 配置生效结果必须提示**：`apply.outcome=failed` 时不弹成功、渲染常驻警示条与「重启服务」入口（经二次确认）；服务未运行时保存不启动服务只提示；常用配置输入框与开关对 readonly disabled、「保存配置」只提交改动项；超过读取上限的文件不可查看/编辑/保存；停止 / 重启 / 升级到最新 / 切换版本二次确认已登记为补齐（PRD FR-06 / FR-11），代码阶段落 | ✅ 4.2.2 / 4.2.5 / 4.2.6 / 4.2.9 + readonly 文档 |
 | 14 | **v1.8 包与扩展页签如实呈现**：manager 二级页签只渲染检出项（未检出的 bun/pnpm 以灰字说明并给「安装」入口——面板经 npm 代装，用户裁决增补）；包名前端白名单与服务端 PACKAGE_NAME_PATTERNS 同源同值（双重校验）；批量卸载 ≤20、勾选集跨 manager 切换清空；面板依赖包加重警示文案取清单响应 packages[].warning（服务端单点维护——含面板是否实际在用的判定，前端不复制）、**不硬阻断**（知情决策；没用到不下发警示）；apt 系 PHP 清单只显示带版本段的真实扩展包、基础包不在清单内且卸载接口直接拒绝；PHP 扩展任务终态后提示重启生效、**不自动重启**；bun 清单解析失败呈现 note 原文（空清单不虚构包）；包任务 Drawer 无「引导」列（包任务无引导步骤，如实不渲染）；包任务终态不触发环境全景重拉（包任务不改变环境条目实况）；**指定版本（用户裁决增补）：安装弹窗可选版本、已装包行「其他版本」、版本下拉的新旧标注取服务端 relation；非 Linux 上 packageSupported=false 不渲染页签** | ✅ 4.2.2 / 4.2.3 / 4.2.10 / 4.3.3 |
+
+| 15 | **v1.9 PHP 版本页签如实呈现（ADR-038 待复核）**：版本清单零台账投影（面板轨道 ∪ 发行版自带 ∪ 实况检出的轨道外版本，轨道外只读仅可卸载）；supported=false 时如实标注「该系统暂不支持多版本 PHP」；inUseBySites=null 显示「使用情况未知」不虚构；安装无确认弹层（并存安装）、卸载 NModal 强确认且 ENV_015 三分支弹层内呈现不关闭；多版本切换器只在已装 ≥2 时渲染、「版本 / PHP 版本」两页签不受切换器影响；在途互斥（env_type 粒度）时其余版本操作禁用；任务终态重拉 envPhpVersions + envList | ✅ 4.2.11 / 4.2.2 |
+| 16 | **v1.10 包管理增强与配置历史如实呈现（⚠️A25 待复核）**：「检查更新」仅用户点击时调用（不预取/不随清单联网），结果不缓存、切换后清空；distro 标明「基于本机包索引」、无法判断不冒充已是最新；批量安装/升级 ≤20 前端校验 + 服务端兜底（批量不带 version）；pecl 通道仅 php_fpm 且 Debian/Ubuntu 显示，RHEL 系说明二期；依赖树 truncated/note 如实降级（bun/pecl 不虚构完整树）；导出清单 admin 专属（CSV 流下载，readonly 按钮不渲染）；配置历史抽屉只读回看（无恢复/导出按钮）、快照 ≤1 MB、保存响应 historyRecorded=false 如实提示；ENV_016~019 按码映射呈现 | ✅ 4.2.2 / 4.2.6 / 4.2.10 |
 
 ## 第 9 节 文档版本与变更记录
 
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
+| v1.11 | 2026-12-21 | action_added / content_changed | v0.8.0 已发布能力文档同步补登（数据源 api-env-mgmt.md v1.13 D-41；保留 v1.10 设计）：①字典 env_type 九→十值（+postgresql），环境卡片十条目；②**Action 31→33**（+envMajorUpgrade / envUninstallPurge；CSRF POST 14→16）；③4.2.1 头部操作区 +「卸载并删除数据」（仅 mysql 已装），4.2.2 入口表 +2 行；④4.2.7a 跨大版本升级弹窗（三行风险提示 + 目标版本输入）与 4.2.8a 卸载并删除数据强确认（输入实例显示名）；⑤第 8 节检查 1/2/3/4/5 更新；**错类校验统一 ENV_007 data.reason（不新增错误码）** |
+| v1.11（Gate 1 订正，不升版本；B5 文档同步） | 2026-12-21 | content_changed | **Gate 1 订正（05-reports/gate1-v081-B5-2026-12-20.md，用户裁定 2026-12-21）**：①**W-04**——当前态「其余六环境 / 其余八环境 / env_type 九值」改「其余七环境 / 其余九环境 / env_type 十值」（4.2.3 页签总览、4.2.11 显示条件、第 6 节、第 7 节路由参数）；②**W-05**——4.2.2 入口链路表删除与 v1.11 参数行重复的 2 行（保留带参数说明的「跨大版本升级」「卸载并删除数据」行），数据行实为 27 行；第 8 节检查 11 补「v1.11 起 27 行（+跨大版本升级 / 卸载并删除数据）」；③头部最后更新同步；Action / 字段 / 路由零变更 | 4.2.2 / 4.2.3 / 4.2.11 / 第 6 节 / 第 7 节 / 第 8 节 / 9 节 |
+| v1.10（Gate 1 订正，不升版本） | 2026-12-21 | content_changed | Gate 1 订正落实（05-reports/gate1-v081-B4-2026-12-20.md，用户裁定 2026-12-21）：**W-08**——第 8 节检查 1 改 31/31（+v1.10 +5）、检查 2 改 package_manager 六值、检查 5 错误码改 ENV_001~019、检查 11 入口数改 v1.10 起 25 行、4.2.2 入口主表并入 v1.10 六入口（检查更新 / 批量安装 / 升级所选 / 依赖树 / 导出清单 / 历史版本）；**W-05**——ENV_016 build_tools_missing 按创建前同步拒绝（不创建任务）口径对齐；**设计默认确认**——状态行 / 最后更新 / 增量节注 / 变更记录同步为「用户 2026-12-21 已确认」（ADR-042）；Action / 字段零变更 |
+| v1.10 | 2026-12-21 | action_added + content_changed | v0.8.1 B4 环境管理增强增量轮（数据源升 api v1.12 / prd v1.11 FR-14 扩充·FR-16 / ⚠️A25 原设计默认待用户复核——用户 2026-12-21 已确认〔ADR-042，原条目文字保留〕 / FL v1.9）：①**Action 26→31**（+envPackageUpgradeCheck / envPackageTree / envPackageExport / envConfigHistoryList / envConfigHistoryContent；S7 31/31）；②4.2.10「包与扩展」页签 v1.10 段（php_fpm 二级通道页签、检查更新与可升级标注、批量安装、升级所选、依赖树、导出清单、pecl 安装说明与 [pecl] 注记、批量任务包名列）；③4.2.6「配置文件」页签增「历史版本」入口与 4.2.6a 历史版本抽屉（只读回看、与当前对比、无恢复导出）、保存响应 historyRecorded=false 提示；④第 2 节 Action 表 +5 与刷新纪律 +3 行；第 3 节 package_manager 五→六值（+pecl）；第 8 节检查 1 修订 +第 16 项；错误处理新增 ENV_016~019（见增量节）。**路由不变**；readonly 同步（4 个只读 Action + 1 个导出负空间） |
+| v1.9（Gate 1 订正，不升版本） | 2026-12-21 | content_changed | Gate 1 订正落实（05-reports/gate1-v081-B2-2026-12-20.md，用户裁定 2026-12-21）：**W-07** 4.2.3 页签总览表补「PHP 版本（v1.9）」行（envType === php_fpm，仅 PHP-FPM 环境渲染；不抢默认；与 4.2.11 / 第 6 节「五→六页签」一致） |
+| v1.9 | 2026-12-21 | action_added + content_changed | v0.8.1 B2 PHP 多版本并存增量轮（数据源升 api v1.11 D-33~D-36 / prd v1.10 FR-15 ⚠️A24〔设计默认，用户 2026-12-21 已确认，ADR-038〕 / FL v1.8）：①**Action 23→26**（+envPhpVersions / envPhpInstall / envPhpUninstall，S7 26/26）；②**字典零新增**（第 3 节非字典取值集合与颜色方案 +PHP 版本行 6 行）；③环境设置页五→六页签——php_fpm 新增 4.2.11「PHP 版本」页签（版本清单表 5 列、操作列分流、卸载强确认 NModal 与 ENV_015 三分支呈现、supported=false 提示、多版本版本切换器（常用配置 / 配置文件 / 包与扩展 / 头部服务操作以 phpVersion 寻址，缺省默认版本）、在途互斥与任务终态重拉）；④4.2.2 入口链路 17→19 行；⑤第 1 节页面类型/状态管理/错误处理（+ENV_014 / ENV_015 / AUTH_012 field=phpVersion）、刷新纪律 +1 行、第 5/6 节注记；⑥第 8 节检查 1/2/3/4/5/11 修订 +15 新增。**路由不变**（页签内承载）；readonly 同步（版本清单两角色可看，安装 / 卸载负空间） |
 | v1.8 | 2026-12-09 | action_added + dict_changed + content_changed | v0.7.1 环境包管理增量轮（数据源升 api v1.9 D-27~D-30 / prd v1.9 FR-14 ⚠️A23 / FL v1.7；d0-clarification-v071-env-packages-2026-12-09.md Q1~Q9 推荐口径 ⚠️ 待 Gate 1 拍板，代码阶段落）：①**Action 16→22**（+envPackageList / envPackageInstall / envPackageUpgrade / envPackageUninstall / envPackageTaskList / envPackageTaskDetail；S7 22/22）；②**字典 6→7**（+package_manager 五值 npm/bun/pnpm/pip/distro，distro 显示名「系统包管理器」；env_task_action/status 包任务语境显示名注记）；③环境设置页四→五页签——新增 4.2.10「包与扩展」（php_fpm/python/node 限定）：node 多管理器二级页签（只渲染检出项）、包清单 NDataTable（接口原序、前端本地筛选、多选批量卸载 ≤20）、php -m 参考折叠区（loadedExtensions null 不渲染）、安装 NModal（包名白名单即时校验、PEP 668 注记、无候选联想）、卸载确认（单包 NPopconfirm / 命中面板依赖清单与批量 NModal 加重警示不硬阻断、无输入解锁）、升级 NPopconfirm（装到最新，无指定版本）、在途任务横幅 + 5s 轮询终态即停、PHP 扩展终态「重启 PHP-FPM 生效」提示（复用 envServiceRestart 经确认，不自动重启）；④任务 Drawer 顶部增「环境任务 / 包任务」类型切换，新增 4.3.3 包任务列表（+管理器/包名列，无引导列）与详情（[pkg]/[note]/[upgrade] 注记行；终态不触发环境全景重拉）；⑤4.2.2 入口链路 10→15 行、4.2.3 页签总览 +1 行（Node/Python 设置页改「版本+包与扩展」两页签）、第 1 节错误处理 +ENV_003 taskScope/ENV_009~012/AUTH_012 packageName、刷新纪律 +2 行、第 5/6 节注记、第 8 节检查 1/2/3/4/5/6/11 修订 +14 新增。**路由不变**（页签内承载，无新路由）；readonly 同步（清单与包任务两角色可看、三个写 Action 负空间）。涉及节：1 / 2 / 3 / 4.2 / 4.3 / 5 / 6 / 8；**Gate 1 订正（不升版本，2026-12-09，主会话复核）**：包任务 Action 路径改 /env/package-task/*（三段式）；PEP 668 注记依据改为清单响应 externallyManaged 字段；面板依赖警示文案改取清单响应 packages[].warning（服务端单点维护，补 npm 自身与去版本段匹配）；apt 系 PHP 清单只显示带版本段真实包、基础包卸载接口直接拒绝；包任务终态不重拉环境全景（与 4.3.3 同口径）；PHP 生效提示补「卸载」 |；**用户裁决增补（不升版本，2026-12-09）**：①Action 22→23（+envPackageVersions，S7 23/23）；②安装弹窗增「查看可用版本」与版本下拉（指定版本可选；ENV_013 弹窗内提示）、已装包行「其他版本」入口（包名锁定、必选非当前版本、更旧版本提示）；③未检出的 bun/pnpm 给「安装」入口（包名锁定，经 npm 代装，复用 envPackageInstall）与代装完成提示；④页签显示条件改为 profile.packageSupported（非 Linux 不渲染）；⑤卸载警示按 packages[].warning 是否为空分流（在用判定在服务端）；⑥入口链路 15→17、包任务列表/详情含目标版本；readonly 同步；代码对齐订正（不升版本，2026-12-10；Gate 2 用户确认，报告 05-reports/gate2-v071-env-packages-2026-12-10.md）：⑦manager 二级页签 card 型→segment 型（深色主题下可读性）；⑧代装「安装」入口仅在 npm 可用时出现（api D-27④ 代码对齐订正同批）；⑨任务结果呈现：失败常驻、php_fpm 成功常驻生效提示、其余成功只弹提示；⑩「其他版本」入口打开即查可用版本；⑪该环境有环境任务在途时包写入口一并禁用；⑫页签「刷新」同时恢复在途跟踪；⑬包任务筛选改动后点「刷新」才重查（补明）
 | v1.0 | 2026-11-16 | initial | 首次生成：1 hybrid 页面（环境卡片网格 + 任务 Drawer 双区）+ 10 Action、5 字典 Key、0 独立表单路由/0 独立详情路由；安装/升级 NPopconfirm、卸载强确认 NModal（两段警示+输入锁定）、服务操作组；任务详情 running 态 5s 轮询终态即停 **代码对齐订正（不升版本，2026-12-01）**：ENV_001 提示与通道横幅对齐前端现行文案（「包管理器不可用（未检出 apt/dnf/yum）——无法安装/卸载」/「包管理器不可用（安装/卸载已禁用）」，随 errcode c9312a3 净化）；流程与字段零变化|
 | v1.1a | 2026-11-17 | content_changed | UI 轮用户拍板：卡片移除「安装后可配合「X」模块使用」软引导行（relatedModule 字段随 api v1.1a 移除）；描述行仅环境本体描述 |
@@ -439,3 +524,39 @@
 | v1.7 | 2026-11-30 | content_changed（用户裁决落实，代码阶段落） | 对 v0.6.0 已发布环境设置页行为的设计补全（数据源升 api v1.7 D-25/D-26 / prd v1.8 FR-06/11/12/13；用户裁决 2026-11-30）。**Action 16 不变、路由不变、字典零新增**：①**配置生效结果必须提示**——新增 4.2.9：保存成功后按 `apply.outcome` 分流，failed 时不弹成功、页签顶部常驻警示条「配置已保存，但服务未能重新加载」+ 原因 +「重启服务」/「稍后处理」；「重启服务」入口复用 envServiceRestart（NPopconfirm 二次确认，入口链路表 +1 → 11 条）；skipped（服务未运行/无服务单元）toast 说明；②**常用配置**：readonly 的 NInput/NSwitch 一律 disabled（不只是没有保存按钮）；「保存配置」改为只提交改动过的项（脏检查，无改动禁用）——v0.6.0 实况为可输入 + 提交全部项；Redis 内存上限提示取服务端新文案；③**配置文件**：超过读取上限（configFiles[].tooLarge，1 MB）的文件不请求内容、编辑与保存禁用并说明上限；提交内容超限不发请求；④**二次确认登记为补齐**：停止 / 重启 / 升级到最新 / 切换版本四条入口链路行改注「PRD 已登记为补齐，代码阶段必须落」（v0.6.0 实况：前三项点击直接执行，切换有轻量确认但未写明新旧关系）；⑤第 1 节错误处理（ENV_007 超限 / AUTH_012 content 超限 / ENV_008 多文件还原）、第 2 节 envServiceRestart 页面列、第 8 节 +第 13 项。readonly 同步。涉及节：1 / 2 / 4.2 / 8；2026-11-30 一致性订正：头部「组件体系」原写「无激活栈 profile」，改为 go-vue3 现状口径；**Gate 1 订正（不升版本）**：①「确认方式」FL v1.5→v1.6（W-01）；②4.2.2 卸载行交叉引用 4.2.6→4.2.8（W-08）；③4.2.2 切换版本行改为据 versions[].relation 写明新旧关系、数据库类降级额外提示数据格式风险（W-10）；④4.2.2 保存配置文件行补 Docker daemon.json 保存前强确认（W-11）；⑤4.2.5 删除重复的「文本 / 数字型」行（W-08）；⑥4.2.6 编辑器栏「filePath」→「path」（I-06）；⑦4.2.7 新旧提示判定改为据 relation 字段（W-10）；⑧4.2.9 applied 文案按 reload/restart 区分、failed 标题按 action 区分（I-06）；⑨第 8 节第 11 项入口计数 11→10（4.2.2 表实为 10 行，「重启服务」在 4.2.9 单独登记）（W-08）；⑩第 9 节脚注「12 项」→13 项（W-08） |
 
 > FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 payload 发布，本节按分册 9 节结构逐节落实，并以第 8 节 13 项全局一致性自查替代可机械执行部分（全仓先例）；全量 141 项留待 Gate 1 validation 执行。
+
+## 增量 v1.10（2026-12-21）：v0.8.1 B4 环境管理增强（包管理增强与配置历史回看）
+
+> 依据 prd-env-mgmt.md v1.11（FR-14 扩充 / FR-16）、api-env-mgmt.md v1.12 与 FL v1.9。本节是权威增量；第 1 / 2 / 3 / 4.2.6 / 4.2.10 / 8 / 9 节已同步（标 v1.10）。⚠️A25 **原为设计默认、待用户复核**——**用户 2026-12-21 已确认**（ADR-042，原条目文字保留）。
+
+### 新增入口（触发 → 弹窗 → Action → 接口）
+
+| 入口 | 触发 | 弹窗 / 形态 | Action | 接口 |
+|------|------|------------|--------|------|
+| 检查更新 | 「包与扩展」页签工具栏「检查更新」（两角色） | 无弹窗；结果就地渲染「可升级到 X / 无法判断 / 已是最新」列与 checkedAt 灰字 | envPackageUpgradeCheck | GET /env/package/upgrade-check |
+| 批量安装 | 「包与扩展」页签工具栏「批量安装」（admin） | NModal：多个包名（≤20，不指定版本）；确认后发起 | envPackageInstall（packageNames） | POST /env/package/install |
+| 升级所选 | 包表格多选后批量操作条「升级所选（N）」（admin） | NModal：列出所选包名；确认后发起 | envPackageUpgrade（packageNames） | POST /env/package/upgrade |
+| 依赖树 | 包行「依赖树」（两角色） | NModal/Drawer：NTree + truncated/note 说明 + ENV_017 重试 | envPackageTree | GET /env/package/tree |
+| 导出清单 | 「包与扩展」页签工具栏「导出清单」（admin only） | 无弹窗；触发浏览器下载 CSV | envPackageExport | GET /env/package/export |
+| 历史版本 | 「配置文件」页签「历史版本」按钮（两角色） | 4.2.6a NDrawer：版本列表 + 只读内容 + 与当前对比开关 | envConfigHistoryList / envConfigHistoryContent | GET /env/config-history/list · /content |
+
+### Action 计数与字典
+
+- Action 26→31（+5 GET：envPackageUpgradeCheck / envPackageTree / envPackageExport / envConfigHistoryList / envConfigHistoryContent）；S7 31/31；全部 POST 仍带 CSRF（本增量无新增 POST）。
+- 字典 package_manager 五→六值（+`pecl`）；无新字典 Key（`history source`、依赖树节点、更新检测三态为编译期取值或展示派生，不入字典）。
+- 错误处理追加（第 1 节错误映射口径）：ENV_016 → 安装/升级/清单前置拒绝时按 data.reason 分文案（unsupported_distro：「该系统暂不支持 PECL 扩展」/ version_not_installed：「请先安装该 PHP 版本」/ pecl_tool_missing / build_tools_missing：「缺少编译工具链（cc / make），请先在服务器上安装」）；ENV_017 → 依赖树弹窗内 NAlert error + 重试；ENV_018 → 「检查更新」结果区 NAlert warning + data.reason + 重试（不清空既有清单）；ENV_019 → 历史抽屉内 NAlert warning + 重拉清单。AUTH_012 field=packageNames / packageName / version / historyId / phpVersion 按字段提示（正常 UI 由前端预校验不可达）。
+
+### 权限（readonly 负空间，同步 readonly 文档）
+
+- 只读角色新增 4 个只读 Action（envPackageUpgradeCheck / envPackageTree / envConfigHistoryList / envConfigHistoryContent）可点；**新增负空间 1 个：envPackageExport**（工具栏「导出清单」不渲染——只读不可下载；接口 AUTH_008 兜底）。
+- 只读用户「包与扩展」页签可看 php_fpm 两个二级通道（系统包管理器 / PECL 扩展）清单与「检查更新」「依赖树」；不渲染「安装包」「批量安装」「升级」「升级所选」「其他版本」「卸载」「卸载所选」「导出清单」与多选勾选框。
+- 只读用户「配置文件」页签可看「历史版本」抽屉（只读内容与对比）；不渲染「保存文件」。
+
+## 增量 v1.11（2026-12-21）：B5 文档同步——v0.8.0 已发布能力补登
+
+> 依据 prd-env-mgmt.md v1.12、api-env-mgmt.md v1.13 D-41。本节为权威增量；第 2/3/4.1/4.2/7/8/9 节已同步。
+
+- **PostgreSQL 环境卡片**：环境目录第十条（postgresql / PostgreSQL），卡片/设置页与既有环境同一形态（服务状态与启停可用；安装后 rpm 系由任务初始化数据目录；无安装后配置引导横幅）。
+- **跨大版本升级（4.2.7a）**：仅 mysql 已装环境在「版本」页签显示入口；弹窗强提示（重启/不能降级/不自动备份）+ 目标版本输入；提交 envMajorUpgrade；同步校验拒绝以 ENV_007 data.reason 呈现。
+- **卸载并删除数据（4.2.8a）**：仅 mysql 已装环境在头部显示入口；弹窗说明与普通卸载的区别 + 输入实例显示名；提交 envUninstallPurge；校验失败以 ENV_007 data.reason 呈现且零变更。
+- **权限/字典/计数**：Action 33/33、CSRF 16 POST、env_type 十值；readonly 对应负空间 +2（见 readonly v1.11）。

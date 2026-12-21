@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.3 |
+| 版本 | v1.4 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.3 v0.7 迭代 C7 D4：容器 Tab 操作列新增「终端」入口（仅运行中容器）+ 容器终端窗口（复用公共终端组件；预检 → 连接 → 会话反馈）；Action 35→37；错误处理新增 DK_033/034 与复用的 TERM_001/006；**同日收尾补登**：v1.2 的 7 个 Action 补入 Action 表〔第 2b 节〕，v1.3 小节改号为第 2c 节，S7 复跑 37/37 双向一致；**同日二次收尾（不升版本）**：5.9 握手失败分流补注访问频次超限（握手被拒 HTTP 429，api-panel-core.md v3.2 D-P24）；头部组件体系「无激活栈 profile」订正为 go-vue3；枚举增补值登记状态更新〔api-terminal.md v1.3 已登记，待入池〕；**同日三次收尾（不升版本）**：容器暂停口径——暂停期间终端暂时无响应、恢复后可继续使用，空闲时限与硬时限照常计算，不作为断开情形（api D-22）；target_gone 文案收窄为「容器已停止或已删除」；「已暂停」提示因现有机制在窗口打开期间取不到该状态而不提供，登记为已知局限（5.9）；**同日四次收尾（不升版本）**：target_gone 文案按重拉后的容器清单实况细化为已停止 / 已重启 / 已删除（容器在会话期间被重启归入 target_gone，api D-22；closed 帧不变）；**同日五次收尾（不升版本）**：枚举增补值 container_exec / target_gone 已随聚合同步入池（04-business-enum.md），第 3 / 8 节与增量小节的状态表述更新（Action 与文案无变化；S8 复核通过）；**2026-12-01 Gate 1 订正（不升版本）**：第 8 节 v1.0 基线行加现值注记、「五 Tab」改「六页签」、api-panel-core 指针 v3.0→v3.2（W-04/W-07）） |
+| 最后更新 | 2026-12-21（**v1.4 B5 文档同步**：补登 v0.8.0 已发布能力——Action 37→38（+imageBuild）；4.4 Tab 3 镜像工具栏 +「构建镜像」按钮；5.10 构建镜像 Dialog（目录/标签/日志/错误）；数据源 api v1.4 D-24）；2026-12-21（**Gate 1 订正，不升版本，B5 文档同步**：W-06 第 8 节行 1/3/12/21 自查计数刷新为 v1.4 现值 38/38、23 POST、25 个 ✗ 项（行 21 接口表指针 v1.3→v1.4，+v1.4 image/build 1）；唯一数据源指针 v1.3→v1.4；9 节变更记录 +Gate 1 订正行）；2026-11-30（v1.3 v0.7 迭代 C7 D4：容器 Tab 操作列新增「终端」入口（仅运行中容器）+ 容器终端窗口（复用公共终端组件；预检 → 连接 → 会话反馈）；Action 35→37；错误处理新增 DK_033/034 与复用的 TERM_001/006；**同日收尾补登**：v1.2 的 7 个 Action 补入 Action 表〔第 2b 节〕，v1.3 小节改号为第 2c 节，S7 复跑 37/37 双向一致；**同日二次收尾（不升版本）**：5.9 握手失败分流补注访问频次超限（握手被拒 HTTP 429，api-panel-core.md v3.2 D-P24）；头部组件体系「无激活栈 profile」订正为 go-vue3；枚举增补值登记状态更新〔api-terminal.md v1.3 已登记，待入池〕；**同日三次收尾（不升版本）**：容器暂停口径——暂停期间终端暂时无响应、恢复后可继续使用，空闲时限与硬时限照常计算，不作为断开情形（api D-22）；target_gone 文案收窄为「容器已停止或已删除」；「已暂停」提示因现有机制在窗口打开期间取不到该状态而不提供，登记为已知局限（5.9）；**同日四次收尾（不升版本）**：target_gone 文案按重拉后的容器清单实况细化为已停止 / 已重启 / 已删除（容器在会话期间被重启归入 target_gone，api D-22；closed 帧不变）；**同日五次收尾（不升版本）**：枚举增补值 container_exec / target_gone 已随聚合同步入池（04-business-enum.md），第 3 / 8 节与增量小节的状态表述更新（Action 与文案无变化；S8 复核通过）；**2026-12-01 Gate 1 订正（不升版本）**：第 8 节 v1.0 基线行加现值注记、「五 Tab」改「六页签」、api-panel-core 指针 v3.0→v3.2（W-04/W-07）） |
 | 用户类型 | admin（readonly 视角为本文档子集，差异见 ../readonly/docker-mgmt/docker-mgmt.md） |
-| 唯一数据源 | 02-detailed/api/api-docker-mgmt.md v1.3（v1.2 及以前依据 v1.1） |
+| 唯一数据源 | 02-detailed/api/api-docker-mgmt.md v1.4（v1.2 及以前依据 v1.1） |
 | 组件体系 | Vue 3 + Naive UI（NTabs/NDataTable/NSelect/NInput/NButton/NTag/NPopconfirm/NModal/NAlert/NEmpty/NDrawer/NSwitch/NSpin/NTooltip；日志跟随为滚动文本流呈现，非终端仿真；**v1.3：容器终端窗口复用公共终端组件 AppTerminal（xterm.js，与终端页同源）**——仅该窗口引入 xterm.js；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-docker-mgmt.md D-01~D-11 + I-01~I-09；v1.3 增 D-18~D-23 + I-10~I-14）+ ADR-018 + ADR-023 + BA 附录B 矩阵（含终端行）+ FL v1.3 推导，标注于各节 |
 
@@ -75,6 +75,7 @@
 | imageList | GET | /docker/image/list | docker·Tab 镜像 | admin+readonly | —（GET） |
 | imagePull | POST | /docker/image/pull | docker·Tab 镜像·拉取 Dialog | admin | ✓ |
 | imageDelete | POST | /docker/image/delete | docker·Tab 镜像·操作列 | admin | ✓ |
+| imageBuild（v1.4） | POST | /docker/image/build | docker·Tab 镜像·工具栏「构建镜像」Dialog（5.10；v0.8.0 已发布） | admin | ✓ |
 | volumeList | GET | /docker/volume/list | docker·Tab 卷 | admin+readonly | —（GET） |
 | volumeDelete | POST | /docker/volume/delete | docker·Tab 卷·操作列 | admin | ✓ |
 | networkList | GET | /docker/network/list | docker·Tab 网络 | admin+readonly | —（GET） |
@@ -88,7 +89,7 @@
 
 > S7 一致性：24 Action 与 api-docker-mgmt.md 24 端点一一对应（22 HTTP + 2 WS，一接口一 Action，无未覆盖接口、无虚构接口）。CSRF Token 由全局拦截器统一注入 `X-CSRF-Token`（account-auth R-02 机制）；WS 端点豁免 CSRF（无变更语义，api 3.1）。
 >
-> **S7 复跑补注（2026-11-30）**：本节 24 + 第 2a 节 4 + 第 2b 节 7（v1.2 补登）+ 第 2c 节 2 = 37 Action，与 api-docker-mgmt.md v1.3 接口表的 37 个端点双向一一对应（接口 → Action 无遗漏，Action → 接口无虚构）；按权限拆分：admin+readonly 可用 13 个（11 GET + 2 WS），admin 专属 24 个（22 POST + 预检 GET + 终端 WS）。
+> **S7 复跑补注（2026-11-30；v1.4 更新）**：本节 24 + 第 2a 节 4 + 第 2b 节 7（v1.2 补登）+ 第 2c 节 2 + **v1.4 镜像构建 1（imageBuild）** = **38 Action**，与 api-docker-mgmt.md v1.4 接口表的 38 个端点双向一一对应（接口 → Action 无遗漏，Action → 接口无虚构）；按权限拆分：admin+readonly 可用 13 个（11 GET + 2 WS），admin 专属 25 个（**23 POST** + 预检 GET + 终端 WS）。
 
 **刷新纪律**（确认项 2/7 交叉，api D-01「按需拉取」契约的前端落法；与 firewall D-01 同口径）：
 
@@ -230,7 +231,7 @@ locatable=false：up/down/restart 按钮**禁用置灰** + Tooltip「工作目�
 
 ### 4.4 Tab 3 镜像（确认项 2/3/5）
 
-**工具条**：拉取镜像 NButton（primary，admin 专属）→ Dialog（第 5.4 节）+ 刷新。表格上方灰字「数据生成于 {generatedAt}」+「共 N 个镜像」。
+**工具条**：拉取镜像 NButton（primary，admin 专属）→ Dialog（第 5.4 节）+ **构建镜像 NButton（v1.4，admin 专属）→ Dialog（5.10）** + 刷新。表格上方灰字「数据生成于 {generatedAt}」+「共 N 个镜像」。
 
 | 列 | 类型 | 宽度 | 说明 |
 |----|------|------|------|
@@ -418,6 +419,21 @@ NModal 宽 640px；入口：Tab 2 工具栏「新建项目」（4.3）。字段�
 
 WS 握手偶发失败（预检已通过、连接被拒或网络不可达）：窗口保留，NAlert「终端连接失败：连接被拒绝或网络不可达」+「重新连接」按钮。**访问频次超限同落本分流（2026-11-30 补注）**：终端通道的握手请求计入 panel-core 全局访问频次（WebSocket 仅握手计一次；api-panel-core.md v3.2 D-P24），超限时握手被拒（HTTP 429）；浏览器读不到握手失败的错误体，故不单独提示「请求过于频繁」，呈现与本行一致，稍后重试即可。预检请求超限则不同——它是普通 HTTP 请求，由前端统一拦截器按 RATE_LIMITED 全局提示（各模块页面不单独处理），不在上表分流。
 
+### 5.10 构建镜像 Dialog（imageBuild，v1.4 / v0.8.0 已发布）
+
+**入口**：Tab 3 镜像工具栏「构建镜像」按钮（admin 专属，readonly 不渲染）→ NModal（宽 640px，标题「构建镜像」）。
+
+| 元素 | 内容 |
+|------|------|
+| 说明 | 「选择含 Dockerfile 的目录。可选标签。只在本机构建，不推送到仓库。」 |
+| 错误条 | NAlert error（buildError 非空时显示：字段校验原因或构建失败原因 + 日志见下方） |
+| 目录 dir | NFormItem「目录」+ NInput（placeholder「绝对路径，目录里要有 Dockerfile」）；空值时本地提示「请填写含 Dockerfile 的目录」不请求 |
+| 标签 tag | NFormItem「标签」+ NInput（placeholder「可选，例如 app:1.0」） |
+| 构建日志 | `<pre>` 等宽滚动区（buildLog 非空时显示；含 daemon 构建输出尾部，≤200000 字符） |
+| 按钮 | 「关闭」/「开始构建」（primary，构建中 loading 且禁用按钮防重复提交） |
+
+**行为**：提交 imageBuild `{dir, tag?}`（tag 为空则不传）→ 成功 message「镜像已构建：{tag}」或「镜像已构建」（不传 tag 时）+ 重拉 imageList + 日志保留在弹窗内供查看；失败：DK_001（data={field:"dir", reason}）/ DK_012（tag 格式）→ 错误条呈现 data.reason；DK_017（data={reason, log}）→ 错误条呈现 reason 并展示日志尾部；DK_002 同页级引导态语义。关闭弹窗清空目录/标签/日志/错误状态。
+
 ## 第 6 节 详情页
 
 **无独立详情路由页**（确认项 6 判定）：api-docker-mgmt.md 无 detail 类路由接口——容器观测（stats/logs）经 Drawer 承载（5.1，打开时按需拉取）、Compose 日志经 Drawer 承载（5.2）；全部清单字段已在表格行内呈现（含 label 透传列即与 daemon/CLI 互认的详情承载，api 4.3.1）；无子表 Card、无审批记录 Card、无操作日志 Card（操作历史经 account-auth 审计日志查询，PRD N4）。
@@ -436,9 +452,9 @@ WS 握手偶发失败（预检已通过、连接被拒或网络不可达）：�
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-docker-mgmt.md 接口一一对应（S7） | ✅ 24/24 端点全映射（22 HTTP + 2 WS），无虚构、无遗漏（v1.0 基线；现值 37/37 = 34 HTTP + 3 WS，见行 15 / 21——2026-12-01 Gate 1 订正注记） |
+| 1 | Action ↔ api-docker-mgmt.md 接口一一对应（S7） | ✅ 24/24 端点全映射（22 HTTP + 2 WS），无虚构、无遗漏（v1.0 基线；**v1.4 现值 38/38 = 35 HTTP + 3 WS**，见行 15 / 21——2026-12-01 Gate 1 订正注记、B5 Gate 1 订正） |
 | 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ container_status/docker_daemon_state/compose_action（+panel_role 复用）；取值逐字一致；过渡态为透传原值非枚举成员已声明 |
-| 3 | 写 Action CSRF 注入完整（13 POST 全部 ✓）；2 WS 豁免有据（无变更语义） | ✅ 第 2 节 + 全局拦截器（v1.0 基线；现值 22 POST 全部 ✓、3 WS 豁免有据〔2 日志跟随 + 终端通道〕，见行 21——2026-12-01 Gate 1 订正注记） |
+| 3 | 写 Action CSRF 注入完整（13 POST 全部 ✓）；2 WS 豁免有据（无变更语义） | ✅ 第 2 节 + 全局拦截器（v1.0 基线；**v1.4 现值 23 POST 全部 ✓**、3 WS 豁免有据〔2 日志跟随 + 终端通道〕，见行 21——2026-12-01 Gate 1 订正注记、B5 Gate 1 订正） |
 | 4 | 操作列权威来源=服务端 supportedActions（容器六按钮照此渲染），前端不自行推断；DK_004 为伪造直调兜底 | ✅ 4.2 节（api D-02/D-04/I-04） |
 | 5 | 状态映射呈现=BA 附录B 唯一口径：三态 dict+colorTag、过渡态透传 blue+入口禁用、delete 仅 stopped（无 force） | ✅ 4.1/4.2 节（api I-04；ADR-025） |
 | 6 | 刷新纪律符合 D-01 按需拉取：status 先行/Tab 懒加载/写后重拉+关联清单标记过期/无轮询/WS 断开即止 | ✅ 第 2 节纪律表 |
@@ -447,11 +463,11 @@ WS 握手偶发失败（预检已通过、连接被拒或网络不可达）：�
 | 9 | Compose 定位失败：locatable 红色预警 + 操作禁用 Tooltip + DK_015 路径呈现 + 容器级兜底提示；DK_018 同项目互斥 | ✅ 4.3 节 + 第 1 节（api D-06/I-06/I-08） |
 | 10 | 日志双通道落法：tail 档位（默认 500，域 1-2000）+ WS 跟随开关 + end 帧五 reason 分级提示 + 断开即止无残留订阅 | ✅ 5.1/5.2 节（api D-03） |
 | 11 | 危险删除确认分级：容器删除（含镜像信息）/卷删除（数据永久销毁加强）/Compose down（项目全容器）Popconfirm 加强文案；镜像/网络删除普通确认 | ✅ 4.2/4.3/4.4/4.5/4.6 节 |
-| 12 | ADR-018：readonly 为子集视角（无拉取按钮、六页签操作列整列不渲染），13 个 ✗ 项逐项负空间 | ✅ readonly 文档对应（v1.0 基线；现值 24 个 ✗ 项逐项负空间，见行 21 与 readonly 文档——2026-12-01 Gate 1 订正注记） |
+| 12 | ADR-018：readonly 为子集视角（无拉取按钮、六页签操作列整列不渲染），13 个 ✗ 项逐项负空间 | ✅ readonly 文档对应（v1.0 基线；**v1.4 现值 25 个 ✗ 项逐项负空间**，见行 21 与 readonly 文档——2026-12-01 Gate 1 订正注记、B5 Gate 1 订正） |
 | 13 | 无 📎 Scm\* 组件；Naive UI 为栈版本表选型；日志流不引入 xterm.js（非终端仿真） | ✅ 头部组件体系 |
 | 14 | 无独立详情路由诚实性声明（观测经 Drawer 按需拉取，label 透传列承载互认语义）；时间本地时区展示；原值透传不翻译（workingDir/configFile/driver/reason） | ✅ 第 6 节 + 4.3/4.6 |
 | 15 | v1.3：Action ↔ api 新增端点一致（S7）——containerTerminalCheck / containerTerminalConnect = api 4.4.4 两端点，一接口一 Action；WS 帧协议为消息层不单列 | ✅ 第 2c 节 |
-| 21 | v1.3 补登（2026-11-30）：v1.2 的 7 个 Action 补入第 2b 节后，admin 37/37、readonly 13 读 Action 与 api-docker-mgmt.md v1.3 接口表双向一致（S7 复跑通过）；写 Action CSRF 注入共 22 个 POST 全部 ✓（v1.0 13 + v1.1 4 + v1.2 5；2c 的 WS 握手豁免）；第 2a 节注释归位（原被 2c 小节隔断） | ✅ 第 2a / 2b / 2c 节 |
+| 21 | v1.3 补登（2026-11-30）：v1.2 的 7 个 Action 补入第 2b 节后，**v1.4 现值 admin 38/38**、readonly 13 读 Action 与 api-docker-mgmt.md **v1.4** 接口表双向一致（S7 复跑通过）；写 Action CSRF 注入共 **23 个 POST 全部 ✓**（v1.0 13 + v1.1 4 + v1.2 5 + v1.4 image/build 1；2c 的 WS 握手豁免）；第 2a 节注释归位（原被 2c 小节隔断） | ✅ 第 2a / 2b / 2c 节 |
 | 16 | v1.3：容器终端入口链路四环（触发 → 弹窗 → Action → 接口）逐环可达；「终端」按钮只负责打开窗口、不绑定执行 | ✅ 4.2 / 5.9 |
 | 17 | v1.3：终端入口可用性=admin ∧ state=running（不依据 supportedActions，api D-21）；paused / stopped / 过渡态不渲染 | ✅ 4.2 |
 | 18 | v1.3：断开反馈七原因全映射（含 target_gone）；不自动重连；target_gone 重拉容器清单 | ✅ 5.9（取值 target_gone / container_exec 已于 api-terminal.md v1.3 登记，并已随 2026-11-30 聚合同步入枚举池，见第 3 节） |
@@ -461,12 +477,15 @@ WS 握手偶发失败（预检已通过、连接被拒或网络不可达）：�
 | 23 | v1.3 三次收尾（2026-11-30）：容器暂停口径——暂停期间终端暂时无响应、恢复后可继续使用，空闲时限与硬时限照常计算，不作为断开情形（api D-22）；target_gone 文案收窄为「容器已停止或已删除」（第 1 / 2 / 3 节与 5.9 同步；后经四次收尾按「重启」口径细化为已停止 / 已重启 / 已删除三文案，见行 24——2026-12-01 Gate 1 订正注记）；「已暂停」界面提示因现有机制在窗口打开期间取不到该状态而不提供，只做被动表现并登记为已知局限（5.9 数据来源判定） | ✅ 5.9 / 第 1 / 2 / 3 节 |
 | 24 | v1.3 四次收尾（2026-11-30）：容器重启不再被误报为「命令行已退出」——服务端按启动时间与会话建立时间比对归入 target_gone（api D-22）；前端对 target_gone 按重拉后的容器清单实况细化文案（已停止 / 已重启 / 已删除，取不到实况用通用文案），closed 帧不变、无新增 Action（第 1 / 2 / 3 节与 5.9 同步） | ✅ 5.9 / 第 1 / 2 / 3 节 |
 | 25 | v1.3 五次收尾（2026-11-30，聚合同步后）：S8 复核——第 3 节 5 个字典 Key 的取值与 04-business-enum.md 逐值一致，terminal 两枚举的增补值 container_exec / target_gone 已入池；Action 与文案无变化 | ✅ 第 3 节 |
+| 27（v1.4） | 镜像本机构建（v0.8.0 已发布补登）：Action imageBuild（POST /docker/image/build）与 api v1.4 D-24 对应；入口=镜像 Tab 工具栏「构建镜像」（admin 专属，readonly 不渲染）；目录校验（非空/绝对路径/非根/存在/为目录/含 Dockerfile）与 tag 格式错误、构建失败（原因+日志尾部）在 Dialog 内呈现；成功重拉 imageList；不推送仓库 | ✅ 第 2 节 / 4.4 / 5.10 |
 | 26 | Gate 1 订正（2026-12-01，不升版本）：第 8 节 v1.0 基线行 1 / 3 / 7 / 12 加现值注记（37/37 端点、22 POST、DK_019~034 与复用码、24 个 ✗ 项），行 23 注明被行 24 三细分取代；「五 Tab」改「六页签」（§1 业务类型、第 2 节刷新纪律、§4 标题与页头、引导态、§7 路由表）；api-panel-core 指针 v3.0→v3.2（W-04/W-07） | ✅ §1 / §2 / §4 / §7 / 第 8 节 |
 
 ## 第 9 节 文档版本与变更记录
 
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
+| v1.4 | 2026-12-21 | action_added / content_changed | v0.8.0 已发布能力文档同步补登（数据源 api-docker-mgmt.md v1.4 D-24；保留 v1.3 设计）：①**Action 37→38**（+imageBuild POST /docker/image/build，镜像 Tab 工具栏「构建镜像」Dialog，admin 专属）；②4.4 Tab 3 镜像工具条 +「构建镜像」按钮；③新增 5.10 构建镜像 Dialog（目录/标签/错误条/构建日志尾部）；④第 8 节 +检查 27；字典零新增、路由不变；readonly 同步见 readonly v1.4（负空间 24→25） |
+| v1.4（Gate 1 订正，不升版本；B5 文档同步） | 2026-12-21 | content_changed | **Gate 1 订正（05-reports/gate1-v081-B5-2026-12-20.md，用户裁定 2026-12-21）**：**W-06**——第 8 节行 1 现值改 38/38（35 HTTP + 3 WS）、行 3 现值改 23 POST 全部 ✓、行 12 现值改 25 个 ✗ 项、行 21 admin 37/37→38/38 与 22 POST→23 POST（+v1.4 image/build 1）及接口表指针 v1.3→v1.4；唯一数据源指针 v1.3→v1.4；头部最后更新同步；Action / 字段 / 路由零变更 | 第 8 节 / 9 节 / 头部 |
 | v1.0 | 2026-11-14 | initial | 首次生成：1 hybrid 页面（页头 daemon 状态 Card + 引导态 + 容器/Compose/镜像/卷/网络五 Tab）、2 Drawer（容器详情=资源快照+日志双 Card；Compose 日志）、1 Dialog（拉取镜像）、24 Action（9 GET + 2 WS 读 + 13 POST 写）、3 字典 Key + panel_role 复用、0 独立表单路由页/0 详情路由页；supportedActions 权威渲染（容器六按钮）、locatable 预警+禁用（Compose 定位失败）、日志双通道（tail 档位+WS 跟随+end 帧分级）、刷新纪律（status 先行/Tab 懒加载/写后关联清单标记过期）为本阶段核心交互定义 |
 | v1.1 | 2026-11-22 | increment | 创建类增量 D4（56a3033 初版）：仅新增第 2a 节 Action 表——⚠️ 未同步 4.x 工具条与弹窗规格（交付断裂根因，见 2a 节更正注记） |
 | v1.1 | 2026-11-23 | fix-rewrite | 修复轮重写：4.1/4.3/4.5/4.6 工具条补四创建按钮（admin 专属）+ 5.5~5.8 四创建 Dialog 字段规格逐项（容器基础全集七组字段含多组端口/环境变量/挂载动态行、网络下拉同源投影；Compose 粘贴校验带行号+自动启动开关）+ 失败保留弹窗错误口径（019~022 格式/023~026 执行失败/027 换名）+ 第 8 节全局一致性待 Gate 2 复检（含入口可达性硬性项） |
@@ -530,3 +549,12 @@ WS 握手偶发失败（预检已通过、连接被拒或网络不可达）：�
 
 - 页面类型仍为 hybrid（Tab 切换）；终端窗口登记为局部 code（xterm.js 仅在该窗口引入，日志跟随仍为滚动文本）。
 - 容器 Tab 操作列宽 300 → 340（运行中容器最多四个按钮：终端 / 停止 / 重启 / 暂停，「终端」居首）。
+
+## 增量 v1.4（2026-12-21）：B5 文档同步——镜像本机构建（v0.8.0 已发布）
+
+> 依据 prd-docker-mgmt.md v1.4（FR-27）、api-docker-mgmt.md v1.4（D-24）。本节为权威增量；第 2 / 4.4 / 5.10 / 8 / 9 节已同步。
+
+- **入口**：镜像 Tab 工具栏「构建镜像」按钮（admin 专属）→ 5.10 构建镜像 Dialog（宽 640px，标题「构建镜像」）。
+- **字段**：目录（必填绝对路径；placeholder「绝对路径，目录里要有 Dockerfile」）、标签（选填；placeholder「可选，例如 app:1.0」）。
+- **反馈**：成功显示构建日志尾部并 toast「镜像已构建：{tag}」/「镜像已构建」→ 重拉 imageList；DK_001/DK_012/DK_017 错误条呈现原因（DK_017 附日志尾部）；只有本机构建、不推送仓库。
+- **权限**：readonly 不渲染「构建镜像」按钮与 Dialog（负空间 +1，见 readonly v1.4）。

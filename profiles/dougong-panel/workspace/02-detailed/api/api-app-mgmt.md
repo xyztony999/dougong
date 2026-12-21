@@ -2,25 +2,25 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.7 |
-| 状态 | 稳定 |
-| 最后更新 | 2026-12-19（v1.7 interface_added / table_added / enum_added / rule_added：一键部署应用目录增量——新增 /deploy 第二接口前缀 8 接口（deployTemplateList/deployAppList/deployAppLogs 两角色 + deployAppCreate/Start/Stop/Restart/Remove admin+CSRF），接口 17→25；迁移 035 quick_deploy_app；错误码 QD_001~012；枚举 deploy_app_status；审计动作码 +3 字典 177→180；模板 8 个；详见增量 v1.7）；2026-11-30（v1.6 接口路径订正（M2 三段式口径）：应用日志接口由两段式 GET /app/log 订正为 **GET /app/log/tail**，前后端同版本发布、旧路径不留；3.3 矩阵 / 接口清单 / 接口详情 / 5.1 / D-11 与 v1.2、v1.5 增量节一并同步；接口数 17 不变、请求与响应形状不变。v1.5 用户裁决 1 口径同步：应用单元日志同样仅管理员可经服务管理日志接口查看——service-mgmt GET /services/unit/logs 对只读角色拒绝 `dougong-app-*` 单元（AUTH_008）；⚠️A8 边界覆盖两个入口；零接口、零逻辑变更。v1.4 site-mgmt v3.0 跨模块登记：建站联动产物为「面板创建」站点，可在网站管理页删除；删除后 hasSite 随站点实况变 false；补齐提供方登记；零接口、零逻辑变更。v1.3 v0.7 迭代增量 D3：C6 应用健康检查——新增 POST /app/app/health、list 条目增 health、新增错误码 APP_017、新增枚举 app_health_status、迁移 022_app_health.sql 表重建；接口 16→17。v1.2 2026-11-23 宝塔式重组 D3：create 增 runtime 与 Node 启动方式、容器形态下线 APP_014；list 增运行时与 Node 就绪度；迁移 018）。**跨模块登记（不升版本，2026-12-09）**：+进程内读契约 HasNodeProjects（供 env-mgmt 卸载警示在用判定消费——api-env-mgmt.md v1.9 D-30 PanelUsageGateway；v0.7.1 用户裁决）；零 HTTP 接口变更、零逻辑变更（新增一个只读方法） |
-| 输入 | prd-app-mgmt.md v1.5（FR-01~13；完备性检查通过：G 5/5、T 适用 8/8、N 4/4；**FR-13 应用健康检查，D0 v0.7 C6**；v1.4 跨模块登记；v1.5 服务日志可见范围同步）、**用户裁决 1（2026-11-30，服务日志对只读角色的可见范围）与 api-service-mgmt.md v1.2（D-12：readonly 请求 `dougong-app-*` 单元日志 → AUTH_008）**、domain-model.md v1.27（app+app_task 双聚合根+启动方式值对象）、D1 三文档（BA v2.1 / AA v2.2 / FL v2.1，⚠️A1~A12+⚠️A14+安全四道防线）、d0-clarification-v0.7-iteration-2026-11-30.md（C6 + §4 迁移号预分配 022）、**api-site-mgmt.md v3.1（站点来源 site_origin、面板创建标记、POST /sites/site/delete 与 site/unmanage，D-24~D-26）**、api-env-mgmt.md v1.8、prd-env-mgmt.md v1.8 |
+| 版本 | v1.9 |
+| 状态 | 稳定（**v1.8 增量 ⚠️A15〔一键部署增强〕设计默认已由用户 2026-12-21 已确认——ADR-039（Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项）**） |
+| 最后更新 | 2026-12-21（**v1.9 B5 文档同步**：3.3 补登权限键映射 app.view / app.manage（对齐 account-auth v2.12 §D 与 B4 落码现况）；D-30 消费方注记闭环——docker-mgmt v1.4 已登记 ComposeRunner.Pull/ConfigCheck 且 B5 裁定不新增对外 HTTP compose pull 动作；6.1 +v1.9 行）；2026-12-21（**Gate 1 订正注记，不升版本（B3 I-05）**：消费方注记——site-mgmt `sitesvc.CreateSite` 新增可选 `webServer` 字段（缺省 nginx），本模块建站联动 / AutoSiteGateway 未传该字段、消费方零改动（5.1 消费行注记；6.1 +订正行））；2026-12-21（**Gate 1 订正，不升版本**：I-03 D-32「plan→running」笔误订正为「pending→running」；6.1 更新记录 +Gate 1 订正行）；2026-12-21（v1.8 interface_added×11 + interface_changed + table_added + table_changed + enum_added×2 + rule_added×11：v0.8.1 B2 一键部署增强（prd-app-mgmt.md v1.7 4.5 节 FR-14~21 / ⚠️A15，d0-clarification-v081-2026-12-20.md §1.1 第 1 项 / §3；设计默认待用户复核→**用户 2026-12-21 已确认**〔订正复核 R2 顺手同步〕）——①interface_added×11（/app/deploy 再 +11：POST template-create / template-update / template-delete、POST update、POST upgrade、POST backup、GET backups、POST backup-delete、GET backup-download、GET task-list / task-detail），接口 25→36（GET 8→12 / POST 17→24）；②interface_changed：templates 增 8 个内置模板（16 个，分类 +tools）+ 自定义模板条目（source / composeContent，query +category?）、deploy/create 支持自定义模板与 9 个占位符替换（credentials.admin）、deploy/apps 条目 +image / templateImage / upgradeAvailable / runningTaskId；③table_added：deploy_template（迁移 041）、deploy_app_task + deploy_app_backup（迁移 042）；table_changed：quick_deploy_app +image / +memory_limit_mb / +cpu_limit 三列（迁移 043）；④错误码 +QD_013~020（QD 段 12→20）；⑤枚举 +deploy_template_source / +deploy_app_task_action（deploy_app_task 与 deploy_app_backup 复用 app_task_status 取值域）；⑥审计 +7 动作码（字典 199→212 的组成部分）；⑦rule_added D-22~D-32。权威增量见文末「增量 v1.8」。）；2026-12-19（v1.7 interface_added / table_added / enum_added / rule_added：一键部署应用目录增量——新增 /deploy 第二接口前缀 8 接口（deployTemplateList/deployAppList/deployAppLogs 两角色 + deployAppCreate/Start/Stop/Restart/Remove admin+CSRF），接口 17→25；迁移 035 quick_deploy_app；错误码 QD_001~012；枚举 deploy_app_status；审计动作码 +3 字典 177→180；模板 8 个；详见增量 v1.7）；2026-11-30（v1.6 接口路径订正（M2 三段式口径）：应用日志接口由两段式 GET /app/log 订正为 **GET /app/log/tail**，前后端同版本发布、旧路径不留；3.3 矩阵 / 接口清单 / 接口详情 / 5.1 / D-11 与 v1.2、v1.5 增量节一并同步；接口数 17 不变、请求与响应形状不变。v1.5 用户裁决 1 口径同步：应用单元日志同样仅管理员可经服务管理日志接口查看——service-mgmt GET /services/unit/logs 对只读角色拒绝 `dougong-app-*` 单元（AUTH_008）；⚠️A8 边界覆盖两个入口；零接口、零逻辑变更。v1.4 site-mgmt v3.0 跨模块登记：建站联动产物为「面板创建」站点，可在网站管理页删除；删除后 hasSite 随站点实况变 false；补齐提供方登记；零接口、零逻辑变更。v1.3 v0.7 迭代增量 D3：C6 应用健康检查——新增 POST /app/app/health、list 条目增 health、新增错误码 APP_017、新增枚举 app_health_status、迁移 022_app_health.sql 表重建；接口 16→17。v1.2 2026-11-23 宝塔式重组 D3：create 增 runtime 与 Node 启动方式、容器形态下线 APP_014；list 增运行时与 Node 就绪度；迁移 018）。**跨模块登记（不升版本，2026-12-09）**：+进程内读契约 HasNodeProjects（供 env-mgmt 卸载警示在用判定消费——api-env-mgmt.md v1.9 D-30 PanelUsageGateway；v0.7.1 用户裁决）；零 HTTP 接口变更、零逻辑变更（新增一个只读方法）；2026-12-21（**Gate 1 订正，不升版本，B5 文档同步**：W-07 输入指针 prd-app-mgmt.md v1.7→v1.8；W-08 现况描述旧守卫名 RoleRequired → RequirePerm（权限键见 3.3）（D-11 / 1.5 / 3.1 / 3.2 / 5.1）；6.1 +Gate 1 订正行） |
+| 输入 | **prd-app-mgmt.md v1.8（v1.8 增量输入：4.5 节 FR-14~21 一键部署增强——FR-17 自定义模板管理 / FR-18 配置修改 / FR-19 升级 / FR-20 备份 / FR-21 任务跟踪，BR-27~31、N2 #24~36、⚠️A15 设计默认、待对齐-11；完备性 G 5/5、T 适用 12/12、N 4/4）、d0-clarification-v081-2026-12-20.md §1.1 第 1 项 / §3、domain-model.md v1.34、D1 三文档（BA v2.3 / AA v2.4 / FL v2.3，⚠️A15）、api-docker-mgmt.md（ComposeRunner 既有契约）、api-database-mgmt.md §4.10 / §5.1（DumpStream）、api-site-mgmt.md v3.5（AutoSiteGateway 既有服务方法）、ADR-039（设计默认，用户 2026-12-21 已确认）**；prd-app-mgmt.md v1.5（FR-01~13；完备性检查通过：G 5/5、T 适用 8/8、N 4/4；**FR-13 应用健康检查，D0 v0.7 C6**；v1.4 跨模块登记；v1.5 服务日志可见范围同步）、**用户裁决 1（2026-11-30，服务日志对只读角色的可见范围）与 api-service-mgmt.md v1.2（D-12：readonly 请求 `dougong-app-*` 单元日志 → AUTH_008）**、domain-model.md v1.27（app+app_task 双聚合根+启动方式值对象）、D1 三文档（BA v2.1 / AA v2.2 / FL v2.1，⚠️A1~A12+⚠️A14+安全四道防线）、d0-clarification-v0.7-iteration-2026-11-30.md（C6 + §4 迁移号预分配 022）、**api-site-mgmt.md v3.1（站点来源 site_origin、面板创建标记、POST /sites/site/delete 与 site/unmanage，D-24~D-26）**、api-env-mgmt.md v1.8、prd-env-mgmt.md v1.8 |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018；日志 admin 专属 ⚠️A8）；外部命令一律字面量参数数组（R-08） |
 
 ## 1. 模块设计概述
 
 ### 1.1 业务背景及目标
 
-应用管理是面板的 Python 应用托管模块（2026-11-20 用户拍板，d0-clarification-app-mgmt-2026-11-20.md）：把「装运行时 → 建 venv → 装依赖 → 写 systemd 服务 → 建反代站点 → 看日志」六步手工链收拢为应用生命周期管理——创建应用（目录校验 → venv → 依赖安装 → 生成服务单元，异步任务 ⚠️A3）、运行管理（启停/自启/参数/日志）、对外暴露（建站联动 ⚠️A7）、删除（保守保全 ⚠️A5）。Python 运行环境本体由 env-mgmt 供给（v1.4 FR-09 第九环境 +python，⚠️A18），本模块经环境实况读契约消费依赖就绪度（python3/venv/pip 能力位），缺失分层如实拒绝并软引导（⚠️A2，不代装）。与既有模块分界：环境软件包层归 env-mgmt、通用单元层归 service-mgmt（双入口并存 ⚠️A12）、站点层归 site-mgmt、文件层归 file-manager。服务对象：admin 执行全部操作与应用日志查看（⚠️A8）；readonly 查看应用清单与任务状态输出（ADR-018）。
+应用管理是面板的 Python 应用托管模块（2026-11-20 用户拍板，d0-clarification-app-mgmt-2026-11-20.md）：把「装运行时 → 建 venv → 装依赖 → 写 systemd 服务 → 建反代站点 → 看日志」六步手工链收拢为应用生命周期管理——创建应用（目录校验 → venv → 依赖安装 → 生成服务单元，异步任务 ⚠️A3）、运行管理（启停/自启/参数/日志）、对外暴露（建站联动 ⚠️A7）、删除（保守保全 ⚠️A5）。Python 运行环境本体由 env-mgmt 供给（v1.4 FR-09 第九环境 +python，⚠️A18），本模块经环境实况读契约消费依赖就绪度（python3/venv/pip 能力位），缺失分层如实拒绝并软引导（⚠️A2，不代装）。与既有模块分界：环境软件包层归 env-mgmt、通用单元层归 service-mgmt（双入口并存 ⚠️A12）、站点层归 site-mgmt、文件层归 file-manager。服务对象：admin 执行全部操作与应用日志查看（⚠️A8）；readonly 查看应用清单与任务状态输出（ADR-018）。**v1.7 一键部署线（v0.8.0 落码，v1.8 补登正文）**：内置应用模板目录、一键部署（compose 生成 + 自动建站 + 复用 MySQL 建库）、已部署应用启停 / 重启 / 日志 / 移除。**v1.8 一键部署增强（⚠️A15）**：本地自定义模板（用户 compose / 配置，保存校验 + 安全守卫）、已部署应用配置修改（同步）/ 升级（异步任务：拉取镜像 → 重生成编排 → 重建 → 回写部署镜像）/ 备份（异步任务：manifest + 编排 + 可选数据目录 + 可选数据库转储，每应用保留 5 份）、内置模板 8→16（不做远端商店）、操作任务跟踪（deploy_app_task，同应用在途互斥）。
 
 ### 1.2 边界说明
 
 | 项 | 说明 |
 |----|------|
-| 本模块做 | 应用全景（档案+实况+端口+站点提示+**健康结论，v1.3**）、创建/依赖安装/删除（异步任务+安全写入）、任务台账观测、服务操作（应用语义入口，双入口并存）、参数编辑（.env/启动参数）、应用日志（admin 专属）、建站联动、**应用健康检查（v1.3：HTTP 探活配置 + 后台周期探测 + 三态结论）** |
-| 本模块不做（接口边界） | ① 容器路线应用部署——docker-mgmt（本轮容器侧仅排查零开发，D0 Q1）；② Python 多版本——OUT（⚠️A11）；③ 应用市场/代码上传——OUT（⚠️A1）；④ 任务取消——OUT（⚠️A3）；⑤ 运行环境代装——软引导 env-mgmt（⚠️A2）；⑥ 数据库代建——database-mgmt 既有能力；⑦ 域名/HTTPS/证书本体——site-mgmt/panel-core（本模块仅消费建站能力）；⑧ .env 内容密文托管——OUT-14（用户自有配置，文件为唯一事实源）；⑨ 认证/鉴权/审计本体——复用 account-auth；⑩ 页面外壳与导航——归 panel-core；⑪ 健康检查之外的处置与告警（自动重启 / 自愈、告警通知、多探活点、连续失败阈值）——OUT（v1.3；健康检查本身已纳入，只检查不处置 ⚠️A14） |
-| 与存储的关系 | SQLite 单文件（与全模块同库）；app + app_task 双表（5.3）；实况（服务态/就绪度/端口监听）零台账实时探测投影；.env/unit 文件为外部事实源不入库 |
+| 本模块做 | 应用全景（档案+实况+端口+站点提示+**健康结论，v1.3**）、创建/依赖安装/删除（异步任务+安全写入）、任务台账观测、服务操作（应用语义入口，双入口并存）、参数编辑（.env/启动参数）、应用日志（admin 专属）、建站联动、**应用健康检查（v1.3：HTTP 探活配置 + 后台周期探测 + 三态结论）**；**v1.7/v1.8 一键部署线（/app/deploy 子资源，⚠️A15）：应用模板目录（16 个内置模板 + 自定义模板并列）、一键部署（内置 / 自定义模板、占位符替换、自动建站、复用 MySQL 建库）、自定义模板管理（保存校验链 + 安全守卫；被引用不可删）、已部署应用管理（启停 / 重启 / 日志 / 移除）、配置修改（同步重建 + 域名变化同步站点）、升级（异步任务）、备份（异步任务，归档 app-backups/，无面板内还原）、操作任务跟踪（deploy_app_task；同应用在途互斥）** |
+| 本模块不做（接口边界） | ① 容器路线应用部署——docker-mgmt（本轮容器侧仅排查零开发，D0 Q1；**v1.7 起一键部署线经 compose 模板另立**）；② Python 多版本——OUT（⚠️A11）；③ 应用市场 / 远端模板商店 / 模板导入导出与分享 / 跨服务器迁移——OUT（~~应用市场/代码上传——OUT（⚠️A1）~~ 本地内置 + 自定义模板自 v1.7/v1.8 纳入；远端商店 v1.8 明确不做）；④ 任务取消——OUT（⚠️A3；**v1.8：升级 / 备份任务取消亦不做**）；⑤ 运行环境代装——软引导 env-mgmt（⚠️A2）；⑥ 数据库代建——database-mgmt 既有能力；⑦ 域名/HTTPS/证书本体——site-mgmt/panel-core（本模块仅消费建站能力）；⑧ .env 内容密文托管——OUT-14（用户自有配置，文件为唯一事实源；**v1.8：自定义模板 compose 内容为用户自有配置，明文落库，审计不含全文**）；⑨ 认证/鉴权/审计本体——复用 account-auth；⑩ 页面外壳与导航——归 panel-core；⑪ 健康检查之外的处置与告警——OUT（v1.3）；**⑫（v1.8）已部署应用备份的面板内还原、升级回滚与升级前自动备份、备份纳入计划任务、文件级编辑与多容器拓扑编辑、高危形态模板（privileged / Docker socket / host 网络等——保存即拒绝）、模板内硬编码宿主机敏感路径——不做（OUT-15~21）** |
+| 与存储的关系 | SQLite 单文件（与全模块同库）；app + app_task 双表（5.3）；实况（服务态/就绪度/端口监听）零台账实时探测投影；.env/unit 文件为外部事实源不入库；**v1.7：quick_deploy_app（迁移 035，v1.8 +image / memory_limit_mb / cpu_limit 三列迁移 043——已部署应用登记，不存任何密码）；v1.8：deploy_template（迁移 041，自定义模板）、deploy_app_task + deploy_app_backup（迁移 042，升级 / 备份任务与备份记录）三表；备份归档为面板数据目录 app-backups/ 文件系统事实不入库；内置模板目录 / 占位符白名单 / 安全守卫清单为编译期常量** |
 
 ### 1.3 设计决策
 
@@ -36,7 +36,7 @@
 | D-08 | **实况探测与就绪度读契约**（⚠️A2）：Python 就绪度经 env-mgmt 环境实况读契约（进程内，单向）——`EnvReadySource.PythonReadiness() → {Installed bool, Version string, VenvSupport bool, PipAvailable bool}`（env-mgmt v1.8 登记：venv/pip 能力位，探测口径 python3 --version + venv 模块判定 + pip 可执行判定；契约扩展字段登记归 api-env-mgmt v1.4）；缺失分层呈现（missing 集合：python/venv/pip）；venv 存在性=应用目录 .venv/ 判定；依赖安装态=`.venv/bin/pip list` 计数（只读查询）；端口监听=本机监听表查询（复用 netlisten 类适配器资产口径） | prd FR-02/FR-11；pr d-app-mgmt 待对齐-3 落定：扩展字段=venvSupport/pipAvailable 布尔（本节为权威定义）；就绪度失败如实 null |
 | D-09 | **参数编辑安全写回**（⚠️A6/A10）：GET /app/app/env 读 .env 现文件内容（行数组原样呈现——用户自有配置 admin 可见，OUT-14 不入库不加密；文件不存在=空数组如实）；POST /app/app/params 保存 .env 整文件替换（先读取现文件比对呈现差异提示归前端；服务端保存前重读做基线比对防覆盖外部修改——基线不一致返回 APP_012 data.reason=文件已变更请刷新，乐观锁语义）+ 启动参数变更触发单元文件更新（D-06 安全管线）；保存后提示重启生效（不自动重启，FR-07 执行）；行解析支持 KEY=VALUE/注释/#/export 前缀（解析呈现用，保存整文件替换）；审计 detail 不含参数值（⚠️A9） | prd FR-08/待对齐-7 落定：整文件替换+基线比对；.env 为用户自有配置零密钥语义（domain-model 启动方式值对象注记） |
 | D-10 | **服务操作瞬时通道**（⚠️A12）：start/stop/restart/enable/disable 经 SysdGateway（复用 service-mgmt 适配器，单元名=档案 unit_name，R-14 请求仅 appId 不开放任意单元名）；等待终态语义与 service-mgmt 一致；与 service-mgmt 通用入口双入口并存同结果（同一 systemctl 通道）；操作对象限定本模块档案单元（APP_007 前置）；瞬时命令不占任务通道（与在途变更任务并发由 systemctl 语义兜底，prd 待对齐-6 落定）；**v1.6（W-05）：服务操作须检查 JobResult——`Succeeded=false` → APP_010，`data.reason` 取 systemd 的 Reason（如 `exit-code`、`timeout`）；等待超时（ErrJobTimeout）同码 APP_010，reason=「服务操作超时（90 秒内未完成）」；v0.6.x 实况丢弃 JobResult 只看 err（service/appmgmt/service.go L596–600），代码阶段修正** | prd FR-07；档案寻址防任意单元操作越界面；W-05：JobResult 检查与 env-mgmt D-09 同源修正 |
-| D-11 | **应用日志**（⚠️A8）：GET /app/log/tail（**v1.6 订正**：原两段式 /app/log 改为三段式，前后端同版本发布、旧路径不留）经日志网关查询本应用单元日志尾部（`journalctl -u {unit} -n {lines} --no-pager` 参数数组）；档位 lines ∈ {200,500,1000}（沿容器日志先例）；**admin 专属**（⚠️A8：readonly 请求全局 RoleRequired 拒绝 + 前端入口不渲染——沿 database-mgmt key 数据内容先例）；只读呈现不提供清理（日志轮转归系统 journald 机制）；LOG_QUERY_TIMEOUT=10s。**v1.5（用户裁决 1 口径同步）：应用单元日志同样仅管理员可经服务管理的服务日志接口查看**——service-mgmt `GET /services/unit/logs` 对 admin、readonly 开放，但 readonly 请求名称以 `dougong-app-` 开头（即本模块 APP_UNIT_PREFIX）的单元时被其服务层拒绝（复用 AUTH_008，不新增错误码；判定先于存在性校验；实时跟随的每次续取同样受限，api-service-mgmt.md v1.2 D-12）。即 ⚠️A8 的边界覆盖两个入口（本模块 GET /app/log/tail 与服务管理的 GET /services/unit/logs），不再存在经服务管理读到应用运行日志的路径；前缀同值由 service-mgmt 侧跨包测试锁定；本模块零逻辑变更（无新接口、无接口形状变更） | prd FR-09/待对齐-4 部分落定：档位/超时定稿；v1.5：⚠️A8 边界经 service-mgmt 闭合 |
+| D-11 | **应用日志**（⚠️A8）：GET /app/log/tail（**v1.6 订正**：原两段式 /app/log 改为三段式，前后端同版本发布、旧路径不留）经日志网关查询本应用单元日志尾部（`journalctl -u {unit} -n {lines} --no-pager` 参数数组）；档位 lines ∈ {200,500,1000}（沿容器日志先例）；**admin 专属**（⚠️A8：readonly 请求全局 RequirePerm（权限键见 3.3）拒绝 + 前端入口不渲染——沿 database-mgmt key 数据内容先例）；只读呈现不提供清理（日志轮转归系统 journald 机制）；LOG_QUERY_TIMEOUT=10s。**v1.5（用户裁决 1 口径同步）：应用单元日志同样仅管理员可经服务管理的服务日志接口查看**——service-mgmt `GET /services/unit/logs` 对 admin、readonly 开放，但 readonly 请求名称以 `dougong-app-` 开头（即本模块 APP_UNIT_PREFIX）的单元时被其服务层拒绝（复用 AUTH_008，不新增错误码；判定先于存在性校验；实时跟随的每次续取同样受限，api-service-mgmt.md v1.2 D-12）。即 ⚠️A8 的边界覆盖两个入口（本模块 GET /app/log/tail 与服务管理的 GET /services/unit/logs），不再存在经服务管理读到应用运行日志的路径；前缀同值由 service-mgmt 侧跨包测试锁定；本模块零逻辑变更（无新接口、无接口形状变更） | prd FR-09/待对齐-4 部分落定：档位/超时定稿；v1.5：⚠️A8 边界经 service-mgmt 闭合 |
 | D-12 | **建站联动 OHS 消费**（⚠️A7）：POST /app/site/link 消费 site-mgmt 建站能力（进程内单向 OHS）——`SiteLinkGateway.CreateReverseProxySite(ctx, req) → {siteRef, err}`（reverse_proxy 类型站点，上游 127.0.0.1:{应用端口}，可选域名；经 site-mgmt 安全写入管线 R-06 落盘）；req `{appId, domain?}`；域名/HTTPS/证书本体归 site-mgmt/panel-core 既有能力；**本模块不持久化站点引用**（站点存在性经 site-mgmt 清单联动查询呈现——值快照口径，domain-model v1.27 关联领域对象零项）；失败透传 site-mgmt 错误语义（APP_011 data.reason）；重复建站（同名站点已存在）返回 site-mgmt 语义错误如实引导站点管理；契约签名与 api-site-mgmt.md §5.1 提供方登记为跨模块待同步项（归 site-mgmt 联动轮，本轮消费方定义）。**v1.4（site-mgmt v3.0 登记）**：①提供方已登记——api-site-mgmt.md v3.0 §5.1 记为 `sitesvc.CreateSite`（进程内 OHS，← app-mgmt S-61-04），与本模块消费方命名 `SiteLinkGateway.CreateReverseProxySite` 指同一调用（适配器 internal/service/appmgmt/site_link.go），原「跨模块待同步项」就此关闭；②建站产物自 site-mgmt v3.0 起带面板创建标记，属「面板创建」站点，用户可在网站管理页删除（1.5 节登记）；本模块零逻辑变更 | prd FR-10；⚠️A7 拍板；待对齐-2 落定：进程内 OHS 沿 db-tools ConfigApply 消费先例 |
 | D-13 | **失败重试语义**（⚠️A3）：POST /app/task/retry 仅对 failed 且 action ∈ {deps_install, create} 的任务可重试——create 重试=重新执行依赖安装类步骤（venv 已存在则跳过创建步骤，幂等）；deps_install 重试=重新执行 pip 安装；delete 失败不可重试（保守——删除链中断态需人工核实，重新发起删除=新任务）；重试=复用原任务行（状态回 running，沿「重新发起=新任务」的例外显式声明：依赖安装类步骤天然幂等，原任务重试不产生台账膨胀） | prd FR-06/FR-04；与 env-mgmt「重新发起=新任务」的差异显式登记（依赖安装幂等性承载重试语义） |
 | D-14 | 混合模式（MIXED）声明：全部对象实际为自管（无外部数据同步源；应用为用户自有代码面板不分发），不设 manage_mode 字段，权限管控按角色区分（ADR-018） | 分册 Step 2 默认混合模式；本模块无托管侧 |
@@ -44,14 +44,29 @@
 | D-19 | **健康检查配置随档案持久化，结论只存内存**（v1.3，C6，⚠️A14）：app 表增三列 `health_url`（NULL=未配置/关闭）、`health_interval_seconds`（10~3600，默认 30）、`health_expected_status`（100~599，默认 200）——配置是管理员显式保存的设置，必须持久化；健康结论（healthy / unhealthy / unknown + 原因 / 检查时刻 / 耗时）由后台探测循环写入进程内 map，**不落库**（每 10~3600 秒一次的探测结果写库是无谓的写放大；面板重启后从「未知」重新开始即可，如实且无害）；保存配置后**同步探测一次并随响应返回**（保存 ≤5s 内即见结论，无需额外「立即检查」接口）；关闭健康检查（url 置空）→ 停止探测、结论置 unknown | 配置与结论分离：配置是档案事实（需要跨重启保持），结论是瞬时探测（过期快照无价值）；同步首探测避免新增接口，也让「保存→看到结果」闭环（prd FR-13⑥） |
 | D-20 | **后台探测循环**（v1.3）：HealthChecker 由 main 统一编排（wg + ctx 取消退出，G-06——与 monitoring Collector / audit Worker 同构），基础节拍 HEALTH_CHECK_TICK=10s（=最小检查间隔）；每拍读取已配置健康检查的应用清单，对「距上次检查 ≥ 该应用间隔」的应用发起探测；并发上限 HEALTH_PROBE_CONCURRENCY=8（超出排队到下一拍）；单次探测超时 HEALTH_CHECK_TIMEOUT=5s；探测结果覆盖写入内存 map，状态发生变化时记一条 Info 日志（不逐次刷日志）；**不自动重启、不告警、不改动应用**；应用删除（delete 任务终态）时清除其配置与结论；**不做连续失败阈值**——结论=最近一次探测（如实，prd OUT-6） | 单进程单探测器即可覆盖全部应用（量级 <20/机，prd N1）；无 DB 写、无常驻连接；「只检查不处置」是 D0 C6 的硬口径 |
 | D-21 | **健康地址安全约束**（v1.3，防线一/R-09/SSRF）：`url` 必须满足——①绝对地址，scheme ∈ {http, https}；②主机 ∈ {127.0.0.1, localhost, [::1]}（仅本机环回；IPv6 环回写作 `[::1]`）；③端口可省略，给出时 1~65535；④路径与查询串为 ASCII 可见字符，不含空白、`#`、反引号、引号、尖括号、反斜杠；⑤不允许 userinfo（`user@host`）；⑥长度 ≤ HEALTH_URL_MAX_LEN=512。探测请求：GET，不跟随重定向（`CheckRedirect = ErrUseLastResponse`，3xx 以状态码本身参与比较）、不携带面板 Cookie / CSRF（独立 http.Client，无 CookieJar）、`User-Agent: dougong-panel-health`、响应体最多读取 HEALTH_BODY_READ_LIMIT=4096 字节后丢弃并关闭；**端口不限定为应用自身 listen_port**（允许探本机其他端口——如应用另开的管理端口；是否收紧见 prd 待对齐-8）。校验失败 → APP_017 data.reason + data.field | 健康检查由管理员配置、面板以 root 身份周期执行——若允许任意外部地址，等于给了一个持续的 SSRF 探针（云元数据 169.254.169.254、内网其他主机），且违反 R-09 零外呼；限环回 + 不跟随重定向 + 不带登录态三件套把探测面收敛到「应用自己的本机端点」；响应体丢弃避免把应用返回内容带入面板内存 |
+| D-22 | **模板目录：内置 16 个 + 自定义模板并列（v1.8，⚠️A15，ADR-039 设计默认）**：`GET /app/deploy/templates`（两角色）响应 `{items: DeployTemplateItem[]}`，条目统一为 `{id, name, summary, description, category, image, containerPort, defaultHostPort, requiresDatabase, databaseEngine, source, composeContent?}`——**内置模板** `source=builtin`（v1.7 的 8 个在前 + v1.8 新增 8 个按表序在后，固定顺序、编译期常量、零外呼；无 composeContent——compose 由服务端按模板常量渲染；**新增 8 个的镜像标签为设计取值、实现期联网核对**；单数据路径模板，多数据路径模板首批不纳入——现渲染器把全部数据路径映射到同一目录）；**自定义模板** `source=custom`、`id=slug`、`composeContent` 为已保存的 compose 原文（≤64 KiB）、`summary` 取 description 首行派生（≤120 字符）、`image` 可为空串（空 = 未知，不参与「有新版本」判定）。`category ∈ {blog, cloud, code, knowledge, tools, custom}`（内置既有 4 值 + v1.8 `tools`；自定义模板可选任一值、缺省 `custom`）；query +`category?` 筛选（非法值 → AUTH_012 field=category）。内置模板不可编辑不可删除（模板管理接口对内置 id 拒绝 → QD_013 data.reason=builtin）；不做远端商店（R-09 零外呼） | PRD FR-14/FR-17、⚠️A15；自定义模板与内置模板并列在同一目录、同一下拉——用户视角只有「模板」；内置模板编译期常量（与 v1.7 同哲学，不落库）；分类扩 tools 覆盖新增工具类模板 |
+| D-23 | **自定义模板保存校验链与安全守卫（v1.8）**：`POST /app/deploy/template-create`（admin+CSRF）req `{slug, name, description?, category?, containerPort, defaultHostPort, requiresDatabase, databaseEngine?, image?, composeContent}`；①**形态校验**：slug 匹配 `^[a-z0-9][a-z0-9-]{0,31}$`（不合 → AUTH_012 field=slug）且不与内置模板 id 及既有自定义模板重名（→ **QD_014** data.slug）；name 非空 ≤64；description ≤2000（缺省空串）；category ∈ 集合（缺省 custom）；containerPort / defaultHostPort 1~65535（AUTH_012 字段级）；requiresDatabase=true 时 databaseEngine ∈ {"mysql"}（缺省 "mysql"），false 时必须为空串；image 可空（非空时 `名称[:tag]` 格式校验 → AUTH_012 field=image）；composeContent 非空且 ≤ COMPOSE_CONTENT_MAX_BYTES=65536（超限 AUTH_012 field=composeContent）；②**保存校验链（顺序执行，失败即拒绝并说明是哪一步——统一 QD_013，data.reason 指明步骤）**：a. **语法**——`ComposeRunner.ConfigCheck(ctx, composeContent)`（`docker compose -f - config -q`，文本经标准输入传入零落盘；Docker 不可用 → QD_013 data.reason=docker_unavailable）；b. **占位符**——只允许 9 个白名单占位符 `{{PROJECT_NAME}}` `{{HOST_PORT}}` `{{INSTALL_DIR}}` `{{DB_HOST}}` `{{DB_PORT}}` `{{DB_NAME}}` `{{DB_USER}}` `{{DB_PASSWORD}}` `{{ADMIN_PASSWORD}}`，出现其它 `{{…}}` → QD_013 data.reason=placeholder（data.hits[] 列出非法占位符）；c. **安全守卫**——任一命中拒绝（data.reason=guard，data.hits[]={rule, line}）：`privileged: true`、挂载 Docker socket（`/var/run/docker.sock` / `/run/docker.sock`）、`pid: host`、`network_mode: host`、绑定挂载宿主机敏感路径（面板数据目录 / `/etc` / `/root` / `/boot` / `/proc` / `/sys` / `/dev` / `/run` 与 `/var/run`——含其子路径）；**拒绝清单为设计默认（用户 2026-12-21 已确认，ADR-039）**；③通过 → INSERT deploy_template + 审计 deploy_template_created（detail={slug, name}，**不含 compose 全文**）同事务；④**编辑** `template-update`：req 同 create 但 **slug 不可改**（作为寻址键；slug 不存在 → QD_001 data.kind=custom）；标识外字段可改、重新走完整校验链；被应用使用中的模板修改不影响已有应用（配置修改 / 升级的编排参数重写只认记录与编排文件，不重新套用模板文本——D-25/D-26）；⑤**删除** `template-delete` req `{slug}`：仍被已部署应用引用（quick_deploy_app.template_id = slug）→ **QD_015** data.apps[]（列出项目名，提示先移除）；否则删行 + 审计；内置模板 id 不可删（QD_013 data.reason=builtin）；⑥删除后 slug 释放（可重新创建）；⑦模板全文两角色可看（查看类） | PRD FR-17、BR-27/28/31、⚠️A15；校验链顺序=语法 → 占位符 → 守卫（先排除不可解析文本再谈语义）；`docker compose -f - config -q` 标准输入零落盘（不在面板数据目录产生临时文件，沿 R-08 参数数组纪律）；守卫清单堵住「一键部署变成本机提权」的入口；被引用不可删=quick_deploy_app.template_id 弱引用完整性 |
+| D-24 | **一键部署消费自定义模板与占位符替换（v1.8，扩展 v1.7 deploy/create）**：req.templateId 可为内置 id 或自定义模板 slug（两集合均无 → QD_001）；**自定义模板**：取 composeContent → 按部署参数替换白名单占位符（`{{PROJECT_NAME}}`=project、`{{HOST_PORT}}`=hostPort、`{{INSTALL_DIR}}`=directory、`{{DB_HOST}}`=`host.docker.internal`、`{{DB_PORT}}`=实例端口、`{{DB_NAME}}` / `{{DB_USER}}` / `{{DB_PASSWORD}}`=本次建库结果、`{{ADMIN_PASSWORD}}`=随机管理员密码〔crypto/rand〕）→ 写入 `docker-compose.yml`（0600，首行 `# dougong-quick-deploy`、`# template=<id>`）→ 其余编排（建库 / ComposeRunner.Run(up) / 建站 / HTTPS 复用 / 登记 / 回滚）沿 v1.7；**requiresDatabase=false 的模板在部署时出现 DB 占位符 → QD_013 data.reason=placeholder（data.hits[]）**；`{{ADMIN_PASSWORD}}` 出现时响应 `credentials.admin={username:"admin", password}`（一次性，不落库、不进审计、不回显）；部署记录 `image` = 内置模板当前镜像 / 自定义模板 `image`（空串=未知）；**回滚口径沿 v1.7**（任一步失败尽力回滚本次新建资源，不写记录） | PRD FR-15 v1.7 增项、BR-27、⚠️A15；占位符替换是 v1.7 自定义模板部署的既有口径，本条写入主文并补「DB 占位符须模板声明需要数据库」的前置校验；凭据只进一次性响应与编排文件（0600），记录与审计零密码 |
+| D-25 | **已部署应用配置修改（v1.8，`POST /app/deploy/update`，同步）**：req `{project, hostPort?, domain?, https?, memoryLimitMb?, cpuLimit?}`（至少一项）——**可改**：访问端口（hostPort）/ 域名 / HTTPS 开关 / 内存 / CPU 上限；**不可改**：模板、数据库凭据（库名 / 用户名）、安装目录（界面如实说明「改动这些等于重新部署」）。校验：记录存在（QD_007）→ 无在途任务（**QD_016** data.taskId）→ hostPort 1~65535（QD_003）、domain / https 形态（QD_011，https=true 需 domain 非空）、memoryLimitMb 64~1048576、cpuLimit 0.1~64（AUTH_012 字段级）→ 所改字段至少一项（否则 AUTH_012 field=values）。执行（同步）：**编排参数重写（不整体重渲染）**——读现有编排文件（校验首行 `# dougong-quick-deploy` 属本面板生成，否则 QD_018 data.reason=compose_marker_missing）→ 只改写与可改参数相关的行：端口映射行的宿主机侧 `"{hostPort}:{containerPort}"`、`mem_limit` / `cpus`（改为新值或删除/追加）→ 原子写回 → `ComposeRunner.Run(up)` 重建容器（数据卷保留；有一次短暂中断，提交前明示）→ **域名变化同步站点**（AutoSiteGateway 既有服务方法）：原无域名为现在有 → CreateSite（+ https 复用沿 v1.7：CertList → UpdateSite +443 ssl → CertDeploy，无可用证书 → warning https_no_certificate / 复用失败 warning https_attach_failed）；原域名改为新域名 → UpdateSite 改 serverNames（+ https 同口径）；域名清空 → DeleteSite（不存在视为已清理）→ 更新记录（updated_at；domain / https / host_port / memory_limit_mb / cpu_limit）→ 审计 quick_deploy_app_updated（detail={project, changed:[字段名]}，不含密码）。失败语义：**重建失败 → QD_018**（data.reason；编排文件已写入、记录保留，可重试）；**站点同步失败 → QD_010**（容器已重建、记录保留，提示到网站管理处理）；https=true 但无可用证书 → 不报错，warning 保持 HTTP | PRD FR-18、BR-29、⚠️A15；**编排参数重写而非整体重渲染**：数据库密码 / 管理员密码在部署时固化进编排文件、记录不存密码（不存任何密码底线），整体重渲染无法还原凭据占位符——只改写参数行即可达成「改端口 / 资源上限 / 升级镜像」的全部目标；由此配置修改不重新套用自定义模板文本（模板更新后要生效 = 移除后重新部署，与「使用中的模板修改不影响已有应用」一致）；与站点同步失败仍保留容器结果（不整体回滚）沿 v1.7 建站失败语义 |
+| D-26 | **升级（v1.8，`POST /app/deploy/upgrade`，异步任务）**：①**「有新版本」判定（离线比对，不联网）**：`templateImage` = 模板当前镜像（内置模板编译期常量 / 自定义模板当前 `image` 字段；空串 → 未知）；`upgradeAvailable = templateImage ≠ "" ∧ templateImage ≠ 记录 image`（列表条目下发）；浮动标签（如 `:latest`）刷新不显示标记，由管理员主动发起；②**发起**（admin+CSRF）：req `{project}`；校验：记录存在（QD_007）→ 无在途任务（QD_016）→ 创建 deploy_app_task（action=upgrade，pending）+ 发起审计 quick_deploy_app_upgraded（detail={project, taskId, fromImage, toImage}，不含密码）同事务 → 立即返回 `{taskId, action:"upgrade"}`；**强确认归前端**（弹层写明：拉取镜像并重建容器、数据与数据库不受影响、短暂中断、建议先备份 + 「先去备份」入口——**升级前不自动备份**）；③**执行链（worker）**：`ComposeRunner.Pull(ctx, project)`（`docker compose pull`）→ 模板镜像非空且 ≠ 记录 image 时**改写编排文件的 image 行**（编排参数重写，D-25 同口径）→ `ComposeRunner.Run(up)` 重建 → 回写记录 `image` = 模板当前镜像（模板镜像为空串时记录 image 不变）→ 任务 succeeded；任一步失败 → 任务 failed：error_code=**QD_019**、reason ∈ {pull_failed, rebuild_failed, port_conflict, compose_unavailable, compose_marker_missing, timeout}（可读文案入 output_tail）；记录与编排保持可重试形态（重新发起 = 新任务）；数据卷与数据库不动；④**回滚不做**（OUT-16）；⑤任务进度与结果经 task-list / task-detail（D-28）呈现；不自动重试 | PRD FR-19、BR-29、⚠️A15；异步 + 同应用互斥（deploy_app_task 部分唯一索引 + 创建事务内判定）；「upgrade 失败保留可重试形态」与 env-mgmt 任务 failed 同构；不自动备份/不回滚=知情决策（强确认弹层给出「先去备份」入口）；镜像拉取为 daemon 侧外呼、用户主动发起（R-09 用户主动例外，与 docker-mgmt 镜像拉取同判） |
+| D-27 | **备份（v1.8，`POST /app/deploy/backup`，异步任务）**：①**发起**（admin+CSRF）：req `{project, includeData?: boolean（默认 false）}`；校验：记录存在（QD_007）→ 无在途任务（QD_016）→ 备份根目录 `{面板数据目录}/app-backups/` 可写（不可写 → QD_020 data.reason=backup_root_unwritable，同步拒绝）→ 创建 deploy_app_task（action=backup，pending）+ INSERT deploy_app_backup（status=running，file_path=NULL）+ 发起审计 quick_deploy_app_backed_up（detail={project, taskId, includeData}）同事务 → 返回 `{taskId, backupId, action:"backup"}`；②**产物**：`app-backups/{project}/{project}-{yyyyMMdd-HHmmss}.tar.gz`（先写同目录 `.partial` 临时文件、成功后 rename；目录 0700、文件 0600）；归档内容：`manifest.json`（项目 / 模板 / 部署镜像 / 端口 / 域名 / 是否含数据与数据库 / 生成时间——**不含任何密码**）、`compose/docker-compose.yml`、可选 `data/`（安装目录内除编排文件外的全部内容）、可选 `database.sql`（需要数据库的应用经 **DumpStreamer.DumpStream(ctx, instanceID, database)** 取转储流边读边写入归档——数据库凭据只在 database-mgmt 内部使用，不进本域）；③**结果**：成功 → backup 记录 succeeded + file_path / size_bytes / has_data / has_database 回写 + 任务 succeeded；失败 → 删除 `.partial` 临时文件、backup 记录 failed（file_path=NULL）、任务 failed（error_code=**QD_020**，reason ∈ {write_failed, dump_failed, archive_failed, timeout}）；④**保留策略**：每个应用保留最近 BACKUP_KEEP=5 份**成功**备份，超量删除最旧归档与其记录（先删文件〔不存在视为已清理〕再删记录）；失败记录保留供排障、不占保留份数；⑤**清单** `GET /app/deploy/backups`（两角色）：query `{project?}`，data=`{items:[{id, project, taskId, fileName, sizeBytes, hasData, hasDatabase, status, createdBy, createdAt}], generatedAt}`（created_at 倒序；不含 file_path 绝对路径）；⑥**下载** `GET /app/deploy/backup-download`：query `{backupId}`——**仅管理员**（ADR-018；归档内含编排文件可能含库密码，属数据导出）；记录不存在 / 未成功 / 归档文件缺失 → **QD_017**；流式下载（Content-Disposition 附件名=归档文件名）；**不写审计**（与 prd 审计列一致；数据出口径审计如需另加列为待复核）；⑦**删除** `POST /app/deploy/backup-delete`（admin+CSRF）：req `{backupId}`；记录不存在 → QD_017；删除归档文件（不存在视为已清理）→ 删记录 → 审计 quick_deploy_app_backup_deleted（detail={project, backupId}）；⑧**面板内还原不做**（OUT-15）；⑨备份不纳入计划任务（OUT-19） | PRD FR-20、BR-30、⚠️A15；备份=面板自持的面板侧记录 + 文件系统归档（记录表存路径 / 大小 / 内容构成 / 任务来源）；数据库转储经既有 DumpStream 读契约（流式，不落中间文件）；归档先 `.partial` 再改名=不留半截压缩包；每应用 5 份成功备份=编译期常量（与 conf.backup / cert-backup 保留份数同哲学） |
+| D-28 | **操作任务跟踪（v1.8，`GET /app/deploy/task-list` · `GET /app/deploy/task-detail`）**：①**task-list**（两角色）：query `{project?, action?(deploy_app_task_action), status?(app_task_status), page?, pageSize?(默认 50 上限 100)}`；**仅保留最近 100 条**（DEPLOY_TASK_KEEP=100：新任务创建后清理最旧的终态记录——超量时删除最旧已终态行；有在途任务时不删在途行）；data=`{items:[{id, project, action, status, requestedBy, createdAt, startedAt, finishedAt, errorCode, reason, durationMs}], total}`（created_at 倒序）；②**task-detail**（两角色）：query `{taskId}`（不存在 → **APP_008** TASK_NOT_FOUND 语义复用，data.kind="deploy"）；data=`{...list 项全字段, outputTail, backup?: {backupId, fileName, sizeBytes}}`（备份任务关联该任务的备份记录；升级任务无 backup）；③**互斥**：同一应用同时至多一个在途任务（升级 / 备份）——deploy_app_task 部分唯一索引 + 创建事务内判定 → **QD_016** data={taskId, action}；**在途期间启停 / 重启 / 移除 / 配置修改同样拒绝（QD_016）**；④**恢复**：面板重启时 running 与遗留 pending 一并置 failed（reason=「面板重启中断」，error_code 按 action 记 QD_019 / QD_020；输出尾部注记）；worker 不续跑（沿 env-mgmt 重启恢复同判）；⑤任务取消不做；失败任务可重新发起（新任务）；⑥两角色可看（ADR-018） | PRD FR-21、N2 #34、⚠️A15；deploy_app_task 与 app/app_task 分表（寻址维度 project、互斥粒度不同——app_task 按 app_id 管的是 Python/Node 项目，deploy_app_task 管已部署容器应用）；最近 100 条=任务详情抽屉的滚动窗口（保留量小，避免无界增长）；同应用单在途由部分唯一索引兜底（沿 backup_run idx 部分唯一先例） |
+| D-29 | **列表条目扩展与互斥联动（v1.8，`GET /app/deploy/apps` 及既有 deploy 写接口）**：①`GET /app/deploy/apps` 条目 +`image`（记录部署镜像，空串=未知）、`templateImage`（模板当前镜像，空串=未知）、`upgradeAvailable:boolean`（D-26 ① 离线比对）、`runningTaskId: number|null`（该应用在途 deploy_app_task 的 id，用于禁用操作入口与展示进度）；②v1.7 既有写接口（`start` / `stop` / `restart` / `remove`）在存在在途任务时拒绝 **QD_016**（data.taskId）；`create` 无记录无在途；③`GET /app/deploy/templates` 响应 +`source` / `composeContent`（D-22）；④v1.7 既有 8 接口路径与请求形状零变化（additive 字段除外） | PRD FR-16 v1.7 增项 ①③；「有新版本」仅离线比对（模板常量 vs 记录镜像），不联网查询镜像仓库（R-09）；在途互斥让「操作入口禁用 + 服务端拒绝」双保险（前端禁用是 UX，服务端 QD_016 是权威） |
+| D-30 | **跨模块契约扩展（v1.8）**：①**ComposeRunner（docker-mgmt 适配器，进程内共享）**+`Pull(ctx, project)`（`docker compose pull`）与 +`ConfigCheck(ctx, composeYAML) (ok bool, output string, err error)`（`docker compose -f - config -q`，标准输入零落盘）——**compose 动词 pull 不入 compose_action 枚举池**（沿 v1.7 stop 先例，池仅覆盖 docker-mgmt HTTP 动作；api-docker-mgmt.md 补登记）；②**database-mgmt**：`DumpStreamer.DumpStream(ctx, instanceID, database) (io.ReadCloser, error)` 消费（提供方登记 api-database-mgmt.md §4.10 / §5.1；消费方登记本模块 5.1；db_instance_id 弱引用为关联领域对象——domain-model v1.34 补登）；③**site-mgmt**：AutoSiteGateway 既有服务方法（CreateSite / UpdateSite / CertList / CertDeploy / DeleteSite，api-site-mgmt.md v3.5）用于配置修改的域名同步；④审计动作码 +7 入字典（api-account-auth.md v2.10） | PRD T1a、AA v2.4 附录B、⚠️A15；全部进程内、零新增对方 HTTP；ComposeRunner 为共享适配器资产（与 SysdGateway 同性质，非模块间调用）；DumpStream 流式读取避免把数据库转储整份放进内存 |
+| D-31 | **审计与权限边界（v1.8）**：①readonly 可见：templates、apps、logs、backups、task-list、task-detail（ADR-018 全可看面）；admin 专属：template-create / template-update / template-delete、update、upgrade、backup、backup-delete、**backup-download**（备份下载仅管理员——归档内编排含库密码）；②**+7 审计动作码**（category=change）：`deploy_template_created` / `deploy_template_updated` / `deploy_template_deleted`（detail={slug, name}，不含 compose 全文）、`quick_deploy_app_updated`（detail={project, changed[]}）、`quick_deploy_app_upgraded`（detail={project, taskId, fromImage, toImage}）、`quick_deploy_app_backed_up`（detail={project, taskId, includeData}）、`quick_deploy_app_backup_deleted`（detail={project, backupId}）——detail 均不含密码；③备份下载不写审计（只读导出、管理员专属；数据出口径审计列为待复核）；④边界：不做远端商店、不做面板内还原、不做升级回滚与自动备份、不提供任务取消 | PRD 第三部分角色、R-03、⚠️A15；审计动作码 13 个新增码之一组（env 2 / site 4 / app 7，字典 199→212）；写操作 admin+CSRF 全覆盖 |
+| D-32 | **数据层口径（v1.8，迁移 041~043）**：①**deploy_template**（迁移 041_deploy_template.sql，纯建新表）——slug UNIQUE、compose_content TEXT ≤64 KiB 明文落库、无外键；②**deploy_app_task**（迁移 042_deploy_app_task.sql）——action CHECK ∈ {upgrade, backup}、status CHECK 复用 app_task_status 取值域（pending→running→succeeded/failed 四态定义，同域不另立枚举）、error_code / reason 列、部分唯一索引 `idx_deploy_app_task_inflight ON deploy_app_task(project) WHERE status IN ('pending','running')` 承载同应用在途互斥；③**deploy_app_backup**（迁移 042 同文件）——status CHECK ∈ {running, succeeded, failed}（app_task_status 取值域复用）、file_path 可空（失败 / 进行中为 NULL）、部分唯一索引（file_path IS NOT NULL 时唯一）；task_id 弱引用无 FK；④**quick_deploy_app +image / +memory_limit_mb / +cpu_limit 三列**（迁移 043_quick_deploy_app_enhance.sql，ADD COLUMN 型：`image TEXT NOT NULL DEFAULT ''`（部署镜像快照，既有行空串=未知）、`memory_limit_mb INTEGER NOT NULL DEFAULT 0`（0=未设置）、`cpu_limit TEXT NOT NULL DEFAULT ''`（空串=未设置）——v1.7 deploy/create 已接受 memoryLimitMb / cpuLimit 但未落库，v1.8 配置修改需回写与回显，故一并补列）；⑤任务台账保留最近 100 条、备份每应用保留 5 份成功（D-28/D-27）；⑥全量 SQL 仅在 store 层（quickdeploy / 新 repo 包） | 迁移号接力：036~039 v0.8.1 B1、040 env-mgmt、041~043 app-mgmt（后续批次自 044 起）；ADD COLUMN 带默认值不重建表；部分唯一索引沿 backup_run / restore_run 先例；不存任何密码口径不变 |
 
 ### 1.4 领域对象总览
 
 | 聚合根 | 域内对象/值对象 | 子流程 | 关联领域对象 |
 |--------|---------------|--------|-------------|
 | app（应用档案）、app_task（应用变更任务，四态状态机） | 启动方式（值对象，内嵌 app：start_mode+启动命令）；应用条目呈现（=档案+实况投影合并，无独立实体）；**健康检查配置（v1.3：内嵌 app 的三项设置 health_url / health_interval_seconds / health_expected_status）；健康结论（v1.3：后台探测循环的内存态结果，不持久化、零台账）** | 无（任务状态机为聚合根本体，与 backup_run/env_install_task 同构） | 无（不持久化站点引用——建站联动值快照口径；消费均进程内契约或软引导，domain-model v1.27） |
+| **quick_deploy_app（v1.7 落码迁移 035，v1.8 补登主文；已部署应用登记）** | — | 无（容器运行态 / 有新版本为实况与离线比对投影） | **db_instance（v1.34 补登：db_instance_id 弱引用——一键部署建库联动；备份经 DumpStream 取转储）** |
+| **deploy_template（v1.8 新增，自定义部署模板）** | —（内置模板 16 个为编译期目录不入库） | 无 | 无 |
+| **deploy_app_task（v1.8 新增，已部署应用变更任务）** | —（与 quick_deploy_app 同域两个独立聚合；最近 100 条） | 无（deploy_app_task 即任务状态机本体，复用 app_task_status 取值域） | 无 |
+| **deploy_app_backup（v1.8 新增，应用备份记录）** | —（按 project 归组；task_id 弱引用） | 无（status 为结果标注非状态机） | 无 |
 
-无领域事件与 MQ（单机单体；审计为进程内 OHS 出站调用）。
+无领域事件与 MQ（单机单体；审计为进程内 OHS 出站调用）。**v1.7/v1.8**：+4 聚合根（quick_deploy_app 补登、deploy_template、deploy_app_task、deploy_app_backup，domain-model v1.34）；deploy_app_task / deploy_app_backup 状态复用 `app_task_status` 取值域（同域不另立枚举：app_task_status 承载表 1→3）；新增关联领域对象 db_instance 一项（quick_deploy_app.db_instance_id 弱引用，v1.8 补登）；内置模板 16 个 / 占位符白名单 / 安全守卫清单为编译期常量不入库；备份归档为文件系统事实不入库。
 
 **功能类型判定**（分册 Step 1）：聚合根 app/app_task 存在、由本模块管理且有写操作、状态为**数据生命周期**（档案存在性+四态任务状态机 ⚠️A3，非审批流转）→ **主数据类子形态**（与 env-mgmt「单据型聚合根+投影实体+工具类服务动作集合」混合形态同构，差异在双聚合根）；据此裁剪：第 2 章必填（双聚合根跨聚合编排）、4.2 按 app_task_status 状态机填写、第 5 章必填（有 DDL）。
 
@@ -59,7 +74,7 @@
 
 | 上下文 | 关系 | 机制 |
 |--------|------|------|
-| account-auth | 遵奉者 + OHS 消费 | 全部接口位于 Cookie 会话后（R-02，AuthRequired）；应用列表/任务两角色同等、全部变更与日志 admin 专属（RoleRequired + AUTH_008 ⚠️A8）；写接口 CSRF（CsrfGuard）；审计写入 AuditService.Record（R-03，发起/终态/服务操作/参数/建站联动） |
+| account-auth | 遵奉者 + OHS 消费 | 全部接口位于 Cookie 会话后（R-02，AuthRequired）；应用列表/任务两角色同等、全部变更与日志 admin 专属（RequirePerm（权限键见 3.3）+ AUTH_008 ⚠️A8）；写接口 CSRF（CsrfGuard）；审计写入 AuditService.Record（R-03，发起/终态/服务操作/参数/建站联动） |
 | panel-core | 消费其 HTTP 骨架 | `/app` 路由组挂载；外壳与菜单归 panel-core（B 批增量登记菜单「应用管理」） |
 | env-mgmt | OHS 消费（进程内读契约，单向） | Python 就绪度读契约 `EnvReadySource.PythonReadiness()`（D-08；venv/pip 能力位 v1.4 扩展，api-env-mgmt v1.8 登记）+ **Node 就绪度读契约 `EnvReadySource.NodeReadiness()`（v1.5 扩展：NodeAvailable/NpmAvailable/Pm2Available/NodeVersion，api-env-mgmt v1.8 §5.1 提供方登记；W-12 补齐）**；Python / Node 环境缺失软引导到环境管理安装页（无跨模块 API 硬依赖） |
 | site-mgmt | OHS 消费（进程内，单向） | 建站联动 `SiteLinkGateway.CreateReverseProxySite`（D-12；reverse_proxy 站点，经安全写入管线 R-06）；提供方已登记于 api-site-mgmt.md v3.1 §5.1（提供方命名 `sitesvc.CreateSite`，与本行消费方命名指同一进程内调用——v1.4 关闭原「跨模块待同步项」） |
@@ -67,6 +82,8 @@
 | service-mgmt | 共享适配层 | SysdGateway systemd 网关实现共享（进程内适配器，非模块间调用）；本模块服务操作限定档案单元；应用单元在其服务清单如实可见（双入口并存 ⚠️A12）；**v1.5（用户裁决 1）：应用单元的运行日志同样仅管理员可经其服务日志接口查看**——readonly 请求 `dougong-app-*` 单元被其服务层拒绝 AUTH_008（api-service-mgmt.md v1.2 D-12），与本模块 ⚠️A8 口径一致；单元命名前缀常量同值由其跨包测试锁定（本模块常量不变） |
 | file-manager | 被消费（软引导） | 创建校验目录/入口缺失时呈现「经文件管理器放置代码」指引（PageSpec 层，无跨模块 API 硬依赖） |
 | python3/pip、systemd、journald（本机系统组件） | 数据源与动作通道 | AppPyGateway/AppUnitWriter/LogGateway 承载（R-08 参数数组）；本机资源非外部业务系统对接，无 ACL 必要；pip 索引为第三方依赖源（用户主动 R-09 例外，与 ACME 同判） |
+| **docker-mgmt（v1.7 起复用，v1.8 扩展）** | **共享适配层（ComposeRunner 进程内适配器共享）** | 已部署应用的启停 / 重启 / 移除 / 日志沿 v1.7 既有复用（Run / ListProjectFacts / Logs）；**v1.8 +`Pull(ctx, project)`（升级前 `docker compose pull`）与 +`ConfigCheck(ctx, composeYAML)`（自定义模板语法校验 `docker compose -f - config -q`，标准输入零落盘）**——进程内适配器共享（与 SysdGateway 同性质，非模块间调用）；**compose 动词 pull 不入 compose_action 枚举池**（沿 v1.7 stop 先例，池仅覆盖 docker-mgmt HTTP 动作；api-docker-mgmt.md 补登记）；Docker 镜像仓库为 daemon 侧外呼、用户主动发起（R-09 用户主动例外） |
+| **database-mgmt（v1.7 起消费，v1.8 扩展）** | **OHS 消费（进程内，单向）** | v1.7 AppDatabaseProvisioner：实例校验 + CreateDatabase / CreateDBUser / GrantDBUser / DeleteDBUser / DeleteDatabase（api-app-mgmt 增量 v1.7 F 节；api-database-mgmt.md v2.9 登记）；**v1.8 +`DumpStreamer.DumpStream(ctx, instanceID, database) (io.ReadCloser, error)`——应用备份取该库转储流（边读边写入归档 `database.sql`）；连接用 database-mgmt 已存凭据建连，凭据值不进入本域**（提供方登记 api-database-mgmt.md §4.10 / §5.1；消费方登记本文 5.1）；**db_instance 为关联领域对象一项**（quick_deploy_app.db_instance_id 弱引用，domain-model v1.34 补登） |
 
 ## 2. 跨聚合根设计
 
@@ -98,28 +115,31 @@ app（应用档案）
 
 | 项 | 规范 |
 |----|------|
-| 路径格式 | `/app/{resource}/{action}` 三段式；资源单数（app/task/service/log/site）。**v1.6 订正**：原 `GET /app/log` 只有「域/资源」两段（M2 不合规，v1.0 生成时误记为三段式），改为 `GET /app/log/tail`（资源 log + 动作 tail）；订正后全模块 17 个接口均为三段式 |
+| 路径格式 | `/app/{resource}/{action}` 三段式；资源单数（app/task/service/log/site；**v1.7 +deploy**——`/app/deploy/*` 8 接口、**v1.8 再 +11** 共 19 个 deploy 动作，全部三段式 `/{domain}/{resource}/{action}`，不新增第二前缀）。**v1.6 订正**：原 `GET /app/log` 只有「域/资源」两段（M2 不合规，v1.0 生成时误记为三段式），改为 `GET /app/log/tail`（资源 log + 动作 tail）；订正后全模块三段式 |
 | HTTP 方法 | 读=GET，写=POST（面板内部契约） |
 | 响应格式 | `{"code": 0, "message": "ok", "data": {...}}`（全项目同一契约） |
 | 时间格式 | ISO-8601 UTC（公共约定） |
 | 认证 | 复用 account-auth：HttpOnly Cookie `dg_session`（AuthRequired） |
 | CSRF | 全部 POST 动作须带 `X-CSRF-Token` 头（R-02）；GET 豁免 |
-| 中间件链 | AuthRequired → CsrfGuard（POST）→ RoleRequired（按接口，3.3 矩阵）；就绪度/互斥/白名单校验为服务层编排（D-03/D-04），非中间件 |
-| 用户类型标注 | 查看接口（app/list、task/list、task/detail；**健康结论随 app/list 下发——两角色可看，v1.3**）：admin+readonly；全部写接口 + **env 读取与 log 读取**（admin 专属 ⚠️A8/.env 为参数面）+ **健康检查配置保存（v1.3）**：admin |
+| 中间件链 | AuthRequired → CsrfGuard（POST）→ RequirePerm（权限键见 3.3；按接口，3.3 矩阵）；就绪度/互斥/白名单校验为服务层编排（D-03/D-04），非中间件 |
+| 用户类型标注 | 查看接口（app/list、task/list、task/detail；**健康结论随 app/list 下发——两角色可看，v1.3**；**v1.7 +deploy/templates、deploy/apps、deploy/logs**；**v1.8 +deploy/backups、deploy/task-list、deploy/task-detail**）：admin+readonly；全部写接口 + **env 读取与 log 读取**（admin 专属 ⚠️A8/.env 为参数面）+ **健康检查配置保存（v1.3）** + **v1.7 deploy/create·start·stop·restart·remove** + **v1.8 deploy/template-create·template-update·template-delete·update·upgrade·backup·backup-delete 与 deploy/backup-download**：admin |
 
 ### 3.2 依赖与约束
 
 | 依赖 | 类型 | 约束 |
 |------|------|------|
-| account-auth 中间件 | 框架 | AuthRequired/CsrfGuard/RoleRequired；不得自建会话解析 |
+| account-auth 中间件 | 框架 | AuthRequired/CsrfGuard/RequirePerm；不得自建会话解析 |
 | account-auth AuditService.Record | OHS | 操作审计（R-03）；任务创建/终态与审计同事务（SQLite 侧）；服务操作/参数/建站联动同事务 |
 | env-mgmt EnvReadySource | OHS（进程内读契约） | Python 就绪度（D-08）；venv/pip 能力位 v1.4 扩展；不代装环境（软引导） |
 | site-mgmt SiteLinkGateway | OHS（进程内，消费方定义本轮） | 建站联动（D-12）；经安全写入管线 R-06；契约提供方已登记（api-site-mgmt.md v3.1 §5.1：`sitesvc.CreateSite` ← app-mgmt S-61-04） |
 | service-mgmt SysdGateway | 共享适配层 | 服务启停自启与状态查询（D-10）；不复制 systemd 通道实现 |
 | AppPyGateway/AppUnitWriter/LogGateway 适配器 | 动作通道 | venv/pip/单元写入/日志查询（R-08 参数数组，D-05/D-06/D-11 超时）；命令失败归一任务 failed 语义/APP_010 |
 | 本机应用 HTTP 端点（环回，HealthProbe，v1.3） | 探测目标 | 后台周期 GET 探测（D-20/D-21）：仅环回地址、不跟随重定向、不带 Cookie、响应体读取上限后丢弃；单次超时 5s；探测失败只影响健康结论，不产生错误流 |
-| SQLite | 存储 | app+app_task 双表（5.3）；单连接写串行承载互斥原子性（D-04） |
+| SQLite | 存储 | app+app_task 双表（5.3）；单连接写串行承载互斥原子性（D-04）；**v1.7 +quick_deploy_app（迁移 035）；v1.8 +deploy_template（041）+ deploy_app_task / deploy_app_backup（042）+ quick_deploy_app.image（043，D-32）** |
 | panel-core | 框架 | 路由组挂载 `/app`；菜单登记「应用管理」 |
+| **docker-mgmt ComposeRunner（v1.7 起复用，v1.8 扩展）** | **共享适配器（进程内）** | 已部署应用的 Run / ListProjectFacts / Logs（v1.7）；**v1.8 +Pull（`docker compose pull`）与 +ConfigCheck（`docker compose -f - config -q` 标准输入零落盘）**——进程内适配器共享（D-30）；compose 动词 pull 不入 compose_action 池（api-docker-mgmt.md 补登记）；R-08 参数数组 |
+| **database-mgmt DumpStreamer（v1.8 新增消费）** | **OHS（进程内读）** | 应用备份取数据库转储流 `DumpStream(ctx, instanceID, database) (io.ReadCloser, error)`（D-27/D-30）；凭据值不进入本域；提供方登记 api-database-mgmt.md §4.10 / §5.1；流读取超时沿 PY_OP_TIMEOUT / 备份超时 BACKUP_TASK_TIMEOUT |
+| **file-manager（v1.8 软引导）** | 软引导 | 备份归档目录 `{面板数据目录}/app-backups/` 由面板自管，不提供文件管理器入口（用户经下载接口取归档）；沿既有「代码放置指引」软引导口径 |
 
 ### 3.3 权限模型
 
@@ -143,12 +163,24 @@ app（应用档案）
 | POST /app/service/enable / disable | ✓ | ✗（同上） | ✓ |
 | GET /app/log/tail | ✓ | ✗（**日志 admin 专属 ⚠️A8**，沿 key 数据内容先例；v1.6 路径订正自两段式 /app/log） | —（GET） |
 | POST /app/site/link | ✓ | ✗ | ✓ |
+| GET /app/deploy/templates | ✓ | ✓（ADR-018；v1.7） | —（GET） |
+| GET /app/deploy/apps | ✓ | ✓（同上；v1.7） | —（GET） |
+| GET /app/deploy/logs | ✓ | ✓（同上；v1.7） | —（GET） |
+| POST /app/deploy/create / start / stop / restart / remove | ✓ | ✗（ADR-018 禁变更；v1.7） | ✓ |
+| POST /app/deploy/template-create / template-update / template-delete | ✓ | ✗（同上；v1.8） | ✓ |
+| POST /app/deploy/update / upgrade / backup | ✓ | ✗（同上；v1.8） | ✓ |
+| GET /app/deploy/backups | ✓ | ✓（ADR-018；v1.8） | —（GET） |
+| POST /app/deploy/backup-delete | ✓ | ✗（同上；v1.8） | ✓ |
+| GET /app/deploy/backup-download | ✓ | ✗（备份下载仅管理员——归档内编排含库密码；v1.8） | —（GET） |
+| GET /app/deploy/task-list / task-detail | ✓ | ✓（ADR-018；v1.8） | —（GET） |
 
-数据权限规则：无行级隔离——应用全景与任务台账两角色可见集完全一致（**含健康结论，v1.3**）；角色差异体现在写接口（**含健康检查配置保存**）与 env/log 两个 admin 专属读取面。readonly 越界由 RoleRequired 拦截返回 AUTH_008（附边界原因）。**v1.5：应用单元的运行日志经服务管理入口（service-mgmt GET /services/unit/logs）同样仅 admin 可读**——readonly 请求 `dougong-app-*` 单元被 service-mgmt 拒绝 AUTH_008（用户裁决 1，api-service-mgmt.md v1.2 D-12）；应用单元的存在与运行状态在服务清单中对两角色仍同等可见（⚠️A12 不变）。
+数据权限规则：无行级隔离——应用全景与任务台账两角色可见集完全一致（**含健康结论，v1.3**）；角色差异体现在写接口（**含健康检查配置保存**）与 env/log 两个 admin 专属读取面。readonly 越界由权限守卫拦截返回 AUTH_008（附边界原因）。
+
+**权限键映射（v1.9 补登，对齐 account-auth v2.12 §D 与 B4 落码现况）**：全部 GET 读接口（app/list、task/list·detail、deploy/templates·apps·logs·backups·task-list·task-detail）→ `app.view`；全部 POST 写接口、GET /app/app/env、GET /app/log/tail 与 GET /app/deploy/backup-download → `app.manage`（内置 admin 持有、readonly 无，与上表 admin/readonly 列逐项一致；自定义角色按权限键判定）。**v1.5：应用单元的运行日志经服务管理入口（service-mgmt GET /services/unit/logs）同样仅 admin 可读**——readonly 请求 `dougong-app-*` 单元被 service-mgmt 拒绝 AUTH_008（用户裁决 1，api-service-mgmt.md v1.2 D-12）；应用单元的存在与运行状态在服务清单中对两角色仍同等可见（⚠️A12 不变）。**v1.7/v1.8：一键部署线两角色可看 templates / apps / logs / backups / task-list / task-detail（已部署应用日志两角色可看，ADR-018）；全部写动作与备份下载 admin 专属——readonly 越界 AUTH_008（D-31）**。
 
 ### 3.4 公共规范
 
-**错误码**（APP_ 前缀本模块新增 12 个；鉴权/CSRF/越界复用 account-auth 码族）：
+**错误码**（APP_ 前缀 17 个〔APP_001~017；文首 12 个为 v1.0 计〕+ **QD_ 前缀 20 个（一键部署线：v1.7 QD_001~012 + v1.8 QD_013~020）**；鉴权/CSRF/越界复用 account-auth 码族）：
 
 | code | 标识 | HTTP 语义 | 说明 |
 |------|------|----------|------|
@@ -168,7 +200,17 @@ app（应用档案）
 | APP_013 | IMAGE_INVALID | 参数错误 | 容器化应用镜像引用格式非法（`名称[:tag]` 服务端格式校验，复用 DK_012 同规则；R-14） |
 | APP_014~016 | （见文末「增量 v1.2」C 节） | — | START_MODE_RETIRED / NODE_ENV_INCOMPLETE / NODE_START_SPEC_INVALID（v1.2 宝塔式重组） |
 | APP_017 | HEALTH_CONFIG_INVALID | 参数错误 | 健康检查配置不合法（v1.3，D-21/R-14）：健康地址非 http/https、主机非本机环回、含非法字符或过长、含 userinfo；检查间隔不在 10~3600；期望状态码不在 100~599；data.reason（哪一项不对）+ data.field（url / intervalSeconds / expectedStatus）；不落库 |
+| QD_001~012 | （见文末「增量 v1.7」C 节） | — | 一键部署 12 码（v1.7）：TEMPLATE_NOT_FOUND / DEPLOY_DIR_INVALID / HOST_PORT_INVALID / DEPLOY_CONFLICT / COMPOSE_FAILED / COMPOSE_UNAVAILABLE / APP_NOT_FOUND（已部署应用）/ DATABASE_UNAVAILABLE / DATABASE_PROVISION_FAILED / SITE_LINK_FAILED / DOMAIN_INVALID / APP_REMOVE_FAILED |
+| QD_013 | TEMPLATE_CONTENT_INVALID | 参数错误 | 自定义模板内容未通过保存校验（v1.8，D-23）：data.reason ∈ `syntax`（compose 语法校验失败，data.detail 检测输出首行）/ `docker_unavailable`（Docker 不可用，无法做语法校验）/ `placeholder`（出现白名单外 `{{…}}` 或未声明需要数据库却使用 DB 占位符，data.hits[]）/ `guard`（安全守卫命中，data.hits[]={rule, line}）/ `builtin`（内置模板不可编辑 / 删除） |
+| QD_014 | TEMPLATE_ID_CONFLICT | 参数冲突 | 模板标识与内置模板 id 或既有自定义模板重名（v1.8，D-23）；data.slug；消息「该模板标识已被占用，请换一个」 |
+| QD_015 | TEMPLATE_IN_USE | 拒绝 | 模板仍被已部署应用引用，不能删除（v1.8，D-23）；data.apps[]（引用该模板的项目名）；消息「以下应用正在使用该模板，请先移除后再删除模板」 |
+| QD_016 | APP_TASK_IN_FLIGHT | 参数冲突 | 该应用已有在途任务（升级 / 备份），或任务在途期间不可执行该操作（启停 / 重启 / 移除 / 配置修改）（v1.8，D-25/D-26/D-28）；data={taskId, action} |
+| QD_017 | BACKUP_NOT_FOUND | 拒绝 | 备份记录不存在，或备份未成功、归档文件已缺失（v1.8，D-27）；data.backupId |
+| QD_018 | APP_UPDATE_FAILED | 操作失败 | 已部署应用配置修改后重建失败（v1.8，D-25）：编排文件已写入、记录保留，可重试；data.reason（compose 输出首行 / compose_marker_missing——编排文件非本面板生成） |
+| QD_019 | APP_UPGRADE_FAILED | 操作失败 | 升级任务失败时写入 deploy_app_task.error_code 的分类码（v1.8，D-26；**异步任务终态分类，不作为同步响应错误码**）：reason ∈ pull_failed / rebuild_failed / port_conflict / compose_unavailable / compose_marker_missing / timeout |
+| QD_020 | APP_BACKUP_FAILED | 操作失败 | 备份任务失败时写入 deploy_app_task.error_code 的分类码（v1.8，D-27；异步任务终态分类）；发起前备份根目录不可写时同步返回本码（data.reason=backup_root_unwritable）；reason ∈ write_failed / dump_failed / archive_failed / timeout |
 | AUTH_001/002/003/008 | （复用） | — | 未登录/过期/CSRF 失败/readonly 越界（account-auth 归口） |
+| AUTH_012 | （复用）VALIDATION | 参数错误 | 请求参数字段级校验失败（v1.8 登记：模板 slug / name / 分类 / 端口 / image / composeContent 超限、category 筛选非法、update 无所改字段、memoryLimitMb / cpuLimit 越界、task-list 筛选非法——data.fields[].field 指明字段；account-auth 码族） |
 
 **枚举**（本模块 D2 定稿入池 3 项 + env_type 引用，本次引用）：
 
@@ -178,10 +220,14 @@ app（应用档案）
 | app_task_status | pending \| running \| succeeded \| failed | 任务状态（task/list·detail 响应与筛选；D-04 四态机） |
 | app_start_mode | preset_fastapi \| custom（v1.2 增 node_file \| npm_script，container 下线） | 启动方式（app/list 响应+create 请求+params 编辑；D-06） |
 | app_health_status | healthy \| unhealthy \| unknown | 健康结论（**v1.3 新增入池**；app/list 响应 health.status：healthy=健康 / unhealthy=异常 / unknown=未知〔未配置或尚未检查〕；D-19/D-20） |
+| deploy_app_status | running \| partial \| stopped \| missing \| unavailable | 已部署应用状态（v1.7 入池；deploy/apps 条目 status，实时合并 ComposeRunner.ListProjectFacts） |
+| **deploy_template_source** | builtin \| custom | 模板来源（**v1.8 入池**；deploy/templates 条目 source——builtin=编译期目录内置模板 / custom=自定义模板表，D-22） |
+| **deploy_app_task_action** | upgrade \| backup | 已部署应用变更任务动作（**v1.8 入池**；deploy_app_task.action 列 CHECK 与 task-list·detail 响应；D-26~D-28） |
+| **app_task_status（注记扩展）** | pending \| running \| succeeded \| failed | 任务状态（v1.8：取值域与状态机定义由 app_task 与 deploy_app_task 共同承载、deploy_app_backup.status 复用其三值〔running / succeeded / failed〕——**承载表 1→3、零新状态机定义、不另立枚举**） |
 | env_type | （引用，九值） | 就绪度呈现与 Python 环境引导（env-mgmt 定稿；本模块仅消费 python 项就绪度） |
 | panel_role / audit_action / audit_result | （引用） | 权限与审计（account-auth 定稿） |
 
-**业务常量**（审计细粒度动作码，非枚举池条目）：`app_task_started（创建任务，detail 含 appName/action）/ app_task_finished（终态，detail 含 action/status/error 摘要）/ app_service_started / app_service_stopped / app_service_restarted / app_service_enabled / app_service_disabled / app_params_updated（detail 不含参数值）/ app_site_linked（detail 含 appName/siteRef）/ app_health_updated（**v1.3**：健康检查配置保存或关闭，detail={enabled, intervalSeconds, expectedStatus}，**不含健康地址内容**）`（category 均为 change；object_type=`app_task`/`app`，object_id=taskId 或 appId）。
+**业务常量**（审计细粒度动作码，非枚举池条目）：`app_task_started（创建任务，detail 含 appName/action）/ app_task_finished（终态，detail 含 action/status/error 摘要）/ app_service_started / app_service_stopped / app_service_restarted / app_service_enabled / app_service_disabled / app_params_updated（detail 不含参数值）/ app_site_linked（detail 含 appName/siteRef）/ app_health_updated（**v1.3**：健康检查配置保存或关闭，detail={enabled, intervalSeconds, expectedStatus}，**不含健康地址内容**）`（category 均为 change；object_type=`app_task`/`app`，object_id=taskId 或 appId）。**v1.7 一键部署 3 码（已落码）**：`quick_deploy_app_created / quick_deploy_app_operated / quick_deploy_app_removed`（object_type=`quick_deploy_app`，object_id=project；detail 不含密码；字典 177→180）。**v1.8 新增 7 码（category 均为 change）**：`deploy_template_created / deploy_template_updated / deploy_template_deleted`（object_type=`deploy_template`，object_id=slug，detail={slug, name}——**不含 compose 全文**）、`quick_deploy_app_updated`（object_type=`quick_deploy_app`，object_id=project，detail={project, changed[]}）、`quick_deploy_app_upgraded`（detail={project, taskId, fromImage, toImage}）、`quick_deploy_app_backed_up`（detail={project, taskId, includeData}）、`quick_deploy_app_backup_deleted`（detail={project, backupId}）——均不含密码；七码登记 api-account-auth.md §3.4 字典（v2.10）。
 
 **业务常量**（操作参数与阈值，非枚举池条目）：
 
@@ -203,6 +249,18 @@ app（应用档案）
 | HEALTH_URL_MAX_LEN（v1.3） | 512 | 健康地址长度上限（D-21） |
 | HEALTH_BODY_READ_LIMIT（v1.3） | 4096 字节 | 探测响应体读取上限，读后丢弃（D-21） |
 | HEALTH_URL_PATTERN（v1.3） | 规则见 D-21（scheme http/https；host ∈ 127.0.0.1 / localhost / [::1]；可选端口；ASCII 路径与查询串，禁空白 `#` 反引号 引号 尖括号 反斜杠；禁 userinfo） | 健康地址服务端校验（R-14；实现以 net/url 解析后逐项校验为主、正则为辅） |
+| TEMPLATE_SLUG_PATTERN（v1.8） | `^[a-z0-9][a-z0-9-]{0,31}$` | 自定义模板标识白名单（D-23；首字符恒非 `-`；不合 → AUTH_012 field=slug） |
+| COMPOSE_CONTENT_MAX_BYTES（v1.8） | 65536（64 KiB） | 自定义模板 compose 文本上限（D-23；超限 → AUTH_012 field=composeContent） |
+| TEMPLATE_PLACEHOLDERS（v1.8） | {{PROJECT_NAME}} / {{HOST_PORT}} / {{INSTALL_DIR}} / {{DB_HOST}} / {{DB_PORT}} / {{DB_NAME}} / {{DB_USER}} / {{DB_PASSWORD}} / {{ADMIN_PASSWORD}}（9 个） | 占位符白名单（D-23/D-24；编译期常量；白名单外 `{{…}}` → QD_013 reason=placeholder） |
+| TEMPLATE_GUARD_RULES（v1.8） | privileged / docker_socket / pid_host / network_mode_host / sensitive_mount；敏感路径前缀：面板数据目录、/etc、/root、/boot、/proc、/sys、/dev、/run、/var/run | 自定义模板安全守卫清单（D-23；**设计默认，用户 2026-12-21 已确认**；命中 → QD_013 reason=guard） |
+| BUILTIN_TEMPLATES（v1.8） | 16 个（v1.7 8 个 + v1.8 8 个：uptime-kuma / vaultwarden / n8n / ghost / memos / syncthing / nocodb / freshrss；镜像标签实现期联网核对） | 内置模板编译期目录（D-22；见增量 v1.8 B 节表） |
+| DEPLOY_TEMPLATE_CATEGORIES（v1.8） | blog / cloud / code / knowledge / tools / custom | 模板分类取值集合（D-22；编译期目录键不入池；tools 为 v1.8 新增） |
+| DEPLOY_TASK_KEEP（v1.8） | 100 | deploy_app_task 台账保留条数（D-28；新任务创建后清理最旧终态行） |
+| BACKUP_KEEP（v1.8） | 5 | 每个已部署应用保留的成功备份份数（D-27；超量删除最旧归档与记录） |
+| BACKUP_DIR_NAME（v1.8） | app-backups | 备份根目录名（`{面板数据目录}/app-backups/{project}/`，目录 0700 / 文件 0600、归档命名 `{project}-{yyyyMMdd-HHmmss}.tar.gz`、`.partial` 临时文件成功后改名；D-27） |
+| BACKUP_TASK_TIMEOUT（v1.8） | 3600s | 单次备份任务超时上限（D-27；超时 → failed reason=timeout、error_code=QD_020） |
+| UPGRADE_TASK_TIMEOUT（v1.8） | 1800s | 单次升级任务超时上限（D-26；超时 → failed reason=timeout、error_code=QD_019） |
+| DEPLOY_TASK_OUTPUT_TAIL_LINES（v1.8） | 200 | 升级 / 备份任务输出尾部采集行数（D-28；沿 TASK_OUTPUT_TAIL_LINES 同值） |
 
 ## 4. 聚合根与领域对象详细设计
 
@@ -332,6 +390,10 @@ app_task_status 四态状态机（⚠️A3）：
 | /app/log/tail | GET | admin | 应用日志尾部（D-11；admin 专属 ⚠️A8；v1.6 订正自两段式 /app/log，旧路径不留） |
 | /app/site/link | POST | admin | 建站联动（消费 site-mgmt OHS D-12） |
 
+> **v1.7**：一键部署线 `/app/deploy/*` 8 接口（templates / apps / logs / create / start / stop / restart / remove）作用于 quick_deploy_app 与已部署应用投影，详情见文末「增量 v1.7」A~G 节；模块接口全集 17→25（GET 5→8 / POST 12→17）。
+>
+> **v1.8**：一键部署增强 11 接口（template-create / template-update / template-delete / update / upgrade / backup / backups / backup-delete / backup-download / task-list / task-detail）作用于 deploy_template / deploy_app_task / deploy_app_backup 与 quick_deploy_app，详情见文末「增量 v1.8」A~G 节；模块接口全集 25→36（GET 8→12 / POST 17→24）。
+
 **接口详情**（全部写接口隐含 CSRF 与 AUTH_008 角色边界；create/delete/deps 隐含互斥 APP_006、档案前置 APP_007，不再逐条重复）：
 
 - **GET /app/app/list**：无参。处理：AppRepository.List 全量 → AppProber 逐应用探测（服务运行/自启经 SysdGateway 单元态〔unit_name=档案映射〕；venv 存在性文件判定；Python 就绪度经 EnvReadySource〔D-08，模块级一次探测全应用共享——就绪度为环境事实非应用事实〕；依赖安装态 venv 内包查询；端口监听本机查询）→ 在途任务标记（I-05 按 name/id 归组查询 pending/running）→ 站点提示（经 site-mgmt 站点清单联动查询按端口/命名匹配呈现，只读值快照）。响应 data=`{pythonReadiness: {installed: boolean, version: string|null, venvSupport: boolean, pipAvailable: boolean}, items:[{id, name, dir, entry, startMode: app_start_mode, listenPort, serviceRunning: boolean|null, serviceEnabled: boolean|null, venvExists: boolean, depsInstalled: boolean|null, portListening: boolean|null, runningTaskId: number|null, hasSite: boolean|null, health: HealthView}], generatedAt}`（探测失败字段 null 如实不虚构）。**v1.3：条目增 `health`（HealthView，结构见下）——两角色可见；`health.status` 为后台探测循环的内存结论（未配置或尚无结论 = unknown），不触发任何实时探测（list 请求不等待 HTTP 探测，D-19）。**v1.4 呈现口径（site-mgmt v3.0 登记）**：`hasSite` 为站点清单实况的值快照——站点在网站管理页被删除（或被移出管理）后，下次 list 即为 false，界面回到「仅本机可访问」且「建站」入口恢复；不自动重建、不产生应用侧动作；清单读取失败仍为 null（不虚构）。**审计：—（查看类）。
@@ -393,8 +455,18 @@ EnvReadySource（env-mgmt 读契约消费，D-08；权威定义见 api-env-mgmt.
 PanelUsageSource（进程内读契约提供，2026-12-09 跨模块登记〔不升版本〕；env-mgmt 消费——api-env-mgmt.md v1.9 D-30 PanelUsageGateway 的提供方）{
   HasNodeProjects(ctx) (bool, error)  // 应用档案中 runtime=node 的条目数 ≥1；纯读档案、不探测进程状态
 }
+// ---- v1.7/v1.8 一键部署线适配器契约（进程内适配层；D-30；接口定义在消费方 service/appmgmt/quickdeploy，main 装配注入）----
+ComposeRunner（复用 dockerx 适配器，v1.7；v1.8 扩 2 方法）{
+  Run(up|stop|restart|down) / ListProjectFacts / Logs              // v1.7 既有
+  Pull(ctx, project) (outputTail string, err error)                // v1.8：docker compose pull（升级前；D-26）
+  ConfigCheck(ctx, composeYAML string) (ok bool, output string, err error)  // v1.8：docker compose -f - config -q（compose 文本经标准输入零落盘；D-23）
+}
+DumpStreamer（database-mgmt 提供，v1.8 新增消费；提供方登记 api-database-mgmt.md §4.10 / §5.1）{
+  DumpStream(ctx, instanceID int64, database string) (io.ReadCloser, error)  // 应用备份 database.sql 来源（D-27）；凭据值不进入本域；调用方负责 Close
+}
+// AutoSiteGateway（site-mgmt 既有服务方法适配，v1.7 F 节）：CreateSite / UpdateSite / CertList / CertDeploy / DeleteSite——v1.8 配置修改的域名变化同步复用（D-25）
 SysdGateway（复用 service-mgmt 适配器，D-10）{ UnitState(unit) / Start / Stop / Restart / Enable / Disable }
-约束：全部命令字面量参数数组（R-08）；白名单校验（D-03/D-06）；TaskWorker 组合 CreateVenv→PipInstall→WriteUnit→[Start] 完成创建链（D-05）
+约束：全部命令字面量参数数组（R-08）；白名单校验（D-03/D-06）；TaskWorker 组合 CreateVenv→PipInstall→WriteUnit→[Start] 完成创建链（D-05）；**v1.8：DeployTaskWorker 组合 [Pull→RewriteImage→Run(up)→WriteBackImage]（upgrade）与 [Snapshot→tar.gz(.partial→rename)→Rotate]（backup）两条链（D-26/D-27）；全部配置 / 模板 / 归档文件 IO 经注入面（测试零实况依赖）**
 ```
 
 ## 5. 模块清单汇总
@@ -414,13 +486,21 @@ SysdGateway（复用 service-mgmt 适配器，D-10）{ UnitState(unit) / Start /
 | GET /app/log/tail | 前端应用管理页（admin 专属 ⚠️A8） | journalctl 尾部档位（D-11）；v1.6 订正自 /app/log，旧路径不留 |
 | POST /app/site/link | 前端应用管理页（admin） | site-mgmt OHS 消费（D-12）；站点引用值快照不落库 |
 | Python 就绪度（软引导，非 HTTP） | 前端创建拒绝提示 | 「到环境管理安装 Python」指引链接 |
-| 中间件 AuthRequired / CsrfGuard / RoleRequired | （复用） | account-auth 提供（3.1） |
+| 中间件 AuthRequired / CsrfGuard / RequirePerm（权限键见 3.3） | （复用） | account-auth 提供（3.1） |
 | AuditService.Record | （出站调用） | 操作审计（R-03，同事务） |
 | **env-mgmt EnvReadySource（消费）** | **（出站调用，进程内 OHS）** | **Python 就绪度（D-08）+ Node 就绪度（v1.5，W-12 补齐）；api-env-mgmt.md v1.8 §5.1 提供方登记** |
 | **HasNodeProjects（提供，2026-12-09 跨模块登记，不升版本）** | **env-mgmt（进程内 OHS 读契约消费）** | **面板依赖包卸载警示的在用判定数据源（api-env-mgmt.md v1.9 D-30 PanelUsageGateway）：应用档案中是否存在 Node 项目；纯读档案、不探测运行态；main 装配适配器注入 env-mgmt（Go 包依赖方向不变）** |
-| **site-mgmt SiteLinkGateway（消费）** | **（出站调用，进程内 OHS）** | **建站联动（D-12）；api-site-mgmt.md v3.1 §5.1 提供方已登记（`sitesvc.CreateSite` ← app-mgmt S-61-04）** |
+| **site-mgmt SiteLinkGateway（消费）** | **（出站调用，进程内 OHS）** | **建站联动（D-12）；api-site-mgmt.md v3.1 §5.1 提供方已登记（`sitesvc.CreateSite` ← app-mgmt S-61-04）；v1.8：配置修改的域名变化同步复用 AutoSiteGateway 既有服务方法（CreateSite / UpdateSite / CertList / CertDeploy / DeleteSite，api-site-mgmt.md v3.5）**；**消费方注记（2026-12-21，v0.8.1 B3 Gate 1 订正 I-05，不升版本）：site-mgmt `sitesvc.CreateSite` 新增可选 `webServer` 字段（缺省 nginx）——本模块建站联动 / AutoSiteGateway 未传该字段，行为不变、消费方零改动（api-site-mgmt.md v3.6 §F）** |
+| GET /app/deploy/templates · apps · logs · task-list · task-detail · backups（v1.7/v1.8） | 前端一键部署页（两角色） | 模板目录（16 内置 + 自定义，source / composeContent）、已部署应用清单（+image / templateImage / upgradeAvailable / runningTaskId）、日志尾部、操作任务台账与详情、备份记录清单（ADR-018 两角色可看；D-22/D-28/D-29） |
+| POST /app/deploy/create · start · stop · restart · remove（v1.7） | 前端一键部署页（admin） | 一键部署（含自定义模板与占位符替换，D-24）/ 启停重启 / 移除；在途任务期间 start / stop / restart / remove 拒绝 QD_016；QD_001~012、QD_013、QD_016 |
+| POST /app/deploy/template-create · template-update · template-delete（v1.8） | 前端自定义模板表单（admin） | 保存校验链（语法 → 占位符 → 安全守卫）QD_013 + QD_014（标识冲突）+ QD_015（被引用不可删）；审计 deploy_template_created / updated / deleted（D-23） |
+| POST /app/deploy/update（v1.8） | 前端已部署应用「修改配置」弹窗（admin） | 可改 hostPort / domain / https / memoryLimitMb / cpuLimit；编排参数重写 → up 重建 → 域名变化同步站点；QD_016 / QD_018（重建失败）/ QD_010（站点同步失败）；审计 quick_deploy_app_updated（D-25） |
+| POST /app/deploy/upgrade · POST /app/deploy/backup（v1.8） | 前端已部署应用行操作（admin） | 异步任务（deploy_app_task，同应用在途互斥 QD_016）；升级：pull → 改写 image → up → 回写（QD_019 终态分类）；备份：manifest + 编排 + 可选 data/ + 可选 database.sql（DumpStream），每应用保留 5 份（QD_020 终态分类）；审计 quick_deploy_app_upgraded / quick_deploy_app_backed_up（D-26/D-27） |
+| GET /app/deploy/backup-download · POST /app/deploy/backup-delete（v1.8） | 前端备份记录抽屉（admin） | 下载仅管理员（流式附件；QD_017 记录或文件缺失）；删除归档文件与记录（审计 quick_deploy_app_backup_deleted）；无面板内还原（D-27） |
+| **ComposeRunner（docker-mgmt 共享适配器，v1.7/v1.8 消费）** | **（出站调用，进程内共享适配器）** | v1.7 Run / ListProjectFacts / Logs；**v1.8 +Pull（`docker compose pull`）与 +ConfigCheck（`docker compose -f - config -q` 标准输入零落盘）**；compose 动词 pull 不入 compose_action 枚举池（api-docker-mgmt.md 补登记；D-30） |
+| **DumpStreamer.DumpStream（database-mgmt，v1.8 新增消费）** | **（出站调用，进程内 OHS）** | 应用备份取数据库转储流（D-27/D-30）；凭据值不进入本域、流式写入归档 database.sql；提供方登记 api-database-mgmt.md §4.10 / §5.1 |
 
-本模块对外提供的 OHS 服务契约一项（**跨模块登记 2026-12-09，不升版本**：HasNodeProjects 读契约，供 env-mgmt 卸载警示在用判定消费；零 HTTP 变更）；service-mgmt 服务清单可见应用单元为通用单元层如实呈现行为（⚠️A12），非契约消费。
+本模块对外提供的 OHS 服务契约一项（**跨模块登记 2026-12-09，不升版本**：HasNodeProjects 读契约，供 env-mgmt 卸载警示在用判定消费；零 HTTP 变更）；service-mgmt 服务清单可见应用单元为通用单元层如实呈现行为（⚠️A12），非契约消费。**v1.8 出站消费 +2**：ComposeRunner 扩展（docker-mgmt 适配器共享：Pull / ConfigCheck）与 DumpStreamer.DumpStream（database-mgmt 读契约：应用备份）；**关联领域对象 db_instance 一项**（quick_deploy_app.db_instance_id 弱引用，domain-model v1.34 补登）；对外提供的 OHS 仍 HasNodeProjects 一项。
 
 ### 5.2 SQL 清单
 
@@ -441,6 +521,25 @@ SysdGateway（复用 service-mgmt 适配器，D-10）{ UnitState(unit) / Start /
 | 13 | UPDATE app SET start_spec=?, updated_at=? WHERE id=? | 启动参数变更（params，与审计同事务） |
 | 14 | UPDATE app SET health_url=?, health_interval_seconds=?, health_expected_status=?, updated_at=? WHERE id=? | 健康检查配置保存或关闭（v1.3，POST /app/app/health；与审计同事务；关闭时 health_url 写 NULL） |
 | 15 | SELECT id, health_url, health_interval_seconds, health_expected_status FROM app WHERE health_url IS NOT NULL AND health_url <> '' | 后台探测循环每拍读取待检应用（v1.3，D-20） |
+| 16 | INSERT INTO deploy_template(slug, name, description, category, container_port, default_host_port, requires_database, database_engine, image, compose_content, created_by, created_at, updated_at) VALUES(...) | 自定义模板创建（v1.8，D-23；与审计同事务） |
+| 17 | UPDATE deploy_template SET name=?, description=?, category=?, container_port=?, default_host_port=?, requires_database=?, database_engine=?, image=?, compose_content=?, updated_at=? WHERE slug=? | 自定义模板编辑（v1.8；slug 不可改） |
+| 18 | SELECT COUNT(*) FROM quick_deploy_app WHERE template_id=? | 模板删除前的被引用判定（v1.8，QD_015 data.apps；同查询取项目名列表） |
+| 19 | DELETE FROM deploy_template WHERE slug=? | 自定义模板删除（v1.8；被引用不可删先行守卫） |
+| 20 | INSERT INTO deploy_app_task(project, action, status, requested_by, created_at, updated_at) VALUES(...) | 升级 / 备份任务创建（pending，同事务发起审计，v1.8；部分唯一索引承载在途互斥 QD_016） |
+| 21 | SELECT * FROM deploy_app_task WHERE project=? AND status IN ('pending','running') LIMIT 1 | 在途互斥判定与在途标记（v1.8，D-28；SQLite 部分唯一索引 idx_deploy_app_task_inflight 为兜底） |
+| 22 | UPDATE deploy_app_task SET status='running', started_at=?, updated_at=? WHERE id=? | 执行开始（worker；v1.8） |
+| 23 | UPDATE deploy_app_task SET output_tail=?, updated_at=? WHERE id=? | 输出尾部追加 / 定格（v1.8；同 SQL #6 口径） |
+| 24 | UPDATE deploy_app_task SET status=?, error_code=?, reason=?, output_tail=?, finished_at=?, updated_at=? WHERE id=? | 任务终态回写（v1.8；与备份记录回写同事务） |
+| 25 | UPDATE deploy_app_task SET status='failed', error_code=?, reason='面板重启中断', finished_at=?, updated_at=? WHERE status IN ('pending','running') | 重启恢复（v1.8，D-28 ④；running 与遗留 pending 一并终态化，沿 env-mgmt SQL #8/#18 口径） |
+| 26 | DELETE FROM deploy_app_task WHERE id IN (SELECT id FROM deploy_app_task WHERE status IN ('succeeded','failed') ORDER BY created_at ASC LIMIT ?) | 任务台账保留最近 100 条（v1.8，D-28；仅删终态行，DEPLOY_TASK_KEEP=100） |
+| 27 | INSERT INTO deploy_app_backup(project, task_id, file_path, size_bytes, has_data, has_database, status, created_by, created_at) VALUES(...) | 备份记录创建（v1.8：发起时 status=running、file_path=NULL） |
+| 28 | UPDATE deploy_app_backup SET status=?, file_path=?, size_bytes=?, has_data=?, has_database=? WHERE id=? | 备份终态回写（v1.8；成功写路径与大小，失败 file_path 保持 NULL） |
+| 29 | SELECT * FROM deploy_app_backup WHERE [project=?] ORDER BY created_at DESC | 备份记录清单（v1.8，D-27 ⑤） |
+| 30 | SELECT * FROM deploy_app_backup WHERE id=? | 备份下载 / 删除寻址（v1.8，QD_017 判定） |
+| 31 | DELETE FROM deploy_app_backup WHERE id=? | 备份记录删除（v1.8；归档文件先删、记录后删） |
+| 32 | SELECT id FROM deploy_app_backup WHERE project=? AND status='succeeded' ORDER BY created_at DESC LIMIT -1 OFFSET ? | 超出 BACKUP_KEEP=5 的成功备份轮转（v1.8，D-27 ④；删最旧归档与记录） |
+| 33 | UPDATE quick_deploy_app SET image=? WHERE project=? | 升级后回写部署镜像（v1.8，D-26） |
+| 34 | UPDATE quick_deploy_app SET host_port=?, domain=?, https=?, memory_limit_mb=?, cpu_limit=?, updated_at=? WHERE project=? | 配置修改回写记录（v1.8，D-25；所改字段） |
 
 ### 5.3 DDL
 
@@ -481,6 +580,69 @@ CREATE INDEX IF NOT EXISTS idx_app_task_created ON app_task(created_at);
 
 > 迁移：**015_app_mgmt.sql**（初建两表；014 已被 env-mgmt Node CHECK 重建占用，015 为下一空号）。app/app_task 均为新建表零数据迁移风险；索引见上（idx_app_unit 唯一索引承载单元名一致性 I-01；idx_app_task_app_status 承载互斥查询 I-05）。**后续迁移**：017_app_container.sql（v1.1）、018_app_runtime.sql（v1.2，见文末增量 v1.2 E 节）、**022_app_health.sql（v1.3，app 表增健康检查三列，表重建——见文末增量 v1.3 E 节）**；上文 DDL 为 v1.0 初建形态，当前 app 表的完整列以增量 v1.2 E 节 + 增量 v1.3 E 节为准。
 
+**v1.7 增量 DDL（迁移 035）**：quick_deploy_app（见文末「增量 v1.7」D 节，已落码）。**v1.8 增量 DDL（迁移 041~043；逐表说明与升级测试要求见文末「增量 v1.8」E 节）**：
+
+```sql
+-- 041_deploy_template.sql（纯建新表；无外键）
+CREATE TABLE deploy_template (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug              TEXT    NOT NULL UNIQUE,                      -- 模板标识（= item.id；不与内置模板 id 重名，QD_014）
+  name              TEXT    NOT NULL,
+  description       TEXT    NOT NULL DEFAULT '',
+  category          TEXT    NOT NULL DEFAULT 'custom',            -- blog/cloud/code/knowledge/tools/custom（编译期目录键）
+  container_port    INTEGER NOT NULL CHECK (container_port BETWEEN 1 AND 65535),
+  default_host_port INTEGER NOT NULL CHECK (default_host_port BETWEEN 1 AND 65535),
+  requires_database INTEGER NOT NULL DEFAULT 0,                   -- 0/1 布尔
+  database_engine   TEXT    NOT NULL DEFAULT '',                  -- "" 或 "mysql"
+  image             TEXT    NOT NULL DEFAULT '',                  -- 可选镜像（空串=未知）
+  compose_content   TEXT    NOT NULL,                             -- 用户 compose 文本（明文；≤64 KiB 由应用层校验，D-23）
+  created_by        TEXT    NOT NULL,
+  created_at        DATETIME NOT NULL,
+  updated_at        DATETIME NOT NULL
+);
+
+-- 042_deploy_app_task.sql（纯建两表 + 索引；四态复用 app_task_status 取值域，D-28/D-32）
+CREATE TABLE deploy_app_task (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  project       TEXT    NOT NULL,                                 -- 目标已部署应用（quick_deploy_app.project 弱引用，无 FK）
+  action        TEXT    NOT NULL CHECK (action IN ('upgrade','backup')),
+  status        TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','succeeded','failed')),
+  output_tail   TEXT    NOT NULL DEFAULT '',                      -- 输出尾部（≤200 行定格）
+  error_code    TEXT    NOT NULL DEFAULT '',                      -- 失败分类码（QD_019 / QD_020）
+  reason        TEXT    NOT NULL DEFAULT '',                      -- 失败分类（pull_failed 等）
+  requested_by  TEXT    NOT NULL,
+  created_at    DATETIME NOT NULL,
+  updated_at    DATETIME NOT NULL,
+  started_at    DATETIME,
+  finished_at   DATETIME
+);
+CREATE INDEX idx_deploy_app_task_project_status ON deploy_app_task(project, status);
+CREATE INDEX idx_deploy_app_task_created ON deploy_app_task(created_at);
+-- 同应用在途互斥（D-28 ③；沿 backup_run / restore_run 部分唯一索引先例）
+CREATE UNIQUE INDEX idx_deploy_app_task_inflight ON deploy_app_task(project) WHERE status IN ('pending','running');
+
+CREATE TABLE deploy_app_backup (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  project       TEXT    NOT NULL,
+  task_id       INTEGER NOT NULL,                                 -- 来源任务（弱引用，无 FK；备份任务 1:1）
+  file_path     TEXT,                                             -- 归档文件路径（进行中 / 失败为 NULL）
+  size_bytes    INTEGER NOT NULL DEFAULT 0,
+  has_data      INTEGER NOT NULL DEFAULT 0,                       -- 0/1 布尔
+  has_database  INTEGER NOT NULL DEFAULT 0,                       -- 0/1 布尔
+  status        TEXT    NOT NULL DEFAULT 'running' CHECK (status IN ('running','succeeded','failed')),  -- app_task_status 取值域复用（三值）
+  created_by    TEXT    NOT NULL,
+  created_at    DATETIME NOT NULL
+);
+CREATE INDEX idx_deploy_app_backup_project_created ON deploy_app_backup(project, created_at);
+CREATE INDEX idx_deploy_app_backup_task ON deploy_app_backup(task_id);
+CREATE UNIQUE INDEX idx_deploy_app_backup_file ON deploy_app_backup(file_path) WHERE file_path IS NOT NULL;
+
+-- 043_quick_deploy_app_enhance.sql（ADD COLUMN 型，无表重建；既有行取默认值）
+ALTER TABLE quick_deploy_app ADD COLUMN image TEXT NOT NULL DEFAULT '';
+ALTER TABLE quick_deploy_app ADD COLUMN memory_limit_mb INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE quick_deploy_app ADD COLUMN cpu_limit TEXT NOT NULL DEFAULT '';
+```
+
 ## 6. 更新记录
 
 ### 6.1 变更记录
@@ -493,6 +655,13 @@ CREATE INDEX IF NOT EXISTS idx_app_task_created ON app_task(created_at);
 | v1.4 | 2026-11-30 | rule_changed（跨模块登记，零接口变更） | site-mgmt v3.0 跨模块登记（批1 设计；依据 api-site-mgmt.md v3.0 D-24~D-26 与 §1.5）：①1.5 上下文映射 +1 行「site-mgmt（站点来源与站点删除）」——建站联动产物为「面板创建」站点（配置文件带面板创建标记；旧版建站按命名规则归入），用户可在网站管理页删除（POST /sites/site/delete：删配置文件并重载 nginx、证书部署一并解除；应用不受影响）；删除后 `hasSite` 随站点清单实况变 false、「建站」入口恢复；app-mgmt 不提供「解除建站」动作；「移出管理」仅适用存量导入站点；②既有 site-mgmt 行与 D-12 补记「提供方已登记」（api-site-mgmt.md v3.0 §5.1 `sitesvc.CreateSite` ← app-mgmt S-61-04），关闭原「跨模块待同步项」；③GET /app/app/list 与 POST /app/site/link 接口详情补 v1.4 呈现口径注（接口路径、请求、响应形状零变更）。接口数不变 17；无新错误码、无新枚举、零 DDL、零迁移；app-mgmt 逻辑零变更 | 1.5、1.3（D-12）、4.3（list·site/link 详情注）、文末「增量 v1.4」节 |
 | v1.5 | 2026-11-30 | rule_changed（跨模块口径同步，零接口变更） | 用户裁决 1 口径同步（服务日志对只读角色的可见范围；依据 api-service-mgmt.md v1.2 D-12 / prd-service-mgmt.md v1.2 FR-10 ⑥）：①D-11 补记——应用单元日志同样仅管理员可经服务管理的 GET /services/unit/logs 查看：readonly 请求 `dougong-app-*` 单元被其服务层拒绝（AUTH_008，不新增错误码；先于存在性校验；跟随每次续取同样受限），⚠️A8 边界覆盖两个入口；②1.5 service-mgmt 行补记同口径；③3.3 数据权限规则补记同口径。接口数不变 17；无新错误码、无新枚举、零 DDL、零迁移；app-mgmt 逻辑零变更（常量 APP_UNIT_PREFIX 不变） | 1.3（D-11）、1.5、3.3、文末「增量 v1.5」节 |
 | v1.6 | 2026-11-30 | interface_changed（路径订正，M2 口径） | **接口路径订正**：应用日志接口由两段式 `GET /app/log` 改为三段式 `GET /app/log/tail`（资源 log + 动作 tail）——v1.0 生成时 M2 将其误记为三段式，批3 设计阶段机械自检复核发现（批3 报告的范围外发现 1），用户裁决订正；**前后端同版本发布、旧路径不留**（前端 api/app.ts 常量同步，不留兼容跳转）；请求参数与响应形状不变、权限不变（admin 专属 ⚠️A8）。同步处：3.1 路径格式说明、1.3 D-11、3.3 权限矩阵、4.3 接口清单与接口详情、5.1、机械自检记录 M2 行、文末「增量 v1.2」A 表该行（初版误写为 /app/app/log）与「增量 v1.5」两处路径提及；PageSpec admin v1.4 / readonly v1.4 的 Action 路径同步。接口数 17 不变、零错误码变更、零枚举变更、零 DDL；**2026-11-30 一致性订正**：文末「增量 v1.2」A 表的服务操作路径原写 `/app/app/service/…`，订正为实际的 `/app/service/…`（start、stop、restart 与 enable、disable 两行）；**Gate 1 订正（不升版本）**：①输入指针 api-site-mgmt v3.0→v3.1、api-env-mgmt v1.4→v1.8（W-01）；②3.2 / 5.1 site-mgmt 提供方登记「跨模块待同步项」→「已登记」（W-02a）；③增量 v1.3 C 节 app_health_status「聚合文档待同步」→「已入池」（W-02b）；④D-10 补 JobResult 检查要求（W-05，与 env-mgmt D-09 同源）；⑤4.3 create 详情 container/Compose 分支前加「v1.2 起下线，以下为历史记录」（W-06）；⑥6.3 版本规则修订——additive 接口新增升 MINOR（W-09）；⑦1.5 / 3.2 / 4.4 / 5.1 补齐 NodeReadiness（W-12）；env-mgmt 侧消费方编号 D-16→D-20（W-12）；⑧6.1 v1.3 行变更类型「增量」→ interface_added + field_added + enum_added + table_changed（I-08）；⑨增量 v1.5「C. 跨模块待同步」→「C. 跨模块同步约定」（I-11）；**代码对齐订正（不升版本，2026-12-01）**：4.4 HealthProbe 契约块 Probe 签名由 `(HealthResult, err)` 双返回订正为单返回值 `appx.HealthResult`（Err 已在 HealthResult 内承载，双返回令同一失败有两种表达；接口随消费者，契约语义不变——backend/tasks.md R7 报告 A-APP7）；错误码表 APP_004~015 行说明列文案逐字对齐 errcode 现行消息（c9312a3 口径） | 3.1、1.3（D-10/D-11）、1.5、3.2、3.3、4.3、4.4、5.1、机械自检记录（M2）、6.1（v1.3 行）、6.3、文末增量 v1.2 / v1.3 / v1.5 / v1.6 节 |；**跨模块登记（不升版本，2026-12-09）**：+进程内读契约 HasNodeProjects(ctx) (bool, error)（4.4 契约块 + 5.1 提供行 + 概述句同步）——供 env-mgmt 面板依赖包卸载警示的在用判定消费（api-env-mgmt.md v1.9 D-30 PanelUsageGateway，v0.7.1 用户裁决）；零 HTTP 接口变更、零错误码、零枚举、零 DDL
+
+| v1.7（补登） | 2026-12-19 | interface_added + table_added + enum_added + rule_added | 一键部署应用目录（/app/deploy 子资源；补登 6.1 行，正文见文末增量 v1.7）：新增 /app/deploy/* 8 接口（接口 17→25）；迁移 035 quick_deploy_app；错误码 QD_001~012；枚举 deploy_app_status 入池；审计 +3；模板 8 个（编译期目录） | 文末增量 v1.7 A~G、5.1、5.3 |
+| v1.9（Gate 1 订正，不升版本；B5 文档同步） | 2026-12-21 | rule_changed（文档口径订正） | **Gate 1 订正（05-reports/gate1-v081-B5-2026-12-20.md，用户裁定 2026-12-21）**：**W-08**——现况描述旧守卫名 RoleRequired → RequirePerm（权限键见 3.3）（D-11 / 1.5 / 3.1 / 3.2 / 5.1）；**W-07**——输入指针 prd-app-mgmt.md v1.7→v1.8；头部最后更新同步；零接口 / 零错误码 / 零 DDL / 零枚举变更 | D-11 / 1.5 / 3.1 / 3.2 / 5.1 / 头部 |
+| v1.9 | 2026-12-21 | rule_added（文档口径对齐） | **B5 文档同步（D0 §1.2）**：①3.3 补登权限键映射 app.view / app.manage（对齐 account-auth v2.12 §D 与 B4 代码 RequirePerm 现况；内置角色行为不变）；②D-30 跨模块消费注记闭环——docker-mgmt `api-docker-mgmt.md` v1.4 已登记进程内 ComposeRunner `Pull(ctx, project)` / `ConfigCheck`，并确认不新增对外 HTTP compose pull 动作（待复核-7 关闭）；③零接口 / 零错误码 / 零 DDL / 零枚举变更 | 3.3 / 6.1 |
+| v1.8（Gate 1 订正，不升版本） | 2026-12-21 | rule_changed | Gate 1 订正落实（05-reports/gate1-v081-B2-2026-12-20.md，用户裁定 2026-12-21）：**I-03**——D-32「status CHECK 复用 app_task_status 取值域（plan→running→succeeded/failed 四态定义）」笔误订正为「pending→running→succeeded/failed」（与 5.3 DDL 042 的 CHECK 取值域及 D-28 一致）；接口 / 字段 / DDL 语义零变化 | 1.3 D-32；5.3 |
+| v1.8 | 2026-12-21 | interface_added + interface_changed + table_added + table_changed + enum_added + rule_added | v0.8.1 B2 一键部署增强（输入 prd-app-mgmt.md v1.7 4.5 节 FR-14~21 / ⚠️A15、domain-model.md v1.34、d0-clarification-v081-2026-12-20.md §1.1 第 1 项 / §3；**ADR-039 设计默认、待用户复核→用户 2026-12-21 已确认**）：①**interface_added×11**（接口 25→36，GET 8→12 / POST 17→24）——POST /app/deploy/template-create、template-update、template-delete、update、upgrade、backup、backup-delete，GET /app/deploy/backups、backup-download、task-list、task-detail；②**interface_changed**——templates 16 内置（+8：uptime-kuma / vaultwarden / n8n / ghost / memos / syncthing / nocodb / freshrss；分类 +tools）+ 自定义模板（source / composeContent，query +category?）；deploy/create 消费自定义模板与 9 个占位符替换（credentials.admin）；deploy/apps 条目 +image / templateImage / upgradeAvailable / runningTaskId、+memoryLimitMb / cpuLimit；既有 start / stop / restart / remove 在途拒绝 QD_016；③**table_added**——deploy_template（迁移 041）、deploy_app_task + deploy_app_backup（迁移 042，部分唯一索引承载同应用在途互斥）；**table_changed**——quick_deploy_app +image / +memory_limit_mb / +cpu_limit（迁移 043）；④**错误码 +QD_013~020**（QD 段 12→20）；AUTH_012 登记字段级；⑤**枚举 +2**——deploy_template_source{builtin, custom}、deploy_app_task_action{upgrade, backup}；app_task_status 取值域由 app_task / deploy_app_task 共同承载、deploy_app_backup.status 复用其三值（承载表 1→3，零新状态机）；⑥**审计 +7 码**（deploy_template_created / updated / deleted、quick_deploy_app_updated / upgraded / backed_up / backup_deleted；字典 api-account-auth.md v2.10）；⑦**rule_added D-22~D-32**（模板目录 / 保存校验链与安全守卫 / 自定义模板管理 / 占位符替换 / 配置修改=编排参数重写 / 升级 / 备份 / 任务跟踪 / 列表与互斥联动 / 跨模块契约扩展 / 审计权限边界 / 数据层口径）；⑧4.4 契约块 +ComposeRunner Pull·ConfigCheck + DumpStreamer；5.1 +8 行；5.2 +SQL #16~34；5.3 +DDL 041~043 | 1.1~1.5、3.1~3.4、4.3（指针）、4.4、5.1、5.2、5.3、6.3、文末增量 v1.8 |
+| v1.8（Gate 1 订正注记，不升版本；B3 I-05 消费方注记） | 2026-12-21 | rule_added（消费方注记） | Gate 1 订正落实（05-reports/gate1-v081-B3-2026-12-20.md，用户裁定 2026-12-21）：**I-05**——5.1 消费行补消费方注记：site-mgmt `sitesvc.CreateSite` 新增可选 `webServer` 字段（缺省 nginx），本模块建站联动 / AutoSiteGateway 未传该字段，行为不变、消费方零改动（提供方 api-site-mgmt.md v3.6 §F）；接口 / 字段 / 错误码 / 枚举零变更 | 5.1 |
 
 ### 6.2 变更类型词汇表
 
@@ -510,7 +679,7 @@ CREATE INDEX IF NOT EXISTS idx_app_task_created ON app_task(created_at);
 
 ### 6.3 版本号规则
 
-语义化版本：vMAJOR.MINOR——**v1.6 修订（W-09）**：接口新增（additive，不破坏既有调用）升 MINOR；删除接口或改变既有语义（不兼容）升 MAJOR；字段/枚举/规则微调升 MINOR；本文档随模块迭代在 6.1 追加行。
+语义化版本：vMAJOR.MINOR——**v1.6 修订（W-09）**：接口新增（additive，不破坏既有调用）升 MINOR；删除接口或改变既有语义（不兼容）升 MAJOR；字段/枚举/规则微调升 MINOR；本文档随模块迭代在 6.1 追加行。**v1.7→v1.8 为 additive 接口新增×11 + 新表×2 + 补列×1 + 新枚举×2（既有 25 接口形状零变化），按规则升 MINOR。**
 
 ---
 
@@ -845,3 +1014,103 @@ main 装配：`NewQuickDeploy(composeRunner, dbAdapter, siteAdapter, store, audi
 - M3：新增枚举 deploy_app_status 入池（04-business-enum.md）；其余引用沿用 db_engine 等池内枚举，无未入池值。
 - M4：无占位符残留；模板 id/错误码/字段名以本文为准。
 - M5：changelog/版本头齐备（v1.7）。
+
+## 增量 v1.8（2026-12-21）：v0.8.1 B2 一键部署增强（自定义模板 / 配置修改 / 升级 / 备份 / 更多内置模板）
+
+> 依据 prd-app-mgmt.md v1.7 4.5 节 FR-14~21 / ⚠️A15（设计默认、用户 2026-12-21 已确认；prd 第九部分待复核清单 7 项）、domain-model.md v1.34、api-docker-mgmt.md（ComposeRunner 既有契约）、api-database-mgmt.md §4.10 / §5.1（DumpStream）、api-site-mgmt.md v3.5 与 d0-clarification-v081-2026-12-20.md §1.1 第 1 项 / §3「一键部署」。本节是权威增量；第 1 / 3 / 4 / 5 / 6 章相关行已同步（标 **v1.8**）。ADR-039 为设计默认，~~**待用户复核**~~ **用户 2026-12-21 已确认**（Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项）。**接口 25→36**（/app/deploy 由 8 个增至 19 个，全部 `/app/deploy/{action}` 三段式）；**表 +2**（deploy_template 迁移 041；deploy_app_task + deploy_app_backup 迁移 042）+ **补列 ×1**（quick_deploy_app +image / +memory_limit_mb / +cpu_limit，迁移 043）；**错误码 +8**（QD_013~020，QD 段 12→20）；**枚举 +2**（deploy_template_source、deploy_app_task_action）；**审计 +7**；零新配置键；不做远端商店。
+
+### A. 接口清单与权限矩阵（/app/deploy 新增 11 个）
+
+| Action | Method | Path | admin | readonly | CSRF | 说明 |
+|--------|--------|------|-------|----------|------|------|
+| deployTemplateCreate | POST | /app/deploy/template-create | ✓ | ✗（AUTH_008） | ✓ | 新建自定义模板（保存校验链 + 安全守卫；D-23） |
+| deployTemplateUpdate | POST | /app/deploy/template-update | ✓ | ✗（AUTH_008） | ✓ | 编辑自定义模板（slug 不可改；重新走校验链） |
+| deployTemplateDelete | POST | /app/deploy/template-delete | ✓ | ✗（AUTH_008） | ✓ | 删除自定义模板（被引用 → QD_015） |
+| deployAppUpdate | POST | /app/deploy/update | ✓ | ✗（AUTH_008） | ✓ | 已部署应用配置修改（同步：编排参数重写 → up 重建 → 域名同步站点；D-25） |
+| deployAppUpgrade | POST | /app/deploy/upgrade | ✓ | ✗（AUTH_008） | ✓ | 升级（异步任务：pull → 改写 image → up → 回写；D-26） |
+| deployAppBackup | POST | /app/deploy/backup | ✓ | ✗（AUTH_008） | ✓ | 备份（异步任务：manifest + 编排 + 可选 data/ + 可选 database.sql；D-27） |
+| deployAppBackups | GET | /app/deploy/backups | ✓ | ✓ | — | 备份记录清单（query project?；D-27 ⑤） |
+| deployAppBackupDelete | POST | /app/deploy/backup-delete | ✓ | ✗（AUTH_008） | ✓ | 删除备份（归档文件 + 记录；D-27 ⑦） |
+| deployAppBackupDownload | GET | /app/deploy/backup-download | ✓ | ✗（仅管理员——归档内编排含库密码） | —（GET） | 流式下载备份归档（QD_017；D-27 ⑥） |
+| deployAppTaskList | GET | /app/deploy/task-list | ✓ | ✓ | — | 升级 / 备份任务台账（最近 100 条；D-28） |
+| deployAppTaskDetail | GET | /app/deploy/task-detail | ✓ | ✓ | — | 任务详情（输出尾部 + 关联备份；D-28） |
+
+既有接口 additive 变更（形状不变）：`GET /app/deploy/templates`（16 内置 + 自定义；条目 +source / composeContent，query +category?）；`POST /app/deploy/create`（自定义模板 + 占位符替换 + credentials.admin + 记录 image）；`GET /app/deploy/apps`（条目 +image / templateImage / upgradeAvailable / runningTaskId / memoryLimitMb / cpuLimit）；`POST /app/deploy/{start,stop,restart,remove}`（在途任务存在 → QD_016）。
+
+### B. 结构与逐接口规格
+
+**DeployTemplateItem（v1.8）**：`{id, name, summary, description, category, image, containerPort, defaultHostPort, requiresDatabase, databaseEngine, source, composeContent?}`；`source ∈ deploy_template_source {builtin, custom}`；内置模板无 composeContent、`id` 为内置 id；自定义模板 `id = slug`、`composeContent` 为 compose 原文、`summary` 由 description 首行派生（≤120 字符）；`category ∈ {blog, cloud, code, knowledge, tools, custom}`。
+
+**内置模板表（v1.8 新增 8 个，接在 v1.7 的 8 个之后；镜像标签为设计取值、实现期联网核对）**：
+
+| id | name | category | image | containerPort | defaultHostPort | requiresDatabase | 数据路径（单路径） |
+|----|------|----------|-------|---------------|-----------------|------------------|-------------------|
+| uptime-kuma | Uptime Kuma | tools | louislam/uptime-kuma:1 | 3001 | 3003 | false | /data |
+| vaultwarden | Vaultwarden | tools | vaultwarden/server:1 | 80 | 8083 | false | /data |
+| n8n | n8n | tools | n8nio/n8n:1 | 5678 | 5678 | false | /home/node/.n8n |
+| ghost | Ghost | blog | ghost:5-alpine | 2368 | 2368 | false | /var/lib/ghost/content |
+| memos | Memos | tools | usememos/memos:stable | 5230 | 5230 | false | /var/opt/memos |
+| syncthing | Syncthing | tools | syncthing/syncthing:1 | 8384 | 8384 | false | /config |
+| nocodb | NocoDB | tools | nocodb/nocodb:latest | 8080 | 8084 | false | /usr/app/data |
+| freshrss | FreshRSS | tools | freshrss/freshrss:latest | 80 | 8085 | false | /var/www/FreshRSS/data |
+
+（多数据路径模板首批不纳入——现渲染器把全部数据路径映射到同一目录，D-22。）
+
+- **GET /app/deploy/templates**：query `{category?}`；data=`{items: DeployTemplateItem[]}`（内置 16 个固定顺序在前、自定义模板按 created_at 倒序在后）；两角色；零外呼。
+- **POST /app/deploy/template-create**：req `{slug, name, description?, category?, containerPort, defaultHostPort, requiresDatabase, databaseEngine?, image?, composeContent}`；校验链见 D-23；响应 data=`{template: DeployTemplateItem}`；审计 deploy_template_created（detail={slug, name}）。
+- **POST /app/deploy/template-update**：req 同 create（slug 作为寻址键、不可改）；slug 不存在 → QD_001（data.kind=custom）；响应 data=`{template: DeployTemplateItem}`；审计 deploy_template_updated。
+- **POST /app/deploy/template-delete**：req `{slug}`；内置模板 id → QD_013 data.reason=builtin；被引用 → QD_015 data.apps[]；响应 data=`{slug, deleted:true}`；审计 deploy_template_deleted。
+- **DeployedAppItem（v1.8 additive）**：+`image`（记录部署镜像，空串=未知）、`templateImage`（模板当前镜像；未知/空串）、`upgradeAvailable:boolean`（`templateImage ≠ "" ∧ templateImage ≠ image`）、`runningTaskId: number|null`、`memoryLimitMb: number|null`（0→null）、`cpuLimit: string|null`（空串→null）。
+- **POST /app/deploy/create（v1.8 增项）**：templateId 可为内置 id 或自定义 slug；自定义模板按 D-24 替换 9 个占位符后写编排；`credentials.admin` 在 `{{ADMIN_PASSWORD}}` 出现时返回（`{username:"admin", password}`）；记录 `image` = 模板当前镜像（自定义模板取其 `image` 字段）。
+- **POST /app/deploy/update**：req `{project, hostPort?, domain?, https?, memoryLimitMb?, cpuLimit?}`；校验 / 执行 / 失败语义见 D-25；响应 data=`{project, changed:[字段名], warnings:[{kind, message}], siteId: string|null, updatedAt}`；审计 quick_deploy_app_updated。
+- **POST /app/deploy/upgrade**：req `{project}`；校验记录存在（QD_007）→ 无在途（QD_016）→ 创建任务（pending）；响应 data=`{taskId, action:"upgrade"}`；执行链见 D-26；审计 quick_deploy_app_upgraded（发起时）。
+- **POST /app/deploy/backup**：req `{project, includeData?: boolean（默认 false）}`；校验记录存在（QD_007）→ 无在途（QD_016）→ 备份根目录可写（否则 QD_020 data.reason=backup_root_unwritable）→ 创建任务 + 备份记录（running）；响应 data=`{taskId, backupId, action:"backup"}`；执行链见 D-27；审计 quick_deploy_app_backed_up（发起时）。
+- **GET /app/deploy/backups**：query `{project?}`；data=`{items:[{id, project, taskId, fileName, sizeBytes, hasData, hasDatabase, status, createdBy, createdAt}], generatedAt}`（created_at 倒序；fileName=归档文件名，不下发绝对路径）。
+- **GET /app/deploy/backup-download**：query `{backupId}`；记录不存在 / 未成功 / 归档文件缺失 → QD_017；响应为文件流（`Content-Type: application/gzip`、`Content-Disposition: attachment; filename="<归档文件名>"`）；仅管理员；不写审计。
+- **POST /app/deploy/backup-delete**：req `{backupId}`；记录不存在 → QD_017；先删归档文件（不存在视为已清理）再删记录；响应 data=`{backupId, deleted:true}`；审计 quick_deploy_app_backup_deleted。
+- **GET /app/deploy/task-list**：query `{project?, action?, status?, page?, pageSize?}`；data=`{items:[{id, project, action, status, requestedBy, createdAt, startedAt, finishedAt, errorCode, reason, durationMs}], total}`（created_at 倒序；最多 100 条）。
+- **GET /app/deploy/task-detail**：query `{taskId}`（不存在 → APP_008，data.kind="deploy"）；data=`{...list 项全字段, outputTail, backup?: {backupId, fileName, sizeBytes}}`。
+
+### C. 错误码（QD 段新增 8 个；QD 段 12→20，全模块 3.4 表已登记）
+
+| 码 | 符号 | 说明 |
+|----|------|------|
+| QD_013 | TEMPLATE_CONTENT_INVALID | 自定义模板内容未通过保存校验（data.reason：syntax / docker_unavailable / placeholder / guard / builtin；可附 data.detail / data.hits[]） |
+| QD_014 | TEMPLATE_ID_CONFLICT | 模板标识与内置模板 id 或既有自定义模板重名（data.slug） |
+| QD_015 | TEMPLATE_IN_USE | 模板仍被已部署应用引用，不能删除（data.apps[]） |
+| QD_016 | APP_TASK_IN_FLIGHT | 该应用已有在途任务，或任务在途期间不可执行该操作（data={taskId, action}） |
+| QD_017 | BACKUP_NOT_FOUND | 备份记录不存在，或未成功、归档文件缺失（data.backupId） |
+| QD_018 | APP_UPDATE_FAILED | 配置修改后重建失败（编排已写入、记录保留、可重试；data.reason） |
+| QD_019 | APP_UPGRADE_FAILED | 升级任务失败写入 deploy_app_task.error_code 的分类码（异步终态分类；reason ∈ pull_failed / rebuild_failed / port_conflict / compose_unavailable / compose_marker_missing / timeout） |
+| QD_020 | APP_BACKUP_FAILED | 备份任务失败写入 deploy_app_task.error_code 的分类码（异步终态分类；发起前根目录不可写同步返回 data.reason=backup_root_unwritable；reason ∈ write_failed / dump_failed / archive_failed / timeout） |
+
+### D. 表与迁移（041~043）
+
+逐列 DDL 见 5.3「v1.8 增量 DDL」段（041_deploy_template.sql / 042_deploy_app_task.sql〔两张表〕/ 043_quick_deploy_app_enhance.sql）。要点：deploy_template.slug UNIQUE、compose_content 明文；deploy_app_task 部分唯一索引 `idx_deploy_app_task_inflight (project) WHERE status IN ('pending','running')` 承载同应用在途互斥；deploy_app_backup.file_path 可空 + 部分唯一索引（非 NULL 时唯一）；quick_deploy_app 三列 ADD COLUMN 带默认值（既有行空串 / 0 / 空串=未知）。
+
+**升级测试要求**：①预置已迁移至 039 且含 quick_deploy_app 行的库 → 执行 Migrate → 断言三新表存在、约束与索引如 DDL、quick_deploy_app 既有行 image='' / memory_limit_mb=0 / cpu_limit=''、既有行数与逐字段不变、schema_migrations 含 041 / 042 / 043 三个版本号、重复执行幂等；②部分唯一索引：对同 project 插入第二条 pending/running deploy_app_task 报 UNIQUE 违例（终态后可再插入）；③deploy_app_backup 两条 file_path=NULL 的记录允许并存、两条相同非空 file_path 报 UNIQUE 违例；④迁移号接力：036~039 v0.8.1 B1 / 040 env-mgmt / 041~043 app-mgmt，后续批次自 044 起。
+
+### E. 枚举 / 审计
+
+- 枚举池新增（04-business-enum.md）：`deploy_template_source`（builtin | custom）、`deploy_app_task_action`（upgrade | backup）；`app_task_status` 池行注记承载表 1→3（app_task / deploy_app_task / deploy_app_backup〔三值〕——零新状态机定义）。模板分类 `blog/cloud/code/knowledge/tools/custom` 为编译期目录键不入池。
+- 审计动作码 +7（category=change；登记 api-account-auth.md §3.4 字典 v2.10，199→212 的组成部分）：`deploy_template_created` / `deploy_template_updated` / `deploy_template_deleted`（detail={slug, name}，不含 compose 全文）、`quick_deploy_app_updated`（detail={project, changed[]}）、`quick_deploy_app_upgraded`（detail={project, taskId, fromImage, toImage}）、`quick_deploy_app_backed_up`（detail={project, taskId, includeData}）、`quick_deploy_app_backup_deleted`（detail={project, backupId}）——均不含密码。
+- 备份下载不写审计（只读数据导出、管理员专属；数据出口径审计列为待复核，prd-app-mgmt.md 待复核清单）。
+
+### F. 跨模块 OHS 与装配
+
+| 契约 | 消费方 | 提供方 | 方法 / 语义 |
+|------|--------|--------|-----------|
+| ComposeRunner（进程内共享适配器，v1.7 既有；v1.8 +2 方法） | app-mgmt quickdeploy | dockerx.ComposeRunner（main 装配） | 既有 Run(up/stop/restart/down)、ListProjectFacts、Logs；**+Pull(ctx, project)（`docker compose pull`）与 +ConfigCheck(ctx, composeYAML)（`docker compose -f - config -q`，标准输入零落盘）**——compose 动词 pull 不入 compose_action 枚举池（api-docker-mgmt.md 补登记，不升版本） |
+| DumpStreamer.DumpStream（进程内 OHS，v1.8 新增消费） | app-mgmt quickdeploy | database-mgmt（既有公开服务方法，提供方登记 api-database-mgmt.md §4.10 / §5.1） | `DumpStream(ctx, instanceID, database) (io.ReadCloser, error)`——应用备份 `database.sql` 来源（D-27）；凭据值不进入本域；调用方负责 Close |
+| AutoSiteGateway（进程内，v1.7 既有） | app-mgmt quickdeploy | site-mgmt 既有服务方法（api-site-mgmt.md v3.5） | CreateSite / UpdateSite / CertList / CertDeploy / DeleteSite——v1.8 配置修改的域名变化同步复用（D-25） |
+| 仓储（v1.8 新增） | app-mgmt quickdeploy | store 层（SQL 仅 in store） | deploy_template / deploy_app_task / deploy_app_backup 三 repo；quick_deploy_app repo 扩展（UpdateImage / UpdateParams / ListByTemplate） |
+
+main 装配：`NewQuickDeploy(composeRunner, dbAdapter, siteAdapter, store, auditSvc)` 不变（DumpStreamer 随 dbAdapter 暴露；DeployTaskWorker 由 quickdeploy 自有 goroutine + wg 编排，启动恢复扫描两表）。
+
+### G. 机械自检 M1~M5
+
+- M1：11 个新路径全部 `/app/deploy/{action}` 三段式（与既有 /app 25 个合计 36 个，零四段、单前缀 /app）。
+- M2：权限矩阵 11/11 覆盖（4 GET 中 3 个两角色 + 1 个 admin 专属〔backup-download〕；7 POST admin+CSRF）；readonly 对 7 个写 Action 与 backup-download 越界 AUTH_008。
+- M3：新增枚举 deploy_template_source / deploy_app_task_action 入池（04-business-enum.md），app_task_status 池行注记承载表 1→3；其余引用沿用池内枚举。
+- M4：无占位符残留（🔒 章节与增量节无 TODO / {按需填写}）；模板 id / 错误码 / 字段名以本文为准。
+- M5：changelog 6.1 含 v1.8 行（并补登 v1.7 行）、6.2 / 6.3 在位；版本头 v1.8。

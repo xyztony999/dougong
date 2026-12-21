@@ -2,7 +2,7 @@
   "_generated": {
     "version": 3,
     "note": "本文件由 engine-gui 文档中心根据项目架构自动生成，可手工编辑（编辑后原样生效）；删除本文件后下次访问将按最新架构重新生成。",
-    "generatedAt": "2026-11-30T13:54:17.562Z",
+    "generatedAt": "2026-12-21T09:13:21.998Z",
     "generator": "engine-gui doc-center 生成器（/dc/api/domains · /api/projects/:id/funcview）"
   },
   "names-map": {},
@@ -11,13 +11,18 @@
       "账户与安全基座（account-auth）": {
         "name": "账户与安全基座（account-auth）",
         "layer": "支撑域",
-        "related": "全部业务域（被依赖：审计接口/会话鉴权/权限基线）；panel-core（入口面归其）、terminal（限流归其）；**db-tools（v1.24 被消费：gating 会话校验 OHS——db-tools 自持 GET /dbtool/gate/verify 内部端点复用既有 VerifyWs 只读会话校验，仅 loopback 子请求通道，account-auth 零新增 HTTP，api D-11 定稿 v1.25 W2 回填）**；**panel-core（v1.30 被依赖：认证入口位于访问频次更严阈值作用面；会话时长的设置页修改入口归 panel-core S-11-03，策略载体仍为本域配置文件项）**",
+        "related": "全部业务域（被依赖：审计接口/会话鉴权/权限基线）；panel-core（入口面归其）、terminal（限流归其）；**db-tools（v1.24 被消费：gating 会话校验 OHS——db-tools 自持 GET /dbtool/gate/verify 内部端点复用既有 VerifyWs 只读会话校验，仅 loopback 子请求通道，account-auth 零新增 HTTP，api D-11 定稿 v1.25 W2 回填）**；**panel-core（v1.30 被依赖：认证入口位于访问频次更严阈值作用面；会话时长的设置页修改入口归 panel-core S-11-03，策略载体仍为本域配置文件项）**；**全部业务模块（v1.36 被依赖：细粒度权限判定——接口按模块查看 / 管理权限键守卫、菜单按查看权限过滤、前端按权限键显隐；内置 admin/readonly 行为不变；跨模块挂接清单见 api-account-auth.md v2.12）**",
         "fishbone": {
           "spine": [
             {
               "code": "AGG-1",
               "name": "panel_user",
               "desc": "用户名、密码哈希、角色、状态、创建时间"
+            },
+            {
+              "code": "AGG-2",
+              "name": "firewall_masquerade_state（地址伪装状态，v1.36 追加）",
+              "desc": "角色名称（唯一，大小写不敏感，2~32 字）、说明（≤128）、权限集合（JSON 数组，37 键权限目录的子集，保存时…"
             },
             {
               "code": "panel_session",
@@ -42,7 +47,7 @@
       "面板基座（panel-core）": {
         "name": "面板基座（panel-core）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权/RBAC；消费审计写入与会话策略 OHS）；site-mgmt（消费：AcmeGateway 签发通道与 nginx 安全写回 OHS，ADR-029，被依赖登记见 api-site-mgmt.md 1.5/5.1）；全部业务模块（被依赖：外壳挂载点/入口拦截）；更新检查版本源（待对齐，R-09 默认关闭）；**db-tools（v1.26 起被消费：配置变更通知钩子提供〔S-11-01 配置权威侧；v1.30：绑定域名 + 安全入口路径（开启/重新生成/关闭）变更事件，提供方登记 api-panel-core.md v3.0 D-P21〕+HostGuard/EntryPathGuard 内部端点豁免与收口〔S-07 机制侧，/dbtool/gate/·/dbtool/signon/ 最小化直通，非内部路径强校验不变；嵌套于其他首段之下的形态标准 404、不落入页面兜底，D-P22，收口已随 v0.6.11 落码〕）**；**全部业务模块（v1.30 被依赖：访问频次管控中间件与来源地址解析口径——D-P24 / D-P25，跨模块公共错误码 RATE_LIMITED 由本域定义）**",
+        "related": "account-auth（遵奉会话鉴权/RBAC；消费审计写入与会话策略 OHS）；site-mgmt（消费：AcmeGateway 签发通道与 nginx 安全写回 OHS，ADR-029，被依赖登记见 api-site-mgmt.md 1.5/5.1）；全部业务模块（被依赖：外壳挂载点/入口拦截）；GitHub Releases 发布源（更新检查 v1.8 定稿，R-09 默认关闭；v1.33：在线更新的 release 元数据与安装包下载经 ACL 适配器，用户主动例外）；systemd（本机系统组件：面板服务重启与守护临时单元，v1.33）；**db-tools（v1.26 起被消费：配置变更通知钩子提供〔S-11-01 配置权威侧；v1.30：绑定域名 + 安全入口路径（开启/重新生成/关闭）变更事件，提供方登记 api-panel-core.md v3.0 D-P21〕+HostGuard/EntryPathGuard 内部端点豁免与收口〔S-07 机制侧，/dbtool/gate/·/dbtool/signon/ 最小化直通，非内部路径强校验不变；嵌套于其他首段之下的形态标准 404、不落入页面兜底，D-P22，收口已随 v0.6.11 落码〕）**；**全部业务模块（v1.30 被依赖：访问频次管控中间件与来源地址解析口径——D-P24 / D-P25，跨模块公共错误码 RATE_LIMITED 由本域定义）**",
         "fishbone": {
           "spine": [
             {
@@ -58,13 +63,23 @@
       "系统监控（monitoring）": {
         "name": "系统监控（monitoring）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权 R-02）；panel-core（消费方：仪表盘页读取契约）；枚举共享 metric_window/metric_dimension（与 panel-core 共享口径）",
+        "related": "account-auth（遵奉会话鉴权 R-02；v1.33：消费审计写入 OHS——变更类操作）；panel-core（消费方：仪表盘页读取契约）；枚举共享 metric_window/metric_dimension（与 panel-core 共享口径；v1.33：metric_window 扩三值）；通知服务（v1.33：SMTP 邮件服务器 / Webhook 端点 / 企业微信 / 钉钉 / 飞书 / Telegram 接口——外部系统经 ACL 通知适配器，仅向管理员主动配置的地址发送，R-09 用户主动例外）；gopsutil 与系统进程（本机系统运行时，非业务域）",
         "fishbone": {
           "spine": [
             {
-              "code": "D3",
-              "name": "系统监控（monitoring）",
-              "desc": "实时指标周期采样与环形缓冲留存（ADR-014 不落库、重启清零）、实时快照/TOP 进程/1h-24h 趋势/系统信息只读视图（两角色同等，ADR-018；v1.30：实时快照含逐网卡收发速率，网络合计=所列物理网卡之和）、监控数据读取契约（供 panel-core 仪表盘消费）"
+              "code": "AGG-1",
+              "name": "monitoring_alert_rule（告警规则）",
+              "desc": "指标（cpu / mem / disk / load）、阈值（使用率类为百分比、load 为 1 分钟负载原值）、持续分…"
+            },
+            {
+              "code": "AGG-2",
+              "name": "monitoring_notify_channel（通知渠道）",
+              "desc": "名称（唯一）、类型、启用开关、绑定规则标识集合（空=全部规则）、是否发恢复通知、非机密配置（JSON，按类型：SMTP …"
+            },
+            {
+              "code": "AGG-3",
+              "name": "monitoring_notify_log（通知发送记录）",
+              "desc": "事件类型、渠道引用、规则引用（测试消息为空）、状态、尝试次数、HTTP 状态码或错误摘要、耗时、时间"
             }
           ],
           "upperRibs": [],
@@ -97,6 +112,16 @@
               "code": "trash_entry",
               "name": "trash_entry",
               "desc": "原路径、删除时间、操作者、类型（文件/目录）、大小、trash 内标识、**来源标记（source：file_manag…"
+            },
+            {
+              "code": "AGG-2",
+              "name": "file_version（文件版本记录）",
+              "desc": "文件真实路径（file_path）、大小（size）、版本内容存放相对路径（storage_relpath）、操作者（o…"
+            },
+            {
+              "code": "AGG-3",
+              "name": "dir_quota（目录配额）",
+              "desc": "目录真实路径（path，唯一）、容量上限（limit_bytes）、预警阈值（warn_percent，默认 80，1~…"
             }
           ],
           "upperRibs": [],
@@ -106,7 +131,7 @@
       "网站管理（site-mgmt）": {
         "name": "网站管理（site-mgmt）",
         "layer": "核心域",
-        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；枚举共享 audit_result 与本域枚举（acme_challenge 扩 dns_01+dns_provider 新增，v1.20）；ACME CA（外部系统，ACL 经 lego 封装，R-09 外呼例外）；DNS 服务商 API（Cloudflare/阿里云 DNS/腾讯云 DNSPod，v1.20——ACL 经 lego DNS provider 封装，R-09 例外语义与 ACME 同判）；file-manager（v1.30 消费：回收站对外入站 TrashIntake——站点删除时网站根目录移入回收站）；db-tools / panel-core（v1.30 被消费：写入目录选择与加载结论供给 ManagedWriteDir / IncludeDetector，api-site-mgmt.md v3.0 D-22）；app-mgmt / docker-mgmt（被消费：反向代理建站能力 sitesvc.CreateSite，产物自 v3.0 起为「面板创建」站点）；nginx/php-fpm（本机系统组件，nginxx 适配器 ADR-010，非业务域）",
+        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；枚举共享 audit_result 与本域枚举（acme_challenge 扩 dns_01+dns_provider 新增，v1.20）；ACME CA（外部系统，ACL 经 lego 封装，R-09 外呼例外）；DNS 服务商 API（Cloudflare/阿里云 DNS/腾讯云 DNSPod，v1.20——ACL 经 lego DNS provider 封装，R-09 例外语义与 ACME 同判）；file-manager（v1.30 消费：回收站对外入站 TrashIntake——站点删除时网站根目录移入回收站）；db-tools / panel-core（v1.30 被消费：写入目录选择与加载结论供给 ManagedWriteDir / IncludeDetector，api-site-mgmt.md v3.0 D-22）；app-mgmt / docker-mgmt（被消费：反向代理建站能力 sitesvc.CreateSite，产物自 v3.0 起为「面板创建」站点；**v1.34：+app-mgmt 一键部署线被消费——建站 / 改站 / 删站与证书配套服务方法**）；**env-mgmt（v1.34：消费其环境实况读契约的已装 PHP 版本清单〔站点选版本与 pool 归属版本校验〕；被消费：提供「PHP 版本是否在用」读契约 PhpVersionUsage 供其卸载守卫——进程内单向、只读存在性判断）**；nginx/php-fpm（本机系统组件，nginxx 适配器 ADR-010，phpfpm 适配器扩展承载 pool 配置文件读写与服务重启，非业务域）",
         "fishbone": {
           "spine": [
             {
@@ -123,6 +148,11 @@
               "code": "AGG-3",
               "name": "site_exclusion",
               "desc": "来源文件路径、归一化域名集合键、登记时间"
+            },
+            {
+              "code": "AGG-4",
+              "name": "php_fpm_pool",
+              "desc": "所属 PHP 版本（phpVersion）、pool 名（=文件名去扩展名）、运行用户 / 组、进程管理模式（pm）与进…"
             }
           ],
           "upperRibs": [],
@@ -132,7 +162,7 @@
       "数据库管理（database-mgmt）": {
         "name": "数据库管理（database-mgmt）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；枚举共享 audit_result 与本域 3 枚举（入池共享口径）；cron-backup（被依赖：备份实例信息 OHS BackupInstanceGateway——实例档案 / 导出流与库清单 / MongoDB 连接信息与登录信息〔0600 临时密码文件〕，v1.30 扩展 MongoDB 分支）；**env-mgmt（v1.22 被消费：BootstrapAfterInstall 实例引导注册 OHS——安装后配置就绪建账户/设密码/注册实例凭据）**；**db-tools（v1.24 起被消费：实例凭据 OHS——signon 桥接/mongo-express 注入取出 vault 凭据，进程内单向；高级管理入口经读契约消费工具状态与打开能力，入口渲染已兑现；v1.30：+登录信息变更通知提供方 CredentialChangeNotifier 与就绪结论 ReadyInfo.CredentialsUpdatedAt）**；MySQL/Redis/MongoDB 引擎（本机系统组件，dbmysql/dbredis/dbmongo 适配器，非业务域）",
+        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；枚举共享 audit_result 与本域 3 枚举（入池共享口径）；cron-backup（被依赖：备份实例信息 OHS BackupInstanceGateway——实例档案 / 导出流与库清单 / MongoDB 连接信息与登录信息〔0600 临时密码文件〕，v1.30 扩展 MongoDB 分支；**v1.33：+还原导入通道 RestoreStream〔MySQL/MariaDB 覆盖导入，供备份还原消费——新契约，提供方已登记 api-database-mgmt.md v2.10 §4.10 / §5.1（Gate 1 订正 W-02）〕**）；**env-mgmt（v1.22 被消费：BootstrapAfterInstall 实例引导注册 OHS——安装后配置就绪建账户/设密码/注册实例凭据）**；**db-tools（v1.24 起被消费：实例凭据 OHS——signon 桥接/mongo-express 注入取出 vault 凭据，进程内单向；高级管理入口经读契约消费工具状态与打开能力，入口渲染已兑现；v1.30：+登录信息变更通知提供方 CredentialChangeNotifier 与就绪结论 ReadyInfo.CredentialsUpdatedAt）**；MySQL/Redis/MongoDB 引擎（本机系统组件，dbmysql/dbredis/dbmongo 适配器，非业务域）",
         "fishbone": {
           "spine": [
             {
@@ -169,7 +199,7 @@
       "防火墙（firewall）": {
         "name": "防火墙（firewall）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；panel-core（消费：面板监听配置为标注与涉险判定基准；v1.30：来源地址解析口径 D-P25——名单条目涉险判定取当前请求者来源，取不到则从严）；枚举共享 audit_result 与本域 4 枚举（入池共享口径）；ufw/firewalld（本机系统组件，firewallx 适配器，非业务域）",
+        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03；v1.36 权限守卫按 firewall.view / firewall.manage）；panel-core（消费：面板监听配置为标注与涉险判定基准；v1.30：来源地址解析口径 D-P25——名单条目涉险判定取当前请求者来源，取不到则从严）；枚举共享 audit_result 与本域 4 枚举（入池共享口径）；ufw/firewalld（本机系统组件，firewallx 适配器，非业务域）；**外部国家地址数据源（v1.36 R-09 用户主动例外：新增地区封禁时按需联网拉取公开 CIDR 列表并缓存面板数据目录，非业务域）**",
         "fishbone": {
           "spine": [
             {
@@ -211,34 +241,44 @@
       "计划任务与备份（cron-backup）": {
         "name": "计划任务与备份（cron-backup）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；database-mgmt（消费：实例清单联动+执行凭据建连；**被引用：db_instance 为全项目首个关联领域对象，见第五部分**；v1.30：备份实例信息 OHS BackupInstanceGateway——实例档案 / 导出流与库清单 / MongoDB 连接信息与登录信息）；site-mgmt（消费：站点清单联动选取）；rsync 远程目标（用户基础设施，ACL 经 backupx 适配器，用户主动 R-09 例外语义）；cron（本机系统组件，cronx/backupx 适配器，非业务域）",
+        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；database-mgmt（消费：实例清单联动+执行凭据建连；**被引用：db_instance 为全项目首个关联领域对象，见第五部分**；v1.30：备份实例信息 OHS BackupInstanceGateway——实例档案 / 导出流与库清单 / MongoDB 连接信息与登录信息；**v1.33：+还原导入通道 RestoreStream〔MySQL/MariaDB 覆盖导入，新契约——提供方已登记 api-database-mgmt.md v2.10 §4.10 / §5.1〕**）；site-mgmt（消费：站点清单联动选取）；rsync 远程目标与 S3 兼容对象存储（用户基础设施，ACL 经 backupx 适配器，用户主动 R-09 例外语义；还原取回产物沿同一通道）；mongorestore / psql / mysql 客户端（本机系统组件，还原执行通道，配置键 cron.mongorestore_bin / cron.psql_bin）；cron（本机系统组件，cronx/backupx 适配器，非业务域）",
         "fishbone": {
           "spine": [
             {
               "code": "AGG-1",
               "name": "backup_job",
-              "desc": "名称、备份源清单（内嵌值对象集合）、目标（内嵌值对象：类型+本地路径/rsync 地址）、保留份数、调度表达式（cron…"
+              "desc": "名称、备份源清单（内嵌值对象集合）、目标（内嵌值对象：类型+本地路径/rsync 地址/S3 兼容目标配置〔s3 为 v…"
             },
             {
               "code": "AGG-2",
               "name": "backup_run",
               "desc": "任务引用、触发方式、状态、开始时间、结束时间、耗时（派生）、产物路径、产物大小、失败原因"
+            },
+            {
+              "code": "AGG-3",
+              "name": "restore_run（还原记录）",
+              "desc": "来源执行记录标识、来源任务名（快照）、发起者、状态、逐源还原结果（内嵌值对象集合：源类型 / 源标识 / 实例引擎 / …"
             }
           ],
           "upperRibs": [],
           "lowerRibs": []
         }
       },
-      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python）": {
-        "name": "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python）",
+      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看）": {
+        "name": "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；service-mgmt（共享 SysdGateway systemd 适配层资产，进程内共享非模块调用）；**database-mgmt（v1.22 消费其 BootstrapAfterInstall 进程内 OHS——安装后配置就绪建账户/注册实例凭据，单向硬依赖）**；docker-mgmt/database-mgmt/site-mgmt/db-tools（被消费：环境未装实况软引导；**db-tools v1.24 消费环境实况读契约〔PHP-FPM/Node/nginx 依赖就绪度〕与 Node 供给**）；**app-mgmt（v1.27 被消费：环境实况读契约〔Python 就绪度 python3/venv/pip 能力位〕与 Python 供给 FR-09〔发行版仓库包 ⚠️A18〕）**；cron-backup（v1.30 软依赖说明：MongoDB 备份依赖 mongodb-database-tools，其安装与版本管理不在本域——缺失时备份如实失败并提示）；apt/dnf·yum/systemd（本机系统组件，envpack 适配器，非业务域）",
+        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；service-mgmt（共享 SysdGateway systemd 适配层资产，进程内共享非模块调用）；**database-mgmt（v1.22 消费其 BootstrapAfterInstall 进程内 OHS——安装后配置就绪建账户/注册实例凭据，单向硬依赖）**；docker-mgmt/database-mgmt/site-mgmt/db-tools（被消费：环境未装实况软引导；**db-tools v1.24 消费环境实况读契约〔PHP-FPM/Node/nginx 依赖就绪度〕与 Node 供给**）；**app-mgmt（v1.27 被消费：环境实况读契约〔Python 就绪度 python3/venv/pip 能力位〕与 Python 供给 FR-09〔发行版仓库包 ⚠️A18〕）**；cron-backup（v1.30 软依赖说明：MongoDB 备份依赖 mongodb-database-tools，其安装与版本管理不在本域——缺失时备份如实失败并提示）；**app-mgmt / db-tools（v1.32：卸载面板依赖包时经进程内读契约 PanelUsageGateway 读取其档案判断面板是否在用——命中编译期清单且在用才加重警示；用户裁决 2026-12-09；只读存在性判断、不持对方聚合根 ID、Go 包依赖方向不变——卸载后由其既有就绪度探测如实呈现缺位并引导补装）**；**pip/npm registry（v1.32 R-09 用户主动例外：包安装/升级与可用版本查询联网拉取，与 app-mgmt pip 先例同判，面板零遥测不变）**；**site-mgmt（v1.34：被消费——提供「PHP 版本是否在用」读契约 PhpVersionUsage 供本域卸载守卫，只读存在性判断、不持对方聚合根 ID；本域环境实况读契约向其提供已装 PHP 版本清单；Go 包依赖方向为单向 site-mgmt → env-mgmt〔本轮新增的包依赖〕）**；**Ondřej Surý 第三方软件源（v1.34：Debian/Ubuntu coinstallable PHP 的 apt 源——面板仅代配源文件与签名密钥，包索引刷新与安装仍经 apt 本地通道；联网拉取为 R-09 用户主动例外语义，与 NodeSource 代配 ⚠️A16 同判；RHEL 系 remi / SCL 二期）**；apt/dnf·yum/systemd、python3 -m pip、npm/bun/pnpm（本机系统组件与命令，envpack 适配器扩展承载，非业务域）",
         "fishbone": {
           "spine": [
             {
               "code": "AGG-1",
               "name": "env_install_task",
               "desc": "目标环境（env_type）、动作、状态、发起者、发起时间、开始/结束时间、命令输出尾部（终态定格）、失败原因、**引导…"
+            },
+            {
+              "code": "AGG-2",
+              "name": "env_package_task（包与扩展任务）",
+              "desc": "目标环境（env_type 三值 php_fpm/node/python）、包管理器通道（manager）、动作、包名清…"
             }
           ],
           "upperRibs": [],
@@ -281,6 +321,26 @@
               "code": "AGG-2",
               "name": "app_task（应用变更任务）",
               "desc": "目标应用、动作、状态、发起者、发起时间、开始/结束时间、输出尾部（终态定格）、失败原因（含 data.reason ⚠️…"
+            },
+            {
+              "code": "AGG-3",
+              "name": "quick_deploy_app（已部署应用登记，一键部署线）",
+              "desc": "项目名（project，全局唯一=compose 项目名与目录名）、模板标识（template_id，弱引用——内置模板…"
+            },
+            {
+              "code": "AGG-4",
+              "name": "deploy_template（自定义部署模板）",
+              "desc": "模板标识（slug，全局唯一且不与内置模板重名；创建后不可改）、显示名、简介、描述、分类（category：blog /…"
+            },
+            {
+              "code": "AGG-5",
+              "name": "deploy_app_task（已部署应用变更任务）",
+              "desc": "目标项目（project，弱引用）、动作（action）、状态、输出尾部（终态定格）、失败错误码（error_code）…"
+            },
+            {
+              "code": "AGG-6",
+              "name": "deploy_app_backup（应用备份记录）",
+              "desc": "目标项目（project，弱引用）、来源任务（task_id）、归档文件路径（file_path，`app-backup…"
             }
           ],
           "upperRibs": [],
@@ -290,7 +350,7 @@
     },
     "domainDetails": {
       "账户与安全基座（account-auth）": {
-        "description": "初始化双入口仲裁、登录认证与锁定、会话全生命周期治理、RBAC 边界、审计记录与治理",
+        "description": "初始化双入口仲裁、登录认证与锁定、会话全生命周期治理、RBAC 边界（v1.36 扩展为细粒度权限判定：37 键权限目录、接口按权限键守卫、菜单按查看权限过滤）、审计记录与治理、**角色与权限管理（v1.36：自定义角色 CRUD、内置 admin/readonly 不可改删、保留权限仅 admin、权限变更即时生效并写审计）**",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "panel_user",
@@ -300,6 +360,14 @@
             "table": "",
             "type": "aggregate",
             "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "firewall_masquerade_state（地址伪装状态，v1.36 追加）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "投影集合条目（ruleKey=geo:<cc>；由默认区域引用 dougong-geo- 前缀 ipset 的丢弃富规则与 ipset 清单合并投影，无聚合根守门）",
             "parent": null,
             "condition": ""
           },
@@ -370,7 +438,7 @@
         ]
       },
       "面板基座（panel-core）": {
-        "description": "可审计安装交付（ADR-009/D9）、入口面治理（监听/安全入口/域名绑定 Host 强校验 ADR-028/HTTPS，R-10）、面板证书 ACME 签发与续期（HTTP-01 经已有 nginx，ADR-029）、全模块外壳挂载与菜单可见性、panel_config 配置单例治理与生效分类、版本可观测与更新检查克制治理（R-09）、访问频次管控与来源地址解析口径（v1.30：按来源地址限流、认证入口更严，可信代理默认信任本机回环地址）、会话时长设置入口（配置文件项，重启生效）",
+        "description": "可审计安装交付（ADR-009/D9）、入口面治理（监听/安全入口/域名绑定 Host 强校验 ADR-028/HTTPS，R-10）、面板证书 ACME 签发与续期（HTTP-01 经已有 nginx，ADR-029）、全模块外壳挂载与菜单可见性、panel_config 配置单例治理与生效分类、版本可观测与更新检查克制治理（R-09）、访问频次管控与来源地址解析口径（v1.30：按来源地址限流、认证入口更严，可信代理默认信任本机回环地址）、会话时长设置入口（配置文件项，重启生效）、面板证书生命周期闭环（与绑定域名的相符性识别 / 证书表已有证书安装到面板 / 面板证书解除，v1.31）、面板内在线更新（v1.33：默认关闭的独立开关、管理员手动下载并校验〔sha256 + Sigstore〕、原子替换、重启、保留上一版回滚与启动自检自动回滚，不做自动更新，ADR-037）",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "panel_config",
@@ -402,16 +470,16 @@
         ]
       },
       "系统监控（monitoring）": {
-        "description": "实时指标周期采样与环形缓冲留存（ADR-014 不落库、重启清零）、实时快照/TOP 进程/1h-24h 趋势/系统信息只读视图（两角色同等，ADR-018；v1.30：实时快照含逐网卡收发速率，网络合计=所列物理网卡之和）、监控数据读取契约（供 panel-core 仪表盘消费）",
+        "description": "实时指标周期采样与环形缓冲留存（缓冲为近 24 小时读取源，重启清零；**v1.33：分钟条目落 SQLite、默认保留 30 天可设 7~365 天，重启不丢——ADR-034 取代 ADR-014「不落库」**）、实时快照/TOP 进程/1h-24h 趋势/系统信息只读视图（两角色同等，ADR-018；v1.30：实时快照含逐网卡收发速率，网络合计=所列物理网卡之和；**v1.33：+近 7 天 / 30 天 / 自定义窗口与分磁盘、分网卡历史趋势，长窗口自动降采样**）、监控数据读取契约（供 panel-core 仪表盘消费）、告警规则与告警事件（v0.8.0 落码、v1.33 补登：规则上限 20 条，事件进程内保留 200 条重启清零）、告警通知渠道与发送记录（v1.33，ADR-036：SMTP / Webhook / 企微 / 钉钉 / 飞书 / Telegram 预设，密钥 AES-256-GCM 不回显，单事件单渠道最多 3 次、失败只进记录不影响告警，记录保留 30 天）、进程结束与 nice 值优先级调整（admin 专属，v1.33 补登与追加）",
         "tablePrefix": "",
         "tableCount": 6,
-        "aggregateRoot": "",
+        "aggregateRoot": "monitoring_alert_rule（告警规则）",
         "objects": [
           {
             "name": "metric",
             "table": "",
             "type": "entity",
-            "relation": "环形缓冲集合条目（1 缓冲:N 条目，滚动淘汰）",
+            "relation": "环形缓冲集合条目（近 24 小时读取源，滚动淘汰；**v1.33：分钟条目同时为落库时序表的行，按保留天数清理**）",
             "parent": null,
             "condition": ""
           },
@@ -420,6 +488,46 @@
             "table": "",
             "type": "entity",
             "relation": "独立只读投影（不经缓冲）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "monitoring_alert_rule（告警规则）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "历史保留设置",
+            "table": "",
+            "type": "entity",
+            "relation": "域级单例（单行配置，不经聚合根）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "monitoring_notify_channel（通知渠道）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "—（规则绑定以 monitoring_alert_rule 标识集合引用：同域聚合引用；发送记录按渠道归组）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "monitoring_notify_log（通知发送记录）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "—（按渠道与规则标识归组：同域聚合引用）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "通知机密",
+            "table": "",
+            "type": "entity",
+            "relation": "内嵌于 monitoring_notify_channel（密文列整体加密）",
             "parent": null,
             "condition": ""
           }
@@ -470,11 +578,43 @@
             "relation": "域级单例（域配置，不经聚合根）",
             "parent": null,
             "condition": ""
+          },
+          {
+            "name": "file_version（文件版本记录）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "—（按文件真实路径归组；无跨域引用）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "file_version_setting（版本历史设置）",
+            "table": "",
+            "type": "entity",
+            "relation": "域级单例（单行配置，不经聚合根）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "dir_quota（目录配额）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "—（dir_quota_alert 按 quota_id 归组为域内账本记录；无跨域引用）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "dir_quota_alert（配额告警记录）",
+            "table": "",
+            "type": "child",
+            "relation": "1:N 隶属 dir_quota（随配额删除级联清理）；只增账本记录",
+            "parent": "dir_quota",
+            "condition": ""
           }
         ]
       },
       "网站管理（site-mgmt）": {
-        "description": "存量 nginx 站点接管（R-15 扫描→指令树解析→server 块提取→写回落点登记，零站点台账投影）、安全写入治理（R-06 四步+R-16 隔离，全部写回强制前置）、双模式站点编辑（结构化+Monaco 源码，R-07 Raw 保留）、三模板建站与站点启停/日志/重载、证书全生命周期治理（ACME HTTP-01〔文件验证〕/TLS-ALPN/DNS-01 三种挑战申请、部署、自动续期六状态机 ADR-024、存量识别导入；DNS-01〔v1.20〕经 DNS 服务商 API 自动 TXT+泛域名，dns_credential 凭证聚合+三服务商初始清单 ⚠️A20）、站点删除（面板创建站点：强确认、证书部署一并解除、网站根目录默认保留可勾选移入回收站）与移出管理/重新纳入（存量导入站点，登记表 site_exclusion）、按站点开关的预设安全响应头、nginx 配置加载目录识别（面板只向被 nginx 加载且可写的目录写入；以上 v1.30）",
+        "description": "存量 nginx 站点接管（R-15 扫描→指令树解析→server 块提取→写回落点登记，零站点台账投影）、安全写入治理（R-06 四步+R-16 隔离，全部写回强制前置）、双模式站点编辑（结构化+Monaco 源码，R-07 Raw 保留）、三模板建站与站点启停/日志/重载、证书全生命周期治理（ACME HTTP-01〔文件验证〕/TLS-ALPN/DNS-01 三种挑战申请、部署、自动续期六状态机 ADR-024、存量识别导入；DNS-01〔v1.20〕经 DNS 服务商 API 自动 TXT+泛域名，dns_credential 凭证聚合+三服务商初始清单 ⚠️A20）、站点删除（面板创建站点：强确认、证书部署一并解除、网站根目录默认保留可勾选移入回收站）与移出管理/重新纳入（存量导入站点，登记表 site_exclusion）、按站点开关的预设安全响应头、nginx 配置加载目录识别（面板只向被 nginx 加载且可写的目录写入；以上 v1.30）、**PHP-FPM pool 管理（v1.34，⚠️A25：pool 配置文件即事实源零台账——清单两角色可看，创建 / 编辑 / 删除 admin 专属经「快照 → 原子写 → 配置检测 → 失败恢复 → 重启该版本服务」同步流程；存量 pool 只读；被站点引用不可删）与站点 PHP 版本切换（v1.34：改写站点 PHP 处理 location 的 fastcgi_pass 并经安全写入生效；站点 PHP 版本 / pool 为读时推导字段，版本未装不自动安装）**",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "certificate",
@@ -516,6 +656,14 @@
             "table": "",
             "type": "aggregate",
             "relation": "随 site 投影的管理例外登记（移出管理的存量站点清单；无聚合根、无状态机）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "php_fpm_pool",
+            "table": "",
+            "type": "aggregate",
+            "relation": "投影集合条目（按 PHP 版本分组的 pool 配置文件集合，无聚合根守门）",
             "parent": null,
             "condition": ""
           },
@@ -658,7 +806,7 @@
         ]
       },
       "防火墙（firewall）": {
-        "description": "既有 ufw/firewalld 双后端自动识别接管（R-15 ufw 优先，均无引导提示、不呈现空列表）、端口规则列表/监听端口对照只读投影视图（两角色同等 ADR-018，零规则台账不落库）、规则增删即时生效管控（admin 专属，firewallx 通道 R-08，firewalld 永久+运行态双写）、面板端口保护硬项（直接命中面板端口的删放行/加阻断警示+二次确认，M7 明示；v1.30 扩展到服务规则 / 名单条目 / 区域切换）、服务规则（仅 firewalld）/ IP 黑白名单（ufw / firewalld）/ 区域查看与切换（仅 firewalld）（v1.30；端口规则在 firewalld 下支持丢弃 / 拒绝）、变更操作经审计契约留痕（R-03）",
+        "description": "既有 ufw/firewalld 双后端自动识别接管（R-15 ufw 优先，均无引导提示、不呈现空列表）、端口规则列表/监听端口对照只读投影视图（两角色同等 ADR-018，零规则台账不落库）、规则增删即时生效管控（admin 专属，firewallx 通道 R-08，firewalld 永久+运行态双写）、面板端口保护硬项（直接命中面板端口的删放行/加阻断警示+二次确认，M7 明示；v1.30 扩展到服务规则 / 名单条目 / 区域切换）、服务规则（仅 firewalld）/ IP 黑白名单（ufw / firewalld）/ 区域查看与切换（仅 firewalld）（v1.30；端口规则在 firewalld 下支持丢弃 / 拒绝）、**端口转发与地址伪装（仅 firewalld）/ ICMP 阻断（仅 firewalld）/ 出站规则（ufw·firewalld）/ 地区封禁（仅 firewalld，ipset + 丢弃富规则，国家 CIDR 按需拉取）/ 应用配置规则（仅 ufw）（v1.36，能力按后端能力面分派；高风险动作二次确认 FW_016 + 面板端口保护延伸）**、变更操作经审计契约留痕（R-03）",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "firewall_service_rule（服务规则）",
@@ -746,7 +894,7 @@
         ]
       },
       "计划任务与备份（cron-backup）": {
-        "description": "root crontab 接管式治理（读写唯一域+系统预置位只读 D1 口径-1；表达式校验预览/执行日志尾部/手动触发面板代执行+超时控制 R-08 边界口径；零任务台账、备注与来源标注注释行承载 D2 口径-1）、backup_job 定义治理（源=站点目录值快照+数据库实例引用、目标本地/rsync、保留份数、调度 cron 表达式 D2 口径-2；v1.30：启用/停用标记〔停用不参与调度、仍可立即执行〕与任务详情）、MongoDB 实例备份（mongodump 整实例单归档，还原不在本轮）、面板内置调度器定时执行与立即执行（触发互斥 D2 口径-4、错过不补跑 D2 口径-3、与系统 cron 解耦不写 crontab D1 口径-2）、backup_run 执行历史与产物消费（running→success/failure ADR-016、产物下载 admin 专属 ADR-018）、按保留份数轮转清理（R-11，记录产物同删 D2 口径-5）",
+        "description": "root crontab 接管式治理（读写唯一域+系统预置位只读 D1 口径-1；表达式校验预览/执行日志尾部/手动触发面板代执行+超时控制 R-08 边界口径；零任务台账、备注与来源标注注释行承载 D2 口径-1）、backup_job 定义治理（源=站点目录值快照+数据库实例引用、目标本地/rsync〔+S3 兼容目标，v0.8.0 落码 v1.33 回填〕、保留份数、调度 cron 表达式 D2 口径-2；v1.30：启用/停用标记〔停用不参与调度、仍可立即执行〕与任务详情）、MongoDB 实例备份（mongodump 整实例单归档）与 PostgreSQL 备份（pg_dump，v0.8.0 r2——v1.33 补登）、**备份还原（v1.33，ADR-035：管理员从成功执行记录发起、输入记录编号强确认、恢复前逐源快照、站点目录换入 / MySQL·MariaDB 覆盖导入 / PostgreSQL 删库重建 / MongoDB mongorestore --drop、全机单还原、快照保留 7 天期间可回退；不做跨服务器与定时自动还原）**、面板内置调度器定时执行与立即执行（触发互斥 D2 口径-4、错过不补跑 D2 口径-3、与系统 cron 解耦不写 crontab D1 口径-2）、backup_run 执行历史与产物消费（running→success/failure ADR-016、产物下载 admin 专属 ADR-018）、按保留份数轮转清理（R-11，记录产物同删 D2 口径-5）",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "backup_job",
@@ -784,6 +932,22 @@
             "condition": ""
           },
           {
+            "name": "restore_run（还原记录）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "—（来源 backup_run 标识弱引用：同域聚合引用；全机单还原为跨聚合并发约束，由部分唯一索引承载）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "恢复前快照",
+            "table": "",
+            "type": "entity",
+            "relation": "内嵌于 restore_run（逐源一项）",
+            "parent": null,
+            "condition": ""
+          },
+          {
             "name": "cron_job",
             "table": "",
             "type": "entity",
@@ -793,8 +957,8 @@
           }
         ]
       },
-      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python）": {
-        "description": "运行环境本体供给（软件包层，v0.1.2 反馈第 4 项补位）：内置九环境目录+实况实时探测合并呈现（nginx/Apache/Docker/MySQL/Redis/PHP-FPM/MongoDB/Node.js/Python，⚠️A1/A7/A9，零环境台账投影——包管理器/systemd 为事实源；**v1.24 +Node.js：NodeSource 三系代配+LTS 轨道钉死+npm 随包 ⚠️A16，运行时型无服务单元——服务态 null/启停入口禁用/装完即用无引导 ⚠️A17；v1.27 +Python：发行版仓库包无第三方源代配 ⚠️A18，运行时型 ⚠️A17 同构，venv/pip 能力位入就绪度**）、apt/dnf·yum 双系通道探测择一与官方仓库源代配（⚠️A2/A10，写入审计）、异步变更任务四态机 pending→running→succeeded/failed（⚠️A3，同环境互斥、任务台账落 SQLite、重启恢复 running→failed）、安装与升级同通道幂等（⚠️A4，先刷新索引）、卸载保守语义（⚠️A6 remove 保留配置数据+强确认风险提示）、**安装后配置就绪（v1.22，⚠️A11~A15：数据库类安装成功后 worker 经 db-mgmt OHS 建管理账户/设随机强密码+注册实例凭据，装完即可管；引导结果独立维度 bootstrap_status/note 入任务台账，幂等保守不覆盖）**、已装环境服务启停自启（复用 service-mgmt SysdGateway 共享适配层，操作限定目录环境单元，Node/Python 无单元不适用）、变更与任务终态审计留痕（R-03）、包操作参数数组纪律（R-08）、环境新版本检测与仓库版本切换、环境配置文件编辑与常用设置（v1.30 补登，环境设置页）",
+      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看）": {
+        "description": "运行环境本体供给（软件包层，v0.1.2 反馈第 4 项补位）：内置九环境目录+实况实时探测合并呈现（nginx/Apache/Docker/MySQL/Redis/PHP-FPM/MongoDB/Node.js/Python，⚠️A1/A7/A9，零环境台账投影——包管理器/systemd 为事实源；**v1.24 +Node.js：NodeSource 三系代配+LTS 轨道钉死+npm 随包 ⚠️A16，运行时型无服务单元——服务态 null/启停入口禁用/装完即用无引导 ⚠️A17；v1.27 +Python：发行版仓库包无第三方源代配 ⚠️A18，运行时型 ⚠️A17 同构，venv/pip 能力位入就绪度**）、apt/dnf·yum 双系通道探测择一与官方仓库源代配（⚠️A2/A10，写入审计）、异步变更任务四态机 pending→running→succeeded/failed（⚠️A3，同环境互斥、任务台账落 SQLite、重启恢复 running→failed）、安装与升级同通道幂等（⚠️A4，先刷新索引）、卸载保守语义（⚠️A6 remove 保留配置数据+强确认风险提示）、**安装后配置就绪（v1.22，⚠️A11~A15：数据库类安装成功后 worker 经 db-mgmt OHS 建管理账户/设随机强密码+注册实例凭据，装完即可管；引导结果独立维度 bootstrap_status/note 入任务台账，幂等保守不覆盖）**、已装环境服务启停自启（复用 service-mgmt SysdGateway 共享适配层，操作限定目录环境单元，Node/Python 无单元不适用）、变更与任务终态审计留痕（R-03）、包操作参数数组纪律（R-08）、环境新版本检测与仓库版本切换、环境配置文件编辑与常用设置（v1.30 补登，环境设置页）、**包与扩展管理（v1.32，⚠️A23：php_fpm/python/node 三类已装环境的 PHP 扩展包 / 系统 pip 包 / npm·bun·pnpm 全局包之清单〔两角色〕与安装/升级/卸载，异步任务落独立包任务台账 env_package_task，双层互斥，面板依赖包卸载加重警示不硬阻断，php-fpm 不自动重启）**、**PHP 多版本并存供给（v1.34，⚠️A24：首批 Debian/Ubuntu coinstallable PHP-FPM——多版本安装 / 卸载仍以 env_install_task 为载体〔+target_version 列，迁移 040〕，sury 源代配为安装前置步骤，版本轨道清单为编译期常量，已装版本清单零台账实况投影；服务操作与包管理按版本寻址；卸载守卫硬阻断〔被站点在用 / 最后一个已装版本 / 读取失败〕；RHEL 系二期评估〔OUT-24〕，EOL 版本不提供〔OUT-25〕）**",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "env_install_task",
@@ -820,6 +984,14 @@
             "table": "",
             "type": "entity",
             "relation": "内嵌于环境条目（编译期，1:N per 发行版族）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "env_package_task（包与扩展任务）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "—（「包与扩展」页签在途横幅按 env_type+manager 归组派生，非父子隶属；与 env_install_task 为同域两个独立聚合，双层互斥为创建事务内跨表查询协作）",
             "parent": null,
             "condition": ""
           }
@@ -881,6 +1053,38 @@
           },
           {
             "name": "app_task（应用变更任务）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "quick_deploy_app（已部署应用登记，一键部署线）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "deploy_template（自定义部署模板）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "deploy_app_task（已部署应用变更任务）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "deploy_app_backup（应用备份记录）",
             "table": "",
             "type": "aggregate",
             "relation": "",

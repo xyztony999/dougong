@@ -2,10 +2,10 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.4 |
-| 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.4 v0.7 迭代 D2：新增 FR-31 配置加载目录识别 / FR-32 站点删除 / FR-33 站点移出管理与重新纳入 / FR-34 安全响应头管理；FR-25 存量证书识别限定范围为站点；DNS-01 登记为已做；conf.backup 快照清理定稿；待对齐-1~10 状态按代码实况回填）；**用户裁决修订（2026-11-30，不另升版本）**：删除站点时网站根目录由「一并删除」改为「移入文件管理的回收站」（FR-32，消费 file-manager 回收站入站能力） |
-| 输入 | D0 澄清报告（00-architecture/d0-clarification-site-mgmt.md；v0.7 迭代增量 d0-clarification-v0.7-iteration-2026-11-30.md A1/A2/B1/C8）、D1 三文档（business-arch/application-arch/function-list-site-mgmt.md v1.4）、idea.md §4.1 M4/§3/§5.4/§6 M3、knowledge（ADR-010/018/024、R-03/R-06/R-07/R-09/R-14/R-15/R-16、kb 对象表 site/certificate 与状态机表）、⚠️A13~A17（D1 新增，本 PRD 沿用）、⚠️A21~A24（D1 v1.4 新增） |
+| 版本 | v1.6 |
+| 状态 | 稳定（v1.6 增量中 ⚠️A26~A29 ~~设计默认、待用户复核~~ **用户 2026-12-21 已确认**〔ADR-041〕；v1.5 ⚠️A25 用户 2026-12-21 已确认） |
+| 最后更新 | 2026-12-21（**Gate 1 订正，不升版本（B4 W-10 权限口径）**：证书导出（含私钥）明确为**仅内置 admin**（保留权限 site.cert_export，权限目录 38 键 / 7 保留权限，自定义角色不可获授、不受 site.manage 影响；用户 2026-12-21 裁定）——FR-40 / ⚠️A29 / T5 / 待复核-1 同步；更新记录 +Gate 1 订正行）；2026-12-21（**Gate 1 订正，不升版本**：W-01 v1.6 更新记录行归位；W-03 capability 键统一 tls/ocsp/proxy_update/reload；W-05 Apache/Caddy 生效口径改「重启」（RestartUnit）；W-06 审计 detail 字段对齐（changed/fromFile）；I-04 detail.tls 恒 null 口径同步；设计默认确认（用户 2026-12-21 已确认）；更新记录 +Gate 1 订正行）；2026-12-21（v1.6 v0.8.1 B3 增量 D2：新增 FR-40 证书导出 / FR-41 安全响应头逐项自定义（修订 FR-34）/ FR-42 TLS 版本与加密套件配置 / FR-43 OCSP 装订管理 / FR-44 Web 服务器后端探测与能力识别 / FR-45 多后端站点操作分派与能力守卫 / FR-46 未加载配置块迁移；IN 39→46、OUT-1/8/13/14 翻转并新增 OUT；零 DDL、零新聚合根；错误码 SITE_027~032 / CERT_011、审计 +4 动作码；⚠️A26~A29 设计默认待复核；完备性复检通过） |
+| 输入 | D0 澄清报告（00-architecture/d0-clarification-site-mgmt.md；v0.7 迭代增量 d0-clarification-v0.7-iteration-2026-11-30.md A1/A2/B1/C8；v0.8.1 B2 增量 d0-clarification-v081-2026-12-20.md §1.1 第 4 项 / §3「PHP 多版本」；**v0.8.1 B3 增量 d0-clarification-v081-2026-12-20.md §1.1 第 8 项 / §3「Apache/Caddy」**）、D1 三文档（business-arch/application-arch-site-mgmt.md **v1.6**、function-list-site-mgmt.md **v1.7**）、idea.md §4.1 M4/§3/§5.4/§6 M3、knowledge（ADR-010/018/024、R-03/R-06/R-07/R-09/R-14/R-15/R-16、kb 对象表 site/certificate 与状态机表）、⚠️A13~A17（D1 新增，本 PRD 沿用）、⚠️A21~A24（D1 v1.4 新增）、⚠️A25（D1 v1.5 新增，用户 2026-12-21 已确认）、**⚠️A26~A29（D1 v1.6 新增，原设计默认待复核——用户 2026-12-21 已确认）**、domain-model.md **v1.35** |
 | 下游 | D3 API 设计（02-detailed/api）、D4 交互设计（02-detailed/interaction） |
 
 ## 第一部分：业务目标（G1）
@@ -13,6 +13,10 @@
 为登录运维者提供所在服务器 **存量 nginx 站点的接管与持续治理能力**：服务器上的 nginx 配置本就在那里，面板不重装、不重建、不另起一套运行时——扫描惯例配置目录解析为结构化站点对象（R-15），面板内可视化与源码双模式编辑后经固定安全流程写回原文件（R-06 备份→修改→`nginx -t`→失败自动回滚；R-07 未识别指令以 Raw 节点原文本写回；R-16 其余站点 byte-level 或语义级零影响），并提供三模板新建、站点启停/日志/重载与证书全生命周期治理（ACME HTTP-01/TLS-ALPN/DNS-01 申请、部署、自动续期、存量识别导入，ADR-024 状态机）——这是「接管存量环境」核心卖点（idea.md D5/§3「存量接管（核心壁垒）」）的直接承载，nginxx round-trip 解析器为自研核心资产（ADR-010），round-trip 样本集 ≥ 20 为验收硬项（idea.md §6 M3）。轻量承诺在本域的落法：**站点台账零持久化**——site 为配置文件实时投影、不落库（本 PRD D2 判定，沿 file-manager「不导入不镜像」同哲学），唯一持久化对象是 certificate（落 SQLite：ACME 续期无法从配置文件推导，必须由面板自持续期任务状态）；v1.4 补充：站点「面板创建 / 存量导入」来源同样不落库（以配置文件首部面板标记判定，⚠️A22），仅「移出管理」需要一张例外登记表（迁移 023，无状态机），零站点台账口径不变。v0.7 迭代（v1.4）在本目标上补齐四块：**面板写入的配置必须被 nginx 实际加载**（⚠️A21，实机事故：主配置只加载 conf.d，面板写进 sites-enabled 的站点从未生效）、**站点生命周期的终点动作**（面板创建站点可删除、存量导入站点可移出管理并可重新纳入，⚠️A23）、**站点安全加固**（按站点开关预设安全响应头，⚠️A24）、**存量证书识别只认站点**（面板自有配置块不参与识别，⚠️A23）。服务对象：单机自托管的管理员（admin）与只读用户（readonly）——admin 执行全部建站/编辑/启停/删除/移出管理/证书操作，readonly 查看站点列表/详情、证书状态与访问/错误日志尾部（D0 口径 + ADR-018）。
 
 本域是「可信」支柱（idea.md §1 目标 3）在网站维度的承载者：每一笔配置与证书变更都可追溯到操作者、时间、对象与结果（R-03），且「改不坏」有机制承诺（R-06 四步 + R-16 隔离）——存量服务器最怕的就是面板把现有站点改挂。
+
+**v1.5 增量（2026-12-21，v0.8.1 B2，d0-clarification-v081-2026-12-20.md §1.1 第 4 项 / §3「PHP 多版本」）**：环境管理自 v1.10 起支持多个 PHP 版本并存，网站管理随之补齐「站点用哪个 PHP」的两件事：①**站点选择 PHP 版本**——新建 PHP-FPM 站点先选版本再选 pool，已有站点可在详情里切换（改写 fastcgi_pass，经 R-06 安全写入与 nginx 重载生效）；②**PHP-FPM pool 管理**——创建 / 编辑 / 删除进程池（pool）。本域对 pool 的治理哲学与站点一致：**pool 即配置文件**（所属 PHP 版本配置目录 `pool.d/{pool名}.conf`），零台账、读时呈现；面板创建的 pool 文件首行带标记，**存量 pool（含发行版默认的 www）只读**（接管不破坏）；pool 配置的写入走与 R-06 同构的安全流程（写前快照 → 写入 → `php-fpm{X.Y} -t` 校验 → 失败自动恢复 → 重启该版本 PHP-FPM 服务生效）。与既有模块的分界：PHP 版本本体安装 / 卸载归 env-mgmt；本域只消费其已装版本清单，并向其提供「某 PHP 版本是否仍被站点使用」的读契约（卸载守卫用）。⚠️A25 全部为设计默认——用户 2026-12-21 已确认（ADR-038，原条目文字保留）。
+
+**v1.6 增量（2026-12-21，v0.8.1 B3，d0-clarification-v081-2026-12-20.md §1.1 第 8 项 / §3「Apache/Caddy」）**：本轮围绕「更强的站点治理 + 更广的 Web 服务器支持」补齐六块：①**证书导出**——管理员把纳管证书导出为 ZIP（证书链 + 私钥 + 元信息），数据取出记 security 审计；②**安全响应头逐项自定义**——由固定四项整组开关升级为四项逐项开关 + 自定义取值（HSTS 仍仅 HTTPS 站点可开）；③**TLS 传输安全**——按站点 server 块配置 TLS 版本（仅 TLSv1.2/TLSv1.3 子集）与加密套件（预设 / 自定义 / 跟随默认），以及 **OCSP 装订**开关（要求证书链完整、缺 resolver 按系统 DNS 补写）；以上三项仅 nginx 后端、仅 HTTPS 站点、写回经 R-06 与 reload、状态读时推导零存储；④**Apache/Caddy 支持**——抽象 Web 服务器适配层，站点携带所属后端（nginx / apache / caddy，不可改）；nginx 既有行为不变，**存量 nginx 站点不迁移、不提供后端切换**；Apache/Caddy 首批仅管理面板创建站点（静态/反向代理创建、启停、反向代理参数、证书部署/解除、删除、校验与重启〔经既有 SysdGateway.RestartUnit，连接短暂中断；graceful reload 列二期〕），不解析存量 Apache/Caddy 配置、不支持 PHP-FPM 模板/源码编辑/基本信息编辑/日志尾部/安全头·TLS·OCSP 自定义/配置迁移；⑤**未加载 nginx 配置块一键迁移**——把位于未加载目录的 nginx 单站点配置文件移到被加载且可写目录（快照 → 移动 → `nginx -t` 失败移回 → 重映射部署前引用中的站点标识 → reload），面板不改主配置；⑥边界：面板访问证书导出、任意自定义响应头、旧 TLS 协议（TLSv1.0/1.1）、跨后端迁移、面板自有配置块迁移不做。⚠️A26~A29 原为设计默认——用户 2026-12-21 已确认（ADR-041，原条目文字保留）。
 
 ## 第二部分：功能范围（G2）
 
@@ -34,7 +38,7 @@
 | 12 | Raw 未识别指令保留写回（机制）：结构化编辑序列化时 Raw 原文零丢失 | D1 AA S-28-05（R-07） |
 | 13 | 配置源码编辑：Monaco 源码级编辑站点配置文件，保存前自动 `nginx -t` | D1 AA S-29-01（⚠️A17） |
 | 14 | 静态站点创建：域名/端口/根目录模板建站 | D1 AA S-27-01（site_type=static） |
-| 15 | PHP-FPM 站点创建：发现已有 pool 列出供选择，FastCGI 参数模板内置 | D1 AA S-27-02（⚠️A14、site_type=php_fpm） |
+| 15 | PHP-FPM 站点创建：发现已有 pool 列出供选择，FastCGI 参数模板内置。**v1.5 增项（⚠️A25 ⑥）**：先选 PHP 版本（仅已装版本，预选默认版本），再选该版本的 pool，可在建站表单内就地新建 pool；生成的 fastcgi_pass 指向所选 pool 的 socket | D1 AA S-27-02（⚠️A14、site_type=php_fpm） |
 | 16 | 反向代理站点创建：域名/端口/上游模板建站 | D1 AA S-27-03（site_type=reverse_proxy） |
 | 17 | 站点启停：enabled ⇄ disabled，经安全写入流程 + reload 生效（停用≠删除） | D1 AA C-07-01（kb 状态机） |
 | 18 | 访问/错误日志尾部查看：access_log/error_log 指令解析 + 默认路径回退 | D1 AA C-07-02（⚠️A15） |
@@ -54,6 +58,18 @@
 | 32 | 站点删除（C-07-04，v1.4 新增，⚠️A22/A23）：面板创建站点可删——删除配置文件并重载、证书部署一并解除、网站根目录默认保留（可勾选一并移入文件管理的回收站，强确认；2026-11-30 用户裁决，与 ADR-021 一致）；存量导入站点拒绝删除并引导移出管理；配置文件含其他站点内容时拒绝 | D1 BA v1.4 2.4.1.4 / AA C-07-04（D0 B1，Q3 用户选定） |
 | 33 | 站点移出管理与重新纳入（C-07-05，v1.4 新增，⚠️A22/A23）：存量导入站点移出面板管理（文件、证书与运行状态不变，登记例外记录）并可重新纳入；已移出清单两角色可看；仍部署面板证书时须先解除 | D1 BA v1.4 2.4.1.5 / AA C-07-05（D0 B1） |
 | 34 | 安全响应头管理（S-67-01，v1.4 新增，⚠️A24）：按站点开关一组固定预设安全响应头（HSTS / X-Content-Type-Options / X-Frame-Options / Referrer-Policy），默认关，仅已启用 HTTPS 的站点可开启；已有同名头不覆盖，关闭只移除面板预设项 | D1 BA v1.4 2.3.4.1 / AA S-67-01（D0 C8；由二期移入） |
+| 35 | 站点 PHP 版本切换（S-28-06，v1.5 新增，⚠️A25）：PHP-FPM 站点选择使用的 PHP 版本 / pool——新建时先选版本再选 pool（见 #15），已有站点在站点详情切换（改写 fastcgi_pass 指向目标 pool 的 socket，经 R-06 安全写入与 nginx 重载生效）；站点当前 PHP 版本与 pool 从配置 fastcgi_pass 读时推导、不持久化；目标版本须为已装版本 | D1 BA v1.5 2.2.3.6 / AA S-28-06（v0.8.1 B2） |
+| 36 | PHP-FPM pool 清单查看（S-83-01，v1.5 新增，⚠️A25）：按 PHP 版本分组列出全部 pool——名称、所属版本、来源（面板创建 / 存量）、运行用户、进程管理模式与进程数、socket 路径、被哪些站点使用；实时读取零台账；两角色可看 | D1 BA v1.5 2.3.5.1 / AA S-83-01 |
+| 37 | PHP-FPM pool 创建与编辑（S-83-02，v1.5 新增，⚠️A25）：管理员以表单创建 pool / 编辑「面板创建」的 pool——pool 名、所属 PHP 版本（已装）、运行用户与组、进程管理模式与进程数、常用 PHP 限额；监听固定本机 Unix socket；保存经 pool 配置安全写入（#39）；存量 pool 不可编辑 | D1 BA v1.5 2.3.5.2 / AA S-83-02 |
+| 38 | PHP-FPM pool 删除（S-83-03，v1.5 新增，⚠️A25）：仅「面板创建」的 pool 可删；仍被站点引用时拒绝并列出站点；删除经配置校验与服务重启 | D1 BA v1.5 2.3.5.3 / AA S-83-03 |
+| 39 | pool 配置安全写入（S-83-04，v1.5 新增，机制型，⚠️A25）：pool 文件写入的安全流程——写前快照 → 写入 → `php-fpm{X.Y} -t` 校验 → 失败自动恢复 → 重启该版本 PHP-FPM 服务生效（服务未运行不启动）；与 R-06 同构 | D1 AA S-83-04（机制型） |
+| 40 | 证书导出（C-10-04，v1.6 新增，⚠️A29）：管理员导出纳管证书 ZIP（fullchain.pem / privkey.pem / meta.json）；acme 取托管文件对、imported 取源站证书 + 引用站点配置私钥路径；材料不可定位/不可读拒绝并说明；security 审计；不改证书状态；不含面板访问证书 | D1 AA C-10-04（B3） |
+| 41 | 安全响应头逐项自定义（S-67-01，v1.6 修订，⚠️A27）：四项安全响应头逐项开关 + 自定义取值（HSTS 仅 HTTPS 站点可开，其余三项无 HTTPS 限制）；面板形态 `add_header <名> "<值>" always`；手工同名行不覆盖；关闭只移除面板形态行；零存储读时推导；仅 nginx 后端 | D1 AA S-67-01（v1.6 修订） |
+| 42 | TLS 版本与加密套件配置（S-86-01，v1.6 新增，⚠️A27）：按 server 块配置 TLS 协议版本（TLSv1.2/TLSv1.3 至少一项）与加密套件（default 跟随默认 / modern / intermediate / custom 白名单字符串）；仅已启用 HTTPS 的 nginx 站点；经 R-06 写回与 reload；状态读时推导 | D1 AA S-86-01（B3） |
+| 43 | OCSP 装订管理（S-86-02，v1.6 新增，⚠️A27）：按 server 块开关 OCSP 装订；开启前置（已启用 HTTPS、证书存在且可读并含完整链 ≥2 证书、server 块有 resolver 或系统 `/etc/resolv.conf` 可读出 DNS）；写入 ssl_stapling / ssl_stapling_verify / ssl_trusted_certificate（缺 resolver 补写 resolver）；关闭仅移除 stapling 两行；仅 nginx | D1 AA S-86-02（B3） |
+| 44 | Web 服务器后端探测与能力识别（S-85-01，v1.6 新增，⚠️A26）：探测 nginx / apache / caddy 可用性（原因、版本可选、配置根）与能力矩阵；列表响应顶层返回；新建站点据此选择后端（默认 nginx）；两角色可看 | D1 AA S-85-01（B3） |
+| 45 | 多后端站点操作分派与能力守卫（S-85-02，v1.6 新增，⚠️A26）：站点带所属后端（不可改）；全部站点操作按后端分派；不支持能力 SITE_029、后端不可用 SITE_030；nginx 行为零变化、存量 nginx 不迁移；Apache/Caddy 首批仅管理面板创建站点（静态/反代创建、启停、反代参数、证书部署/解除、删除、校验重启〔经既有 SysdGateway.RestartUnit，连接短暂中断〕），不解析存量配置 | D1 AA S-85-02（B3） |
+| 46 | 未加载配置块迁移（S-68-02，v1.6 新增，⚠️A28）：仅 nginx 单站点独占配置文件、加载结论 ok、目标目录为被加载且可写且与源目录不同；快照 → 移动（原文件名不匹配 include 模式时用面板命名）→ `nginx -t`（失败移回）→ 重映射证书 deploy_prev_refs 键 → reload（失败保留新位置）；不改主配置；面板自有配置块不参与 | D1 AA S-68-02（B3） |
 
 > v1.4 订正：#25 存量证书识别导入的识别范围限定为站点（面板自有配置块如 `dougong-tools.conf` 不参与，D0 A2），详见 FR-25。
 
@@ -61,34 +77,44 @@
 
 | # | 事项 | 归属 |
 |---|------|------|
-| 1 | Apache/Caddy 等其他 web server | 不做（D0 边界 OUT，仅 nginx 单实例） |
+| 1 | ~~Apache/Caddy 等其他 web server~~ | ~~不做（D0 边界 OUT，仅 nginx 单实例）~~ **v1.6 部分翻转（⚠️A26，#44~45）**：Apache/Caddy 首批支持面板创建站点（静态/反向代理创建、启停、反向代理参数、证书部署/解除、删除、校验重启〔经既有 SysdGateway.RestartUnit，连接短暂中断〕），由抽象 Web 服务器适配层承载；仍 OUT：存量 Apache/Caddy 站点解析导入、Apache/Caddy 的 PHP-FPM 模板/源码编辑/基本信息编辑/日志尾部/安全头·TLS·OCSP 自定义/配置迁移、跨后端迁移与后端切换（存量 nginx 不迁移） |
 | 2 | 手动 TXT 验证（用户在服务商控制台自行添加 TXT 后回面板确认）；真·手动文件验证（用户自行放置验证文件后回填确认） | 不做（v1.2 Gate 1 改判口径：手动 TXT 每次续期需人工介入，与自动续期承诺互斥——DNS 场景一律走 API 自动化〔⚠️A20〕；HTTP-01 即文件验证——验证文件由面板自动放置，⚠️A19） |
 | 3 | 多 nginx 实例并存管理 | 不做（单实例前提；D0 待细化按单实例口径落定，⚠️A13 消重仅覆盖目录并存） |
-| ~~4~~ | ~~HSTS/安全头配置面板~~ | ~~二期（D0 边界 OUT）~~ **v1.4 移入 IN**（#34，⚠️A24，D0 C8）；仍不做：安全响应头逐项自定义取值（见 #13） |
-| 5 | 全局主配置（nginx.conf 等）编辑入口 | 不提供（⚠️A17，源码编辑对象限定站点配置文件） |
+| ~~4~~ | ~~HSTS/安全头配置面板~~ | ~~二期（D0 边界 OUT）~~ **v1.4 移入 IN**（#34，⚠️A24，D0 C8）；**v1.6 升级为逐项自定义（#41，⚠️A27）**；仍不做：任意自定义响应头（仅四项安全响应头） |
+| 5 | 全局主配置（nginx.conf 等）编辑入口 | 不提供（⚠️A17，源码编辑对象限定站点配置文件）；Apache/Caddy 主配置同样不改写（⚠️A26） |
 | ~~6~~ | ~~站点删除~~ | ~~不做（idea.md §4.1 M4 站点级操作仅启停；停用保留配置与证书引用）~~ **v1.4 移入 IN**（#32，D0 B1 用户选定：面板创建站点可删，存量导入只移出管理）；停用仍≠删除（停用保留配置与证书引用） |
-| 7 | PHP 版本安装与切换 / php-fpm pool 创建 | 不做（idea.md §4.2 非目标；仅对接已有 pool，⚠️A14） |
-| 8 | 证书导出/下载 | 不做（D0 IN 未列；证书为部署产物，配置文件编辑为写回非导出） |
+| ~~7~~ | ~~PHP 版本安装与切换 / php-fpm pool 创建~~ | ~~不做（idea.md §4.2 非目标；仅对接已有 pool，⚠️A14）~~ **v1.5 部分翻转（v0.8.1 B2，⚠️A25）**：站点选择 PHP 版本与 pool 的创建 / 编辑 / 删除移入 IN（#35~39）；PHP 版本的安装 / 卸载仍不归本域——归 env-mgmt（prd-env-mgmt.md v1.10 IN-15），本域只消费其已装版本清单 |
+| ~~8~~ | ~~证书导出/下载~~ | ~~不做（D0 IN 未列；证书为部署产物，配置文件编辑为写回非导出）~~ **v1.6 移入 IN**（#40，⚠️A29，仅纳管证书 ZIP 导出）；仍不做：面板访问证书导出（归 panel-core 另行评估） |
 | 9 | 面板自动修改 nginx 主配置（全局 include 注入等） | 不做（接管不改造：面板只读写站点级配置文件，主配置保持原样） |
 | 10 | conf.backup 快照清理策略 | **v1.4 定稿（已实现）**：每来源文件（按文件基名分桶 `{面板数据目录}/conf.backup/{基名}/`）保留最近 20 份快照（CONF_BACKUP_KEEP，api D-04）；每次写回成功（`nginx -t` 通过）后在管线尾部清理最旧快照；清理失败不影响写回（下次写回再清）；新建文件首次写入不产生快照（只记录「原态=不存在」标记）；不按天数清理、不设总量上限。实现：sitemgmt/pipeline.go（pruneBackups） | 
 | 11 | 站点页面外壳与导航挂载 | panel-core（应用骨架与导航 S-09 / 模块页面挂载 S-10） |
 | 12 | 面板自动修改 nginx 主配置 / 代为补写 include（v1.4） | 不做（接管不改造：目录未被加载时只提示并给出处理方法，主配置保持原样，⚠️A21） |
-| 13 | 安全响应头逐项自定义取值、TLS 版本与加密套件、OCSP 装订（v1.4） | 不做（本轮仅固定预设四项整组开关，⚠️A24） |
-| 14 | 已落在未加载目录的站点/面板自有配置块「一键迁移」到已加载目录（v1.4） | 本轮不做（只提示；迁移由操作者经源码编辑/文件管理处理；面板自有配置块的迁移归 db-tools 后续） |
+| ~~13~~ | ~~安全响应头逐项自定义取值、TLS 版本与加密套件、OCSP 装订（v1.4）~~ | ~~不做（本轮仅固定预设四项整组开关，⚠️A24）~~ **v1.6 移入 IN**（#41~43，⚠️A27；仅 nginx，Apache/Caddy 能力位为否）；仍不做：任意自定义响应头、TLSv1.0/1.1 旧协议、TLS1.3 套件自定义 |
+| ~~14~~ | ~~已落在未加载目录的站点/面板自有配置块「一键迁移」到已加载目录（v1.4）~~ | ~~本轮不做（只提示；迁移由操作者经源码编辑/文件管理处理）~~ **v1.6 部分翻转（#46，⚠️A28）**：站点配置文件（仅 nginx、单站点独占文件）一键迁移移入 IN；面板自有配置块迁移仍不做（归 db-tools 后续） |
 | 15 | 站点删除的异步任务化；网站根目录不经回收站的直接彻底删除（v1.4 修订：根目录改为移入文件管理的回收站，见 #32）；面板创建站点的「移出管理」；存量导入站点的删除（v1.4） | 不做（删除同步执行，强确认 + 配置快照兜底；根目录处理只经 file-manager 回收站入站能力 TrashIntake，与 ADR-021 一致；来源决定唯一动作，⚠️A23） |
+| 16 | TCP 监听的 pool、自定义 listen 地址与端口、pool 级 access.log / slowlog 路径（v1.5） | 不做（⚠️A25 ③：pool 一律本机 Unix socket，路径由面板按版本与 pool 名确定——与「应用默认仅本机监听」同一网络面收敛哲学；需要 TCP 监听属特殊拓扑，经环境管理配置文件编辑或服务器手动处理） |
+| 17 | pool 级监控（进程状态面板、status page、慢日志查看、每 pool 请求统计）（v1.5） | 不做（⚠️A25 ⑦；监控归 monitoring 域的通用口径，PHP-FPM 进程级观测二期评估） |
+| 18 | 存量 pool（非面板创建，含发行版默认 www pool）的编辑、删除与「转为面板管理」导入（v1.5） | 不做（⚠️A25 ④：只读呈现——面板不替用户改写来源不明的 pool 配置；需要改动经环境管理的配置文件编辑〔www.conf〕或服务器手动处理。**设计默认——用户 2026-12-21 已确认**） |
+| 19 | 面板创建 pool 的配置文件全文（进阶参数）编辑（v1.5） | 不做（⚠️A25 ③：只开放表单字段；表单之外的进阶参数经环境管理的配置文件编辑改动 pool 文件——面板编辑时保留文件内非表单管理的行，只替换表单管理的键） |
+| 20 | PHP 版本自动选择 / 按应用要求推荐版本、站点 PHP 版本批量切换（v1.5） | 不做（⚠️A25 ⑦：由管理员逐站点显式指定；批量切换影响面大，二期评估） |
+| 21 | 存量 Apache/Caddy 站点解析导入、Apache/Caddy 的 PHP-FPM 模板 / 源码编辑 / 基本信息编辑 / 日志尾部 / 安全响应头·TLS·OCSP 自定义 / 未加载配置块迁移（v1.6） | 首批不支持（⚠️A26：Apache/Caddy 仅管理面板创建的站点；存量 nginx 站点保持 nginx 不迁移、不提供后端切换；能力位为否的请求明确拒绝 SITE_029） |
+| 22 | 跨 Web 服务器后端的站点迁移 / 后端切换（v1.6） | 不做（⚠️A26：存量 nginx 不迁移；站点所属后端创建/导入即确定不可改） |
+| 23 | 任意自定义响应头（四项安全响应头之外）；TLSv1.0/1.1 旧协议；TLS1.3 套件自定义（v1.6） | 不做（⚠️A27：安全响应头仅四项逐项开关 + 自定义取值；TLS 版本仅 TLSv1.2/TLSv1.3；TLS1.3 套件跟随 OpenSSL 默认） |
+| 24 | 面板自有配置块（如数据库工具入口配置）的未加载迁移（v1.6） | 不做（⚠️A28：未加载配置块迁移仅站点配置文件；面板自有配置块迁移归 db-tools 后续） |
+| 25 | 证书导出包含面板访问证书；导出格式 / 模板自定义（v1.6） | 不做（⚠️A29：仅纳管证书 ZIP 标准包；面板访问证书导出归 panel-core 另行评估） |
 
 ## 第三部分：角色定义（G3）
 
 | 角色 | 英文 | 职责与权限 | 获得方式 |
 |------|------|-----------|---------|
-| 管理员 | admin | 查看能力全集（站点列表/详情/证书清单/日志尾部）+ 全部变更类操作（双模式编辑/三模板建站/启停/重载/证书申请部署删除/续期重试/DNS 凭证管理，v1.4 增：站点删除/移出管理与重新纳入/安全响应头开关） | account-auth 初始化/用户管理创建 |
-| 只读用户 | readonly | 同等查看站点列表/详情、证书清单、访问与错误日志尾部（D0 口径 + ADR-018「全可看」）；v1.4 增可看：站点来源与「未被 nginx 加载」标记、配置加载目录检测结论、已移出站点清单、安全响应头当前状态；建站/编辑/启停/重载/证书操作/删除/移出管理/重新管理/安全响应头开关全部无入口（界面不提供）+ 越界请求被全局边界管控拒绝（account-auth S-03-02） | 管理员创建并指派 |
+| 管理员 | admin | 查看能力全集（站点列表/详情/证书清单/日志尾部）+ 全部变更类操作（双模式编辑/三模板建站/启停/重载/证书申请部署删除/续期重试/DNS 凭证管理，v1.4 增：站点删除/移出管理与重新纳入/安全响应头开关，v1.5 增：站点 PHP 版本切换 / pool 创建、编辑、删除 / 建站时就地新建 pool，**v1.6 增：证书导出 / 安全响应头逐项自定义 / TLS 版本与加密套件 / OCSP 装订 / 未加载配置块迁移 / 多后端建站（Apache/Caddy 首批）**） | account-auth 初始化/用户管理创建 |
+| 只读用户 | readonly | 同等查看站点列表/详情、证书清单、访问与错误日志尾部（D0 口径 + ADR-018「全可看」）；v1.4 增可看：站点来源与「未被 nginx 加载」标记、配置加载目录检测结论、已移出站点清单、安全响应头当前状态；v1.5 增可看：PHP-FPM 站点的当前 PHP 版本与 pool、PHP-FPM pool 清单（含来源与被引用站点）；**v1.6 增可看：Web 服务器后端清单与能力、站点所属后端、安全响应头逐项状态、TLS 与 OCSP 当前状态**；建站/编辑/启停/重载/证书操作（含导出）/删除/移出管理/重新管理/安全响应头设置/切换 PHP 版本/pool 增删改/TLS 设置/OCSP 装订/配置迁移全部无入口（界面不提供）+ 越界请求被全局边界管控拒绝（account-auth S-03-02） | 管理员创建并指派 |
 
 访客（未认证操作者）不涉及：本模块全部功能位于登录会话之后（R-02），无访客触达点（与 monitoring/service-mgmt/file-manager 同口径）。角色差异边界：全部写类操作（含经安全写入的一切配置/证书文件变更，v1.4 增站点删除/移出管理/重新纳入/安全响应头开关）为 admin 专属；查看类动作不写审计（R-03 语义为「变更」留痕）；自动续期为后台机制，结果记审计。
 
 ## 第四部分：功能需求明细
 
-> 与 AA（application-arch-site-mgmt.md v1.4）34 个功能子模块一一对应，覆盖 FL（function-list-site-mgmt.md v1.4）admin 28 个菜单行（readonly 6 个只读行同 FR 的只读视角）；变更类 FR 全部记审计，查看类与机制型 FR 审计为「—」或随宿主动作覆盖。所有产生配置/证书文件写入的 FR（FR-10/11/13/14/15/16/17/22/23/24/32/34 及 FR-27 的引用解除提示场景）均隐含 FR-01~03 安全写入强制流程，各 FR 表内不再重复；机制型 FR 无独立页面，经宿主菜单或全局行为覆盖（AA 附录A 映射）。**v1.4 状态回填**：原「待对齐-1~10」已全部在 api-site-mgmt.md 定稿并落码（逐项实况见第九部分状态列），下列 FR 中原「D3 定 / D3/D4 定」表述同步改写为定稿结论。
+> 与 AA（application-arch-site-mgmt.md **v1.6**）45 个功能子模块一一对应（v1.4 为 34 个；v1.5 +S-28-06 / S-83-01~04；**v1.6 +S-68-02 / C-10-04 / S-85-01~02 / S-86-01~02**），覆盖 FL（function-list-site-mgmt.md **v1.7**）admin 38 个菜单行（readonly 8 个只读行同 FR 的只读视角）；变更类 FR 全部记审计，查看类与机制型 FR 审计为「—」或随宿主动作覆盖。所有产生配置/证书文件写入的 FR（FR-10/11/13/14/15/16/17/22/23/24/32/34 及 FR-27 的引用解除提示场景；v1.5 增 FR-35；**v1.6 增 FR-41/42/43/46（非 nginx 后端经适配器校验后重启；nginx 后端隐含 FR-01~03）**）均隐含 FR-01~03 安全写入强制流程，各 FR 表内不再重复；机制型 FR 无独立页面，经宿主菜单或全局行为覆盖（AA 附录A 映射）。**v1.4 状态回填**：原「待对齐-1~10」已全部在 api-site-mgmt.md 定稿并落码（逐项实况见第九部分状态列），下列 FR 中原「D3 定 / D3/D4 定」表述同步改写为定稿结论。
 
 ### 4.1 安全写入治理（S-30）
 
@@ -112,8 +138,8 @@
 
 | 编号 | 需求 | 主流程与规则 | 审计 |
 |------|------|-------------|------|
-| FR-08 | 站点列表查看（S-28-01） | 以列表呈现全部站点：域名、监听端口、根目录、证书状态、反代上游、enabled 状态；列表内容为扫描投影（FR-04~06），站点随配置实况进出列表；证书状态列为 certificate 清单数据的只读消费（同域关联，非跨域引用）；enabled 筛选**已定稿（api D-01/D-17）**：仅 enabled 一个筛选参数，无关键字搜索、无分页（单机站点数十量级），按扫描序呈现；两角色同等可用（ADR-018）。**v1.1 聚合口径（⚠️A18）**：同来源文件（sourceFile 相同）且 server_name 全集相同的多个 server 块聚合为一个列表条目——监听端口合并呈现（如 `80 / 443 ssl`）、enabled 取组内任一生效、证书状态取组内最优（443 块优先）；条目内保留各 server 块 siteId 子清单（详情/编辑/启停/日志寻址不变，**仅展示层聚合，数据模型与 siteId 寻址零变化**）；跨文件或域名不同不聚合。**v1.4 增项（⚠️A21/A22/A23）**：①每个站点条目带来源 origin（panel 面板创建 / existing 存量导入）、旧版建站标注 legacy（面板创建但配置文件未带面板标记）、站点类型 siteType（面板创建时取面板标记内的模板，存量导入不推断为 null）、是否被 nginx 加载 loaded（配置文件不在主配置 include 链内为 false）；②条目来源决定可用动作：面板创建→可删除（FR-32），存量导入→可移出管理（FR-33）；③列表响应携带目录级配置加载结论（检测状态 ok / partial / unknown、主配置路径、可写入新站点的目录、每个惯例目录的被加载/可写/可放入新配置、nginx 另行加载的站点目录）与已移出站点清单；④面板自有配置块不进列表；被移出管理的站点不进列表。页面提示口径见第八部分 N2 | —（查看类） |
-| FR-09 | 站点详情查看（S-28-02） | 单站点结构化详情：location 列表、证书引用、Raw 块（未识别指令原文）、来源文件路径（FR-07 映射呈现）；为可视化编辑与源码编辑的入口；两角色同等。**v1.4 增项**：站点来源与旧版建站标注；安全响应头当前状态（enabled 是否含 HSTS 响应头、panelManaged 该头取值是否为面板预设）只读呈现——作为安全响应头开关（FR-34）与删除/移出管理（FR-32/33）的入口；被移出管理的站点按不存在处理 | —（查看类） |
+| FR-08 | 站点列表查看（S-28-01） | 以列表呈现全部站点：域名、监听端口、根目录、证书状态、反代上游、enabled 状态；列表内容为扫描投影（FR-04~06），站点随配置实况进出列表；证书状态列为 certificate 清单数据的只读消费（同域关联，非跨域引用）；enabled 筛选**已定稿（api D-01/D-17）**：仅 enabled 一个筛选参数，无关键字搜索、无分页（单机站点数十量级），按扫描序呈现；两角色同等可用（ADR-018）。**v1.1 聚合口径（⚠️A18）**：同来源文件（sourceFile 相同）且 server_name 全集相同的多个 server 块聚合为一个列表条目——监听端口合并呈现（如 `80 / 443 ssl`）、enabled 取组内任一生效、证书状态取组内最优（443 块优先）；条目内保留各 server 块 siteId 子清单（详情/编辑/启停/日志寻址不变，**仅展示层聚合，数据模型与 siteId 寻址零变化**）；跨文件或域名不同不聚合。**v1.4 增项（⚠️A21/A22/A23）**：①每个站点条目带来源 origin（panel 面板创建 / existing 存量导入）、旧版建站标注 legacy（面板创建但配置文件未带面板标记）、站点类型 siteType（面板创建时取面板标记内的模板，存量导入不推断为 null）、是否被 nginx 加载 loaded（配置文件不在主配置 include 链内为 false）；②条目来源决定可用动作：面板创建→可删除（FR-32），存量导入→可移出管理（FR-33）；③列表响应携带目录级配置加载结论（检测状态 ok / partial / unknown、主配置路径、可写入新站点的目录、每个惯例目录的被加载/可写/可放入新配置、nginx 另行加载的站点目录）与已移出站点清单；④面板自有配置块不进列表；被移出管理的站点不进列表。页面提示口径见第八部分 N2。**v1.5 增项（⚠️A25 ⑥）**：⑤PHP-FPM 站点条目带当前 PHP 版本 phpVersion 与 pool 名 phpPool——从配置的 fastcgi_pass 读时推导（面板约定 socket 形态 `/run/php/php{X.Y}-fpm-{pool}.sock` 可解析出二者；非该形态〔TCP 或自定义路径〕时 phpVersion / phpPool 为 null 并标「自定义」，不猜测）；聚合条目组内各 server 块版本不一致时以首个 PHP 处理 location 为准并带 inconsistent 标记 | —（查看类） |
+| FR-09 | 站点详情查看（S-28-02） | 单站点结构化详情：location 列表、证书引用、Raw 块（未识别指令原文）、来源文件路径（FR-07 映射呈现）；为可视化编辑与源码编辑的入口；两角色同等。**v1.4 增项**：站点来源与旧版建站标注；安全响应头当前状态（enabled 是否含 HSTS 响应头、panelManaged 该头取值是否为面板预设）只读呈现——作为安全响应头开关（FR-34）与删除/移出管理（FR-32/33）的入口；被移出管理的站点按不存在处理。**v1.5 增项（⚠️A25 ⑥）**：PHP-FPM 站点详情「PHP 版本」区块呈现当前 phpVersion / phpPool（读时推导同 FR-08 ⑤）、可选版本清单（来自 env-mgmt 已装版本）与各版本 pool 清单，作为切换 PHP 版本（FR-35）的入口；非 PHP-FPM 站点不显示该区块 | —（查看类） |
 | FR-10 | 站点基本信息编辑（S-28-03） | 结构化编辑站点基本字段（域名/监听端口/根目录/enabled 展示态）：保存时序列化指令树（Raw 原文保留，FR-12）并经安全写入流程（FR-01~03）写回来源文件；`nginx -t` 失败自动回滚并报错 diff，其余站点零变化；参数服务端校验（R-14） | 记审计（R-03） |
 | FR-11 | 反向代理参数管理（S-28-04） | 管理反代站点代理参数：上游地址、Host 头、WebSocket 透传开关；保存经安全写入流程写回（**M3 验收主场景**：修改某站点反代地址并保存 → `nginx -t` 通过且站点生效、其余站点 byte/语义级无变化）；参数服务端校验（R-14） | 记审计（R-03） |
 | FR-12 | Raw 未识别指令保留写回（S-28-05，机制型） | 全部结构化编辑写回时，对解析不了的指令/块以 Raw 节点按**原文本**输出（R-07），保证站点对象之外的原配置内容零丢失——「接管不破坏」承诺的业务底线；由 FR-10/FR-11 编辑保存编排，Raw 内容完整性由 round-trip 样本集验收兜底 | —（机制；随宿主编辑记审计） |
@@ -129,7 +155,7 @@
 | 编号 | 需求 | 主流程与规则 | 审计 |
 |------|------|-------------|------|
 | FR-14 | 静态站点创建（S-27-01） | 静态模板建站：指定域名、监听端口与根目录，生成静态站点 server 块配置文件，经安全写入流程落盘并 reload 生效；站点类型标记 site_type=static；域名/端口/路径服务端校验（R-14）。**v1.4（⚠️A21/A22）**：配置文件首行写入面板标记（`# dougong: site type=static`，其后留一空行），文件写入 FR-31 择定的目录（被 nginx 加载且可写；无可用目录时拒绝新建并说明处理方法） | 记审计（R-03） |
-| FR-15 | PHP-FPM 站点创建（S-27-02） | PHP-FPM 模板建站：**发现本机已有 php-fpm pool 列出供选择**（不新装 PHP，⚠️A14——pool 清单为本机实况实时读取，过程数据），FastCGI 转发参数模板内置；生成含 PHP 处理 location 的配置，经安全写入流程落盘；本机无 pool 时如实提示（不虚构候选）；站点类型标记 site_type=php_fpm。v1.4 同 FR-14（面板标记 type=php_fpm、写入 FR-31 择定目录） | 记审计（R-03） |
+| FR-15 | PHP-FPM 站点创建（S-27-02） | PHP-FPM 模板建站：**发现本机已有 php-fpm pool 列出供选择**（不新装 PHP，⚠️A14——pool 清单为本机实况实时读取，过程数据），FastCGI 转发参数模板内置；生成含 PHP 处理 location 的配置，经安全写入流程落盘；本机无 pool 时如实提示（不虚构候选）；站点类型标记 site_type=php_fpm。v1.4 同 FR-14（面板标记 type=php_fpm、写入 FR-31 择定目录）。**v1.5 增项（⚠️A25 ⑥）**：建站表单「PHP 版本」先选（下拉仅列出 env-mgmt 已装版本，预选默认版本；无已装版本时如实提示并引导「到环境管理安装 PHP」，不虚构候选）→「pool」再选（仅该版本的 pool；可在表单内就地新建 pool——走 FR-37 同一创建流程，创建成功后自动选中）；生成的 fastcgi_pass 指向所选 pool 的 socket（面板约定形态）；站点当前版本与 pool 的呈现一律从 fastcgi_pass 读时推导（FR-08 ⑤），面板标记不重复记录（避免两处事实源不一致） | 记审计（R-03） |
 | FR-16 | 反向代理站点创建（S-27-03） | 反代模板建站：指定域名、监听端口与上游地址，生成反代 server 块配置（Host 头与 WebSocket 透传按模板默认值生成，后续经 FR-11 调整），经安全写入流程落盘；站点类型标记 site_type=reverse_proxy。v1.4 同 FR-14（面板标记 type=reverse_proxy、写入 FR-31 择定目录）；应用管理与容器管理的建站联动经同一通道，产物同为面板创建站点 | 记审计（R-03） |
 
 ### 4.6 站点运行操作（C-07）
@@ -172,7 +198,29 @@
 
 | 编号 | 需求 | 主流程与规则 | 审计 |
 |------|------|-------------|------|
-| FR-34 | 安全响应头管理（S-67-01，v1.4 新增，⚠️A24） | **对象与粒度**：按站点 server 块开关（聚合条目的 80 与 443 块各自独立），入口在站点详情「安全响应头」区块；停用中的站点（整块被注释）同样可开关。**预设（固定，不开放自定义——OUT-13）**：`Strict-Transport-Security: max-age=31536000`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`，均带 `always` 参数（错误响应同样携带）；默认关。**开启**：前置——该 server 块已启用 HTTPS（存在 ssl 监听声明或证书引用），否则拒绝并说明「该站点未启用 HTTPS，安全响应头无意义」；执行——四项预设中该块内**不存在**的响应头各插入一条（位置：server 块体首部，与其余指令并列），已有的同名响应头保留操作者原值不覆盖（如实告知保留项）；重复开启只补齐缺失项（幂等）。**关闭**：仅移除「取值等于面板预设」的响应头，取值不同的（手工编写）保留并告知保留项；无可移除项时零写回（幂等成功）。**写入方式与兼容**：以 span 定点插入/整行移除作用于指令树（复用结构化编辑的同一原语），经安全写入流程（FR-01~03）并 reload 生效；round-trip 与 Raw 保全不受影响（未编辑字节恒不变，R-07/R-16）；`add_header` 不在结构化建模指令清单内，在详情 Raw 块中原样呈现（现状不变）；开关状态随时从配置实况读取（零存储）——源码编辑（FR-13）手写或删除响应头后，结构化视图与之一致。**已知限制（如实提示，不代为改写）**：nginx 规则——某 location 内自行声明了 add_header 时，该 location 的响应不继承 server 级响应头；界面在区块内提示该规则 | 记审计（R-03：site_security_headers_updated；零写回的幂等调用不记） |
+| FR-34 | 安全响应头管理（S-67-01，v1.4 新增，**v1.6 修订为逐项自定义，⚠️A27**） | **对象与粒度**：按站点 server 块管理四项安全响应头——`Strict-Transport-Security`（推荐默认 `max-age=31536000`，取值须为 `max-age=<正整数>(\s*;\s*includeSubDomains)?(\s*;\s*preload)?` 形态）、`X-Content-Type-Options`（默认 `nosniff`，取值白名单 `nosniff`）、`X-Frame-Options`（默认 `SAMEORIGIN`，取值 `DENY` / `SAMEORIGIN`）、`Referrer-Policy`（默认 `strict-origin-when-cross-origin`，取值白名单 no-referrer / no-referrer-when-downgrade / origin / origin-when-cross-origin / same-origin / strict-origin / strict-origin-when-cross-origin / unsafe-url），聚合条目的 80 与 443 块各自独立；停用块同样可配置。**逐项开关与自定义取值**：每项独立 `enabled` 与 `value`（取值长度 ≤256、禁控制字符/CRLF，非法 AUTH_012 字段级）；仅 **HSTS** 要求该 server 块已启用 HTTPS（否则 SITE_015 data.reason=no_https），其余三项对 HTTP 站点亦可开启；默认全部关闭。**写入形态**：面板管理的行固定为 `add_header <名称> "<取值>" always`；开启=对指定项确保面板形态行存在且取值为所设值（已有面板形态行改值；块内已有**非面板形态**的同名行——手工编写——不覆盖并计入保留项 kept）；关闭=移除该名称的面板形态行（非面板形态同名行保留并计入 kept）；零插入/零改动时不经管线、不 reload、不记审计（幂等成功）。**兼容与回显**：详情 `securityHeaders` 保留 `enabled`（是否存在 HSTS）与 `panelManaged`（HSTS 为面板形态），并扩展 `items[]`（每项 name/value/enabled/managed）；既有整组开关请求 `{siteId, enabled}` 保持兼容（按四项预设整组开启/关闭）；状态读时从配置推导（零存储），与源码编辑一致；**仅 nginx 后端支持**（Apache/Caddy 返回 SITE_029）。**已知限制（如实提示，不代为改写）**：某 location 内自行声明 add_header 时该 location 响应不继承 server 级响应头——界面固定提示 | 记审计（R-03：site_security_headers_updated，detail 含 enabled 各项 / applied / updated / removed / kept；零写回幂等不记） |
+
+### 4.11 PHP-FPM pool 管理与站点 PHP 版本切换（S-28-06 / S-83，v1.5 新增，⚠️A25）
+
+| 编号 | 需求 | 主流程与规则 | 审计 |
+|------|------|-------------|------|
+| FR-35 | 站点 PHP 版本切换（S-28-06，v1.5 新增） | 对已有 PHP-FPM 站点切换使用的 PHP 版本 / pool：①**入口**——站点详情「PHP 版本」区块（FR-09 v1.5 增项）；②**前置校验**——站点类型须为 PHP-FPM（配置中存在 PHP 处理 location 且 fastcgi_pass 可识别；非 PHP-FPM 站点调用拒绝 SITE_026）；目标 PHP 版本须为已装版本（经 env-mgmt 环境实况读契约取得已装清单；未装拒绝 SITE_025，并给「到环境管理安装该版本」引导）；目标 pool 须存在（SITE_009）；③**执行**——改写该站点全部 PHP 处理 location 的 fastcgi_pass 为目标 pool 的 socket，同时把 `fastcgi_param HTTPS` 等既有 FastCGI 参数与 `include fastcgi_params` 保持不动（只改 fastcgi_pass 一处，R-16 其余字节不动）→ 经 R-06 安全写入流程（FR-01~03）写回来源文件 → `nginx -t` 通过后 nginx 重载生效；聚合条目（⚠️A18）的切换以 server 块为单位（详情内按块操作，前端逐块调用——与 api-site-mgmt.md D-29 ③ 同口径；批量切换不做，OUT-7）；④**读时推导**——切换后 phpVersion / phpPool 从 fastcgi_pass 读出（FR-08 ⑤），不持久化；⑤**目标版本服务未运行**——允许切换但响应带提示「PHP X.Y 的服务当前未运行，站点将返回 502，请到环境管理启动」（不自动启动服务，⚠️A5 同构）；⑥**强确认**——弹层写明从哪个版本 / pool 切到哪个、将重载 nginx（平滑、不断连接）；⑦**不自动迁移数据**——切换只改转发目标，不触碰网站文件与 PHP 配置（如 php.ini 差异由站点自行负责，界面提示） | 记审计（R-03：`site_php_switched`，detail={siteId, from:{phpVersion, pool}, to:{phpVersion, pool}}） |
+| FR-36 | PHP-FPM pool 清单查看（S-83-01，v1.5 新增） | ①**呈现**——站点列表页工具栏「PHP-FPM pool」弹窗，按 PHP 版本分组列出全部 pool：名称、所属版本、是否面板创建（managed: boolean——按文件首行面板标记 `; dougong: pool php=<版本>` 读时判定，无 source 枚举字段）、运行用户与组、进程管理模式（static / dynamic / ondemand）与进程数、socket 路径、被哪些站点使用（由 nginx 配置 fastcgi_pass 反查：全量扫描站点配置，命中该 pool socket 的站点清单）；②**数据源**——每次请求实时读取各已装 PHP 版本配置目录 `/etc/php/{X.Y}/fpm/pool.d/*.conf`（解析 `[pool名]` 段与 user/group/listen/pm 等键；解析不了的键忽略不报错），零台账；目录不可读或解析失败时该版本分组带读取失败提示，不虚构清单；③**筛选**——可按 PHP 版本筛选；④**未装任何 PHP 版本**——空态引导「到环境管理安装 PHP」；⑤两角色同等可看（ADR-018） | —（查看类） |
+| FR-37 | PHP-FPM pool 创建与编辑（S-83-02，v1.5 新增） | ①**表单字段**（⚠️A25 ③）——pool 名（新建时填：小写字母 / 数字 / 下划线 / 连字符，首字符为字母或数字，≤ 32 字符，保留名 `www` 与已存在 pool 名不可用；编辑时不可改）、所属 PHP 版本（新建时选，仅已装版本；编辑时不可改）、运行用户与组（默认 www-data；须为系统已存在的用户 / 组——校验方式 D3 定：读 /etc/passwd、/etc/group 或 os/user 查询）、进程管理模式与进程数（static：max_children；dynamic：max_children / start_servers / min_spare_servers / max_spare_servers，须满足 start_servers ≤ max_spare_servers ≤ max_children、min_spare_servers ≤ start_servers；ondemand：max_children / process_idle_timeout；数值范围 D3 定）、常用 PHP 限额（upload_max_filesize / post_max_size / memory_limit，带单位的大小值；max_execution_time，秒）；②**监听固定**——本机 Unix socket，路径由面板确定：`/run/php/php{X.Y}-fpm-{pool}.sock`（listen.owner / group = 运行用户，mode 0660），不开放填写（OUT-16）；③**文件**——`/etc/php/{X.Y}/fpm/pool.d/{pool}.conf`，首行面板标记 `; dougong: pool php=<版本>`，其后按面板模板生成各键；权限 0644（pool 配置不含密码）；④**编辑范围**——仅「面板创建」的 pool（存量 pool 调用拒绝 SITE_021）；编辑只替换表单管理的键，文件内其余行（用户经环境管理配置文件编辑加入的进阶参数）原样保留；⑤**保存**——经 FR-39 安全写入流程；⑥**版本目录不存在**（所选 PHP 版本的配置目录缺失）——如实拒绝（SITE_023 data.reason=pool_dir_missing），不代为创建版本目录 | 记审计（R-03：`php_pool_created` / `php_pool_updated`，detail={pool, phpVersion}；编辑 detail 另含所改字段名，不含取值） |
+| FR-38 | PHP-FPM pool 删除（S-83-03，v1.5 新增） | ①**适用对象**——仅「面板创建」的 pool（存量拒绝 SITE_021）；②**引用守卫**——仍被站点使用（nginx 配置任一 fastcgi_pass 指向该 pool 的 socket）→ 拒绝（SITE_022，data.sites 列出站点），提示先到站点详情切换这些站点的 PHP 版本 / pool；守卫以全量扫描为准、执行时服务端重新校验；③**执行**——强确认（写明 pool 名与所属版本）→ 写前快照该文件 → 删除 pool 文件 → `php-fpm{X.Y} -t` 校验 → 失败恢复文件并报错 → 通过后重启该版本 PHP-FPM 服务（服务未运行则跳过重启）；④删除后该 pool 的 socket 随服务重启消失，站点若仍指向它将 502（已由 ② 守卫阻断） | 记审计（R-03：`php_pool_deleted`，detail={pool, phpVersion}） |
+| FR-39 | pool 配置安全写入（S-83-04，v1.5 新增，机制型） | pool 文件写入的安全流程（与 R-06 同构的「改不坏」承诺，⚠️A25 ③）：①**写前快照**——目标 pool 文件存在则完整快照到 `{面板数据目录}/pool.backup/{phpVersion}/{pool}.{unixnano}.conf`（不存在则记录「原态=不存在」标记）；快照失败则本次写入不执行；②**写入**——原子写（临时文件 + rename），权限 0644；③**校验**——执行该版本自带的配置校验 `php-fpm{X.Y} -t`（R-08 参数数组；二进制不存在视为校验失败）；④**失败自动恢复**——校验失败恢复快照（或删除新建文件）并向操作者报错（输出校验错误行），失败的修改不留在文件中；⑤**生效**——校验通过后经 systemd 通道重启该版本服务 `php{X.Y}-fpm.service`（复用 service-mgmt SysdGateway RestartUnit；**服务未运行时不因保存而启动**，配置在下次启动时生效）；重启失败：保留配置 + 报错（SITE_024，与 nginx「reload 失败不回滚」同语义——校验已通过，失败多为环境性原因），界面提示并给「到环境管理重启 PHP-FPM 服务」入口；⑥**快照保留**——每 pool 文件保留最近 20 份（与 conf.backup 同策略，常量 D3 定）；快照清理失败不影响写入。影响面提示：重启会使该 PHP 版本上的全部站点短暂中断（秒级）——界面在保存前明示（**graceful reload 归二期**，需 SysdGateway 增 ReloadUnit；原待复核，用户 2026-12-21 已确认） | —（机制；写入本身由 FR-37/38 记审计，审计 detail 含生效结果） |
+
+### 4.12 证书导出 / 安全头逐项 / TLS 与 OCSP / 多 Web 服务器适配 / 未加载配置块迁移（v1.6 新增，⚠️A26~A29）
+
+| 编号 | 需求 | 主流程与规则 | 审计 |
+|------|------|-------------|------|
+| FR-40 | 证书导出（C-10-04，v1.6 新增，⚠️A29） | **仅内置 admin**（保留权限 `site.cert_export`，自定义角色不可获授、不受 site.manage 影响——用户 2026-12-21 裁定 W-10）；`GET /sites/cert/export?certId=` 流式返回 ZIP：成员 `fullchain.pem`（acme=托管 storage_path 文件；imported=源站 origin_path 文件）、`privkey.pem`（acme=托管配对私钥；imported=从引用该证书的站点配置 ssl_certificate_key 取得）、`meta.json`（id/primaryDomain/domains/issuer/source/challenge/notBefore/notAfter/exportedAt，不含私钥/证书正文）；证书不存在 CERT_001；任一材料不可定位或不可读 CERT_011（data.reason ∈ acme_material_missing / imported_key_missing / read_failed）；全部校验与读取在写响应头之前完成（失败返回 JSON 错误体，不算半截流）；导出不改变证书状态与引用关系；数据取出记 security 审计；面板访问证书不提供此能力（OUT-25） | 记审计（`cert_exported`，category=security，detail={primaryDomain, source, format:"zip", includesKey:true}） |
+| FR-41 | 安全响应头逐项自定义（S-67-01，v1.6 修订，⚠️A27） | 见 FR-34（已修订为逐项开关 + 自定义取值；仅 nginx；HSTS 仅 HTTPS；面板形态 always；手工同名行保留；零存储读时推导） | 记审计（`site_security_headers_updated`） |
+| FR-42 | TLS 版本与加密套件配置（S-86-01，v1.6 新增，⚠️A27） | 按站点 server 块（聚合条目逐块操作，停用块可配置）；仅 nginx 后端（否则 SITE_029 capability=tls）；目标块须已启用 HTTPS（SITE_027 data.reason=no_https）；`protocols` 为 `tls12` / `tls13` 的非空子集且无重复（默认两项；映射 nginx 记号 TLSv1.2/TLSv1.3 按固定序写入 `ssl_protocols`）；`cipherPreset` ∈ `default`（不写 `ssl_ciphers`，跟随 nginx 默认）/ `modern` / `intermediate` / `custom`（`cipherString` 必填，`^[A-Za-z0-9:_\-!+.,= ]{1,512}$`，写入时加引号）；非 custom 时不得传 cipherString（AUTH_012 字段级）；至少传 protocols/cipherPreset 之一（AUTH_012）；写回以 span 定点原语更新/插入/移除对应指令（Raw 与未编辑字节不变）→ R-06 安全写入（失败自动回滚 SITE_003 + diff）→ reload（SITE_004 配置保留）；状态随 `site/detail.tls` 读时返回（仅 nginx 且已启用 HTTPS 时为 TlsState 对象，非 nginx 或非 HTTPS 恒为 null） | 记审计（`site_tls_updated`，detail={siteId, protocols?, cipherPreset?, changed}） |
+| FR-43 | OCSP 装订管理（S-86-02，v1.6 新增，⚠️A27） | 按站点 server 块；仅 nginx（SITE_029 capability=ocsp）；开启前置：块已启用 HTTPS（SITE_027）、存在 `ssl_certificate` 且文件可读并解析出 ≥2 张证书（含叶证书与签发者链；否则 SITE_028 reason ∈ no_certificate / cert_unreadable / chain_incomplete）、server 块已有 `resolver` 或系统 `/etc/resolv.conf` 可读出至少一个合法 nameserver（否则 SITE_028 reason=no_resolver）；开启执行：确保写入 `ssl_stapling on`、`ssl_stapling_verify on`、`ssl_trusted_certificate <ssl_certificate 值>`，块内无 `resolver` 时补写 `resolver <系统 DNS 列表> valid=300s;`；关闭：仅移除 `ssl_stapling` 与 `ssl_stapling_verify` 两行（保留 `ssl_trusted_certificate` 与 `resolver`）；经 R-06 写回 + reload；状态随 `site/detail.tls.ocspStapling` 读时返回（enabled/verify/trustedCertificate/resolverConfigured；`site/detail.tls` 仅 nginx 且已启用 HTTPS 时为对象，非 nginx 或非 HTTPS 恒为 null） | 记审计（`site_ocsp_updated`，detail={siteId, enabled, changed}） |
+| FR-44 | Web 服务器后端探测与能力识别（S-85-01，v1.6 新增，⚠️A26） | 随站点列表读取实时探测 nginx / apache / caddy：可执行文件是否可用（含版本，可选）与配置根目录是否可用，产出可用性（available / reason）与能力矩阵（create / static / reverse_proxy / php_fpm / enable_disable / proxy_update / cert_deploy / delete / source_edit / basic_edit / log_tail / security_headers / tls / ocsp / migrate / reload）；`site/list` 顶层 `webServers[]` 返回（两角色可看）；新建站点弹窗仅列可用后端并默认 nginx；不依赖 nginx 二进制（nginx 不可用时 nginx 项 available=false，其他后端照常探测） | —（查看类） |
+| FR-45 | 多后端站点操作分派与能力守卫（S-85-02，v1.6 新增，⚠️A26） | 站点条目带 `webServer`（nginx/apache/caddy；读取自适配器扫描/创建结果，不可修改）；`site/create` 增可选 `webServer` 默认 nginx；请求后端不可用 → SITE_030（data.backend, reason）；模板/能力不被该后端支持（如 Apache/Caddy 选 php_fpm 或调用源码编辑/安全头/TLS/OCSP/迁移/日志尾部/基本信息编辑等）→ SITE_029（data.backend, capability）；Apache/Caddy 首批能力：列表（仅面板创建站点）、静态/反向代理创建、启停、反向代理参数、证书部署/解除、删除面板创建站点、校验与重启（经既有 SysdGateway.RestartUnit 重启 apache2 / httpd / caddy 服务，连接会短暂中断；graceful reload 列二期——SysdGateway 无 ReloadUnit）；nginx 后端既有全部行为零变化；存量 nginx 站点不迁移、不提供后端切换（OUT-22）；建站防重（SITE_005）跨全部在管后端统一判定（data +webServer）；Apache/Caddy 面板站点配置带面板标记、写入适配器约定布局；主配置未包含面板片段目录时该后端不可用并说明原因；不修改任何 Web 服务器主配置 | 记审计（site_created detail +webServer；cert_deployed/cert_undeployed/site_deleted 等沿用） |
+| FR-46 | 未加载配置块迁移（S-68-02，v1.6 新增，⚠️A28） | 仅 nginx 站点（否则 SITE_031 reason=unsupported_backend）；前置：配置加载结论 status=ok（否则 SITE_031 reason=coverage_not_ok）；站点当前 loaded=false（否则 reason=already_loaded）；源文件为单站点独占文件（不含其他站点，否则 reason=file_shared + data.otherSites[]）；非面板自有配置块（否则 reason=panel_owned）；目标目录由写入目录择定规则给出且与源目录不同且文件名被 include 模式接受（无可用目录 reason=no_writable_dir；目标同名存在 reason=target_exists；无法接受目标文件名时改用面板命名 `dougong-{主域名规范化}.conf`）；执行：写前快照（失败 SITE_013）→ 移动文件（跨设备回退复制+删除）→ `nginx -t`（失败把文件移回原位并报 SITE_003 errors/diff；移回失败 SITE_032 reason=rollback_failed）→ 重映射所有证书 `deploy_prev_refs` 中本站点各块的键（`旧文件#i` → `新文件#i`；失败记 warnings `cert_ref_remap_failed` 不阻断）→ reload（失败按 SITE_004 语义保留新位置，data 带 fromFile/toFile/newSiteId，提示手动重载）→ 审计；响应返回 oldSiteId / newSiteId / fromFile / toFile / targetDir / backupFile / reloaded / warnings；成功即 `loaded=true`；面板不改主配置；面板自有配置块不参与（OUT-24） | 记审计（`site_config_migrated`，detail={oldSiteId,newSiteId,fromFile,toFile,reloaded}） |
 
 ## 第五部分：业务规则汇总
 
@@ -185,7 +233,7 @@
 | ADR-024 | 证书生命周期状态机：pending → valid → expiring_soon（到期前 30 天）→ expired / renew_failed（重试成功回 valid） | D0 Q4 拍板（A2 关闭）/ knowledge design-decisions |
 | R-09 除外 | ACME 申请/续期是面板唯一的外部网络请求（零遥测承诺的显式例外，用户主动触发或既有证书续期调度） | idea.md §3 / kb R-09 |
 | ⚠️A13 | 「站点 → 来源文件」映射消重、写回原文件（conf.d 与 sites-enabled 并存口径） | D1 BA 1.1 / AA 附录B |
-| ⚠️A14 | PHP-FPM pool 发现列出供选择，FastCGI 参数模板内置（不新装 PHP） | D1 BA 1.1 / AA 附录B |
+| ⚠️A14 | PHP-FPM pool 发现列出供选择，FastCGI 参数模板内置（不新装 PHP）。**v1.5 修订（⚠️A25）**：pool 清单扩展为「按 PHP 版本分组 + 来源 + 被引用站点」的完整清单（FR-36），面板创建的 pool 可经面板创建 / 编辑 / 删除；PHP 版本安装仍不归本域 | D1 BA 1.1 / AA 附录B；v1.5 D1 BA v1.5 修订 |
 | ⚠️A15 | 日志路径 = access_log/error_log 指令解析 + nginx 默认路径回退 | D1 BA 1.1 / AA 附录B |
 | ⚠️A16 | ACME 证书面板托管（签发→托管→部署引用→续期原路径替换）；存量证书保留源站原路径；路径常量已定稿（v1.4 回填：面板数据目录下 certs/{域名}-fullchain.pem / -key.pem） | D1 BA 1.1 / AA 附录B（D0「D1 定」承接） |
 | ⚠️A17 | Monaco 源码编辑对象限定站点配置文件，不开放全局主配置编辑 | D1 BA 1.1 / AA 附录B |
@@ -193,15 +241,20 @@
 | ⚠️A22 | 站点来源：配置文件首部面板标记 ⇒ 面板创建；面板建站命名规则且非面板自有配置块 ⇒ 面板创建〔旧版建站〕；其余 ⇒ 存量导入；不建站点台账 | D1 BA v1.4 1.1 / AA 附录B（D0 B1） |
 | ⚠️A23 | 站点删除（面板创建）与移出管理（存量导入）口径；面板自有配置块不属于站点（不进列表、不参与证书识别） | D1 BA v1.4 1.1 / AA 附录B（D0 B1 / A2） |
 | ⚠️A24 | 安全响应头：按站点开关固定预设四项，默认关，仅已启用 HTTPS 的站点可开启；已有同名头不覆盖、非面板写入的头关闭时保留 | D1 BA v1.4 1.1 / AA 附录B（D0 C8） |
+| ⚠️A26 | 多 Web 服务器适配与后端能力矩阵：抽象 Web 服务器适配层；站点带所属后端（nginx/apache/caddy，不可改）；nginx 行为零变化、存量 nginx 不迁移；Apache/Caddy 首批仅管理面板创建站点（静态/反代创建、启停、反代参数、证书部署/解除、删除、校验重启〔经既有 SysdGateway.RestartUnit，连接短暂中断〕），不解析存量配置、不支持 PHP-FPM 模板/源码编辑/基本信息编辑/日志尾部/安全头·TLS·OCSP 自定义/配置迁移；不支持能力 SITE_029、后端不可用 SITE_030；不改主配置 | D1 BA v1.6 ⚠️A26 / AA v1.6 S-85（v0.8.1 B3，ADR-041 设计默认——用户 2026-12-21 已确认） |
+| ⚠️A27 | 安全响应头逐项自定义 + TLS 传输安全：四项安全响应头逐项开关与自定义取值（仅 HSTS 要求 HTTPS；面板形态 always；手工同名行不覆盖）；TLSv1.2/TLSv1.3 子集至少一项、加密套件 default/modern/intermediate/custom；OCSP 装订要求 HTTPS + 证书链完整 ≥2 证书 + resolver（缺则取 `/etc/resolv.conf`）；关闭仅移除 stapling 两行；仅 nginx；状态读时推导零存储；经 R-06 + reload | D1 BA v1.6 ⚠️A27 / AA v1.6 S-67-01（修订）/ S-86（v0.8.1 B3，ADR-041 设计默认——用户 2026-12-21 已确认） |
+| ⚠️A28 | 未加载配置块迁移：仅 nginx 单站点独占文件、加载结论 ok、目标目录为被加载且可写且与源目录不同；快照 → 移动 → `nginx -t`（失败移回）→ 重映射 deploy_prev_refs 键 → reload（失败保留新位置）；面板不改主配置；面板自有配置块不参与 | D1 BA v1.6 ⚠️A28 / AA v1.6 S-68-02（v0.8.1 B3，ADR-041 设计默认——用户 2026-12-21 已确认） |
+| ⚠️A29 | 证书导出：仅内置 admin（保留权限 site.cert_export，自定义角色不可获授——用户 2026-12-21 裁定 W-10）；ZIP 含 fullchain.pem / privkey.pem / meta.json；acme 托管文件对 / imported 源站证书 + 引用站点配置私钥路径；材料不可用 CERT_011；security 审计 cert_exported；不改证书状态；不含面板访问证书 | D1 BA v1.6 ⚠️A29 / AA v1.6 C-10-04（v0.8.1 B3，ADR-041 设计默认——用户 2026-12-21 已确认） |
+| ⚠️A25 | PHP-FPM pool 管理与站点选择 PHP 版本口径（v1.5 新增，v0.8.1 B2；**设计默认**，ADR-038——**用户 2026-12-21 已确认**，原条目文字保留）：①归属——PHP 版本并存安装归 env-mgmt（prd-env-mgmt.md ⚠️A24），pool 增删改与站点选版本归本域；②pool 即配置文件——`/etc/php/{X.Y}/fpm/pool.d/{pool}.conf`，零台账、读时呈现；面板创建的 pool 文件首行带标记 `; dougong: pool php=<版本>`；③创建 / 编辑表单——pool 名、所属版本（已装）、运行用户与组、进程管理模式与进程数、常用 PHP 限额；监听固定本机 Unix socket（`/run/php/php{X.Y}-fpm-{pool}.sock`）；保存走安全流程（快照 → 写入 → `php-fpm{X.Y} -t` → 失败恢复 → 重启该版本服务；服务未运行不启动）；④存量 pool（含 www）只读、不可编辑删除；⑤删除——仅面板创建的 pool；被站点引用时拒绝并列出站点；⑥站点选版本——新建先选版本再选 pool（可就地新建 pool）；已有站点在详情切换（改写 fastcgi_pass，经 R-06 与 nginx 重载）；当前版本与 pool 从 fastcgi_pass 读时推导；⑦边界——不做 TCP 监听 pool、pool 级监控、PHP 版本安装、版本自动选择 / 批量切换、存量 pool 导入、pool 配置全文编辑 | v1.5 新增（d0-clarification-v081-2026-12-20.md §1.1 第 4 项 / §3；D1 BA v1.5 ⚠️A25 同口径） |
 | D2 判定 | 零站点台账：site 为配置文件实时投影不落库（配置文件是唯一事实源，面板外修改自动反映，与 file-manager「不导入不镜像」同哲学）；唯一持久化对象=certificate（续期任务状态无法从配置文件推导） | 本 PRD 第六部分辨析 / D1 AA 1.1 聚合根候选口径 |
 | D2 判定 | upstream 为 site 内嵌值对象，不独立对象（D0 留 D1/D2 定事项关闭） | D0 §5 / D1 AA 附录B |
 | 本域推导 | round-trip 保真是写回能力的共同前提：解析→生成→再解析语义等价（样本集 ≥ 20）不达标则 R-07/R-16 承诺不成立 | idea.md §5.4/§6 M3 |
 | 本域推导 | 越界拒绝不记审计：R-03 语义为「变更」留痕，被拒绝的操作未发生变更（与 service-mgmt/file-manager 同口径） | 第五部分 R-03 字面口径 |
 | 本域推导 | nginx 未检出呈空态引导非报错：无 nginx 即无可接管对象（R-15 发现哲学的自然延伸） | 本部分 R-15 推导 |
-| R-03 | 全部变更类操作写审计：谁、何时、对哪个站点/证书、执行了什么、结果；自动续期结果一并留痕；经 account-auth 审计契约（OHS，同事务） | idea.md §4.1 M1 / kb |
+| R-03 | 全部变更类操作写审计：谁、何时、对哪个站点/证书、执行了什么、结果；自动续期结果一并留痕；**v1.5：pool 创建 / 编辑 / 删除与站点切换 PHP 版本同样留痕（php_pool_created / php_pool_updated / php_pool_deleted / site_php_switched，detail 不含配置取值）**；经 account-auth 审计契约（OHS，同事务） | idea.md §4.1 M1 / kb |
 | R-02 | 本模块全部接口位于 HttpOnly Cookie 会话之后；遵奉同源 + CSRF 全站协议 | idea.md §5.4 / kb |
 | ADR-018 | 只读边界：站点列表/详情/证书清单/日志尾部两角色同等；一切变更 admin 专属——readonly 界面无入口 + 越界请求被全局边界管控拒绝并提示原因 | D0 / kb |
-| R-14 | 服务端校验全部输入：域名/端口/路径/上游地址/编辑内容/证书申请参数均不信任前端 | idea.md §7 / kb |
+| R-14 | 服务端校验全部输入：域名/端口/路径/上游地址/编辑内容/证书申请参数均不信任前端；**v1.5：pool 名形态与保留名、PHP 版本 ∈ 已装版本、运行用户 / 组存在性、进程管理参数组合约束、限额取值格式，均在进入配置文件前校验（R-08：pool 名与用户名只允许白名单字符，杜绝配置注入）** | idea.md §7 / kb |
 
 ## 第六部分：状态流转（T2）
 
@@ -250,12 +303,20 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | 移出管理登记（在管/已移出，v1.4） | 面板对存量站点的管理关系标记：登记表有无记录而已，无时间轴流转约束与业务守卫状态；重新纳入即恢复 | 管理关系标记，非状态机 |
 | 安全响应头开关（开/关，v1.4） | 配置侧投影：server 块内是否存在对应 `add_header` 指令的读时推导（与 site enabled 同构），无面板侧存储 | 配置侧投影，非独立状态机 |
 | 配置加载结论（ok/部分/未知，v1.4） | 每次读取时由主配置 include 关系即时计算的检测结论，整值刷新无流转语义（与 instance_conn_state 探测态同构） | 检测态，非状态机 |
+| PHP-FPM pool 清单与来源（面板创建 / 存量，v1.5） | pool 即配置文件：清单、进程管理参数与来源均为 `/etc/php/{X.Y}/fpm/pool.d/*.conf` 文件内容的读时投影，面板不建 pool 台账、无生命周期状态存储；面板外改动（环境管理配置文件编辑 / 手工）即时反映 | 配置文件投影，非状态机（与 site 零台账同构） |
+| 站点当前 PHP 版本 / pool（v1.5） | 由站点配置 fastcgi_pass 读时推导的展示值（非约定形态时为 null +「自定义」标记），随配置变化实时变化，不持久化 | 配置侧读时推导，非状态机 |
+| pool 配置安全流程（快照→写入→`php-fpm -t`→失败恢复→重启服务，v1.5） | 同步机制链路（与安全写入四步同构），各步无独立持久化生命周期状态 | 机制链路，非子流程非状态机 |
+| pool 备份目录 pool.backup/（v1.5） | FR-39 机制产物（恢复点），与 conf.backup 同口径不建模为领域对象 | 存储载体，非状态机 |
+| 站点所属 Web 服务器后端（webServer，v1.6） | 站点投影属性（由适配器扫描/创建得出，创建/导入即确定不可改） | 来源属性，非状态机 |
+| Web 服务器后端可用性/能力（v1.6） | 每次列表读取实时探测的检测结论（整值刷新） | 检测态，非状态机（同 instance_conn_state） |
+| 安全响应头逐项状态 / TLS 与 OCSP 状态（v1.6） | 配置侧读时投影（server 块内 add_header / ssl_protocols / ssl_ciphers / ssl_stapling 等指令推导），零存储 | 配置侧投影，非状态机（与 site enabled 同构） |
+| 未加载配置块迁移、证书导出（v1.6） | 单次编排动作/数据取出（迁移移动文件并改站点标识；导出只读打包），无流转状态 | 动作语义，非状态机 |
 
 无审批类状态流转（T3 N/A 的依据）：本域操作为管理员即时执行，无提交/授权环节；证书申请的 pending 是外部 CA 的异步签发过程（非审批）；唯一授权边界=角色判定（ADR-018），属访问控制非审批流。
 
 ## 第七部分：查询与导出需求（T4/T5）
 
-**查询（T4）**：本域查询形态为五类（v1.4 增「已移出站点清单」）：
+**查询（T4）**：本域查询形态为八类（v1.4 增「已移出站点清单」；v1.5 增「PHP-FPM pool 清单查询」「已装 PHP 版本清单查询」；**v1.6：站点列表响应增 Web 服务器后端清单与站点所属后端（`webServers[]` / item.webServer），详情增安全头逐项状态与 TLS/OCSP 状态（随详情返回，无独立查询参数）**）：
 
 | 查询形态 | 筛选/排序维度 | 说明 |
 |---------|-------------|------|
@@ -264,8 +325,10 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | 证书清单查询 | 来源（acme/imported）与状态（cert_status）筛选；到期时间升序（已定稿 api 4.1.4） | certificate 持久化清单；renew_failed 排障入口；两角色同等 |
 | 站点日志尾部查询 | 站点标识 + 日志类型（site_log_type：access/error）+ 行数（默认 100 上限 1000，已定稿 api D-07） | 尾部读取非全文检索；两角色同等 |
 | 已移出站点清单（v1.4） | 无筛选（随站点列表响应返回，量级=被移出的存量站点数） | 管理关系登记的只读清单；两角色同等 |
+| PHP-FPM pool 清单查询（v1.5） | phpVersion?（按版本筛选，缺省全部已装版本） | pool.d 配置文件实时投影（名称 / 版本 / 来源 / 运行用户 / 进程管理 / socket / 被引用站点）；两角色同等 |
+| 已装 PHP 版本清单查询（v1.5，跨模块读契约） | 无参数 | 经 env-mgmt 环境实况读契约取得已装版本与默认版本（建站 / 切换版本 / 新建 pool 的候选）；两角色同等；读取失败时候选为空并提示 |
 
-**导出（T5）**：无集合导出需求——站点列表/证书清单为实时/低量数据；配置文件编辑是写回非导出；证书文件为部署产物不提供下载（OUT-8）。无导出能力（审计导出归 account-auth）。
+**导出（T5）**：**v1.6：证书导出入（单张纳管证书 ZIP 导出，仅内置 admin——保留权限 site.cert_export，自定义角色不可获授，见 FR-40）**；无集合导出需求——站点列表/证书清单为实时/低量数据；配置文件编辑是写回非导出；面板访问证书不提供导出（OUT-25）；审计导出归 account-auth。
 
 **被引用关系（T1a）**：
 
@@ -278,10 +341,12 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | 消费方视角 | file-manager（文件管理） | 本模块消费其回收站入站能力 TrashIntake（进程内 OHS，api-file-manager.md v1.2 §4.3）——删除站点时把网站根目录移入回收站；**v1.4 用户裁决新增** |
 | 消费方视角 | account-auth | 本模块消费其审计写入（R-03）、会话鉴权与只读边界（R-02/ADR-018）契约，见第九部分跨域集成 |
 | 消费方视角 | 外部 ACME CA / DNS 服务商 API | 本模块经 ACL 发起证书申请/续期（R-09 唯一外呼例外），见第九部分 |
+| **被依赖（进程内读契约，v1.5 新增）** | **env-mgmt（PHP 版本卸载守卫）** | 本模块提供「PHP 版本是否在用」读契约（PhpVersionUsage：给定 PHP 版本 → 是否在用 + 在用站点清单；事实源 = nginx 配置 fastcgi_pass 实况全量扫描，含面板自有配置块）；env-mgmt 在卸载 PHP 版本发起时与任务执行前各读取一次，在用则硬阻断；单向进程内、main 装配注入；契约登记见 api-site-mgmt.md §5.1 |
+| 消费方视角（v1.5） | env-mgmt 环境实况读契约（PHP 版本清单扩展） | 本模块消费其已装 PHP 版本清单与默认版本（建站 / 切换版本 / 新建 pool 的候选下拉）；版本未装时如实拒绝并软引导「到环境管理安装 PHP」；契约登记见 api-env-mgmt.md |
 
 ## 第八部分：非功能性要求与异常场景
 
-**N1 非功能性（已锁定项）**：round-trip 样本集 ≥ 20 个真实复杂配置（含 if/try_files/正则 location/变量/map）全部通过为验收硬项；单机存量站点数十量级、配置文件单文件 KB 级；证书清单量级小（低频签发积累）；零站点台账（唯一持久化=certificate；v1.4 增一张无状态机的移出管理登记表 site_exclusion，迁移 023）。原「未锁定项」十项（站点稳定标识键形态 / 扫描触发时机与列表刷新 / certificate 表结构与 imported 元数据刷新 / ACME 账户密钥存储与 CA 环境 / 同域名重复申请防重 / 源码编辑冲突保护 / 日志尾部读取规格 / reload 失败处置 / 证书删除解除引用交互 / conf.backup 快照保留策略）**已全部在 api-site-mgmt.md D-01~D-11 定稿并落码**（v1.4 按代码实况回填，逐项见第九部分状态列）。v1.4 新增非功能口径：配置加载识别随每次站点列表读取实时计算（纯文件解析，读取量=主配置 + 其 include 链上的文件，深度上限 16 层、文件数上限 512、单文件上限 1MiB，超限按「部分」结论处理），不缓存、不写盘、不调用 nginx 二进制；站点删除同步执行（配置删除 + 校验 + reload 通常秒级；勾选把根目录移入回收站时需遍历目录计算大小，耗时与目录条目数相关，前端 loading、在途禁止重复提交）；移出管理/重新纳入为单行登记表读写，不触达 nginx。
+**N1 非功能性（已锁定项）**：round-trip 样本集 ≥ 20 个真实复杂配置（含 if/try_files/正则 location/变量/map）全部通过为验收硬项；单机存量站点数十量级、配置文件单文件 KB 级；证书清单量级小（低频签发积累）；零站点台账（唯一持久化=certificate；v1.4 增一张无状态机的移出管理登记表 site_exclusion，迁移 023）。原「未锁定项」十项（站点稳定标识键形态 / 扫描触发时机与列表刷新 / certificate 表结构与 imported 元数据刷新 / ACME 账户密钥存储与 CA 环境 / 同域名重复申请防重 / 源码编辑冲突保护 / 日志尾部读取规格 / reload 失败处置 / 证书删除解除引用交互 / conf.backup 快照保留策略）**已全部在 api-site-mgmt.md D-01~D-11 定稿并落码**（v1.4 按代码实况回填，逐项见第九部分状态列）。v1.4 新增非功能口径：配置加载识别随每次站点列表读取实时计算（纯文件解析，读取量=主配置 + 其 include 链上的文件，深度上限 16 层、文件数上限 512、单文件上限 1MiB，超限按「部分」结论处理），不缓存、不写盘、不调用 nginx 二进制；站点删除同步执行（配置删除 + 校验 + reload 通常秒级；勾选把根目录移入回收站时需遍历目录计算大小，耗时与目录条目数相关，前端 loading、在途禁止重复提交）；移出管理/重新纳入为单行登记表读写，不触达 nginx。**v1.5 新增非功能口径**：pool 清单随每次请求实时读取各已装 PHP 版本的 pool.d 目录（单机已装版本通常 1~3 个、pool 数个，文件 KB 级），不缓存、不落库；「被哪些站点使用」由 nginx 配置全量扫描的 fastcgi_pass 反查得出（与站点列表同一轮扫描结果复用，不额外扫描）；pool 写入为同步执行（快照 + 原子写 + `php-fpm{X.Y} -t` 通常百毫秒级 + 服务重启秒级），在途禁止重复提交；pool 备份目录 `{面板数据目录}/pool.backup/{phpVersion}/` 每 pool 文件保留最近 20 份（与 conf.backup 同策略）。**v1.6 新增非功能口径**：证书导出在写流前完整读取证书与私钥（单文件上限 1 MiB，全部读入内存后一次写出 ZIP）；Web 服务器后端探测随站点列表每请求实时执行（可执行文件探测 + 目录可写/包含检查，不启动服务、不调用配置校验命令）；TLS/OCSP/安全头写回为同步执行（span 编辑 + 写前快照 + `nginx -t` + reload，通常秒级）；未加载迁移为同步执行（移动同文件系统原子；跨设备复制+删除；含一次 `nginx -t` 与 reload）；安全响应头/TLS/OCSP 状态读时从已解析指令树推导，无额外 IO。
 
 **N2 异常场景**：
 
@@ -326,10 +391,38 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | 关闭安全响应头时存在手工编写的同名头（v1.4） | 只移除取值等于面板预设的项，手工编写的保留并在结果中告知保留项；界面呈现「已保留 N 条非面板添加的响应头」 |
 | location 内自行声明 add_header（v1.4） | server 级安全响应头对该 location 的响应不生效（nginx 继承规则）；界面在区块内固定提示，不代为改写 location |
 | 移出管理后对该站点再次建站（v1.4） | 建站防重仍以全量扫描为准：同域名同端口被拒绝（SITE_005，响应 data.unmanaged=true、data.existingSiteId 为空——api v3.1）；界面提示「这个站点之前被移出管理」并提供「查看已移出的站点」入口，可先重新纳入；不做自动重新纳入 |
+| pool 名不合法或为保留名 / 已存在（v1.5） | 字段级校验失败（AUTH_012 field=pool：形态不符、保留名 www、与同版本已有 pool 重名——含存量 pool 名）；不进入配置文件；界面实时提示 |
+| 对存量 pool 发起编辑 / 删除（v1.5） | 拒绝（SITE_021）并说明「该 pool 不是面板创建的，请经环境管理的配置文件编辑或服务器手动处理」；界面本就不渲染编辑 / 删除入口（只读行） |
+| 删除仍被站点使用的 pool（v1.5） | 拒绝（SITE_022，data.sites 列出在用站点），引导先到站点详情切换这些站点的 PHP 版本 / pool；守卫以全量扫描为准、提交时服务端重新校验；不提供「强制删除」 |
+| pool 配置校验失败（`php-fpm{X.Y} -t` 报错，v1.5） | FR-39 自动恢复写前快照（或删除新建文件），配置回到写入前原样；返回校验错误行（SITE_023 data.output），服务不受影响 |
+| pool 保存后重启 PHP-FPM 服务失败（v1.5） | 配置已写入且校验通过，不回滚；返回失败原因（SITE_024），界面提示「配置已保存，但 PHP-FPM 服务未能重启」并给「到环境管理重启 PHP-FPM 服务」入口；服务未运行时跳过重启并如实说明「将在服务下次启动时生效」 |
+| 切换到的 PHP 版本未安装（v1.5） | 拒绝（SITE_025）并引导「到环境管理安装 PHP 版本」；版本下拉只列已装版本，正常操作不会触发（版本在表单打开后被卸载时出现） |
+| 对非 PHP-FPM 站点切换 PHP 版本（v1.5） | 拒绝（SITE_026）；界面在静态 / 反向代理站点不显示「PHP 版本」区块 |
+| 切换版本时目标 PHP 版本的服务未运行（v1.5） | 允许切换并重载 nginx，响应带提示「PHP X.Y 的服务当前未运行，站点将返回 502」并给环境管理引导；不自动启动服务（⚠️A5 同构），由管理员决定 |
+| 站点 fastcgi_pass 不是面板约定形态（TCP 端口或自定义 socket 路径，v1.5） | 读时推导为 null 并标「自定义」；切换版本时确认弹层明示「将把 fastcgi_pass 改写为目标 pool 的 socket（原值：…）」，不静默覆盖；取消则不动 |
+| pool 配置目录不可读 / 文件解析失败（v1.5） | 该版本分组带读取失败提示（原因），不虚构清单、不影响其他版本分组；写操作按 SITE_023 reason 如实拒绝 |
+| 聚合条目组内各 server 块的 PHP 版本不一致（v1.5） | 列表条目以首个 PHP 处理 location 为准并带 inconsistent 标记；详情按 server 块分别显示；切换以 server 块为单位（详情内按块操作，逐块调用；批量切换不做，OUT-7），不虚构统一态 |
+| 没有任何已安装的 PHP 版本时打开 pool 弹窗 / 新建 PHP-FPM 站点（v1.5） | 空态如实引导「到环境管理安装 PHP」，不虚构候选；建站表单不可提交（版本必选） |
+| 运行用户 / 组不存在于系统（v1.5） | 字段级校验失败（AUTH_012 field=user / group），说明须为系统已有的用户与组；不代为创建系统用户 |
+| 建站时就地新建 pool 失败（v1.5） | 建站表单保持打开、已填内容不丢；pool 创建失败原因就地呈现（校验错误 / 重启失败）；建站不自动提交，由管理员处理后再提交 |
+| 证书导出的证书/私钥材料不可定位或不可读（v1.6） | 返回 CERT_011（data.reason ∈ acme_material_missing / imported_key_missing / read_failed），不输出半套材料、不写响应流；面板访问证书无导出入口 |
+| 安全响应头取值非法 / 传非支持头名 / 重复头名（v1.6） | AUTH_012 字段级拒绝（data.fields 指明项与原因）；不写回不入库（零存储） |
+| 安全响应头：手工编写的同名响应头存在（v1.6） | 若为面板形态（`add_header <名> "<值>" always`）则按用户设置改值/移除；若非面板形态手工行则不覆盖、计入 kept 并在结果中告知；关闭时手工行保留 |
+| 未启用 HTTPS 的站点开启 HSTS 或配置 TLS/OCSP（v1.6） | 拒绝并说明：HSTS 拒绝 SITE_015（data.reason=no_https）；TLS 配置与 OCSP 装订拒绝 SITE_027（data.reason=no_https）；其余三项安全响应头对 HTTP 站点允许 |
+| TLS 参数非法（协议为空/含旧协议、自定义套件字符或长度不合、非 custom 传 cipherString、未传任何字段）（v1.6） | AUTH_012 字段级拒绝；不写回；停用块可配置但写入同样经 `nginx -t` 与 reload |
+| TLS/OCSP 写回后 `nginx -t` 失败 / reload 失败（v1.6） | 遵循既有安全写入语义：`nginx -t` 失败自动恢复写前快照并报 SITE_003 + diff；reload 失败保留配置并报 SITE_004 + 输出（不自动回滚） |
+| OCSP 装订开启前置不满足（v1.6） | 拒绝 SITE_028，data.reason ∈ no_certificate（无 ssl_certificate）/ cert_unreadable（证书文件不可读或不可解析）/ chain_incomplete（证书链不足 2 张）/ no_resolver（无 server 级 resolver 且系统 DNS 配置读不到 nameserver）；配置与证书未被改动 |
+| 非 nginx 后端调用安全头/TLS/OCSP/源码编辑/迁移等不支持能力（v1.6） | SITE_029（data.backend / capability），明确说明当前 Web 服务器不支持该能力；界面按后端能力隐藏入口并说明原因 |
+| 请求创建站点所选后端不可用 / 模板不被支持（v1.6） | 后端不可用 SITE_030（data.backend / reason）；模板不被支持（Apache/Caddy 选 PHP-FPM）SITE_029（capability=php_fpm）；不落盘、不触发服务重载或重启 |
+| Apache/Caddy 面板片段目录未被其主配置包含（v1.6） | 适配器探测判定该后端不可用于建站（available=false 或能力 create=false，原因说明需在主配置包含面板片段目录）；不改写其主配置 |
+| 未加载配置块迁移前置不满足（v1.6） | SITE_031 并按 data.reason 呈现：unsupported_backend / coverage_not_ok / already_loaded / file_shared（data.otherSites[]）/ panel_owned / no_writable_dir / same_dir / target_exists；零变更、文件留在原位 |
+| 未加载配置块迁移校验失败 / reload 失败 / 回滚失败（v1.6） | `nginx -t` 失败：文件移回原位并报 SITE_003（errors/diff），原位置配置不变；移回失败：SITE_032（reason=rollback_failed），如实报告当前文件位置；reload 失败：配置已通过校验保留在目标位置，报 SITE_004 语义并给出手动重载入口；部署前引用重映射失败仅记 warnings（cert_ref_remap_failed），不阻断迁移 |
+| 迁移后站点标识变化影响证书解除部署（v1.6） | 迁移时把全部证书 `deploy_prev_refs` 中属于本站点各块的键由 `旧文件#i` 重映射为 `新文件#i`；响应返回新旧站点标识；列表/详情刷新后以新 siteId 寻址 |
+| 聚合条目多块分别配置 TLS/OCSP（v1.6） | 按 siteId 作用单个 server 块（80/443 块各自独立，与安全响应头同口径，前端逐块调用；批量配置不做） |
 
-**N3 业务规则细节**：见第五部分规则汇总全集；补充幂等语义——启停为幂等开关（重复执行终态一致）；reload 幂等（重复重载无副作用）；续期重试幂等（ADR-024 重试语义，成功即 valid）；证书部署幂等（重复部署同一证书引用不变）；删除入站对已不存在的证书报错如实（不做静默成功）；v1.4：站点删除对已不存在的站点报「站点不存在」如实（不做静默成功）；移出管理重复提交幂等成功；重新纳入对已不存在的登记幂等成功；安全响应头开启/关闭均为幂等（重复调用终态一致，零写回不记审计）。
+**N3 业务规则细节**：见第五部分规则汇总全集；补充幂等语义——启停为幂等开关（重复执行终态一致）；reload 幂等（重复重载无副作用）；续期重试幂等（ADR-024 重试语义，成功即 valid）；证书部署幂等（重复部署同一证书引用不变）；删除入站对已不存在的证书报错如实（不做静默成功）；v1.4：站点删除对已不存在的站点报「站点不存在」如实（不做静默成功）；移出管理重复提交幂等成功；重新纳入对已不存在的登记幂等成功；安全响应头开启/关闭均为幂等（重复调用终态一致，零写回不记审计）。**v1.5**：pool 编辑重复提交同一内容 = 重写同一文件 + 再次重启服务（终态一致；重启会再次短暂中断——界面在内容未变时禁用保存）；pool 删除对已不存在的面板 pool 报「pool 不存在」如实（不做静默成功）；切换 PHP 版本到当前已在使用的版本 / pool = 零写回的幂等成功（不重载 nginx、不记审计）。**v1.6**：安全响应头逐项保存为全量期望集（重复提交同一组状态零写回不重载不记审计；开启已开启项/关闭已关闭项幂等）；TLS 保存重复提交同值 = 重写无变化的指令不触发管线（幂等不记审计）；OCSP 开启（已开）/关闭（已关）幂等；证书导出为只读幂等（每次下载均记 security 审计，如实）；未加载迁移对已迁移站点第二次报 SITE_031 reason=already_loaded（如实，不做幂等静默成功）；多后端建站重复提交同域名同端口按 SITE_005 如实拒绝（跨后端统一判定）。
 
-**N4 历史需求**：面板侧无配置变更历史台账（零站点台账推导）；操作追溯由 account-auth 审计日志查询覆盖（audit_action=change，对象=站点/证书；v1.4 增 site_deleted / site_unmanaged / site_managed / site_security_headers_updated）；**conf.backup/时间戳/ 快照目录即配置变更的原样历史载体**（保留策略 v1.4 定稿：每来源文件最近 20 份，api D-04，pipeline.go 已实现；站点删除前的配置快照同样留存，可据此恢复）；证书续期历史由审计留痕（成功/失败各记一条），不做独立续期历史表。
+**N4 历史需求**：面板侧无配置变更历史台账（零站点台账推导）；操作追溯由 account-auth 审计日志查询覆盖（audit_action=change，对象=站点/证书；v1.4 增 site_deleted / site_unmanaged / site_managed / site_security_headers_updated；v1.5 增 php_pool_created / php_pool_updated / php_pool_deleted / site_php_switched；**v1.6 增 site_tls_updated / site_ocsp_updated / site_config_migrated，及 security 类 cert_exported**）；**conf.backup/时间戳/ 快照目录即配置变更的原样历史载体**（保留策略 v1.4 定稿：每来源文件最近 20 份，api D-04，pipeline.go 已实现；站点删除前的配置快照同样留存，可据此恢复；**v1.6：未加载迁移写前快照同样留存**）；**v1.5：pool.backup/ 为 pool 文件变更的原样历史载体（同 20 份策略）**；证书续期历史由审计留痕（成功/失败各记一条），不做独立续期历史表。
 
 ## 第九部分：假设与待对齐项
 
@@ -343,7 +436,9 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | OHS（消费） | 审计写入接口（account-auth S-04） | 全部变更类操作 + 自动续期结果写审计（R-03，经 account-auth OHS，同事务）；结果复用 audit_result 枚举 |
 | **OHS（消费，v1.4 用户裁决新增）** | **file-manager 回收站入站能力 TrashIntake** | 删除站点时可选把网站根目录移入文件管理的回收站：`CheckTrashable` 预检（remove-preview）+ `TrashDirectory` 执行（reload 成功后）；结构性校验、入站登记（trash_entry，source=site_mgmt）与入站审计由 file-manager 承载；本模块负责权限校验与「该目录确属该站点且允许处理」的业务判断（api D-25）；单向依赖 site-mgmt → file-manager |
 | 共享内核 | audit_result + 本域枚举 | audit_result 复用 account-auth 定稿；site_type / site_enabled / cert_source / acme_challenge / cert_status（既有 draft 定稿）/ site_log_type（新增）本模块 D2 定稿入池（04-business-enum.md），与 D4 页面口径共享；v1.2 增 dns_provider；**v1.4 增 site_origin（panel/existing，站点来源）与 include_coverage_status（ok/partial/unknown，配置加载检测结论）**——已入池（04-business-enum.md；Gate 1 订正） |
-| 本机资源（非业务域） | nginx / php-fpm | 经 nginxx 适配器（ADR-010 自研核心资产）读写配置与执行 `nginx -t`/reload，为本机系统组件访问非外部业务系统对接（与 monitoring/service-mgmt 本机口径一致）；php-fpm pool 清单为本机实况读取（⚠️A14）；v1.4：主配置 include 关系解析同为 nginxx 适配层能力（纯函数、文件系统可注入） |
+| 本机资源（非业务域） | nginx / php-fpm | 经 nginxx 适配器（ADR-010 自研核心资产）读写配置与执行 `nginx -t`/reload，为本机系统组件访问非外部业务系统对接（与 monitoring/service-mgmt 本机口径一致）；php-fpm pool 清单为本机实况读取（⚠️A14）；v1.4：主配置 include 关系解析同为 nginxx 适配层能力（纯函数、文件系统可注入）；**v1.5：pool 文件读写、`php-fpm{X.Y} -t` 校验经 phpfpm 适配层扩展（adapter/phpfpm 由只读清单扩展读写与校验，R-08 参数数组）；该版本 PHP-FPM 服务重启复用 service-mgmt SysdGateway（RestartUnit，进程内共享适配器资产）** |
+| **OHS（提供，v1.5 新增）** | **env-mgmt「PHP 版本是否在用」读契约 PhpVersionUsage** | 本模块为提供方：给定 PHP 版本 → 是否在用 + 在用站点清单（事实源 = nginx 配置 fastcgi_pass 全量扫描，含面板自有配置块如 phpMyAdmin 落地块）；env-mgmt 用于 PHP 版本卸载的在用守卫（硬阻断，读取失败保守拒绝）；进程内读契约、main 装配注入，Go 包依赖方向不变；登记见 api-site-mgmt.md §5.1 / api-env-mgmt.md |
+| **OHS（消费，v1.5 新增）** | **env-mgmt 环境实况读契约（PHP 版本清单扩展）** | 已装 PHP 版本清单与默认版本的唯一来源（建站 / 切换版本 / 新建 pool 的候选）；本模块不自行探测 PHP 版本（避免两处事实源）；版本未装时如实拒绝并软引导；登记见 api-env-mgmt.md |
 | **被依赖（进程内 OHS，v1.4 新增登记；既有事实回填）** | **db-tools / panel-core / app-mgmt / docker-mgmt** | ①db-tools 消费 ConfigWritePipeline.Apply/Remove（R-06 四步管线，api v2.8 D-21）与建站外的自动落地块写入；**v1.4 新增**：写入目录选择与配置加载结论供给（落地块只写入被 nginx 加载且可写的目录）——**批2 已登记消费**；②panel-core 消费 AcmeGateway + nginx 安全写回（ADR-029）；**v1.4 新增**：HTTP-01 验证入口注入候选限定被 nginx 加载的站点配置文件——**批2 已登记消费**；③app-mgmt（站点暴露联动）/ docker-mgmt（应用建站）消费建站能力 CreateSite（进程内直调，v1.4 起产物带面板标记、写入被加载目录，两模块零改动） |
 
 **过程数据分类**（前置过滤，均不入领域对象清单）：
@@ -364,8 +459,22 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | 移除预检结论（来源/文件是否含其他站点/根目录可否移入回收站〔业务守卫 + file-manager CheckTrashable〕/将解除的证书，v1.4） | P2 展示数据 | 删除/移出管理入口打开时按需计算，仅用于渲染确认窗口与禁用不满足条件的操作；执行时服务端重新校验，不信任预检结论 |
 | 站点来源 origin / 旧版建站标注 / 站点类型 siteType / 是否被加载 loaded（v1.4） | P2 展示数据（配置侧读时推导） | 由配置文件标记与命名规则、include 关系即时推导，零存储；决定行内可用动作 |
 | 安全响应头当前状态（enabled / panelManaged，v1.4） | P2 展示数据（配置侧读时推导） | server 块内 `add_header` 指令的读时推导，零存储；与源码编辑天然一致 |
+| PHP-FPM pool 清单（名称 / 版本 / 来源 / 运行用户 / 进程管理 / socket / 被引用站点，v1.5） | P2 展示数据（pool.d 配置文件的读时投影；领域侧登记为投影实体 php_fpm_pool，见「领域对象增补（v1.5）」） | 每次请求实时读取，响应即消亡；零 pool 台账不入库；「被引用站点」由同轮 nginx 配置扫描的 fastcgi_pass 反查得出 |
+| 站点当前 phpVersion / phpPool 与「自定义」标记（v1.5） | P2 展示数据（配置侧读时推导） | 由 fastcgi_pass 即时推导，零存储；决定「PHP 版本」区块的呈现与切换入口 |
+| 已装 PHP 版本清单与默认版本（v1.5） | P2 展示数据（跨模块只读投影） | 经 env-mgmt 环境实况读契约每次读取，不缓存不落库；读取失败时候选为空并提示 |
+| pool 创建 / 编辑表单字段、切换 PHP 版本的目标版本与 pool（v1.5） | P4 请求/响应结构 | 白名单校验（R-14）后进入配置文件写入或 nginx 配置写回；不持久化（结果落在配置文件本身） |
+| pool.backup/{phpVersion}/ 快照目录（v1.5） | 存储载体（不入清单） | FR-39 机制产物（恢复点），与 conf.backup 同口径；每 pool 文件保留最近 20 份（常量 D3 定） |
+| Web 服务器后端探测结果（v1.6） | P2 展示数据（检测态） | 每次站点列表读取实时探测（可执行文件可用性/版本/配置根/能力矩阵）；不持久化不缓存 |
+| 站点所属后端 webServer（v1.6） | P2 展示数据（配置侧/适配器投影） | 由适配器扫描或创建决定，随站点投影返回，零存储 |
+| 安全响应头逐项状态、TLS 与 OCSP 状态（v1.6） | P2 展示数据（配置侧读时推导） | server 块内对应指令的读时推导，零存储；与源码编辑天然一致 |
+| 证书导出流（ZIP 字节）与迁移移动中间态（v1.6） | P4 请求/响应载体 / P7 计算中间值 | 导出材料读取后直接输出 ZIP 流；迁移移动过程一次性执行，终态即消亡，不持久化进度 |
+| 隐藏项：TLS 套件预设字符串、安全响应头推荐默认值、系统 DNS 服务器清单（v1.6） | 业务常量 / 过程数据 | 编译期常量与 `/etc/resolv.conf` 读取结果（仅用于补写 resolver，不落库） |
 
 **领域对象增补（v1.4，领域建模结论——已同步 domain-model.md v1.30）**：零新聚合根。site 仍为配置文件实时投影实体（新增投影字段 origin / siteType / loaded / securityHeaders 均读时推导）；新增一张登记表 **site_exclusion**（移出管理例外清单：来源文件 + 归一化域名集合 + 移出时间；域内对象-值记录集合，无状态机、无聚合根守门，A1-A4 判定 0/4；承载「存量站点不进入面板视野」的管理关系事实，零站点台账口径不变）；配置加载结论、站点来源、安全响应头状态为读时推导的过程/展示数据（见上表）。
+
+**领域对象增补（v1.5，领域建模结论——已同步 domain-model.md v1.34）**：零新聚合根、**零 DDL / 零迁移**。新增**投影实体 php_fpm_pool**（PHP-FPM 进程池：pool 名、所属 PHP 版本、来源 panel / existing、运行用户与组、进程管理模式与参数、监听 socket、配置文件路径、被引用站点清单——全部为所属 PHP 版本 `pool.d/{pool}.conf` 文件内容的读时投影，与 site「配置文件实时投影、不落库」同哲学；A1-A4 聚合根判定 0/4——无独立状态机、无面板侧生命周期）；site 投影实体新增两个读时推导字段 phpVersion / phpPool（由 fastcgi_pass 推导）；「PHP 版本是否在用」为跨模块读契约的读时判定结果（过程数据，不入领域对象清单）。
+
+**领域对象增补（v1.6，领域建模结论——已同步 domain-model.md v1.35）**：零新聚合根、**零 DDL / 零迁移**。site 投影实体新增：`webServer`（所属 Web 服务器后端，创建/导入即确定）、`tls`（`{protocols[], cipherPreset, cipherString?, ocspStapling:{enabled, verify, trustedCertificate, resolverConfigured}}`，读时从 server 块指令推导）、`securityHeaders` 扩展为含 `items[]`（四项逐项 `{name, value, enabled, managed}`）；列表级附带 `webServers[]`（后端探测结果与能力矩阵）为检测态展示数据；证书导出为 certificate 聚合上的数据取出动作（不新增对象、不改状态）；未加载配置块迁移为 site 投影上的动作语义扩展（移动文件 → 站点标识变化 → 证书 deploy_prev_refs 键重映射）；Web 服务器适配层为技术适配资产（归适配器层，不入领域对象清单）。
 
 **假设与待对齐清单**：
 
@@ -385,53 +494,78 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 | 说明（v1.1） | ⚠️A18（站点列表聚合，展示层）与 ⚠️A19（HTTP-01=文件验证称谓+自动落点策略）为 D1 v1.1 增量拍板（2026-11-16，v0.1.2 用户反馈第 1/3 项，/pipeline 增量轮），本 PRD 沿用为 FR-08/FR-20 依据；Gate 1 呈现全文供复核，改判需同步 BA/AA/FL/PRD 四文档 | 已登记（D1 v1.1） |
 | 说明（v1.2） | ⚠️A20（DNS-01 DNS API 自动化：凭证密文存储/三服务商清单/自动 TXT/泛域名/自动续期；手动 TXT OUT 及理由）为 Gate 1 用户改判拍板（2026-11-16，反馈第 3 项 P2 改判），随 BA v1.2 登记，本 PRD 沿用为 FR-29/FR-30 依据 | 已登记（D1 v1.2/Gate 1 改判）；**v1.4 登记为已做**（api v2.0 D-20、路由 /sites/dns-credential/*、迁移 009） |
 | 说明（v1.4） | ⚠️A21~A24（配置加载目录 / 站点来源 / 站点删除与移出管理 / 安全响应头）为 D1 v1.4 增量口径（2026-11-30，v0.7 迭代 D0 A1/A2/B1/C8），本 PRD 沿用为 FR-31~34 及 FR-06/08/09/14~17/20/25/26 增项依据 | 已登记（D1 v1.4） |
-| 说明 | 二期/后续项现状（v1.4 订正）：DNS-01（原 OUT-2）已于 v1.2 纳入并落码；HSTS/安全头（原 OUT-4）于 v1.4 纳入；站点删除（原 OUT-6）于 v1.4 纳入；手动 TXT 验证与真·手动文件验证维持不做（OUT-2）；多 nginx 实例维持不做（OUT-3） | 已订正 |
+| 说明 | 二期/后续项现状（v1.4 订正；**v1.5 再订正**）：DNS-01（原 OUT-2）已于 v1.2 纳入并落码；HSTS/安全头（原 OUT-4）于 v1.4 纳入；站点删除（原 OUT-6）于 v1.4 纳入；**PHP 版本切换与 pool 管理（原 OUT-7 的切换 / pool 部分）于 v1.5 纳入（v0.8.1 B2）**；手动 TXT 验证与真·手动文件验证维持不做（OUT-2）；多 nginx 实例维持不做（OUT-3）；PHP 版本安装维持不归本域（归 env-mgmt） | 已订正（v1.5） |
+| 待对齐-11（v1.5） | PHP-FPM pool 管理实施细则：运行用户 / 组存在性校验方式（os/user 查询）、进程管理参数取值范围与组合约束、限额取值格式、pool 文件模板与键序、socket 路径与 listen.mode、pool.backup 保留份数常量、`php-fpm{X.Y} -t` 的二进制定位、pool 清单解析的容错规则、fastcgi_pass 约定形态解析规则、四个审计动作码入字典、与 env-mgmt 两条读契约的接口签名；**错误码复用订正（D3，2026-12-21）**：pool「不存在」复用 v1.0 既有 SITE_009 POOL_NOT_FOUND（建站、站点切换版本、pool 编辑 / 删除共用同一语义同一码），初稿预分配的 SITE_022~027 顺移为 SITE_021~026（PHP_POOL_NOT_MANAGED / PHP_POOL_IN_USE / PHP_POOL_CONFIG_INVALID / PHP_POOL_RELOAD_FAILED / PHP_VERSION_UNAVAILABLE / SITE_NOT_PHP）——全文已按订正后编号 | 已关闭：D3 定稿（api-site-mgmt.md v3.5 D-28~D-31、api-env-mgmt.md v1.11 D-33~D-36；本文「D3 定稿」字样保留为历史）；Linux 实机冒烟（Debian 12 / Ubuntu 24.04 + sury 多版本） |
+| 待对齐-12（v1.6） | B3 实施细则：证书导出 ZIP 构成与材料定位、安全响应头四项白名单/取值校验与面板形态、TLS 协议枚举/套件预设字符串/自定义白名单、OCSP 指令与 resolver 来源、Web 服务器适配器接口与能力矩阵/Apache·Caddy 配置布局与校验/重启命令/配置键、未加载迁移目标命名与站点标识重映射、新错误码 SITE_027~032 与 CERT_011、四个审计动作码入字典、枚举 web_server / tls_protocol / tls_cipher_preset 入池 | 已关闭：D3 定稿（api-site-mgmt.md v3.6 D-32~D-37、domain-model.md v1.35、04-business-enum.md）；Apache/Caddy 具体目录布局与校验/重启命令标注为实现期按发行版联网核对项 |
+
+**待复核清单（v1.5，原设计默认——无人值守批次取合理默认；ADR-038——**用户 2026-12-21 已确认**，原条目文字保留）**：
+
+| # | 设计默认 | 取舍说明 | 如改判的影响面 |
+|---|---------|---------|---------------|
+| 待复核-1 | **存量 pool（含发行版默认 www）只读——不可经面板编辑、删除，也不做「转为面板管理」导入** | 接管不破坏：面板不替用户改写来源不明的 pool 配置（www pool 常被发行版默认站点引用）；需要改动经环境管理的配置文件编辑（www.conf）或服务器手动处理；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-038；Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项，原条目文字保留） | 放开编辑 / 提供导入：FR-37 ④、OUT-18、SITE_021 语义改述，需补「导入 = 加标记行」的写回流程 |
+| 待复核-2 | **pool 一律本机 Unix socket，不开放 TCP 监听** | 与「应用默认仅本机监听」同一网络面收敛哲学；socket 路径由面板确定（`/run/php/php{X.Y}-fpm-{pool}.sock`）保证版本切换可由路径推导；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-038；Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项，原条目文字保留） | 放开 TCP：FR-37 表单 + 校验 + 模板增 listen 字段，读时推导规则改述 |
+| 待复核-3 | **pool 保存 / 删除后「重启」该版本 PHP-FPM 服务（该版本全部站点秒级短暂中断）；graceful reload 二期** | 现有 SysdGateway 无 ReloadUnit；重启是确定可达的生效路径；界面保存前明示中断影响；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-038；Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项，原条目文字保留） | 一期做 reload：需 SysdGateway 增 ReloadUnit（跨 service-mgmt 适配层变更）与实机验证 |
+| 待复核-4 | **pool 表单只开放常用参数（运行用户 / 进程管理 / 四项 PHP 限额），进阶参数经环境管理配置文件编辑；面板编辑时保留文件内非表单行** | 覆盖 90% 场景且可解释；避免在面板内做 pool 配置全文编辑器；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-038；Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项，原条目文字保留） | 扩大表单：增字段与校验；影响面小 |
+| 待复核-5 | **站点当前 PHP 版本 / pool 一律从 fastcgi_pass 读时推导，面板标记不重复记录** | 单一事实源，避免标记与配置不一致（源码编辑后）；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-038；Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项，原条目文字保留） | 改为标记记录：需处理不一致合并，不建议 |
+| 待复核-6 | **版本未装 / 目标版本服务未运行时一律不自动安装、不自动启动——如实拒绝或带提示放行，给环境管理引导** | 与 ⚠️A5「不强制 start/enable」、env-mgmt 软引导口径一致；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-038；Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项，原条目文字保留） | 改为自动启动：需跨模块写契约（site-mgmt → env-mgmt 服务操作），建议二期 |
+
+**待复核清单（v1.6，原设计默认——无人值守批次取合理默认；ADR-041——**用户 2026-12-21 已确认**，原条目文字保留）**：
+
+| # | 设计默认 | 取舍说明 | 如改判的影响面 |
+|---|---------|---------|---------------|
+| 待复核-1 | **证书导出：仅管理员；ZIP 含 `fullchain.pem` / `privkey.pem` / `meta.json`；acme 取托管文件对、imported 取源站证书 + 引用站点配置私钥路径；材料不可用拒绝（CERT_011）；security 审计；不含面板访问证书** | 证书+私钥导出是迁移/备份刚需，包含私钥故只给管理员并记 security 审计；imported 私钥路径只能从引用站点配置取得（与「已安装到面板」材料定位同口径）；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留）；**用户 2026-12-21 裁定（W-10）：证书导出归保留权限 `site.cert_export`，仅内置 admin、自定义角色不可获授、不受 site.manage 影响** | 若只需导出证书不含私钥可拆开关；若需面板访问证书导出归 panel-core |
+| 待复核-2 | **安全响应头逐项自定义：仅四项安全响应头逐项开关 + 自定义取值（不开放任意响应头）；面板形态 `add_header <名> "<值>" always`；手工同名行不覆盖；仅 HSTS 要求 HTTPS；HTTPS 无关项对 HTTP 站点亦可开；仅 nginx** | 覆盖用户高频自定义需求同时保留「接管不破坏」；任意响应头仍经源码编辑；固定 always 保证错误响应同样携带；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留） | 若开放任意响应头需新增名称白名单/校验与 UI 动态列表；若要求所有项仅 HTTPS 可改回 |
+| 待复核-3 | **TLS 配置：仅 TLSv1.2/TLSv1.3 且至少一项；套件 `default`（不写 ssl_ciphers）/ `modern` / `intermediate` / `custom`（字符白名单 ^[A-Za-z0-9:_\-!+.,= ]{1,512}$）；TLS1.3 套件跟随 OpenSSL 默认；仅 HTTPS nginx 站点；停用块可配置** | 禁旧协议符合安全基线；预设字符串见 API 常量；OpenSSL 1.1.1+ 的 TLS1.3 套件无独立配置指令（需 `ssl_conf_command`，兼容性风险），首期不开放；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留） | 若需 TLS1.3 套件自定义需增加 `ssl_conf_command` 写回与 nginx 版本门槛；若允许旧协议需放宽枚举与安全提示 |
+| 待复核-4 | **OCSP 装订：要求证书链完整（≥2 证书）；`ssl_trusted_certificate` 取站点 `ssl_certificate` 路径；缺 server 级 `resolver` 时从 `/etc/resolv.conf` 取 nameserver 补写 `resolver ... valid=300s;`；关闭仅移除 `ssl_stapling` / `ssl_stapling_verify` 两行（保留 trusted_certificate 与 resolver）；仅 nginx** | 自签/单证书无法装订应明确拒绝；复用系统 DNS 避免新增配置项；关闭不误删可能为手工配置的 trust/resolver 行；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留） | 若要求仅用现有 resolver 不自动补写：改为无 resolver 即拒绝（SITE_028 no_resolver） |
+| 待复核-5 | **多 Web 服务器适配：抽象适配层 + 能力矩阵；站点 `webServer` 不可改；存量 nginx 不迁移；Apache/Caddy 首批仅管理面板创建站点（静态/反代创建、启停、反代参数、证书部署/解除、删除、校验重启〔经既有 SysdGateway.RestartUnit，连接短暂中断〕），不解析存量配置、不支持 PHP-FPM 模板/源码编辑/基本信息编辑/日志尾部/安全头·TLS·OCSP 自定义/配置迁移；Apache/Caddy 配置目录布局与校验/重启命令（Debian `/etc/apache2` / RHEL `/etc/httpd`、Caddy `/etc/caddy` + `/etc/caddy/conf.d/*.caddy`）为实现期按发行版联网核对项** | 以最小可用集满足「至少支持创建/启停/反代/证书部署」，避免半成品解析破坏存量 Apache/Caddy 配置；与「接管不改造主配置」一致（面板片段需主配置已包含，否则该后端不可用）；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留） | 若要把存量 Apache/Caddy 站点纳入管理需新增解析器与投影规则（二期）；若要 PHP-FPM 模板需新增适配器模板与能力位 |
+| 待复核-6 | **未加载配置块迁移：仅 nginx 单站点独占文件、加载结论 ok、目标目录为被加载且可写且与源目录不同；文件级移动（保留原文件名，不匹配 include 模式时用 `dougong-{主域名}.conf`）；快照 → 移动 → `nginx -t`（失败移回）→ 重映射 deploy_prev_refs 键 → reload（失败保留新位置）；面板自有配置块不迁移** | 覆盖「面板写进未加载目录」事故的主场景（面板创建站点为单站点独占文件）；多站点共用文件拆块迁移风险高，引导先源码拆分；保留文件名减少站点来源判定变化；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留） | 若要支持多站点文件拆块迁移或面板自有配置块迁移需扩展目标生成与归属逻辑 |
+| 待复核-7 | **多后端操作分派与能力守卫边界：非 nginx 后端的建站/清单/启停/反代/证书部署/删除走适配器；其余能力明确拒绝 SITE_029；不支持能力的主配置包含检测（Apache/Caddy 片段目录未包含则不可用）；建站防重跨全部在管后端统一判定；新增错误码 SITE_027~032 / CERT_011、审计 4 码、枚举 3 项；本模块零 DDL/零迁移** | 统一能力守卫便于前端按能力隐藏入口与后端稳定错误语义；跨后端防重避免同端口冲突；~~设计默认，待用户复核~~ **用户 2026-12-21 已确认**（ADR-041；Gate 1 报告 05-reports/gate1-v081-B3-2026-12-20.md 第七节第 1 项 / 第九节，原条目文字保留） | 若后端间允许同域名同端口并存需改防重范围（不建议，实际端口冲突） |
 
 ## 附录：PRD 完备性检查报告
 
-**功能类型**：台账（状态观测与变更操作）型——有站点/证书两类列表、两个持久化/投影状态机（certificate 六状态机 + site enabled 投影状态机）与大量变更类操作（无审批）；无集合导出；**附本项目首个真实外部系统集成（ACME CA，ACL）**；安全写入治理与存量导入管线为机制链路（非独立页面）。
+**功能类型**：台账（状态观测与变更操作）型——有站点/证书两类列表、两个持久化/投影状态机（certificate 六状态机 + site enabled 投影状态机）与大量变更类操作（无审批）；**v1.6：增加单张证书导出（数据取出，非集合导出）**；**附本项目首个真实外部系统集成（ACME CA，ACL）**；安全写入治理与存量导入管线为机制链路（非独立页面）；v1.5：PHP-FPM pool 清单为配置文件投影台账（只读呈现 + 受控变更）；**v1.6：多 Web 服务器适配为能力分派机制、TLS/OCSP/安全头为配置侧投影、未加载迁移为单次编排动作**。
 
 ### 第一层：通用必检项 G1-G5
 
 | # | 检查项 | 结果 | 依据（本文档位置） |
 |---|--------|------|------------------|
 | G1 | 业务目标 | ✅ | 第一部分：解决什么（存量 nginx 站点接管与治理）、为谁（admin 变更/readonly 查看）、核心卖点与「改不坏」承诺落法（R-06/R-07/R-16、round-trip ≥20） |
-| G2 | 功能范围 | ✅ | 第二部分：IN 34 项 / OUT 13 项在册（另 2 项历史移入以删除线保留编号：OUT-4 → #34、OUT-6 → #32）（含归属标注） |
-| G3 | 角色定义 | ✅ | 第三部分：2 角色职责边界 + 访客不涉及声明 + 获得方式 |
-| G4 | 领域对象 | ✅ | domain-model.md：聚合根 certificate（A1-A4 判定）+ dns_credential（v2.0）+ 4 域内/值对象（site 实体、upstream/Raw 块/写回落点映射值对象）+ v1.4 登记表 site_exclusion（移出管理例外清单，无状态机；已同步 domain-model.md v1.30），判定见 domain-model.md 第一部分 site-mgmt 小节与本文第六部分辨析、第九部分领域对象增补 |
-| G5 | 对象关系 | ✅ | domain-model.md「与上级关系」列（内嵌值对象、投影集合条目、随派生映射）；1 子流程（自动续期任务 I/O 契约）；无关联领域对象（domain-model.md 第四/五部分注明并给出理由） |
+| G2 | 功能范围 | ✅ | 第二部分：IN 46 项 / OUT 25 项在册（另 2 项历史移入以删除线保留编号；**v1.5：IN +5〔#35~39〕、OUT-7 部分翻转、OUT +5〔#16~20〕；v1.6：IN +7〔#40~46〕、OUT-1/8/13/14 翻转、OUT +5〔#21~25〕**）（含归属标注） |
+| G3 | 角色定义 | ✅ | 第三部分：2 角色职责边界 + 访客不涉及声明 + 获得方式（v1.5：pool 增删改与切换 PHP 版本 admin 专属，pool 清单与站点当前版本 / pool 两角色可看；**v1.6：证书导出/安全头设置/TLS·OCSP 配置/未加载迁移/多后端建站 admin 专属；后端清单与能力、站点所属后端、安全头逐项与 TLS·OCSP 状态两角色可看**） |
+| G4 | 领域对象 | ✅ | domain-model.md v1.35：聚合根 certificate（A1-A4 判定）+ dns_credential（v2.0）+ 4 域内/值对象（site 实体、upstream/Raw 块/写回落点映射值对象）+ 登记表 site_exclusion + 投影实体 php_fpm_pool（v1.5）+ **v1.6 site 投影新增 webServer / tls / securityHeaders.items[] 读时字段（零新对象、零 DDL；已同步 domain-model.md v1.35）**，判定见 domain-model.md 第一部分 site-mgmt 小节与本文第六部分辨析、第九部分领域对象增补 |
+| G5 | 对象关系 | ✅ | domain-model.md「与上级关系」列（内嵌值对象、投影集合条目、随派生映射）；1 子流程（自动续期任务 I/O 契约）；无关联领域对象（domain-model.md 第四/五部分注明并给出理由；v1.5：与 env-mgmt 的 PHP 版本关系经进程内读契约、不持对方聚合根 ID；v1.6 无新增关联领域对象） |
 
 ### 第二层：按类型必检项 T
 
 | # | 检查项 | 适用性 | 结果 | 依据 |
 |---|--------|--------|------|------|
-| T1 | 业务字段 | 适用 | ✅ | domain-model.md 领域对象清单核心业务字段列（certificate 全字段、site 九类字段、upstream 三字段，kb 对象表对齐） |
-| T1a | 被引用关系 | 适用 | ✅ | 第七部分：被依赖四条（建站能力 → app-mgmt/docker-mgmt；ConfigWritePipeline + 写入目录选择 → db-tools；AcmeGateway + nginx 安全写回 → panel-core；nginxx include 解析能力）+ 消费方视角两条跨域链 + ACME 外部链 |
-| T2 | 状态流转 | 适用 | ✅ | 第六部分：certificate 六状态机（ADR-024）+ site enabled 投影状态机（kb）+ 12 项辨析防伪状态机（含「6 状态」计数口径差异登记；v1.4 增站点来源 / 移出管理登记 / 安全响应头开关 / 配置加载结论四项） |
+| T1 | 业务字段 | 适用 | ✅ | domain-model.md v1.35 领域对象清单核心业务字段列（certificate 全字段、site 投影字段 + **v1.6 webServer / tls / securityHeaders.items[]**、upstream 三字段，kb 对象表对齐） |
+| T1a | 被引用关系 | 适用 | ✅ | 第七部分：被依赖四条 + 消费方视角两条跨域链 + ACME 外部链；**v1.5 +被依赖一条（PhpVersionUsage → env-mgmt）+ 消费方视角一条（env-mgmt PHP 版本清单）**；**v1.6：SysdGateway 共享适配层扩展至 Apache/Caddy 服务重启（沿用 RestartUnit，方法集不变）；CreateSite 契约 +可选 webServer 默认 nginx（两消费方零改动）；无新增跨模块 OHS** |
+| T2 | 状态流转 | 适用 | ✅ | 第六部分：certificate 六状态机（ADR-024）+ site enabled 投影状态机（kb）+ 22 项辨析防伪状态机（含「6 状态」计数口径差异；v1.4 +4；v1.5 +4；**v1.6 +5：webServer 来源属性 / 后端可用性检测态 / 安全头与 TLS·OCSP 配置侧投影 / 迁移与导出动作语义**） |
 | T3 | 审批规则 | 业务流程适用，无审批语义 | ➖ N/A | 操作即时执行无授权环节（第六部分末注）；pending 为外部 CA 异步签发非审批 |
-| T4 | 查询筛选条件 | 适用 | ✅ | 第七部分：站点列表（enabled 筛选）、证书清单（来源/状态筛选）、站点定位、日志尾部、已移出站点清单五形态 |
-| T5 | 导出需求 | 台账适用，无导出 | ➖ N/A | 第七部分：无集合导出；配置编辑为写回、证书为部署产物（OUT-8） |
+| T4 | 查询筛选条件 | 适用 | ✅ | 第七部分：站点列表（enabled 筛选）、证书清单（来源/状态筛选）、站点定位、日志尾部、已移出站点清单、PHP-FPM pool 清单、已装 PHP 版本清单七形态；**v1.6 站点列表响应增 webServers[] 与 item.webServer、详情增安全头逐项与 TLS/OCSP 状态（共八形态，无新查询参数）** |
+| T5 | 导出需求 | 台账适用，**v1.6 证书导出移入（单张证书 ZIP）** | ✅ | 第七部分：**v1.6 证书导出（FR-40，仅管理员，security 审计）**；无集合导出；配置编辑为写回；面板访问证书不提供导出（OUT-25） |
 | T6 | 对接系统 | 适用（ACME CA / DNS 服务商 API） | ✅ | 第九部分：外部系统标识（ACME CA/Let's Encrypt；DNS 服务商 API）+ 接口方式（ACME 协议 HTTP-01/TLS-ALPN/DNS-01，经 lego 封装）；R-09 唯一外呼例外 |
 | T7 | 数据映射 | 适用（轻量） | ✅ | 第九部分 ACL 行：ACME 证书产物（证书链/私钥/有效期/域名）→ 面板 certificate 字段映射；ACME order/challenge 概念止步于防腐层内 |
-| T8 | 幂等策略 | 适用 | ✅ | N3：启停/重载/部署/续期重试/删除/移出管理/重新纳入/安全响应头开关幂等语义明确（ADR-024 重试口径）；同域名重复申请防重策略已定稿（api D-10，见第九部分待对齐-5 状态列） |
+| T8 | 幂等策略 | 适用 | ✅ | N3：启停/重载/部署/续期重试/删除/移出管理/重新纳入/安全响应头开关幂等语义明确；同域名重复申请防重（api D-10）；v1.5 pool 三项；**v1.6 安全头逐项全量集幂等、TLS 同值零写回、OCSP 开关幂等、证书导出只读幂等（每次记审计）、迁移重复报 already_loaded、多后端建站跨后端防重 SITE_005** |
 | T9 | 输入输出规格 | 非工具型模块 | ➖ N/A | 各 FR 的 I/O 已在第四部分描述（入参=站点字段/编辑内容/证书参数，输出=列表/详情/终态/diff） |
 
 ### 第三层：加分项 N1-N4
 
 | # | 检查项 | 结果 | 说明 |
 |---|--------|------|------|
-| N1 | 非功能性要求 | ✅ | round-trip ≥20 硬项/站点量级/零站点台账已锁定；原未锁定 10 项（标识键/扫描刷新/DDL/ACME 账户/冲突保护等）已全部在 api-site-mgmt.md D-01~D-11 定稿并落码（v1.4 按代码实况回填，第九部分待对齐-1~-10 状态列）；v1.4 新增配置加载识别开销边界与删除同步执行口径（第八部分 N1） |
-| N2 | 异常场景 | ✅ | 39 个异常分支（第八部分：v1.0~v1.2 的 22 项——-t 失败回滚、reload 失败、面板外修改、同域名重复定义、ACME 挑战失败/速率限制、续期部署分离失败、pool 缺失、nginx 未检出、越界拒绝、DNS 三项等；v1.4 +17 项——加载目录四态、删除链五种失败面、来源错配、移出守卫、证书识别订正、安全响应头三项、移出后建站） |
-| N3 | 业务规则细节 | ✅ | 24 条规则汇总（第五部分，v1.4 +⚠️A21~A24）+ 幂等语义补充（N3 段，v1.4 +删除/移出/纳入/安全头四项） |
-| N4 | 历史需求 | ✅ | 零站点台账 + 审计追溯 + conf.backup 快照即配置历史载体 + 续期历史经审计，明确声明 |
+| N1 | 非功能性要求 | ✅ | round-trip ≥20 硬项/站点量级/零站点台账已锁定；原未锁定 10 项已定稿落码；v1.4 配置加载识别开销边界与删除同步执行；v1.5 pool 清单读取与写入同步口径；**v1.6 证书导出材料读取上限 1 MiB 且开流前读完、后端探测随列表实时计算、TLS/OCSP/安全头写回同步秒级、未加载迁移同步执行（第八部分 N1）** |
+| N2 | 异常场景 | ✅ | 67 个异常分支（第八部分：v1.0~v1.2 的 22 项 + v1.4 +17 项 + v1.5 +14 项 + **v1.6 +14 项：证书导出材料不可用、安全头取值/头名非法、安全头手工同名行、未启用 HTTPS 开 HSTS 或 TLS/OCSP、TLS 参数非法、TLS/OCSP 校验或 reload 失败、OCSP 前置不满足、非 nginx 后端调用不支持能力、所选后端不可用/模板不支持、Apache/Caddy 片段目录未包含、迁移前置不满足、迁移校验/reload/回滚失败、迁移后站点标识重映射、多块分别配置**） |
+| N3 | 业务规则细节 | ✅ | 29 条规则汇总（第五部分，v1.4 +⚠️A21~A24，v1.5 +⚠️A25，**v1.6 +⚠️A26~A29**）+ 幂等语义补充（N3 段，v1.4 四项，v1.5 三项，**v1.6 五项**） |
+| N4 | 历史需求 | ✅ | 零站点台账 + 审计追溯 + conf.backup 快照即配置历史载体 + 续期历史经审计 + **v1.6 迁移快照与四个新审计动作码（含 security 证书导出）**，明确声明 |
 
 ### 检查结论
 
 ```
-## PRD 完备性检查 — 通过
+## PRD 完备性检查 — 通过（v1.6 复检，2026-12-21）
 
 功能类型：台账（状态观测与变更操作）型 + 集成对接特征（ACME CA）
-检查项：G 5/5 通过；T 适用项 7/7 通过（T1/T1a/T2/T4/T6/T7/T8，3 项 N/A 有据）；N 4/4（N1 建议项不阻塞）
+检查项：G 5/5 通过；T 适用项 8/8 通过（T1/T1a/T2/T4/T5/T6/T7/T8，2 项 N/A 有据）；N 4/4（N1 建议项不阻塞）
 
 可进入 API 设计阶段（D3，本技能 d3-api.md）
 ```
@@ -462,16 +596,53 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 
 **v1.4 复核结论**：通过（G 5/5 维持；T 适用 7/7 维持，T1a 订正为有被依赖；N 4/4，N1 由「部分锁定」升为 ✅）。可进入 API 设计增量（D3）。
 
+### v1.5 增量完备性复核（2026-12-21，v0.8.1 B2 D2）
+
+| 维度 | 结果 | 说明 |
+|------|------|------|
+| G1-G5 | ✅ 维持 | IN 34→39（#35~39）/ OUT 在册 13→18（OUT-7 部分翻转保留编号；新增 #16~20）；G4 增投影实体 php_fpm_pool（零新聚合根、零 DDL；已同步 domain-model.md v1.34）；G1 增「站点选 PHP 版本 + pool 管理」业务目标段 |
+| T1a 被引用 | ✅ 维持 | +被依赖一条（「PHP 版本是否在用」读契约 → env-mgmt 卸载守卫）+ 消费方视角一条（env-mgmt 已装 PHP 版本清单） |
+| T2 状态流转 | ✅ 维持 | 无新状态机；辨析表 +4（pool 清单与来源 / 站点当前 PHP 版本 / pool 配置安全流程 / pool.backup 均为配置文件投影或机制链路） |
+| T4 查询 | ✅ 维持 | +PHP-FPM pool 清单、已装 PHP 版本清单（七形态） |
+| T8 幂等 | ✅ 维持 | pool 编辑同内容零写回；删除对不存在的 pool 如实报错；切换到当前版本 / pool 零写回不记审计 |
+| 角色覆盖 | ✅ | 新增变更类动作（切换 PHP 版本 / pool 创建、编辑、删除 / 建站时就地新建 pool）全部 admin 专属；新增可看项（pool 清单、站点当前 PHP 版本与 pool）两角色同等（ADR-018） |
+| 异常场景 | ✅ | N2 +14（39→53，机械核验）；N3 +⚠️A25（24→25） |
+| 影响范围 | 已标注 | FR-35~39（新增，4.11 节）与 FR-08/09/15 增项 → D3 契约变更（php-pools 五接口 + site/php-switch、php-pools/list 扩两角色与版本筛选、site/create 接受 pool、site/list·detail +phpVersion/phpPool、SITE_021~026（pool 不存在复用既有 SITE_009）、四个审计动作码、两条跨模块读契约、D-28~D-31；**零迁移、零枚举**）→ D4 站点列表工具栏「PHP-FPM pool」弹窗（admin + readonly）、站点详情「PHP 版本」区块（admin 切换 / readonly 只读）、建站表单版本与 pool 级联 |
+| 文档同步 | ✅ 完成 | OUT-7 部分翻转（删除线保留编号）；二期现状说明行 v1.5 再订正；⚠️A14 修订；第四部分对应说明 34→39 子模块 / admin 33 菜单行 / readonly 7；待对齐-11 移交 D3；待复核清单 6 项（设计默认，用户 2026-12-21 已确认） |
+
+**v1.5 复核结论**：通过（G 5/5 维持；T 适用 7/7 维持；N 4/4）。⚠️A25 为设计默认、用户 2026-12-21 已确认（ADR-038）。可进入 API 设计增量（D3）。
+
+### v1.6 增量完备性复核（2026-12-21，v0.8.1 B3 D2）
+
+| 维度 | 结果 | 说明 |
+|------|------|------|
+| G1-G5 | ✅ 维持 | IN 39→46（#40~46）/ OUT 在册 18→25（OUT-1/8/13/14 部分翻转保留编号；新增 #21~25）；G4 无新聚合根、零 DDL（site 投影增 webServer/tls/securityHeaders.items[]；已同步 domain-model.md v1.35）；G1 增 v1.6 业务目标段 |
+| T1a 被引用 | ✅ 维持 | 无新增跨模块 OHS；SysdGateway 共享适配层扩展至 Apache/Caddy 服务重启（RestartUnit）；CreateSite 契约 +可选 webServer 默认 nginx（两消费方零改动） |
+| T2 状态流转 | ✅ 维持 | 无新状态机；辨析表 +5（webServer / 后端可用性 / 安全头与 TLS·OCSP 投影 / 迁移与导出动作） |
+| T4/T5 | ✅ 扩展 | T4 八形态（列表增 webServers[] 等无新查询参数）；T5 由 N/A 改为适用（单张证书导出，无集合导出） |
+| T8 幂等 | ✅ 维持 | 安全头逐项 / TLS / OCSP / 导出 / 迁移 / 多后端建站幂等语义明确（N3 补充） |
+| 角色覆盖 | ✅ | 新增变更类动作（证书导出 / 安全头设置 / TLS / OCSP / 未加载迁移 / 多后端建站）全部 admin 专属；新增可看项（后端清单与能力、站点所属后端、安全头逐项状态、TLS/OCSP 状态）两角色同等（ADR-018） |
+| 异常场景 | ✅ | N2 +14（53→67）；N3 +⚠️A26~A29（25→29） |
+| 影响范围 | 已标注 | FR-40~46（新增，4.12 节）与 FR-34 修订 → D3 契约变更（cert/export、site/tls、site/migrate-config 三新接口；site/list·detail·create·security-headers、cert/deploy·undeploy 等 additive 扩展；SITE_027~032 / CERT_011；枚举 web_server / tls_protocol / tls_cipher_preset；四个审计动作码；D-32~D-37；**零 DDL、零迁移**）→ D4 站点列表/详情/证书页增量（Web 服务器后端、TLS 与 OCSP 区块、安全头逐项、迁移入口、导出证书；admin + readonly） |
+| 文档同步 | ✅ 完成 | OUT 翻转（删除线保留编号）；第四部分对应说明 39→45 子模块 / admin 33→38 菜单行 / readonly 7→8；待对齐-12 移交 D3；待复核清单 7 项（原设计默认，用户 2026-12-21 已确认） |
+
+**v1.6 复核结论**：通过（G 5/5 维持；T 适用 8/8；N 4/4）。⚠️A26~A29 原为设计默认——用户 2026-12-21 已确认（ADR-041）。可进入 API 设计增量（D3）。
+
 ## 更新记录
 
 | 版本 | 日期 | 更新说明 |
 |------|------|---------|
+| v1.5（Gate 1 订正，不升版本） | 2026-12-21 | Gate 1 订正落实（05-reports/gate1-v081-B2-2026-12-20.md，用户裁定 2026-12-21）：①**W-02**——FR-35 ③ 与 N2「聚合条目组内各 server 块的 PHP 版本不一致」删除「同一次提交可勾选同时作用于该条目全部 PHP server 块」，改为「以 server 块为单位（详情内按块操作，前端逐块调用），批量切换不做〔OUT-7〕」（与 OUT-7 及 api-site-mgmt.md D-29 ③ / PageSpec 4.5.1 一致）；②**I-06**——FR-36 pool 来源表述改「是否面板创建（managed: boolean——按首行面板标记读时判定，无 source 枚举字段）」；③**设计默认确认**——第九部分待复核清单 6 项状态由「设计默认，待用户复核」改为「用户 2026-12-21 已确认」（原条目文字保留），状态行 / 输入 / 1.1 节 / OUT-18 / FR-39 / ⚠️A25 / 增量节注同步；④头部最后更新同步 |
 | v1.0 | 2026-11-12 | 初始生成：基于 D0 澄清报告与 D1 三文档（BA/AA/FL v1.0）成文；完备性检查通过（G 5/5、T 适用 7/7、N 4/4）；领域建模落盘 domain-model.md（核心域判定 + 1 聚合根 certificate + 4 域内/值对象 site/upstream/Raw 块/写回落点映射 + 1 子流程自动续期任务，零站点台账 D2 判定、无关联领域对象，判定论证见各部分）；枚举 5 项既有 draft 定稿（cert_status 随 ADR-024 关闭 ⚠️A2）+ 新增 site_log_type；沿用 D1 假设 ⚠️A13~A17；待对齐 10 项移交 D3/D4 |
 | v1.1 | 2026-11-16 | 增量（v0.1.2 用户反馈三项，输入 D1 三文档 v1.1，⚠️A18/A19）：①FR-08 站点列表聚合口径（同源文件同域名多 server 块合并呈现、监听合并、siteId 寻址不变，仅展示层）；②新增 FR-28 证书手动更新（acme 立即续期 valid/expiring_soon/renew_failed 可发起+失败分流口径；imported 粘贴 PEM 备份原子写回 origin_path，私钥不在范围如实声明）；③FR-20 称谓对齐「文件验证（HTTP-01）」+自动落点策略显性化（root 直写优先/复用 location/临时注入兜底）；OUT-2 扩充手动文件验证二期；第六部分状态机增补手动更新迁移口径；N2 +3 场景；零新对象零新枚举（domain-model.md v1.18 注记）；完备性增量复核通过（G 5/5 维持、T 适用 7/7 维持、N 4/4 维持——FR-28 为台账型变更操作，T2 状态迁移口径已覆盖） |
 | v1.2 | 2026-11-16 | 增量（Gate 1 改判：P2 DNS-01 纳入，DNS API 自动化口径 ⚠️A20）：新增 FR-29 ACME 证书申请 DNS-01（自动 TXT/泛域名/凭证引用续期/R-09 例外语义同判）与 FR-30 DNS 凭证管理（三服务商/密文存储沿 CredentialVault 先例/永不回显/删除引用警示/readonly 全负空间）；OUT-2 更新（DNS-01 移入 IN，手动 TXT OUT 及理由）；IN +2（#29/#30）；第六部分 acme_challenge=dns_01 注记；N2 +3 场景（TXT 清理失败/凭证缺失续期/服务商 API 失败）；第九部分 +DNS 服务商 ACL 行；枚举 acme_challenge +dns_01（池同步）+ dns_provider 新增（domain-model.md v1.20 +dns_credential 聚合根）；完备性增量复核通过（G/T/N 维持） |
 | v1.3 | 2026-11-23 | 宝塔式重组 D2（ADR-033）：网站管理页改三分栏承载 Python / Node 项目面板（页面承载，功能需求零变化） |
 | v1.4 | 2026-11-30 | v0.7 迭代 D2（d0-clarification-v0.7-iteration-2026-11-30.md A1/A2/B1/C8 + 文档同步，输入 D1 三文档 v1.4 ⚠️A21~A24）：①新增 FR-31 配置加载目录识别（S-68-01，机制型：主配置 include 关系逐层展开、只写被加载且可写目录、未加载即提示、主配置不可读沿用既有优先级、可注入可测试）；②新增 FR-32 站点删除（C-07-04：面板创建站点，移除预检 → 快照 → 删配置 → 校验 → 解除证书部署 → reload → 可选把根目录移入回收站〔2026-11-30 用户裁决修订〕；文件含其他站点拒删、根目录处理预检、强确认）与 FR-33 站点移出管理与重新纳入（C-07-05：存量导入站点，登记例外表迁移 023、文件与运行不变、面板证书守卫、清单两角色可看）；③新增 FR-34 安全响应头管理（S-67-01：按 server 块开关固定预设四项，仅 HTTPS 块可开启，已有同名头不覆盖，关闭只移除面板预设项）与 4.10 节；④FR-25 存量证书识别限定范围为站点（D0 A2，面板自有配置块不参与；历史误导入记录零引用后可删）；⑤FR-06/07/08/09/13/14~17/20/26 增项（非站点文件排除、来源/旧版建站/类型/加载标记、加载结论与已移出清单随列表返回、面板标记与写入目录、HTTP-01 候选限定已加载文件）。**文档同步**：IN #29/#30 DNS-01 登记为已做（api v2.0 D-20 / 路由 /sites/dns-credential/* / 迁移 009）；OUT-10 conf.backup 快照清理定稿（api D-04，pipeline.go 已实现）；待对齐-1~10 状态列按代码实况回填全部关闭（定稿 api D-01~D-11 + 落码文件）；FR 内 12 处「D3 定 / D3/D4 定」与 FR-21「DNS-01 不做」滞留表述订正。OUT-4（HSTS）/OUT-6（站点删除）翻转为 IN（#34/#32，删除线保留编号），新增 OUT-12~15。IN 30→34；N2 +17；规则 +⚠️A21~A24；第六部分辨析 +4；第七部分查询 +1、被引用关系回填三条被依赖链；第九部分集成 +被依赖行、过程数据 +5、领域对象增补 site_exclusion。完备性增量复核通过（G 5/5 维持、T 适用 7/7 维持、N 4/4）。**用户裁决修订（2026-11-30，不另升版本）**：FR-32 网站根目录处理由「直接删除」改为「移入文件管理的回收站」（消费 file-manager TrashIntake：CheckTrashable 预检 + TrashDirectory 执行；编排次序定稿=删配置 → 重载 → 移入回收站；移入失败站点删除成立并带告警；重载失败不移走根目录）；OUT-15 订正；N2 三行改写 +1；第七/九部分登记 file-manager 消费关系；其余五条待裁决项（A2 范围、影子行、迁移 023、错位配置不迁移、旧版建站归类）用户确认保持现状。Gate 1 订正（2026-11-30，不升版本；05-reports/gate1-v07-site-mgmt-2026-11-30.md）：W-01 FR-20 / FR-31（HTTP-01 候选仅加载结论 ok 时限定，部分 / 未知时不限定）；W-02 FR-33（移出预检与移出执行的证书守卫统一判据）；W-06 FR-33 / N2（SITE_005 data.unmanaged 接口落点，api v3.1）；W-08 FR-32（回收站还原的前提）；W-03 枚举池与 domain-model 的「待同步」改为已入池 / 已同步（domain-model.md v1.30） |
+| v1.5 | 2026-12-21 | v0.8.1 B2 D2（d0-clarification-v081-2026-12-20.md §1.1 第 4 项 / §3「PHP 多版本」；D1 BA/AA v1.5、FL v1.6 级联；**⚠️A25 为设计默认、待用户复核〔ADR-038〕——无人值守批次按合理默认落稿，待复核清单 6 项见第九部分**）：①新增 FR-35 站点 PHP 版本切换（S-28-06：改写 fastcgi_pass，经 R-06 与 nginx 重载；当前版本 / pool 读时推导）、FR-36 PHP-FPM pool 清单查看（S-83-01：按版本分组 + 来源 + 被引用站点，零台账）、FR-37 pool 创建与编辑（S-83-02：表单字段、Unix socket 固定、面板标记、存量只读、编辑保留非表单行）、FR-38 pool 删除（S-83-03：仅面板创建、被引用拒绝）、FR-39 pool 配置安全写入（S-83-04 机制型：快照 → 写入 → `php-fpm{X.Y} -t` → 失败恢复 → 重启该版本服务）与 4.11 节；②FR-15 增项（先选 PHP 版本再选 pool、就地新建 pool）、FR-08/09 增项（phpVersion / phpPool 读时推导、「PHP 版本」区块）；③IN 34→39（#35~39）、OUT-7 部分翻转 + OUT +5（#16 TCP 监听 / #17 pool 级监控 / #18 存量 pool 编辑删除与导入 / #19 pool 配置全文编辑 / #20 版本自动选择与批量切换）；④G3 两角色行、第四部分对应说明（39 子模块 / admin 33 菜单行 / readonly 7）同步；⑤第五部分 +⚠️A25、⚠️A14 修订、R-03/R-14 扩展；⑥第六部分辨析 +4；⑦第七部分 T4 +2 形态（七形态）、T1a +被依赖一条（PhpVersionUsage → env-mgmt）+ 消费方视角一条（env-mgmt 已装版本清单）；⑧N1 增补、N2 +14（39→53，机械核验）、N3 +幂等三项、N4 +四个审计动作码与 pool.backup；⑨第九部分集成 +3 行（phpfpm 适配层扩展与 SysdGateway 复用 / PhpVersionUsage 提供 / env 实况读契约消费）、过程数据 +6、领域对象增补（投影实体 php_fpm_pool、site +phpVersion/phpPool，零 DDL）、待对齐-11、待复核清单 6 项、二期现状说明行再订正；⑩完备性增量复核通过（G 5/5、T 适用 7/7、N 4/4）；**零迁移、零枚举**；错误码 SITE_021~026（pool 不存在复用既有 SITE_009） 与审计动作码（php_pool_created / php_pool_updated / php_pool_deleted / site_php_switched）归 D3 入册；与 api-site-mgmt.md v3.5、PageSpec admin v1.7 / readonly v1.6 同步 |
+| v1.6 | 2026-12-21 | v0.8.1 B3 D2（d0-clarification-v081-2026-12-20.md §1.1 第 8 项 / §3「Apache/Caddy」；D1 BA/AA v1.6、FL v1.7 级联；**⚠️A26~A29 设计默认待复核 ADR-041**）：①新增 FR-40 证书导出（C-10-04）、FR-41 安全响应头逐项自定义（修订 FR-34）、FR-42 TLS 版本与加密套件配置（S-86-01）、FR-43 OCSP 装订管理（S-86-02）、FR-44 Web 服务器后端探测与能力识别（S-85-01）、FR-45 多后端站点操作分派与能力守卫（S-85-02）、FR-46 未加载配置块迁移（S-68-02），合计新增 4.12 节；②IN 39→46（#40~46）、OUT-1/8/13/14 部分翻转 + OUT +5（#21~25）；③第三部分角色；第五部分 +⚠️A26~A29；第六部分辨析 +5；第七部分 T4 八形态 / T5 证书导出移入；第八部分 N1 +v1.6 口径、N2 +14（53→67）、N3 +4（25→29）、N4 +v1.6 审计码；第九部分过程数据 +5、领域对象增补（site 投影字段，零 DDL）、待对齐-12 关闭；④待复核清单 7 项；完备性复检通过（G 5/5、T 适用 8/8、N 4/4）+ 影响范围表；**零 DDL / 零迁移 / 零新聚合根**；错误码 SITE_027~032 / CERT_011 与审计动作码（cert_exported / site_tls_updated / site_ocsp_updated / site_config_migrated）归 D3 入册；与 api-site-mgmt.md v3.6、PageSpec admin v1.8 / readonly v1.7 同步 |
+| v1.6（Gate 1 订正，不升版本） | 2026-12-21 | Gate 1 订正落实（05-reports/gate1-v081-B3-2026-12-20.md，用户裁定 2026-12-21）：①**W-01**——v1.6 更新记录行由「增量 v1.4」节内移入本表并删除孤立行；②**W-03**——FR-42 / FR-43 / FR-44 capability 统一为 D-35 能力矩阵键（tls / ocsp / proxy_update，能力清单补 reload）；③**W-05**——Apache/Caddy 生效口径统一为「重启」（经既有 SysdGateway.RestartUnit，连接短暂中断；graceful reload 列二期——SysdGateway 无 ReloadUnit）；④**W-06**——FR-42 detail cipherChanged→changed、FR-43 detail 补 changed、FR-46 data oldFile→fromFile；⑤**I-04**——`site/detail.tls` 非 nginx 或非 HTTPS 恒为 null（以是否为对象判断）措辞同步；⑥**设计默认确认**——第九部分待复核清单 7 项与 ⚠️A26~A29 状态由「设计默认，待用户复核」改为「用户 2026-12-21 已确认」（原条目文字保留；Apache/Caddy 目录布局与校验/重启命令仍标注实现期联网核对项）；⑦头部最后更新同步 |
 
+| v1.6（Gate 1 订正，不升版本·B4 W-10 权限口径） | 2026-12-21 | Gate 1 订正落实（05-reports/gate1-v081-B4-2026-12-20.md，用户裁定 2026-12-21）：证书导出（含私钥）明确为**仅内置 admin**（保留权限 `site.cert_export`，权限目录 38 键 / 7 保留权限，自定义角色不可获授、不受 site.manage 影响）——FR-40 / ⚠️A29 / T5 / 待复核-1 同步；与 api-site-mgmt.md v3.6（B4 W-10 订正行）及 api-account-auth.md §D 一致；FR / IN / OUT / 错误码语义零变更 | 4.12（FR-40）/ 第五部分 ⚠️A29 / 第七部分 T5 / 第九部分 待复核-1 |
 ## 增量 v1.3（2026-11-23）：宝塔式重组 D2
 
 > 依据 baota-restructure-design-2026-11-23.md 第二、三章。本节是权威增量。
@@ -496,3 +667,38 @@ acme_challenge 取值含 dns_01（v1.2，⚠️A20）——dns_01 证书同沿�
 - **下游影响**：D3 增量（api-site-mgmt.md v3.0：5 个新接口、SITE_015~020、site_origin / include_coverage_status 入池、迁移 023、D-22~D-27）；D4 增量（PageSpec admin/readonly v1.4）。
 
 - **用户裁决修订（2026-11-30，不另升版本）**：①网站根目录处理由「一并删除」改为「移入文件管理的回收站」（FR-32；消费 file-manager TrashIntake，与 ADR-021 一致；编排=删配置 → 重载 → 移入回收站；移入失败则站点删除成立并带告警；重载失败时不移走根目录）；②其余五条待裁决项（A2 隐藏范围、影子行手动删、迁移 023 登记表、错位配置只提示不迁移、旧版建站按文件名归类）用户确认保持现状。
+
+## 增量 v1.6（2026-12-21）：v0.8.1 B3 D2——证书导出 / 安全头逐项 / TLS 与 OCSP / 多 Web 服务器适配 / 未加载配置块迁移
+
+> 依据 d0-clarification-v081-2026-12-20.md §1.1 第 8 项 / §3「Apache/Caddy」、BA/AA v1.6（⚠️A26~A29）与 FL v1.7。本节是权威增量；第二~九部分与附录完备性复核已同步。⚠️A26~A29 原为设计默认（ADR-041）——用户 2026-12-21 已确认（原条目文字保留）。
+
+| 条目 | FR | 要点 |
+|------|----|------|
+| 证书导出 | FR-40（新增） | 仅管理员；ZIP（fullchain.pem / privkey.pem / meta.json）；acme 托管文件对 / imported 源站证书 + 引用站点配置私钥路径；材料不可用 CERT_011；security 审计；不含面板访问证书 |
+| 安全响应头逐项自定义 | FR-41（FR-34 修订） | 四项逐项开关 + 自定义取值（HSTS 仅 HTTPS；其余三项 HTTP 可开）；面板形态 `add_header <名> "<值>" always`；手工同名行保留 keept；零存储读时推导；仅 nginx |
+| TLS 版本与加密套件 | FR-42（新增） | 仅 HTTPS nginx server 块；TLSv1.2/TLSv1.3 至少一项；套件 default/modern/intermediate/custom 白名单字符串；span 写回 + R-06 + reload；状态读时推导 |
+| OCSP 装订 | FR-43（新增） | 前置 HTTPS + 证书链完整（≥2 证书）+ resolver；开启写 ssl_stapling/verify/trusted_certificate（缺 resolver 补写 resolver）；关闭仅移除 stapling 两行；仅 nginx |
+| 多 Web 服务器适配 | FR-44 / FR-45（新增） | 抽象适配层；站点 webServer 不可改；nginx 零变化、存量 nginx 不迁移；Apache/Caddy 首批面板创建站点（静态/反代创建、启停、反代参数、证书部署/解除、删除、校验重启），不解析存量；不支持能力 SITE_029 / 后端不可用 SITE_030；建站防重跨后端统一 |
+| 未加载配置块迁移 | FR-46（新增） | 仅 nginx 单站点独占文件；加载结论 ok；目标目录被加载且可写且不同；快照 → 移动 → `nginx -t`（失败移回）→ 重映射 deploy_prev_refs → reload（失败保留新位置）；SITE_031 拒绝 / SITE_032 失败；不改主配置 |
+| 边界 | OUT-1/8/13/14 / OUT-21~25 | Apache/Caddy 首批支持、证书导出、安全头逐项、TLS/OCSP、未加载迁移移入；存量 Apache/Caddy 解析导入、跨后端迁移、任意自定义响应头、旧 TLS 协议、panel 自有配置块迁移、面板访问证书导出不做 |
+
+- **零变化**：证书签发 / 续期 / 纳管（除导出）、安全写入治理规则本体、PHP-FPM pool 管理、站点删除/移出管理；状态机零新增；**零 DDL / 零迁移**。
+- **下游影响**：D3 增量（api-site-mgmt.md v3.6：`GET /sites/cert/export`、`POST /sites/site/tls`、`POST /sites/site/migrate-config` 三新接口，site/list·detail·create·security-headers 等 additive 扩展，SITE_027~032 / CERT_011，枚举 web_server / tls_protocol / tls_cipher_preset，审计 4 码，D-32~D-37）；D4 增量（PageSpec admin v1.8 / readonly v1.7：Web 服务器后端、TLS 与 OCSP 区块、安全头逐项、迁移入口、导出证书）。
+
+## 增量 v1.5（2026-12-21）：v0.8.1 B2 D2——站点 PHP 版本切换与 PHP-FPM pool 管理
+
+> 依据 d0-clarification-v081-2026-12-20.md §1.1 第 4 项 / §3「PHP 多版本」、business-arch-site-mgmt.md v1.5（⚠️A25）与 application-arch-site-mgmt.md v1.5（S-28-06 / S-83）。本节是权威增量；第二~九部分与附录完备性复核已同步。**⚠️A25 全部为设计默认（ADR-038）——用户 2026-12-21 已确认（原条目文字保留）。**
+
+| 条目 | FR | 要点 |
+|------|----|------|
+| 站点选择 PHP 版本 | FR-35（新增）；FR-15 / FR-08 / FR-09 增项 | 新建 PHP-FPM 站点先选 PHP 版本（仅 env-mgmt 已装版本，预选默认版本）再选 pool（可就地新建 pool）；已有站点在详情「PHP 版本」区块切换：改写 fastcgi_pass 指向目标 pool 的 socket，经 R-06 安全写入与 nginx 重载；当前版本 / pool 从 fastcgi_pass 读时推导（非约定形态显示「自定义」，不猜测）；版本未装拒绝并引导、目标版本服务未运行带提示放行（不自动启动）；强确认写明从哪切到哪 |
+| pool 即配置文件 | FR-36（新增） | `/etc/php/{X.Y}/fpm/pool.d/{pool}.conf`；零台账、读时呈现；来源按文件首行面板标记 `; dougong: pool php=<版本>` 判定（面板创建 / 存量）；「被哪些站点使用」由 nginx 配置 fastcgi_pass 反查；两角色可看 |
+| pool 创建 / 编辑 | FR-37（新增） | 表单：pool 名（形态 + 保留名 www + 同版本不重名）、所属版本（已装；编辑不可改）、运行用户与组（须系统已存在）、进程管理模式与进程数（组合约束）、四项 PHP 限额；监听固定本机 Unix socket；只替换表单管理的键、保留文件内其余行；仅面板创建的 pool 可编辑（存量 SITE_021） |
+| pool 删除 | FR-38（新增） | 仅面板创建的 pool；被站点引用拒绝并列出站点（SITE_022）；删文件 → 校验 → 失败恢复 → 重启该版本服务 |
+| pool 配置安全写入 | FR-39（新增，机制型） | 快照（pool.backup/{phpVersion}/，20 份）→ 原子写（0644）→ `php-fpm{X.Y} -t` → 失败自动恢复 → 重启 `php{X.Y}-fpm.service`（SysdGateway RestartUnit；服务未运行不启动；重启失败保留配置 + 报错 SITE_024）；保存前明示该版本站点秒级短暂中断 |
+| 跨模块契约 | 第七部分 T1a / 第九部分集成 | 提供：「PHP 版本是否在用」读契约 PhpVersionUsage（→ env-mgmt 卸载守卫，事实源 fastcgi_pass 全量扫描含面板自有配置块）；消费：env-mgmt 环境实况读契约的已装 PHP 版本清单与默认版本 |
+| 边界 | OUT-7 / OUT-16~20 | OUT-7 部分翻转：切换与 pool 管理移入，PHP 版本安装仍归 env-mgmt；新增不做：TCP 监听 pool、pool 级监控、存量 pool 编辑删除与导入、pool 配置全文编辑、版本自动选择与批量切换 |
+
+- **零变化**：证书签发 / 续期 / 纳管、安全写入治理、站点删除 / 移出管理、安全响应头等既有 FR 规则本体不变；状态机零新增（仍 certificate 六状态机 + site enabled 投影状态机）；枚举零新增；**零 DDL / 零迁移**。
+- **下游影响**：D3 增量（api-site-mgmt.md v3.5：`/sites/php-pools/{list,detail,create,update,delete}` 与 `/sites/site/php-switch`、site/create 接受 pool、site/list·detail +phpVersion/phpPool、SITE_021~026（pool 不存在复用既有 SITE_009）、四个审计动作码、两条跨模块读契约、D-28~D-31）；D4 增量（PageSpec admin v1.7 / readonly v1.6：站点列表工具栏「PHP-FPM pool」弹窗、站点详情「PHP 版本」区块、建站表单版本与 pool 级联）。
+- **待复核清单（设计默认 6 项，用户 2026-12-21 已确认，原条目文字保留；见第九部分待复核清单）**：存量 pool 只读且不做导入；pool 一律本机 Unix socket；pool 变更后重启该版本服务（graceful reload 二期）；表单只开放常用参数；站点版本一律从 fastcgi_pass 读时推导；版本未装 / 服务未运行不自动安装、不自动启动。

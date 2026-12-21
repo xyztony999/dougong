@@ -2,10 +2,10 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.3 |
+| 版本 | v1.4 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-11-30（v1.3 v0.7 迭代 C7 D3：+2 端点（GET /docker/container/terminal-check 预检、WS /docker/container/terminal-connect 容器内终端通道，均 admin）；DK_033~034；跨模块消费终端模块会话治理（被调用契约登记为跨模块待同步——**同日已登记于 api-terminal.md v1.3**）；零 DDL / 零迁移 / 零新配置键；**同日收尾订正（不升版本）**：文档头「接口规约」改为 go-vue3 现状口径、设计决策表重复编号 D-09/D-10/D-11 加区分说明（不重排）、v1.1 游离记录并回 6.1 表并订正端点计数 24→28、v1.2 端点计数订正 28→35；增量 v1.3 E 节「设计决策（增补）」标注为摘录〔权威定义见 1.3 表；v1.2 E 节 D-13~D-17 不在 1.3 表中，仍为唯一权威定义〕；**同日二次收尾（不升版本；批4 在 api-terminal.md v1.3 登记托管会话后的同步）**：①ready 帧样例补全 limits 的 idleWarnSeconds / pasteConfirm 与服务端 idle_warning 帧（终端模块 v1.2 帧协议对托管会话逐项适用，api-terminal.md v1.3 I-09）；②容器内交互通道按主会话裁定改写为「ExecHandle → 终端模块 PtyHandle 形态」的适配语义（4.4.5：ExecPty 适配器、Kill / Wait 语义、容器停止 / 删除 / 暂停时 Wait 的返回、Kill 幂等），删除「ExecHandle 满足 PtyHandle 形态」的不实表述；③被调用契约登记状态改为「已登记（api-terminal.md v1.3 §4.1.4 / D-12）」；④预检请求与终端通道握手请求计入 panel-core 全局访问频次（api-panel-core.md v3.2 D-P24），握手超限被拒 HTTP 429；⑤容器暂停口径按主会话裁定定为「暂停期间终端暂时无响应、恢复后可继续使用，空闲时限与硬时限照常计算」，不作为断开情形，target_gone 触发情形收窄为容器被停止或删除（文末增量 v1.3 节 F 第 7 条）；**同日三次收尾（不升版本）**：D-22 / 3.4 / 4.4.4 的临时注记改为上述正式口径，4.4.5 Wait 语义补注暂停与会话清理的关系；**同日四次收尾（不升版本；批4 复核后）**：D-22 补重启区分——容器仍在运行时比对启动时间（StartedAt）与会话建立时间，启动时间晚于会话建立即判为承载对象被重启 → target_gone，相等或取不到时从严 target_gone；target_gone 不细分取值，细分文案由前端按清单实况给出（3.4 / 4.4.4 / 4.4.5 / 文末增量 v1.3 节 E·F）；**同日五次收尾（不升版本；聚合同步后一致性扫描）**：3.3 接口权限矩阵与 5.1 对外服务清单补齐 v1.1 的 4 个创建类端点与 v1.2 的 7 个端点（矩阵 26 → 37，与接口表、PageSpec 管理员 37 Action 一致）；3.1 路径格式 / HTTP 方法两行的资源集与计数同步订正；枚举增补值已入池，「待入池」表述更新；M1~M5 复跑全部通过；**2026-12-01 Gate 1 订正（不升版本）**：版本指针 api-terminal v1.3→v1.5、api-panel-core v3.0→v3.2（W-04）；增量 F.6 三项改「已由 api-terminal.md v1.4 同步」（W-04）；1.4 补「面板应用」行与 v1.1~v1.3 端点、无聚合根判定句注记「容器创建不在面板动作集」已失效（W-06）；compose/create 详情的归属标签注入改为 D-15 口径（W-06）；握手状态映射点名 TERM_001 / TERM_006 / DK_033 / DK_034（I-03）；meta.Target 措辞以代码块外注记澄清、代码块保持与 api-terminal.md 逐字一致（I-04）） |
-| 输入 | prd-docker-mgmt.md v1.0（完备性检查通过：G 5/5、T 适用 6/6、N 4/4）、domain-model.md v1.13（docker-mgmt 域：5 实体 container/image/volume/network/compose_project，无聚合根）、d0-clarification-docker-mgmt.md、D1 三文档（BA/AA/FL v1.0，BA 附录B 状态映射与动作矩阵）；**v1.3 追加**：prd-docker-mgmt.md v1.3（FR-25/FR-26；待对齐-9）、BA/AA/FL v1.3（S-63 容器内终端；BA 附录B.2 终端行）、d0-clarification-v0.7-iteration-2026-11-30.md（C7）、api-terminal.md v1.1 → v1.3 → **v1.5**（v1.3 登记：托管会话 D-12、被调用契约 TerminalSessionHost §4.1.4、不变量 I-09、枚举增补值 container_exec / target_gone；v1.4 起同步：ExecPty 适配口径与「被调用方约定」七条；**2026-12-01 Gate 1 订正**：指针由 v1.3 升至现版 v1.5——只读取证，本批次不修改该文档）、api-panel-core.md v3.0 → **v3.2**（D-P24 访问频次管控——引用，本模块不定义限流码；D-P24 内容在 v3.2 未变，D-P25 可信代理键已迁出 ratelimit 命名空间，与本模块无涉） |
+| 最后更新 | 2026-12-21（**Gate 2 订正，不升版本**：W-09——6.1 v1.4 行第⑤项标题「⑤待复核」按正文订正为「⑤已登记」（`image_built` 审计码已登记 api-account-auth.md §3.4 字典，前端 AUDIT_ACTION_TEXT 已同步）；接口 / 错误码 / 枚举 / DDL 零变更；6.1 +Gate 2 订正行）；2026-12-21（**v1.4 B5 文档同步**：补登 v0.8.0 已发布能力 POST /docker/image/build（本机按目录 Dockerfile 构建镜像、返回构建日志、不推送仓库；上限 600s / 日志尾部 20 万字符；审计 image_built）；文档口径端点 37→38（GET 12 / POST 23 / WS 3）；+D-24；3.3 补登权限键映射 docker.view / docker.manage / terminal.use；4.2.4/5.1/6.1 同步；B5 裁定确认 compose pull 不新增对外 HTTP 动作）；2026-12-21（**Gate 1 订正注记，不升版本（B3 I-05）**：消费方注记——site-mgmt `sitesvc.CreateSite` 新增可选 `webServer` 字段（缺省 nginx），本模块应用建站未传该字段、消费方零改动（增量 v1.2 B 请求与响应 +接口说明注记；6.1 +订正行））；2026-11-30（v1.3 v0.7 迭代 C7 D3：+2 端点（GET /docker/container/terminal-check 预检、WS /docker/container/terminal-connect 容器内终端通道，均 admin）；DK_033~034；跨模块消费终端模块会话治理（被调用契约登记为跨模块待同步——**同日已登记于 api-terminal.md v1.3**）；零 DDL / 零迁移 / 零新配置键；**同日收尾订正（不升版本）**：文档头「接口规约」改为 go-vue3 现状口径、设计决策表重复编号 D-09/D-10/D-11 加区分说明（不重排）、v1.1 游离记录并回 6.1 表并订正端点计数 24→28、v1.2 端点计数订正 28→35；增量 v1.3 E 节「设计决策（增补）」标注为摘录〔权威定义见 1.3 表；v1.2 E 节 D-13~D-17 不在 1.3 表中，仍为唯一权威定义〕；**同日二次收尾（不升版本；批4 在 api-terminal.md v1.3 登记托管会话后的同步）**：①ready 帧样例补全 limits 的 idleWarnSeconds / pasteConfirm 与服务端 idle_warning 帧（终端模块 v1.2 帧协议对托管会话逐项适用，api-terminal.md v1.3 I-09）；②容器内交互通道按主会话裁定改写为「ExecHandle → 终端模块 PtyHandle 形态」的适配语义（4.4.5：ExecPty 适配器、Kill / Wait 语义、容器停止 / 删除 / 暂停时 Wait 的返回、Kill 幂等），删除「ExecHandle 满足 PtyHandle 形态」的不实表述；③被调用契约登记状态改为「已登记（api-terminal.md v1.3 §4.1.4 / D-12）」；④预检请求与终端通道握手请求计入 panel-core 全局访问频次（api-panel-core.md v3.2 D-P24），握手超限被拒 HTTP 429；⑤容器暂停口径按主会话裁定定为「暂停期间终端暂时无响应、恢复后可继续使用，空闲时限与硬时限照常计算」，不作为断开情形，target_gone 触发情形收窄为容器被停止或删除（文末增量 v1.3 节 F 第 7 条）；**同日三次收尾（不升版本）**：D-22 / 3.4 / 4.4.4 的临时注记改为上述正式口径，4.4.5 Wait 语义补注暂停与会话清理的关系；**同日四次收尾（不升版本；批4 复核后）**：D-22 补重启区分——容器仍在运行时比对启动时间（StartedAt）与会话建立时间，启动时间晚于会话建立即判为承载对象被重启 → target_gone，相等或取不到时从严 target_gone；target_gone 不细分取值，细分文案由前端按清单实况给出（3.4 / 4.4.4 / 4.4.5 / 文末增量 v1.3 节 E·F）；**同日五次收尾（不升版本；聚合同步后一致性扫描）**：3.3 接口权限矩阵与 5.1 对外服务清单补齐 v1.1 的 4 个创建类端点与 v1.2 的 7 个端点（矩阵 26 → 37，与接口表、PageSpec 管理员 37 Action 一致）；3.1 路径格式 / HTTP 方法两行的资源集与计数同步订正；枚举增补值已入池，「待入池」表述更新；M1~M5 复跑全部通过；**2026-12-01 Gate 1 订正（不升版本）**：版本指针 api-terminal v1.3→v1.5、api-panel-core v3.0→v3.2（W-04）；增量 F.6 三项改「已由 api-terminal.md v1.4 同步」（W-04）；1.4 补「面板应用」行与 v1.1~v1.3 端点、无聚合根判定句注记「容器创建不在面板动作集」已失效（W-06）；compose/create 详情的归属标签注入改为 D-15 口径（W-06）；握手状态映射点名 TERM_001 / TERM_006 / DK_033 / DK_034（I-03）；meta.Target 措辞以代码块外注记澄清、代码块保持与 api-terminal.md 逐字一致（I-04）；**2026-12-21 Gate 1 订正（不升版本，B5 文档同步）**：W-08 现况描述旧守卫名 RoleRequired → RequirePerm（权限键见 3.3）；W-06 3.3 权限键映射读组路径段笔误订正为 `GET /docker/*`；W-02 `image_built` 已登记 api-account-auth.md §3.4 字典（前端 AUDIT_ACTION_TEXT 已同步）；W-07 输入指针补 prd-docker-mgmt.md v1.4） |
+| 输入 | prd-docker-mgmt.md v1.0（完备性检查通过：G 5/5、T 适用 6/6、N 4/4）、domain-model.md v1.13（docker-mgmt 域：5 实体 container/image/volume/network/compose_project，无聚合根）、d0-clarification-docker-mgmt.md、D1 三文档（BA/AA/FL v1.0，BA 附录B 状态映射与动作矩阵）；**v1.3 追加**：prd-docker-mgmt.md v1.3（FR-25/FR-26；待对齐-9）、BA/AA/FL v1.3（S-63 容器内终端；BA 附录B.2 终端行）、d0-clarification-v0.7-iteration-2026-11-30.md（C7）、api-terminal.md v1.1 → v1.3 → **v1.5**（v1.3 登记：托管会话 D-12、被调用契约 TerminalSessionHost §4.1.4、不变量 I-09、枚举增补值 container_exec / target_gone；v1.4 起同步：ExecPty 适配口径与「被调用方约定」七条；**2026-12-01 Gate 1 订正**：指针由 v1.3 升至现版 v1.5——只读取证，本批次不修改该文档）、api-panel-core.md v3.0 → **v3.2**（D-P24 访问频次管控——引用，本模块不定义限流码；D-P24 内容在 v3.2 未变，D-P25 可信代理键已迁出 ratelimit 命名空间，与本模块无涉）；**v1.4 追加**：prd-docker-mgmt.md v1.4（FR-27 镜像本机构建） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018）；外部命令一律字面量参数数组（R-08）；**包络字段沿全项目既有契约 `message`（栈规约 §1 `msg` 的项目级统一偏差，沿 api-env-mgmt.md 等模块先例）；路径沿项目三段式 `/domain/resource/action`（G1-08，栈规约 §3 REST 形态的项目级裁剪）；清单响应沿项目 `{items, total}` 先例（栈规约 `records` 的项目级统一偏差；本模块清单不分页，D-02）**；**零持久化**（kb 拍板：无表、无 DDL、无 SQL；容器/镜像/卷/网络经官方 Go SDK、Compose 经 `docker compose` CLI 参数数组，R-08/ADR-013）；**v1.3**：容器内终端复用终端模块 WS 帧协议（JSON 文本帧 + data Base64）与会话治理（ADR-023 标准档），容器内执行一律经 Docker exec API 且命令为编译期字面量参数数组（R-08，无任意命令执行面） |
 
 ## 1. 模块设计概述
@@ -18,8 +18,8 @@
 
 | 项 | 说明 |
 |----|------|
-| 本模块做 | daemon 接管结论查询（状态/版本/不可用细节）、容器清单（含 Compose 归属与权威动作面）/日志（尾部+跟随）/资源占用快照、容器六动作（启停/重启/暂停恢复/删除）、镜像清单/拉取/删除、卷与网络的清单/删除、Compose 项目清单（label 聚合）/up/down/restart/项目日志（尾部+跟随）；**v1.3：容器内终端的打开前预检（运行态 / 并发 / shell 探测）与交互式终端通道（仅管理员）** |
-| 本模块不做（接口边界） | ① 应用商店/一键部署——不做（R-12；**2026-12-19 修订：一键部署应用目录归 app-mgmt（/deploy），本模块仍不做**）；② ~~容器内终端——二期（terminal 域被依赖预期，PRD OUT-2）~~ **v1.3 已纳入**（S-63）——仍不做：非运行态容器的终端、容器内切换用户、独立的任意命令执行接口（请求参数仅 containerId）、终端内容留存与回放、同一容器多标签与上传下载；③ 镜像构建/Dockerfile/Registry 私仓管理——不做（OUT-3/4）；④ Swarm/K8s、跨主机、远程 daemon 接入——不做（OUT-5/6）；⑤ 容器/镜像/卷/网络创建类动作——不做（OUT-7，经 Compose up 或面板外 docker CLI 达成，清单如实呈现）；⑥ 容器级历史指标——归 monitoring（OUT-8）；⑦ Docker 安装执行——不做（引导页仅检测与指引，OUT-9）；⑧ 日志持久化/轮转/历史检索——不做（daemon 实况流，OUT-10）；⑨ 认证/鉴权/审计本体——复用 account-auth 中间件与 AuditService.Record（仅声明依赖）；⑩ 模块页面外壳——归 panel-core；⑪ 会话治理本体（会话注册表 / 时限判定 / 统一清理 / 帧泵）——归 terminal 域（本模块经 OHS 消费，v1.3） |
+| 本模块做 | daemon 接管结论查询（状态/版本/不可用细节）、容器清单（含 Compose 归属与权威动作面）/日志（尾部+跟随）/资源占用快照、容器六动作（启停/重启/暂停恢复/删除）、镜像清单/拉取/删除、**v1.4 补登：镜像本机构建（POST /docker/image/build）**、卷与网络的清单/删除、Compose 项目清单（label 聚合）/up/down/restart/项目日志（尾部+跟随）；**v1.3：容器内终端的打开前预检（运行态 / 并发 / shell 探测）与交互式终端通道（仅管理员）** |
+| 本模块不做（接口边界） | ① 应用商店/一键部署——不做（R-12；**2026-12-19 修订：一键部署应用目录归 app-mgmt（/deploy），本模块仍不做**）；② ~~容器内终端——二期（terminal 域被依赖预期，PRD OUT-2）~~ **v1.3 已纳入**（S-63）——仍不做：非运行态容器的终端、容器内切换用户、独立的任意命令执行接口（请求参数仅 containerId）、终端内容留存与回放、同一容器多标签与上传下载；③ ~~镜像构建/Dockerfile/Registry 私仓管理——不做（OUT-3/4）~~ **v1.4 部分翻转（v0.8.0 已发布）**：本机按目录 Dockerfile 构建镜像已纳入（POST /docker/image/build，D-24，不推送到仓库）；仍不做——Registry/私有仓库管理（OUT-4）、推送、BuildKit 多阶段可视化与构建缓存管理、构建任务队列/历史留存；④ Swarm/K8s、跨主机、远程 daemon 接入——不做（OUT-5/6）；⑤ 容器/镜像/卷/网络创建类动作——不做（OUT-7，经 Compose up 或面板外 docker CLI 达成，清单如实呈现）；⑥ 容器级历史指标——归 monitoring（OUT-8）；⑦ Docker 安装执行——不做（引导页仅检测与指引，OUT-9）；⑧ 日志持久化/轮转/历史检索——不做（daemon 实况流，OUT-10）；⑨ 认证/鉴权/审计本体——复用 account-auth 中间件与 AuditService.Record（仅声明依赖）；⑩ 模块页面外壳——归 panel-core；⑪ 会话治理本体（会话注册表 / 时限判定 / 统一清理 / 帧泵）——归 terminal 域（本模块经 OHS 消费，v1.3） |
 | 与存储的关系 | **零持久化**：无表、无 DDL、无 SQL（kb 拍板；domain-model.md 存储映射说明「docker-mgmt→无表」）；五类对象均为 daemon/label 实况投影 |
 
 ### 1.3 设计决策
@@ -49,13 +49,14 @@
 | D-21 | 终端入口可用性=**state=running ∧ admin，不入 supportedActions**：supportedActions 保持六动作子集不变（只读用户的清单同样携带该字段，角色相关的能力不在其中表达）；前端「终端」按钮渲染条件=admin ∧ state=running；服务端在预检与握手两处校验运行态，不匹配 → DK_004（data.action=terminal，D-04 同一矩阵守卫口径；BA 附录B.2 终端行） | 保持 list 契约对只读用户不泄露角色相关动作面；复用既有 DK_004 守卫与前端「按权威面提示」的既有反馈路径 |
 | D-22 | 断开原因归类（closed 帧 reason）：容器内交互通道**自行结束**时复核容器实况，按顺序判定——① 容器不存在 / 未运行（已停止、重启中）→ `target_gone`；② 容器仍在运行：比对**容器启动时间**（InspectContainer 的 StartedAt）与**会话建立时间**（交互通道建立时刻，AttachShell 成功时由本模块记录，同主机时钟）——启动时间**晚于**会话建立时间 = 容器在会话期间被重启过、原交互通道所在的容器实例已被替换 → `target_gone`（承载对象被重启）；早于 → `self_close`（命令行退出）；**相等或启动时间取不到（空值 / 零值 / 无法解析）→ 从严归入 `target_gone`**；③ 复核本身失败（daemon 不可达）→ `network_error`。`target_gone`（terminal_end_reason **增补值**——api-terminal.md v1.3 已登记，枚举池已增补）不细分取值：停止 / 重启 / 删除同一 reason，closed 帧不变、不新增枚举值，细分文案由前端按重拉后的容器清单实况给出（PageSpec 5.9）；其余原因（idle_timeout / hard_limit / panel_session_invalid / protocol_error）沿终端模块口径，由终端模块按时限 / 面板会话失效 / 协议违规清理时或操作者关闭时给定。**容器被暂停不作为断开情形（2026-11-30 主会话裁定）**：暂停只冻结容器内进程，通道不结束、不触发归因，终端暂时无响应，恢复后可继续使用；会话的空闲时限与硬时限在暂停期间照常计算，到时限或操作者关闭即按对应原因结束（idle_timeout / hard_limit / self_close）；不引入新协议帧、不新增断开原因，界面不额外提示「已暂停」（已知局限，PageSpec 5.9） | 「容器被停掉 / 重启」与「用户敲了 exit」对用户是不同的事实，归为同一原因会误导排障；复核实况是唯一可靠依据。重启后的容器在复核时已在运行，只看运行态会把它误归为「命令行退出」（2026-11-30 批4 复核发现），比对启动时间才能区分——两个时间同出一台主机的时钟，无跨机偏差。启动时间取不到时从严归入 target_gone：把一次普通退出误报为承载对象变化，代价只是多刷新一次清单；把重启误报为普通退出，则排障方向会错。暂停不另立断开原因：通道未结束即无可归因的事实，强制断开需新增跨模块契约（已裁定不做）。**关闭 prd 待对齐-9③** |
 | D-23 | WS 传输与帧协议**零新增**：握手守卫（Origin 同源 → Cookie 会话 VerifyWs → 角色 admin）、gorilla↔WSConn 适配、升级与 Attach / Abort 编排均复用终端模块导出的传输层能力，本模块 handler 只做握手前校验与句柄适配（dockerx 的 ExecHandle 经本模块 ExecPty 适配器补齐 Kill / Wait 后才交给终端模块，4.4.5）；客户端帧 input / resize 与服务端帧 output / closed / idle_warning 不变（含终端模块 v1.2 的空闲临期预告帧；ready 帧 limits 的 idleWarnSeconds / pasteConfirm 等字段对托管会话逐项下发——api-terminal.md v1.3 I-09），ready 帧 data 增**可选** target 对象（仅托管会话携带），identity.source 取增补值 container_exec | 复用保证心跳、背压、协议违规断开等防御路径与主机终端完全一致，避免复制一份帧泵带来的分叉。**关闭 prd 待对齐-9⑤** |
+| D-24 | **镜像本机构建（v1.4 补登，v0.8.0 已发布）**：`POST /docker/image/build`（req `{dir, tag?}`，admin+CSRF，docker.manage）：①校验顺序：`dir` 非空且不含 NUL → 必须为绝对路径 → 不可为文件系统根（`/` 或盘符根）→ EvalSymlinks 后须存在且为目录 → 目录内须有 Dockerfile（符号链接形式的 Dockerfile 解析后须仍在目录内）——任一不满足 DK_001 data={field:"dir", reason}；`tag` 可选，非空时须满足既有镜像引用格式（ValidateImageRef，否则 DK_012）；②构建：经 Docker Engine API 在本机构建（`ImageBuild`，构建上下文=目录 tar 包（不跟随符号链接、临时文件用后即删），Dockerfile 固定为 `Dockerfile`，Remove=true），超时 `IMAGE_BUILD_TIMEOUT=600s`；不推送到任何仓库、不提供进度流（同步等待终态）；③响应 data=`{imageId, tag, log}`——`tag` 为请求标签（未传为空串），`log` 为构建日志文本（尾部截断至 200000 字符）；构建失败 DK_017 data=`{reason, log}`（daemon 错误原文 + 日志尾部）；④审计 `image_built`（change，成功 object_type=image、object_id=imageID、detail={dir(真实路径), tag, imageId}；失败 object_id=dir、detail.error；越界/参数校验失败亦记 failure）；⑤不落库、无新表（沿 D-10 零持久化）；未变化镜像清单由前端重拉 imageList 得到 | ①-v0.8.0 已发布（CHANGELOG v0.8.0「容器与部署」节），本版按「以现有代码和已发布版本为准」补登；②构建只读本机目录、不推送仓库，无新增联网面；③构建上下文打包与日志截断沿用 daemon 侧与既有常量；④`image_built` 动作码已登记 api-account-auth.md §3.4 字典（前端 AUDIT_ACTION_TEXT 已同步） |
 
 ### 1.4 领域对象总览
 
 | 领域对象 | 分类 | 承载 | 服务接口 |
 |---------|------|------|---------|
 | container（容器投影，containerId 标识） | 实体 | daemon 实况投影集合（进程内，读取时整集合刷新，D-10 无表） | /docker/container/{list,logs,logs-follow,stats,start,stop,restart,pause,unpause,delete,create〔v1.1〕,terminal-check,terminal-connect〔v1.3〕} |
-| image / volume / network（资源投影，imageId/volumeName/networkId 标识） | 实体 | daemon 实况投影集合（同上） | /docker/{image/{list,pull,delete}, volume/{list,delete,create〔v1.1〕}, network/{list,delete,create〔v1.1〕}} |
+| image / volume / network（资源投影，imageId/volumeName/networkId 标识） | 实体 | daemon 实况投影集合（同上） | /docker/{image/{list,pull,build〔v1.4〕,delete}, volume/{list,delete,create〔v1.1〕}, network/{list,delete,create〔v1.1〕}} |
 | compose_project（label 聚合投影，project 标识） | 实体 | 容器 label 聚合派生投影（读取时聚合刷新，D-10 无表） | /docker/compose/{list,up,down,restart,logs,logs-follow,create〔v1.1〕,delete〔v1.2〕} |
 | 面板应用（panel_app，v1.2；**2026-12-01 Gate 1 订正补行**——domain-model.md v1.29 已登记投影实体，AA S-62） | 实体（投影） | 面板落盘根扫描（单服务编排文件解析）与容器实况合并的派生投影，零持久化（D-10 无表、D-13） | /docker/app/{list,create,service,logs,delete,site} |
 | 容器内终端（v1.3；**非领域对象**——会话归 terminal 域 terminal_session 的托管会话变体） | 过程数据 + 运行时载体 | 预检结论 / shell 探测结论 / 并发计数快照（读取即消亡）；容器内交互通道为运行时载体（D-18） | /docker/container/{terminal-check, terminal-connect} |
@@ -66,11 +67,11 @@
 
 | 上下文 | 关系 | 机制 |
 |--------|------|------|
-| account-auth | 遵奉者 + OHS 消费 | 全部接口位于 Cookie 会话后（R-02，AuthRequired）；readonly 同等查看（含日志与 WS 跟随）、写操作 admin 专属（ADR-018，RoleRequired + AUTH_008 边界拒绝）；写接口 CSRF（R-02，CsrfGuard）；WS 握手 Cookie 鉴权 + Origin 同源（terminal D-09 同判）；审计写入 AuditService.Record（R-03，D-09 降级语义）；**v1.3：容器内终端的握手守卫同终端模块握手链（Origin 同源 → Cookie 会话 VerifyWs → 角色 admin）** |
+| account-auth | 遵奉者 + OHS 消费 | 全部接口位于 Cookie 会话后（R-02，AuthRequired）；readonly 同等查看（含日志与 WS 跟随）、写操作 admin 专属（ADR-018，RequirePerm（权限键见 3.3）+ AUTH_008 边界拒绝）；写接口 CSRF（R-02，CsrfGuard）；WS 握手 Cookie 鉴权 + Origin 同源（terminal D-09 同判）；审计写入 AuditService.Record（R-03，D-09 降级语义）；**v1.3：容器内终端的握手守卫同终端模块握手链（Origin 同源 → Cookie 会话 VerifyWs → 角色 admin）** |
 | 本机 Docker daemon | 投影与动作源 | dockerx 适配器：容器/镜像/卷/网络经官方 Go SDK（idea.md §5.3），Compose 经 `docker compose` CLI 参数数组（R-08/ADR-013）；本机系统组件非外部业务系统，无 ACL 必要（R-09 零外呼——拉取外呼在 daemon 侧且为用户主动发起，面板不直接对接 registry）；**v1.3：容器内终端经 Docker exec API（TTY）在容器内建立交互通道与探测通道，exec 命令为编译期字面量** |
 | **terminal（v1.3 新增）** | **OHS 消费（被调用契约已登记——api-terminal.md v1.3 §4.1.4 / D-12）** | 容器内终端会话登记为终端模块的受治理会话：并发准入（共用注册表、合并计数）/ 空闲与硬时限 / 帧协议（含 idle_warning 与 ready 帧 limits 全量字段）/ 统一断开清理 / 开合两段审计；被调用契约 TerminalSessionHost 已登记于 api-terminal.md v1.3（本模块只读取证，不修改该文档）；本模块传入的句柄为 ExecPty 适配器（4.4.5） |
 | panel-core（v1.3 引用） | 框架（被依赖：全局访问频次管控） | 终端通道的握手请求与预检请求各计入 global 桶一次（WebSocket 仅握手计一次；api-panel-core.md v3.2 D-P24），超限由其中间件在握手守卫之前直接输出 HTTP 429 + Retry-After + 包络 RATE_LIMITED；本模块以引用方式登记该跨模块公共错误码，不单独处理 |
-| 前端容器页 | 唯一消费方 | 经本模块全部端点消费（5.1；v1.3 共 37 个——v1.0 24 + v1.1 创建类 4 + v1.2 面板应用与 Compose 删除 7 + v1.3 容器内终端 2）；无其他业务模块依赖本模块（terminal 二期为预期方向——**v1.3 修订**：该方向已落地为「本模块消费 terminal」，见上） |
+| 前端容器页 | 唯一消费方 | 经本模块全部端点消费（5.1；**v1.4 共 38 个**——v1.0 24 + v1.1 创建类 4 + v1.2 面板应用与 Compose 删除 7 + v1.3 容器内终端 2 + **v1.4 镜像构建 1**）；无其他业务模块依赖本模块（terminal 二期为预期方向——**v1.3 修订**：该方向已落地为「本模块消费 terminal」，见上） |
 
 > 跨聚合根设计（第 2 章）：不适用——本模块无聚合根（工具类裁剪矩阵第 2 章「—」），对象级约束以不变量形式列于 4.1.1/4.2.1/4.3.1。
 
@@ -80,20 +81,20 @@
 
 | 项 | 规范 |
 |----|------|
-| 路径格式 | `/docker/{resource}/{action}` 三段式（域=docker；资源=daemon/container/image/volume/network/compose/app〔app 为 v1.2 新增〕；动作段 v1.0 为 9 查询 + 13 写 + 2 WS，v1.3 现为 12 GET + 22 POST + 3 WS——**2026-11-30 订正**：原仅列 v1.0 的资源集与计数）；资源单数（与 account-auth/service-mgmt/firewall 资源单数风格一致）；**v1.3 增** container 资源的两个动作段：`terminal-check`（GET 预检）与 `terminal-connect`（WS 通道） |
-| HTTP 方法 | 读=GET（status / list×6 / logs×3 / stats / 预检 1，另 WS×3 升级），写=POST（生命周期×6 + 创建类×4〔container / volume / network / compose〕+ pull·delete×4〔image×2、volume、network〕+ compose×4〔up / down / restart / delete〕+ app×4〔create / service / delete / site〕，面板内部契约，account-auth D-07 同一约定；**2026-11-30 订正**：原仅列 v1.0 计数——list×5 / logs×2 / WS×2 / pull·delete×4 / compose×3）；**v1.3**：预检=GET（只读，不建立会话），通道=WS（GET + Upgrade，握手即准入） |
+| 路径格式 | `/docker/{resource}/{action}` 三段式（域=docker；资源=daemon/container/image/volume/network/compose/app〔app 为 v1.2 新增〕；**v1.4：12 GET + 23 POST + 3 WS = 38 端点**——v1.3 为 12 GET + 22 POST + 3 WS = 37）；资源单数（与 account-auth/service-mgmt/firewall 资源单数风格一致）；**v1.3 增** container 资源的两个动作段：`terminal-check`（GET 预检）与 `terminal-connect`（WS 通道） |
+| HTTP 方法 | 读=GET（status / list×6 / logs×3 / stats / 预检 1，另 WS×3 升级），写=POST（生命周期×6 + 创建类×4〔container / volume / network / compose〕+ pull·delete×4〔image×2、volume、network〕+ compose×4〔up / down / restart / delete〕+ app×4〔create / service / delete / site〕+ **v1.4 image/build 1**，面板内部契约，account-auth D-07 同一约定；**2026-11-30 订正**：原仅列 v1.0 计数——list×5 / logs×2 / WS×2 / pull·delete×4 / compose×3）；**v1.3**：预检=GET（只读，不建立会话），通道=WS（GET + Upgrade，握手即准入） |
 | 响应格式 | `{"code": 0, "message": "ok", "data": {...}}`；code=0 成功，非 0 见 3.4 错误码（与 account-auth D-07 同一契约）；清单 data=`{items, total}`（公共约定） |
 | 时间格式 | ISO-8601 UTC（公共约定）；generatedAt 为投影生成时刻 |
-| 认证 | 复用 account-auth：HttpOnly Cookie `dg_session`（AuthRequired）；WS 端点握手同 Cookie 鉴权 + Origin 同源校验（terminal D-09 同判）；**v1.3**：容器内终端 WS 握手复用终端模块握手守卫（Origin 同源 → VerifyWs → 角色 admin） |
+| 认证 | 复用 account-auth：HttpOnly Cookie `dg_session`（AuthRequired）；WS 端点握手同 Cookie 鉴权 + Origin 同源校验（terminal D-09 同判）；**v1.3**：容器内终端 WS 握手复用终端模块握手守卫（Origin 同源 → VerifyWs → 按保留权限 **terminal.use** 判定，仅内置 admin，与主机终端统一——用户 2026-12-21 裁定 W-10） |
 | CSRF | 全部 POST 须带 `X-CSRF-Token` 头（R-02，CsrfGuard）；GET 与 WS 豁免（WS 无变更语义；**v1.3 容器内终端 WS 同豁免**——握手会话鉴权 + Origin 同源替代，帧层无 CSRF 面） |
-| 中间件链 | AuthRequired → CsrfGuard（POST）→ RoleRequired（读=admin+readonly，写=admin；WS=admin+readonly）→ DaemonGuard（业务面前置复核 daemon 可用性，D-01，unavailable → DK_002）；**v1.3 容器内终端两端点**：预检=AuthRequired → RoleRequired(admin) → DaemonGuard；通道=终端握手守卫（Origin → VerifyWs → admin）→ 握手内依次复核 daemon 可用、运行态、并发、shell 探测；**两端点请求均先经 panel-core 全局访问频次管控**（EntryPathGuard → HostGuard → RateLimit → 引擎中间件链，api-panel-core.md v3.2 D-P24；WebSocket 仅握手请求计一次，升级后的帧不计） |
-| 用户类型标注 | 读与 WS 接口：admin+readonly（ADR-018 全可看，日志属查看类）；写接口：admin（readonly 无界面入口 + 越界 AUTH_008 全局边界拒绝）；**v1.3：容器内终端两端点均为 admin**（readonly 无界面入口，越界被拒绝——ADR-018 禁 Web 终端在容器侧的同判） |
+| 中间件链 | AuthRequired → CsrfGuard（POST）→ RequirePerm（权限键见 3.3；读=admin+readonly，写=admin；WS=admin+readonly）→ DaemonGuard（业务面前置复核 daemon 可用性，D-01，unavailable → DK_002）；**v1.3 容器内终端两端点**：预检=AuthRequired → RequirePerm(terminal.use)（保留，仅内置 admin，与主机终端统一）→ DaemonGuard；通道=终端握手守卫（Origin → VerifyWs → terminal.use）→ 握手内依次复核 daemon 可用、运行态、并发、shell 探测；**两端点请求均先经 panel-core 全局访问频次管控**（EntryPathGuard → HostGuard → RateLimit → 引擎中间件链，api-panel-core.md v3.2 D-P24；WebSocket 仅握手请求计一次，升级后的帧不计） |
+| 用户类型标注 | 读与 WS 接口：admin+readonly（ADR-018 全可看，日志属查看类）；写接口：admin（readonly 无界面入口 + 越界 AUTH_008 全局边界拒绝）；**v1.3：容器内终端两端点按保留权限 `terminal.use` 判定（仅内置 admin；与主机终端统一——用户 2026-12-21 裁定 W-10）**（readonly 无界面入口，越界被拒绝——ADR-018 禁 Web 终端在容器侧的同判） |
 
 ### 3.2 依赖与约束
 
 | 依赖 | 类型 | 约束 |
 |--------|------|------|
-| account-auth 中间件 | 框架 | AuthRequired/CsrfGuard/RoleRequired 注册顺序见 3.1；不得自建会话解析与角色判定 |
+| account-auth 中间件 | 框架 | AuthRequired/CsrfGuard/RequirePerm 注册顺序见 3.1；不得自建会话解析与角色判定 |
 | account-auth AuditService.Record | OHS | 操作审计经其写入（R-03）；失败重试一次后日志兜底（D-09），不得自建审计表 |
 | 本机 Docker daemon（dockerx 适配器） | 数据源与动作通道 | SDK 交互经 DockerGateway、CLI 经 ComposeRunner（R-08 参数数组禁 shell 拼接）；SDK 操作超时 60s、pull 600s、Compose CLI 300s（编译期常量）；通道失败归一 DK_016/DK_017 语义 |
 | panel-core | 框架 | 路由组挂载 `/docker`（HTTP + WS 升级）；全局访问频次管控对 `/docker` 全部请求生效——终端通道握手请求计一次（**v1.3**，api-panel-core.md v3.2 D-P24）；不得越界承载业务逻辑 |
@@ -119,6 +120,7 @@
 | POST /docker/container/{start,stop,restart,pause,unpause,delete} | ✓ | ✗（无界面入口 + AUTH_008 边界拒绝，ADR-018） | ✓ |
 | POST /docker/container/create（v1.1） | ✓ | ✗（同上） | ✓ |
 | POST /docker/image/{pull,delete} | ✓ | ✗（同上） | ✓ |
+| POST /docker/image/build（v1.4 补登） | ✓ | ✗（同上） | ✓ |
 | POST /docker/volume/delete / network/delete | ✓ | ✗（同上） | ✓ |
 | POST /docker/volume/create / network/create（v1.1） | ✓ | ✗（同上） | ✓ |
 | POST /docker/compose/{up,down,restart} | ✓ | ✗（同上） | ✓ |
@@ -127,9 +129,9 @@
 | GET /docker/container/terminal-check（v1.3） | ✓ | ✗（仅管理员；无界面入口 + AUTH_008 边界拒绝，ADR-018 禁 Web 终端容器侧同判） | —（GET） |
 | WS /docker/container/terminal-connect（v1.3） | ✓ | ✗（握手角色判定拒绝，AUTH_008 附边界原因） | 豁免（握手 Cookie 鉴权 + Origin 同源，帧层无 CSRF 面） |
 
-> 矩阵共 **37 个端点**（与 4.1.4 / 4.2.4 / 4.3.4 / 4.4.4 接口表、5.1 清单及 PageSpec 管理员 37 Action 一致）：admin+readonly 可用 13（11 GET + 2 WS）；admin 专属 24（22 POST + 预检 GET + 终端 WS）。**2026-11-30 订正**：本表此前只有 26 个端点，漏登 v1.1 的 4 个创建类（container / volume / network / compose 的 create）与 v1.2 的 7 个（app 的 list / create / service / logs / delete / site、compose/delete），现按各接口表的实际定义补齐。
+> 矩阵共 **38 个端点**（**v1.4：37→38，+POST /docker/image/build**；与 4.1.4 / 4.2.4 / 4.3.4 / 4.4.4 接口表、5.1 清单及 PageSpec 管理员 38 Action 一致）：admin+readonly 可用 13（11 GET + 2 WS）；admin 专属 25（**23 POST** + 预检 GET + 终端 WS）。**2026-11-30 订正**：本表此前只有 26 个端点，漏登 v1.1 的 4 个创建类（container / volume / network / compose 的 create）与 v1.2 的 7 个（app 的 list / create / service / logs / delete / site、compose/delete），现按各接口表的实际定义补齐。
 
-数据权限规则：无行级隔离——五类清单、「应用」页签清单与日志两角色可见集完全一致；角色差异仅体现在写接口（admin 专属）。readonly 越界由全局中间件 RoleRequired 拦截返回 AUTH_008（附边界原因），接口层不自建权限分支。**v1.3**：容器内终端两端点为 admin 专属（预检与通道均不可达只读用户）；会话归建立者私有，并发配额按操作者与主机终端合并计数。
+数据权限规则：无行级隔离——五类清单、「应用」页签清单与日志两角色可见集完全一致；角色差异仅体现在写接口（admin 专属）。**权限键映射（v1.4 补登，对齐 account-auth v2.12 §D 与 B4 落码现况）**：读组 GET /docker/* 与日志 WS → `docker.view`；写组全部 POST → `docker.manage`；容器内终端预检与通道 → `terminal.use`（保留，仅内置 admin，与主机终端统一）；内置 admin/readonly 判定与上表逐项一致。readonly 越界由全局中间件 RequirePerm（权限键见 3.3）拦截返回 AUTH_008（附边界原因），接口层不自建权限分支。**v1.3**：容器内终端两端点按保留权限 `terminal.use` 判定（仅内置 admin，与主机终端统一——用户 2026-12-21 裁定 W-10；预检与通道均不可达只读用户）；会话归建立者私有，并发配额按操作者与主机终端合并计数。
 
 ### 3.4 公共规范
 
@@ -138,7 +140,7 @@
 | code | 标识 | HTTP 语义 | 说明 |
 |------|------|----------|------|
 | 0 | OK | 成功 | — |
-| DK_001 | INVALID_PARAM | 参数错误 | containerId/imageId/volumeName/networkId/project/tail 非空与取值校验（不透明引用非空 + tail 1-2000；R-14/D-11） |
+| DK_001 | INVALID_PARAM | 参数错误 | containerId/imageId/volumeName/networkId/project/tail 非空与取值校验（不透明引用非空 + tail 1-2000；R-14/D-11）；**v1.4：image/build 的 dir 校验（空/相对路径/根目录/不存在/非目录/无 Dockerfile/Dockerfile 指向目录外）复用本码 data={field:"dir", reason}** |
 | DK_002 | DAEMON_UNAVAILABLE | 拒绝 | Docker 未就绪（未安装或不可达）——接管判定 unavailable 时访问业务面（前端应据 status 呈现引导页；**不返回空清单**——未装≠无容器，I-01/D-01） |
 | DK_003 | CONTAINER_NOT_FOUND | 拒绝 | 容器不存在（可能已在面板外被删除）——面板外已删即报错，不静默成功 |
 | DK_004 | ACTION_STATE_MISMATCH | 拒绝 | 操作与容器当前状态不匹配（BA 附录B.2 矩阵；data={currentState, action, allowedActions}，I-04/D-04） |
@@ -149,12 +151,12 @@
 | DK_009 | NETWORK_NOT_FOUND | 拒绝 | 网络不存在 |
 | DK_010 | NETWORK_IN_USE | 拒绝 | 网络正被容器接入，无法删除（daemon 拒绝透传） |
 | DK_011 | NETWORK_PREDEFINED | 拒绝 | 预定义网络不可删除（bridge/host/none 等，daemon 拒绝语义归类，D-08） |
-| DK_012 | IMAGE_REF_INVALID | 参数错误 | 镜像引用格式非法（应为 名称[:tag]）——`名称[:tag]` 服务端格式校验（R-14） |
+| DK_012 | IMAGE_REF_INVALID | 参数错误 | 镜像引用格式非法（应为 名称[:tag]）——`名称[:tag]` 服务端格式校验（R-14）；**v1.4：image/build 的可选 tag 非空时同样复用本码** |
 | DK_013 | PULL_FAILED | 操作失败 | 拉取失败（data.reason 透传 daemon 错误：tag 不存在/网络不通/限流等，D-05/D-08） |
 | DK_014 | COMPOSE_PROJECT_NOT_FOUND | 拒绝 | Compose 项目不存在（label 聚合无此项目名） |
 | DK_015 | COMPOSE_LOCATE_FAILED | 拒绝 | Compose 项目定位失败（工作目录或配置文件缺失）——定位失败（工作目录已移除/配置文件缺失；data={workingDir, configFile, missing}，呈现 label 记录路径，D1 口径-2/D-06） |
 | DK_016 | COMPOSE_EXEC_FAILED | 操作失败 | Compose 命令执行失败（data.reason 透传 stderr；含超时，I-03） |
-| DK_017 | DAEMON_EXEC_FAILED | 操作失败 | Docker 操作失败（daemon 内部错误，data.reason 原文透传不虚构，D-08） |
+| DK_017 | DAEMON_EXEC_FAILED | 操作失败 | Docker 操作失败（daemon 内部错误，data.reason 原文透传不虚构，D-08）；**v1.4：image/build 构建失败 data={reason, log（构建日志尾部，≤200000 字符）}** |
 | DK_018 | COMPOSE_OPERATION_BUSY | 拒绝 | 该项目已有 Compose 操作进行中——同项目 up/down/restart 进行中（进程内 per-project 串行互斥，data.busy=true，D-06/I-08） |
 | DK_019 | CONTAINER_NAME_INVALID | 参数错误 | 容器名格式非法（D-09 白名单，R-14） |
 | DK_020 | PORT_MAPPING_INVALID | 参数错误 | 端口映射格式非法（host:container 范围/格式，R-14） |
@@ -185,7 +187,7 @@
 | panel_role | admin \| readonly | 权限模型角色（引用，account-auth 定稿） |
 | audit_action / audit_result | change \| security / success \| failure | 操作审计类别与结果（引用，account-auth 定稿） |
 
-**业务常量**（操作审计细粒度动作码，非枚举池条目）：`container_started / container_stopped / container_restarted / container_paused / container_unpaused / container_deleted / image_pulled / image_deleted / volume_deleted / network_deleted / compose_up / compose_down / compose_restarted`（action 列存此码，category=audit_action.change，object_type=container/image/volume/network/compose_project，object_id=containerId/imageId/volumeName/networkId/project）。
+**业务常量**（操作审计细粒度动作码，非枚举池条目）：`container_started / container_stopped / container_restarted / container_paused / container_unpaused / container_deleted / image_pulled / image_deleted / **image_built（v1.4 补登；已登记 api-account-auth.md §3.4 字典（前端 AUDIT_ACTION_TEXT 已同步））** / volume_deleted / network_deleted / compose_up / compose_down / compose_restarted`（action 列存此码，category=audit_action.change，object_type=container/image/volume/network/compose_project，object_id=containerId/imageId/volumeName/networkId/project）。
 
 **业务常量**（操作参数与帧协议，非枚举池条目）：
 
@@ -193,6 +195,7 @@
 |------|-----|------|
 | SDK 操作超时 | 60s | DockerGateway 单操作等待上限（编译期常量；超时归一 DK_017） |
 | 拉取超时 | 600s | daemon pull 同步等待上限（D-05；超时归一 DK_013） |
+| 镜像构建超时 / 日志上限（v1.4 补登） | 600s / 200000 字符 | IMAGE_BUILD_TIMEOUT / 构建日志尾部截断上限（D-24；超时/失败归一 DK_017；日志随响应与失败 data.log 返回） |
 | Compose CLI 超时 | 300s | ComposeRunner 单命令等待上限（D-06；超时归一 DK_016） |
 | tail 参数 | 缺省 500，取值域 1-2000 | 日志尾部行数（D1 口径-3 参数化；非法 → DK_001） |
 | WS end 帧 reason | container_removed / container_stopped / project_gone / locate_failed / daemon_lost | 日志跟随终止原因（帧载荷常量，不入审计非池条目，D-03） |
@@ -364,6 +367,7 @@ DockerGateway {
 |------|------|------|------|
 | /docker/image/list | GET | admin+readonly | 镜像投影清单 |
 | /docker/image/pull | POST | admin | 拉取镜像（同步终态，D-05） |
+| /docker/image/build（v1.4 补登） | POST | admin | 本机按目录 Dockerfile 构建镜像（同步终态≤600s，返回构建日志；不推送仓库；D-24） |
 | /docker/image/delete | POST | admin | 删除镜像（引用约束） |
 | /docker/volume/list | GET | admin+readonly | 卷投影清单 |
 | /docker/volume/delete | POST | admin | 删除卷（数据销毁确认） |
@@ -374,6 +378,7 @@ DockerGateway {
 
 - **GET /docker/image/list**：无参数。处理：daemon 可用性前置（DK_002）→ 即时读取全量投影。响应 data=`{items:[{imageId, ref, sizeBytes}], total, generatedAt}`。审计：无。
 - **POST /docker/image/pull**：req `{ref}`。校验顺序（R-14/I-07）：ref 镜像引用格式（`名称[:tag]`，DK_012）→ daemon 可用（DK_002）→ daemon 同步拉取（≤600s；失败 DK_013，data.reason 透传——tag 不存在/网络不通/限流）。成功 data=`{imageId, ref}`。审计：image_pulled（change；detail={ref}；DK_012/013 按结果如实）。
+- **POST /docker/image/build**（v1.4 补登，D-24）：req `{dir, tag?}`。校验顺序：dir 非空且无 NUL → 绝对路径 → 非文件系统根 → 解析符号链接后存在且为目录 → 目录内含 Dockerfile（符号链接目标须仍在目录内）（DK_001 data={field:"dir", reason}）；tag 非空时校验镜像引用格式（DK_012）→ daemon 可用（DK_002 / DaemonGuard）。执行：打包构建上下文为临时 tar（不跟随符号链接，构建后删除）→ Docker Engine API `ImageBuild`（Dockerfile 固定 Dockerfile，Remove=true，超时 600s）→ 读取构建日志（尾部截断 200000 字符）。成功 data=`{imageId, tag, log}`。失败：DK_017 data=`{reason, log}`。审计：image_built（change，成功 object_type=image、object_id=imageId、detail={dir, tag, imageId}；失败 object_id=dir、detail={dir, tag, reason}）。
 - **POST /docker/image/delete**：req `{imageId}`（无 force 字段，I-05）。校验顺序：DK_001 → DK_002 → 存在性（DK_005）→ daemon 删除（被引用 → DK_006；失败 DK_017）。成功 data=`{deleted: true, imageId}`。审计：image_deleted（change；detail={imageId, ref}）。
 - **GET /docker/volume/list**：无参数。响应 data=`{items:[{volumeName, mountpoint, sizeBytes}], total, generatedAt}`。审计：无。
 - **POST /docker/volume/delete**：req `{volumeName}`。校验顺序：DK_001 → DK_002 → 存在性（DK_007）→ daemon 删除（被挂载 → DK_008；失败 DK_017）。成功 data=`{deleted: true, volumeName}`。删除确认在前端（确认文案明示数据销毁不可恢复，PRD FR-13）。审计：volume_deleted（change；detail={volumeName}）。
@@ -389,6 +394,7 @@ DockerGateway {
 ```
 DockerGateway {
   ListImages() ([]ImageFact, error) / PullImage(ref string) (ImageFact, error) / DeleteImage(id string) error
+  BuildImage(ctx, dir string, tags []string) (imageID, logText string, err error)   // v1.4 补登（D-24；本机构建，≤600s）
   ListVolumes() ([]VolumeFact, error) / DeleteVolume(name string) error
   ListNetworks() ([]NetworkFact, error) / DeleteNetwork(id string) error
 }
@@ -465,6 +471,8 @@ ComposeRunner {
 约束：verb ∈ {up, down, restart}（logs 走 Logs/FollowLogs 只读通道）；定位失败不执行 CLI（I-06）；
       stderr 如实上抛由服务层归一 DK_016；不使用 --reload 类全局副作用参数（firewall D-08 同哲学）
 ```
+
+> **v0.8.1 B2 登记（不升版本）**：app-mgmt 一键部署线（api-app-mgmt.md v1.7 / v1.8）进程内复用本适配器（进程内适配器共享，非模块间调用）：v1.7 既有 Run（up / stop / restart / down）、ListProjectFacts、Logs；v1.8 扩展 `Pull(ctx, project)`（`docker compose pull`，升级前）与 `ConfigCheck(ctx, composeYAML)`（`docker compose -f - config -q`，标准输入零落盘，自定义模板语法校验）。**compose 动词 pull 不入 compose_action 枚举池**（沿 v1.7 stop 先例——池仅覆盖本模块 HTTP 动作的路径动作段，04-business-enum.md 池行不变），本模块 HTTP 接口 / DDL / 错误码 / 枚举零变更。**B5 裁定（2026-12-21，app-mgmt 待复核-7 联动）**：确认**不新增对外 HTTP compose pull 动作**——`docker compose pull` 仅作为进程内 ComposeRunner 能力（`Pull(ctx, project)`）供 app-mgmt 已部署应用升级调用；本模块对外操作集仍为 compose_action 五值 up/down/restart/logs（不含 pull）。
 
 关联域调用（出站）：`AuditService.Record`（R-03，D-09）；`DockerGateway.ListContainers`（同进程内组合，label 数据源）；无其他出站。
 
@@ -657,6 +665,7 @@ HostedMeta {
 | POST /docker/container/{start,stop,restart,pause,unpause,delete} | 前端容器页（admin） | 矩阵守卫 DK_004 + 权威动作面（D-04）；delete 无 force（I-04/I-05） |
 | POST /docker/container/create（v1.1） | 前端容器页（admin，创建容器 Dialog） | 逐项校验 DK_019~022 + 镜像缺失自动拉取（复用 pull 通道）+ 创建后即读实况（D-09〔容器创建〕） |
 | GET /docker/image/list + POST /docker/image/{pull,delete} | 前端镜像页 | 拉取同步终态（D-05）；引用约束 DK_006（D-08） |
+| POST /docker/image/build（v1.4 补登） | 前端镜像页（admin，构建镜像 Dialog） | 本机按目录 Dockerfile 构建（D-24）：DK_001 dir 校验 / DK_012 tag 校验 / DK_017 失败含日志尾部 / 成功返回 imageId+tag+log；审计 image_built；不推送仓库 |
 | GET /docker/volume/list + POST /docker/volume/delete | 前端卷页 | 数据销毁确认；被挂载 DK_008 |
 | GET /docker/network/list + POST /docker/network/delete | 前端网络页 | 预定义网络 DK_011；被接入 DK_010 |
 | POST /docker/volume/create / network/create（v1.1） | 前端卷页 / 网络页（admin，创建 Dialog） | 名称 / 驱动等参数校验，daemon 拒绝透传 DK_024 / DK_025（D-10〔卷·网络创建〕） |
@@ -667,7 +676,7 @@ HostedMeta {
 | POST /docker/app/{create,service,delete,site}（v1.2） | 前端「应用」页签（admin） | 创建=渲染单服务编排 → 落盘 → up（D-13 / D-14）；启停重启（D-17）；删除=compose down + 删目录（D-17）；建站=site-mgmt 反向代理（D-14） |
 | GET /docker/container/terminal-check（v1.3） | 前端容器页（admin，容器终端窗口打开前） | 预检：运行态复核 → 并发预检 → shell 探测；失败原因走 HTTP 包络对用户可见（D-20）；预检与终端通道握手请求均计入 panel-core 全局访问频次（api-panel-core.md v3.2 D-P24，超限 HTTP 429） |
 | WS /docker/container/terminal-connect（v1.3） | 前端容器页（admin，容器终端窗口） | 容器内终端通道：终端握手守卫 → 握手校验 → 容器内交互通道 → 受治理会话（D-18 / D-23；帧协议零新增） |
-| 中间件 AuthRequired / CsrfGuard / RoleRequired / DaemonGuard | （复用+本模块） | account-auth 提供（DaemonGuard 为本模块业务前置，顺序见 3.1） |
+| 中间件 AuthRequired / CsrfGuard / RequirePerm（权限键见 3.3） / DaemonGuard | （复用+本模块） | account-auth 提供（DaemonGuard 为本模块业务前置，顺序见 3.1） |
 | AuditService.Record | （出站调用） | 操作审计写入（R-03，D-09） |
 | TerminalSessionHost（CountByUser / AdmitExternal / Attach / Abort） | （出站调用，v1.3） | terminal 域会话治理 OHS：会话登记、合并计数、帧泵、统一清理、开合两段审计（被调用契约已登记——api-terminal.md v1.3 §4.1.4 / D-12；本模块传入句柄为 ExecPty 适配器，4.4.5） |
 
@@ -688,6 +697,10 @@ HostedMeta {
 | 版本 | 日期 | 变更类型 | 变更摘要 | 目标节号 |
 |------|------|---------|---------|---------|
 | v1.3 | 2026-11-30 | 增量（interface_added / enum_value_added / rule_added） | v0.7 迭代 C7 D3（PRD v1.3 / D1 三文档 v1.3 级联）：新增 2 端点（GET /docker/container/terminal-check 预检 + WS /docker/container/terminal-connect 容器内终端通道，均 admin；模块端点 35 → 37——按接口表实数：v1.0 24 + v1.1 创建类 4 + v1.2 面板应用与 Compose 删除 7；v1.2 记录原写「24→31」漏算 v1.1 的 4 个，已订正为「28→35」）；DK_033~034 + 复用 TERM_001/TERM_006；跨模块消费终端会话治理 OHS（TerminalSessionHost——被调用契约须在 api-terminal.md 登记，跨模块待同步；**同日已登记**：api-terminal.md v1.3 §4.1.4 / D-12）；terminal 域枚举增补值（terminal_identity_source +container_exec、terminal_end_reason +target_gone，枚举池与 api-terminal.md 待同步；**同日**：api-terminal.md v1.3 已登记；**聚合同步后**：枚举池 04-business-enum.md 已增补）；审计动作 +2（container_terminal_opened / container_terminal_closed）；设计决策 D-18~D-23；不变量 I-10~I-14；零 DDL / 零迁移 / 零新配置键；关闭 prd-docker-mgmt.md 待对齐-9①~⑤。**2026-11-30 二次收尾（不升版本；批4 在 api-terminal.md v1.3 登记托管会话后的同步）**：①4.4.1 / 4.4.4 的 ready 帧样例补全 limits 的 idleWarnSeconds / pasteConfirm，4.4.4 补 idle_warning 帧样例；②4.4.5 句柄改为 ExecPty 适配语义（Kill / Wait 语义与幂等、容器停止 / 删除 / 暂停时 Wait 的返回），删除「ExecHandle 满足 PtyHandle 形态」的不实表述；③被调用契约登记状态全文改为已登记；④预检与握手请求计入 panel-core 全局访问频次（api-panel-core.md v3.2 D-P24，RATE_LIMITED 以引用方式登记）；⑤D-22 / 3.4 / 4.4.4 注明归因只在通道自行结束时触发，新增待裁决 1 项（容器暂停不自行结束通道，文末增量 v1.3 节 F 第 7 条）。**2026-11-30 三次收尾（不升版本）**：主会话裁定该待裁决取「暂停不断开」——D-22 / 3.4 / 4.4.4 改为正式口径（暂停期间终端暂时无响应、恢复后可继续使用，空闲时限与硬时限照常计算；target_gone 触发情形收窄为容器被停止或删除），文末增量 v1.3 节 F 第 7 条由待裁决改为口径记录；**2026-11-30 四次收尾（不升版本）**：D-22 补重启区分规则——容器仍在运行时比对启动时间与会话建立时间，晚于即判为承载对象被重启 → target_gone（相等或取不到从严）；target_gone 不细分取值，细分文案由前端按清单实况给出（3.4 / 4.4.4 / 4.4.5 / 文末增量 v1.3 节 E·F）；**2026-11-30 五次收尾（不升版本）**：聚合同步后一致性扫描发现 3.3 权限矩阵与 5.1 对外服务清单缺 v1.1 的 4 条与 v1.2 的 7 条（仅 26 条），已补齐为 37 条并与接口表、PageSpec 逐项一致；3.1 路径格式 / HTTP 方法两行的资源集与计数订正（原仅列 v1.0）；枚举增补值已入池，相关「待入池」表述更新；M1~M5 复跑全部通过 | 4.4 / 3.3 / 3.4 / 文末「增量 v1.3」节；二次收尾：1.5 / 3.1 / 3.2 / 3.4 / 4.4 / 5.1 / 6.1 / 文末增量 v1.3 节；三次收尾：1.3（D-22）/ 3.4 / 4.4.4 / 4.4.5 / 文末增量 v1.3 节；四次收尾：1.3（D-22）/ 3.4 / 4.4.4 / 4.4.5 / 文末增量 v1.3 节；五次收尾：3.1 / 3.3 / 3.4 / 5.1 / 6.1 / 文末增量 v1.2 节 A / 增量 v1.3 节 F·H；**2026-12-01 Gate 1 订正（不升版本）**：文档头输入行（指针）/ 1.4 / 4.3.4 / 4.4.5 注记 / 文末增量 v1.3 节 B·F **代码对齐订正（不升版本，2026-12-01）**：错误码表「说明」列的用户可见文案逐字对齐 backend/internal/errcode 现行消息（提交 c9312a3 文案净化 + v0.7 新增码；语义注记、data 字段与行为约定全部保留）；契约与行为零变化|
+| v1.4 | 2026-12-21 | interface_added（文档口径补登）+ rule_added | **B5 文档同步（D0 §1.2）：v0.8.0 已发布能力补登（镜像本机构建）**（保留既有设计）：①**interface_added +1**——POST /docker/image/build（文档口径端点 37→38：GET 12 / POST 23 / WS 3）；②D-24（dir/tag 校验、600s 超时、20 万字符日志截断、响应 `{imageId, tag, log}`、失败 DK_017 `{reason, log}`、审计 image_built、不推送仓库）；③DK_001 / DK_012 / DK_017 适用范围补注；常量 +镜像构建超时/日志上限；4.2.4 详情、5.1、3.3 权限键映射（docker.view / docker.manage / terminal.use）；④**B5 裁定（app-mgmt 待复核-7 联动）**：确认不新增对外 HTTP compose pull 动作——`docker compose pull` 仅作为进程内 ComposeRunner 能力供 app-mgmt 升级调用（4.3.5 已登记），compose_action 枚举池不含 pull；⑤**已登记**：`image_built` 审计码已登记 api-account-auth.md §3.4 字典（前端 AUDIT_ACTION_TEXT 已同步）；D1 三文档未单列镜像构建子模块 | 1.2 / 1.3（D-24）/ 1.4 / 1.5 / 3.1 / 3.3 / 3.4 / 4.2.4 / 4.2.5 / 5.1 / 6.1 |
+| v1.4（Gate 1 订正，不升版本；B5 文档同步） | 2026-12-21 | rule_added（文档口径订正） | **Gate 1 订正（05-reports/gate1-v081-B5-2026-12-20.md，用户裁定 2026-12-21）**：W-08 现况描述旧守卫名 RoleRequired → RequirePerm（权限键见 3.3）（1.5 / 3.1 / 3.2 / 5.1）；W-06 3.3 权限键映射读组路径段笔误订正为 `GET /docker/*`；W-02 `image_built` 已登记 api-account-auth.md §3.4 字典（前端 AUDIT_ACTION_TEXT 已同步）（D-24 / 3.4 / 6.1 原待复核注记更新）；W-07 输入指针补 prd-docker-mgmt.md v1.4；零接口 / 零错误码 / 零 DDL / 零枚举变更 | 1.5 / 3.1 / 3.2 / 3.3 / 3.4 / 5.1 |
+| v1.4（Gate 2 订正，不升版本） | 2026-12-21 | rule_added（文档措辞订正） | **Gate 2 订正（05-reports/gate2-v081-2026-12-20.md，用户裁定 2026-12-21）**：W-09——6.1 v1.4 行第⑤项标题「⑤待复核」按正文订正为「⑤已登记」（`image_built` 审计码已登记 api-account-auth.md §3.4 字典，前端 AUDIT_ACTION_TEXT 已同步；D1 三文档未单列镜像构建子模块）；接口 / 错误码 / 枚举 / DDL 零变更 | 6.1 |
+| v1.3（Gate 1 订正注记，不升版本；B3 I-05 消费方注记） | 2026-12-21 | rule_added（消费方注记） | Gate 1 订正落实（05-reports/gate1-v081-B3-2026-12-20.md，用户裁定 2026-12-21）：**I-05**——增量 v1.2 B 请求与响应 /docker/app/site 说明行补消费方注记：site-mgmt `sitesvc.CreateSite` 新增可选 `webServer` 字段（缺省 nginx），本模块建站联动未传该字段，行为不变、消费方零改动（提供方 api-site-mgmt.md v3.6 §F）；接口 / 字段 / 错误码 / 枚举零变更 | 增量 v1.2 B |
 | v1.2 | 2026-11-23 | 增量 | 宝塔式重组 D3（ADR-033）：新增 /docker/app/{list,create,service,logs,delete,site} 与 /docker/compose/delete 共 7 个接口（28→35 端点；**2026-11-30 订正**：原写「24→31」，漏算 v1.1 新增的 4 个创建类端点）；DK_028~032；compose/list 条目增 panelManaged 并纳入零容器项目；dougong.app 标签仅「应用」创建通道注入（修订 D-11〔Compose 项目创建〕）；D-13~D-17；审计动作 +5；**2026-11-30 订正**：本版 7 个端点此前未登记进 3.3 权限矩阵与 5.1 对外服务清单，已补齐 | 文末「增量 v1.2」节 A~E；订正：3.3 / 5.1 |
 | v1.1 | 2026-11-22 | 增量（interface_added / rule_added） | 创建类能力增量 D1（BA/AA/FL v1.1 级联，d0-clarification-docker-mgmt-create-2026-11-21.md 五项拍板）：①interface_added ×4：POST /docker/container/create（D-09〔容器创建〕：逐项校验 DK_019~022+镜像缺失自动拉取复用 pull 通道+SDK Create+Start+创建后即读实况）、POST /docker/volume/create（D-10〔卷·网络创建〕：名称/驱动，daemon 拒绝透传 DK_024）、POST /docker/network/create（D-10〔卷·网络创建〕：名称/驱动/子网网关可选，透传 DK_025）、POST /docker/compose/create（D-11〔Compose 项目创建〕：YAML 校验 DK_026 带行号+项目名白名单+落盘根 /opt/dougong-compose/ 防逃逸+目录已存在 DK_027+autoUp 复用项目级互斥+up 失败不回滚落盘+⚠️A22 归属标签注入）；端点 24→28（GET 9 / POST 17 / WS 2；**2026-11-30 订正**：原游离记录写「22→26（POST 15）」，与 v1.0 的 24 端点基数不符）；②enum_value_added/rule_added：DK_019~027 九码接力（D-12）；D-09~D-12 四项设计决策（其中 D-09~D-11 与 v1.0 原始行编号重复，见 1.3 编号重复说明）；审计动作常量 +4（container_created/volume_created/network_created/compose_project_created）；③零台账投影哲学不变（新建对象即时进实况清单）；⚠️A22 归属标签预埋供 app-mgmt 容器化应用（跨模块消费方登记见 api-app-mgmt.md v1.1）；④关闭 prd v1.1 待对齐（校验器选型 go-yaml/落盘根常量/容器创建校验细则均 D-09~D-11 落定）；无旧版 DDL 变更（零持久化不变） | 1.3（D-09~D-12）/ 3.4 / 4.1.4 / 4.2.4 / 4.3.4；本行原游离于 6.3 之后，2026-11-30 并回本表；**2026-11-30 订正**：本版 4 个创建类端点此前未登记进 3.3 权限矩阵与 5.1 对外服务清单，已补齐（3.3 / 5.1） |
 | v1.0 | 2026-11-14 | initial | 首次生成：24 个端点（22 HTTP：GET /docker/{daemon/status, container/{list,logs,stats}, image/list, volume/list, network/list, compose/{list,logs}} 9 查询 + POST /docker/{container/{start,stop,restart,pause,unpause,delete}, image/{pull,delete}, volume/delete, network/delete, compose/{up,down,restart}} 13 写；2 WS：/docker/{container,compose}/logs-follow——读=admin+readonly / 写=admin+CSRF）+ 2 个进程内网关契约（DockerGateway SDK 通道 / ComposeRunner CLI 参数数组通道；零持久化：无表/无 DDL/无 SQL）+ 18 错误码（DK_001~018）+ 复用 account-auth 码族（AUTH_001/002/003/008）+ 6 枚举引用（三个容器枚举 D2 已定稿，无新增；compose_action 池行依据补注承载形态）+ 13 个审计动作常量 + 11 项设计决策（D-01 即时探测+细节透传、D-02 全量筛选+权威动作面、D-03 日志双通道+WS 帧协议、D-04 矩阵服务端守卫、D-05 拉取同步终态、D-06 Compose 动词端点+locatable+并发互斥、D-07 单次快照、D-08 daemon 拒绝归一、D-09 审计非同事务、D-10 零持久化、D-11 不透明引用寻址）；关闭 prd-docker-mgmt.md 待对齐-1~-8 全部八项；无旧版对比 | — |
@@ -729,7 +742,7 @@ HostedMeta {
 | /docker/app/service | POST | admin | 应用启停重启：start=compose up -d、stop=compose stop、restart=compose restart |
 | /docker/app/logs | GET | admin+readonly | 应用日志（compose logs 通道）；query name、tail（缺省 500，取值域 1~2000） |
 | /docker/app/delete | POST | admin | 删除应用：compose down + 删除项目目录 |
-| /docker/app/site | POST | admin | 应用建站：为应用创建反向代理站点，上游 127.0.0.1:{主机端口}（消费 site-mgmt 建站能力） |
+| /docker/app/site | POST | admin | 应用建站：为应用创建反向代理站点，上游 127.0.0.1:{主机端口}（消费 site-mgmt 建站能力；**消费方注记（2026-12-21，v0.8.1 B3 Gate 1 订正 I-05）：site-mgmt `sitesvc.CreateSite` 新增可选 `webServer` 字段（缺省 nginx），本模块建站联动未传该字段，行为不变、消费方零改动（api-site-mgmt.md v3.6 §F）**） |
 | /docker/compose/delete | POST | admin | 删除 Compose 项目：compose down + 删除面板落盘根下的项目目录 |
 
 ### B. 请求与响应

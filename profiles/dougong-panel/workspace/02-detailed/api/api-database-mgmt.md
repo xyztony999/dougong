@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.9 |
+| 版本 | v2.10 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-19（v2.9 rule_added：一键部署应用数据库配套消费登记——app-mgmt quickdeploy 复用既有服务方法完成实例校验/建库建用户授权/清理，零新 HTTP/DDL/错误码/枚举；详见增量 v2.9）；2026-12-19（v2.8 rule_added / event_added：§4.10 BackupInstanceGateway 增补 PostgreSQL 分支——新增 PgDumpTarget（连接信息 + 0600 临时密码文件，PGPASSFILE 形态，D-31）、DatabaseNames 扩 postgres（滤系统库）；v0.8.0 重发增量，输入 d0-clarification-v080-r2-2026-12-19.md §2）；2026-11-30（v2.7 消费侧定稿同步〔api-db-tools.md v1.9 D-28〕：§4.9 落定提供方两条依赖——①每次成功写入登录信息都推进 cred_updated_at〔CredentialsUpdatedAt 来源；四个写点与不推进情形写明〕、②读取顺序先取 CredentialsUpdatedAt 再取凭据〔反序会在并发改密窗口把旧串标成已同步〕；5.1 消费登记写全（db_tool.cred_synced_at〔迁移 025，已批准〕的比对点与写入点）；文档头「接口规约」按 go-vue3 现状订正；零 HTTP/零 DDL/零错误码变更。v2.6 契约对齐〔主会话裁定〕：「实例登录信息变更」进程内契约与消费方 db-tools 统一为一个口径——订阅方回调 `OnInstanceCredentialsChanged(ctx, instanceID)`〔载荷只含实例标识〕、登记方法 `RegisterCredentialChangeSubscriber` 不变、`ReadyInfo.CredentialsUpdatedAt` 保留；新增 D-30 调用语义〔落库事务提交后、响应写出前、同步、不重试、等待上限 30s〕；零 HTTP/零 DDL/零错误码变更。v2.5 v0.7 迭代增量：备份实例信息 OHS 补登 + MongoDB 连接信息分支〔§4.10 新增〕、工具登录信息变更通知提供方关系〔§4.9 扩展〕、+DBM_030；零 HTTP/零 DDL/零迁移变更；v2.4 db-tools ToolCredentialGateway OHS 提供方登记、v2.3.1 §3.4 补记 DBM_029 沿存） |
+| 最后更新 | 2026-12-21（**Gate 2 订正，不升版本**：W-04——§3.4 错误码表补登 DBM_031~034 四码（TABLE_EXISTS / SQL_REJECTED / SQL_FAILED / KEY_WRITE_FAILED，以 backend/internal/errcode/dbmgmt.go:89-96 定义与中英双语文案为准）；错误码计数 30→34；零 HTTP 接口 / DTO / DDL / 枚举变更；6.1 +Gate 2 订正行）；2026-12-21（v2.10 rule_added / event_added（OHS）：**RestoreStream 提供方最小登记（Gate 1 订正 W-02，用户裁定归 B1）**——§4.10 BackupInstanceGateway +第⑤方法 RestoreStream（MySQL/MariaDB 覆盖导入：以备份产物 SQL 流为输入、用已存凭据建连导入、库不存在先建库、字符集沿转储文件；**实例忙锁〔D-12〕同样覆盖还原任务**）；签名与语义以消费方 api-cron-backup.md v2.4 D-25 / 3.2 / 5.1 为准；§5.1 / 1.5 同步；零新 HTTP/DDL/错误码/枚举变更；详见增量 v2.10）；2026-12-19（v2.9 rule_added：一键部署应用数据库配套消费登记——app-mgmt quickdeploy 复用既有服务方法完成实例校验/建库建用户授权/清理，零新 HTTP/DDL/错误码/枚举；详见增量 v2.9）；2026-12-19（v2.8 rule_added / event_added：§4.10 BackupInstanceGateway 增补 PostgreSQL 分支——新增 PgDumpTarget（连接信息 + 0600 临时密码文件，PGPASSFILE 形态，D-31）、DatabaseNames 扩 postgres（滤系统库）；v0.8.0 重发增量，输入 d0-clarification-v080-r2-2026-12-19.md §2）；2026-11-30（v2.7 消费侧定稿同步〔api-db-tools.md v1.9 D-28〕：§4.9 落定提供方两条依赖——①每次成功写入登录信息都推进 cred_updated_at〔CredentialsUpdatedAt 来源；四个写点与不推进情形写明〕、②读取顺序先取 CredentialsUpdatedAt 再取凭据〔反序会在并发改密窗口把旧串标成已同步〕；5.1 消费登记写全（db_tool.cred_synced_at〔迁移 025，已批准〕的比对点与写入点）；文档头「接口规约」按 go-vue3 现状订正；零 HTTP/零 DDL/零错误码变更。v2.6 契约对齐〔主会话裁定〕：「实例登录信息变更」进程内契约与消费方 db-tools 统一为一个口径——订阅方回调 `OnInstanceCredentialsChanged(ctx, instanceID)`〔载荷只含实例标识〕、登记方法 `RegisterCredentialChangeSubscriber` 不变、`ReadyInfo.CredentialsUpdatedAt` 保留；新增 D-30 调用语义〔落库事务提交后、响应写出前、同步、不重试、等待上限 30s〕；零 HTTP/零 DDL/零错误码变更。v2.5 v0.7 迭代增量：备份实例信息 OHS 补登 + MongoDB 连接信息分支〔§4.10 新增〕、工具登录信息变更通知提供方关系〔§4.9 扩展〕、+DBM_030；零 HTTP/零 DDL/零迁移变更；v2.4 db-tools ToolCredentialGateway OHS 提供方登记、v2.3.1 §3.4 补记 DBM_029 沿存） |
 | 输入 | prd-database-mgmt.md v1.4（v1.3：FR-40 实例连接信息供给 / FR-41 登录信息变更通知，待对齐-12；v1.4：通知契约口径与消费方统一）、domain-model.md v1.23、d0-clarification-database-mgmt.md、D1 三文档 v1.3；**v2.5 增量**：d0-clarification-v0.7-iteration-2026-11-30.md（v0.7 迭代 D0 报告批4：C2 为备份提供实例信息 / B7 实例密码修改后数据库工具换用新登录信息）+ api-cron-backup.md v2.0（消费方契约登记 D-15~D-18）；**v2.6 增量**：主会话裁定（提供方 database-mgmt 与消费方 db-tools 的「实例登录信息变更」契约统一口径）+ api-db-tools.md v1.9 D-28（消费方侧登记）；**v2.3 增量**：d0-clarification-database-mgmt-ux-2026-11-18.md（用户实机反馈 5 项拍板 Q1~Q6）、ADR-031（D-18 修订）、prd-database-mgmt.md v1.2 FR-24~39 与待对齐-11；v2.2 安装后配置就绪联动输入沿旧（d0-clarification-2026-11-17-bootstrap.md、api-env-mgmt.md v1.2、prd-env-mgmt.md v1.2 FR-07）；**v2.7 增量**：api-db-tools.md v1.9 D-28 定稿（消费侧持久化 db_tool.cred_synced_at〔迁移 025，已批准〕；比对点 GET /dbtool/tool/list、POST /dbtool/access/open、/access/reopen；写入点 install 终态 / upgrade 终态 / 通知触发的刷新成功 / access/rotate 成功） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02，复用 account-auth）；鉴权=RBAC 两角色边界矩阵（ADR-018）；路径沿项目三段式 `/db/{resource}/{action}`（G1-08）、读 GET / 写 POST；与 api-account-auth.md 同一响应/错误码契约 |
 
@@ -78,7 +78,7 @@
 |--------|------|------|
 | account-auth | 消费方 | 遵奉者：Cookie+CSRF 协议（R-02）、只读边界（ADR-018）；OHS 消费：AuditService.Record（R-03，同事务，凭据脱敏 D-13） |
 | MySQL/MariaDB/Redis 引擎（本机系统组件） | 数据源与动作通道 | dbmysql/dbredis 适配器（idea.md §5.3）承载连接/查询/命令，经 **DbGateway 网关契约**（4.1.5）收敛——引擎协议概念止步于此（非外部业务系统，无 ACL 必要，domain-model v1.9 第六部分） |
-| cron-backup（定时备份） | **被依赖（已兑现，v2.5 扩展）** | **本模块提供进程内 OHS BackupInstanceGateway（§4.10/D-28）**：InstanceArchive（任务保存时读取实例档案——可备份性判定的数据源）、DumpStream·DatabaseNames（MySQL/MariaDB 导出流与整实例库清单——v1.0「拟复用 DbGateway.DumpDatabase」的落地形态，本版补登）、**MongoDumpTarget（MongoDB 连接信息 + 临时密码文件，v2.5 新增）**；调度、mongodump 执行与产物管理在 cron-backup（api-cron-backup.md D-17）；定时调度不在本模块内 |
+| cron-backup（定时备份） | **被依赖（已兑现，v2.5 扩展）** | **本模块提供进程内 OHS BackupInstanceGateway（§4.10/D-28）**：InstanceArchive（任务保存时读取实例档案——可备份性判定的数据源）、DumpStream·DatabaseNames（MySQL/MariaDB 导出流与整实例库清单——v1.0「拟复用 DbGateway.DumpDatabase」的落地形态，本版补登）、**MongoDumpTarget（MongoDB 连接信息 + 临时密码文件，v2.5 新增）**；调度、mongodump 执行与产物管理在 cron-backup（api-cron-backup.md D-17）；定时调度不在本模块内；**v2.10（Gate 1 订正 W-02）：+RestoreStream（MySQL/MariaDB 覆盖导入，cron-backup v2.4 备份还原消费；实例忙锁覆盖还原任务，§4.10/§5.1）** |
 | **env-mgmt（v2.2 安装后配置就绪）** | **被消费（进程内 OHS 提供）** | **本模块提供 BootstrapAfterInstall OHS（§5.1/§4.6）：env-mgmt worker 数据库类环境安装成功后消费——建管理账户/设随机强密码 + 注册 db_instance 与凭据密文（装完即可管）；单向依赖 env-mgmt→db-mgmt（与 cron-backup 消费 DumpStream 同构）；引导通道（MySQL socket root auth_socket / Redis 免认证 / MongoDB localhost exception）区别于 TCP+密码治理通道；幂等保守不覆盖用户已有配置；引导结果 BootstrapOutcome 回传（不含密码）** |
 | **db-tools（v2.4 工具凭据 OHS）** | **被消费（进程内 OHS 提供）+ 被依赖（读契约）** | **本模块提供 ToolCredentialGateway OHS（§5.1/§4.9/D-27）：db-tools signon 桥接/mongo-express 注入消费 vault 凭据取出（InstanceCredentialsForTool/InstanceReadyForTool，明文仅服务端通道，db-tools 不复制不持久化）；单向依赖 db-tools→db-mgmt（与 env-mgmt 消费 BootstrapAfterInstall 同构）；另 db-tools 提供 ToolStatusForEngine 读契约与打开能力供本模块高级管理入口消费（**渲染已落地：本模块 admin PageSpec 6.8，v1.5 起**；api-db-tools.md 5.1）；**v2.5：本模块另为登录信息变更的提供方——登录信息读取恒为最新（I-14）+ 三处登录信息写点提交后经 CredentialChangeNotifier 主动通知 db-tools（D-29/D-30，§4.9 扩展；回调 OnInstanceCredentialsChanged(instanceID)，v2.6 与 api-db-tools.md v1.9 D-28 统一口径）+ 就绪结论附 CredentialsUpdatedAt；db-tools 侧的订阅实现 / 重写连接设置 / 惰性校正已在其 api v1.9 D-28 登记（消费方文档已定稿，非待同步项）** |
 | service-mgmt | 边界互斥 | 实例进程启停/自启经 systemd 归 service-mgmt；本模块对 unreachable 实例只如实呈现与报错（DBM_003），不操作进程（**安装后配置就绪的服务启动归 env-mgmt 经 SysdGateway，本模块不操作进程**） |
@@ -206,7 +206,7 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 
 ### 3.4 公共规范
 
-**错误码**（DBM_ 前缀本模块共 30 个：v2.3 +DBM_022~028，v2.3.1 补记 DBM_029〔A-DB13 编号裁定，后端 errcode 已实现、前端映射已同步〕；**v2.5 +DBM_030**〔仅进程内 OHS MongoDumpTarget 返回，无 HTTP 接口直接产生〕；鉴权/CSRF/越界/参数校验复用 account-auth 码族 AUTH_001/002/003/008/012）：
+**错误码**（DBM_ 前缀本模块共 34 个：v2.3 +DBM_022~028，v2.3.1 补记 DBM_029〔A-DB13 编号裁定，后端 errcode 已实现、前端映射已同步〕；**v2.5 +DBM_030**〔仅进程内 OHS MongoDumpTarget 返回，无 HTTP 接口直接产生〕；**DBM_031~034（v0.8.0 基线已实发，Gate 2 W-04 补登）**〔建表重名 / SQL 工作台语句校验与执行 / Redis 键写入；后端 errcode 已实现、前端 DBM_ERROR_TEXT 已同步〕；鉴权/CSRF/越界/参数校验复用 account-auth 码族 AUTH_001/002/003/008/012）：
 
 | code | 标识 | HTTP 语义 | 说明 |
 |------|------|----------|------|
@@ -240,6 +240,10 @@ database/db_user/data_table/table_row/mongo_collection/mongo_document 不落库�
 | DBM_028（v2.3） | SYSTEM_DATABASE_PROTECTED | 拒绝 | 系统库（admin/config/local）不可删除——Mongo 系统库（admin/config/local）删除保护（I-12/D-25；mdb/dropdb 服务端硬校验） |
 | DBM_029（v2.3.1 补记） | ENGINE_UNAUTHORIZED | 拒绝 | 引擎操作被拒（当前账号权限不足）——引擎操作被拒——凭据账户权限不足（身份对但无权执行该命令，区别于 DBM_005 认证被拒〔身份错〕；data.reason=引擎原文，如 MongoDB Unauthorized code 13；触达 mongo/status、muser/*、v2.3 全部 mongo 治理接口〔translateGatewayErr 对 dbmongo.ErrUnauthorized 统一翻译〕。编号沿革 A-DB13：v0.1.4 修复轮原占 DBM_022，v2.3 定稿 DBM_022=TABLE_NOT_FOUND 后续接空号改 DBM_029，符号 ErrDBMEngineUnauthorized/语义不变；本行为设计侧补记——后端已实发、前端 DBM_ERROR_TEXT/两 Mongo 弹窗判定已同步〔Gate 2 E1/AL-005 闭环〕） |
 | DBM_030（v2.5） | BACKUP_TARGET_UNSUPPORTED | 拒绝 | 备份目标不支持（D-28）：进程内 OHS MongoDumpTarget 对 socket 连接方式的 mongodb 实例拒绝提供连接信息与登录信息（data.reason="socket_mode"，零文件生成）——mongodump 经 unix socket 建连的参数形态未经实机验证，且与 mongo-express「须 TCP 模式实例」（D-07/api-db-tools）同口径；**仅由进程内 OHS 返回、无 HTTP 接口直接产生**——消费方 cron-backup 在执行期收到后按执行失败如实记录原因（任务保存阶段已按 InstanceArchive 提前以 CB_001 拒绝，本码为执行期防御路径）；本模块前端映射无需新增（DBM_ERROR_TEXT 不消费本码）；**socket 方式备份已裁决不支持**（D0 §8.1，2026-11-30 用户接受；prd-database-mgmt.md 待对齐-12 已回填） |
+| DBM_031（Gate 2 补登） | TABLE_EXISTS | 参数冲突 | 同名表已存在（建表实况前置；ErrDBMTableExists；固定文案「同名表已存在」/「A table with the same name already exists」；POST /db/table/create 重名拒绝，区别于 DBM_008 同名库已存在） |
+| DBM_032（Gate 2 补登） | SQL_REJECTED | 参数错误 | 语句为空，或一次写了多条语句（SQL 工作台 POST /db/sql/exec 语句被拒——空语句，或除末尾分号外还有分号〔一次只执行一条〕；ErrDBMSQLRejected；固定文案「语句为空，或一次写了多条语句」/「Statement is empty or contains multiple statements」） |
+| DBM_033（Gate 2 补登） | SQL_FAILED | 操作失败 | 语句执行失败（SQL 工作台 POST /db/sql/exec 执行失败；data.reason=引擎原文或超时说明〔执行超过 30 秒〕；ErrDBMSQLFailed；固定文案「语句执行失败」/「Statement execution failed」） |
+| DBM_034（Gate 2 补登） | KEY_WRITE_FAILED | 操作失败 | 键操作失败（Redis 键写入失败——POST /db/key/set、/db/key/append、/db/key/delete、/db/key/expire 写入通道错误；data.reason，不含完整大值；ErrDBMKeyWriteFailed；固定文案「键操作失败」/「Key operation failed」） |
 
 **枚举**（引用均在 workspace/01-solution/04-business-enum.md 定稿；本模块 D2 定稿 3 项 + D3 新增 grant_level/mongo_role 2 项；**v2.3 零新增枚举**——表存储引擎/排序规则为实例实况开放集合沿字符集先例不入池，审计动作码为常量非池枚举；v2.0 遗漏本表补正：db_engine +mongodb、mongo_role 行补列）：
 
@@ -724,7 +728,7 @@ ReadyInfo struct { Ready bool; Reason string; Engine string; CredentialsUpdatedA
 
 **调用语义（D-30，v2.6）**：落库事务提交成功之后才调用、HTTP 响应写出之前执行完；同步执行（按登记顺序等待返回，不投递队列）；不重试（错误 / panic / 超时仅记运行日志）；传入 ctx 不随浏览器断开取消、单订阅方等待上限 CREDENTIAL_NOTIFY_TIMEOUT=30s；响应体不携带通知结果。
 
-### 4.10 备份实例信息 OHS（v2.5 新增登记；v2.8 扩 PostgreSQL 分支，BackupInstanceGateway）
+### 4.10 备份实例信息 OHS（v2.5 新增登记；v2.8 扩 PostgreSQL 分支；v2.10 增 RestoreStream 提供方登记，BackupInstanceGateway）
 
 **定位**：本模块对 cron-backup（计划任务与备份）提供的进程内 OHS（非 HTTP 接口，无权限矩阵/CSRF——调用方 cron-backup 已在 admin 发起的保存任务/调度执行上下文内）。本模块是实例档案与登录信息的唯一持有者；定时备份的数据库源所需信息一律经本 OHS 取得。**无新领域对象/无新表/无 DDL 变更**——复用 db_instance 聚合与 cred_cipher 密文列、CredentialVault、InstanceRepository。
 
@@ -747,6 +751,12 @@ BackupInstanceGateway {
 
   // ④PostgreSQL 连接信息与登录信息（v2.8 新增）——I-05 前置链（familyPostgres）→ 解密 → 0600 临时密码文件（libpq PGPASSFILE 格式）→ 返回连接参数与文件路径。
   PgDumpTarget(ctx context.Context, instanceID int64) (PgDumpTarget, error)
+
+  // ⑤MySQL/MariaDB 覆盖导入（v2.10 提供方最小登记，Gate 1 订正 W-02；消费方=cron-backup 备份还原，
+  //   契约权威定义见 api-cron-backup.md v2.4 D-25 / 3.2 / 5.1）——I-05 前置链（familyMySQL）→  busy 检查（D-12）→
+  //   以备份产物 SQL 流为输入、用本域已存凭据建连导入；库不存在先建库；字符集沿转储文件；
+  //   凭据解密在本域内完成、明文不出域（⚠️A18/I-15）；实例忙锁同样覆盖还原任务（导入期间标记 busy）。
+  RestoreStream(ctx context.Context, instanceID int64, database string, sqlStream io.Reader) error
 }
 
 InstanceArchiveInfo struct {
@@ -789,14 +799,15 @@ PgDumpTarget struct {
 | DatabaseNames | 同前置链 → dbmysql.ListDatabases → 滤 information_schema/performance_schema/sys → 字典序；**v2.8**：instanceID 为 postgres 实例时走 dbpostgres 库清单 → 滤 postgres / template0 / template1 → 字典序（同一方法按引擎分流，签名不变） | 同上 |
 | MongoDumpTarget | governTargetByID(familyMongo)（同前置链，引擎须 mongodb）→ **conn_mode=socket → DBM_030**（零文件生成）→ 解密登录信息 → 在专用临时子目录（面板数据目录下，0700）创建随机名 0600 文件并写入 YAML `password: "<已 YAML 转义的密码>"` → 组装 MongoDumpTarget 返回 | 前置链失败返回对应 DBM 码（不生成文件）；文件创建/写入失败 → error（已创建即清理）；Release 删除失败仅记运行日志（启动清扫兜底） |
 | PgDumpTarget（v2.8） | governTargetByID(familyPostgres)（同前置链，引擎须 postgres）→ **conn_mode=socket → DBM_030**（零文件生成；socket+peer 认证无法经 pg_dump 用已存凭据连接）→ 解密登录信息 → 在专用临时子目录（面板数据目录下，`tmp-pg-dump`，0700）创建随机名 0600 文件并写入 libpq 密码行 `127.0.0.1:port:*:user:password` → 组装 PgDumpTarget 返回 | 前置链失败返回对应 DBM 码（不生成文件）；文件创建/写入失败 → error（已创建即清理）；Release 删除失败仅记运行日志（启动清扫兜底） |
+| RestoreStream（v2.10，Gate 1 订正 W-02） | governTargetByID(familyMySQL)（档案 DBM_002 → 引擎 DBM_018 → 可达 DBM_003 → 已配置登录信息 DBM_004 → 解密）→ busy 检查（D-12 在途互斥：**实例忙锁同样覆盖还原任务**——该实例已有导出 / 导入 / 还原任务在途即拒绝，DBM_016 语义）→ 标记 busy → 库不存在先建库 → 以已存凭据建连、将 sqlStream 流式覆盖导入（字符集沿转储文件，与备份导入编排 D-06 同一 mysql 客户端通道）→ 解除 busy | 前置链任一失败返回对应 DBM 码；导入失败返回 error 并解除 busy（调用方 cron-backup 按该源 failure、阶段 import 如实记录，api-cron-backup.md D-25 / FR-20 口径）；本模块不判定还原业务规则（来源可还原性 / 强确认 / 快照归 cron-backup） |
 
 **调用方使用约定（登记于 api-cron-backup.md D-17，此处仅列边界义务）**：`mongodump --host --port --username --authenticationDatabase --config <PasswordFile> [--db] --archive --gzip` 全部参数数组（R-08）；**密码不进 argv、不进环境变量、不进日志**；mongodump 进程退出（含失败）后调用 Release；不得缓存或复用 PasswordFile；不得把 PasswordFile 内容复制到别处。**v2.8 PostgreSQL 同口径（登记于 api-cron-backup.md D-20）**：`pg_dump --no-password --host=127.0.0.1 --port --username --dbname --no-owner --no-privileges`（参数数组，R-08），环境变量 `PGPASSFILE=<PasswordFile>`（只传文件路径，密码不进 argv/环境变量值/日志）；pg_dump 进程退出（含失败）后调用 Release；同样不得缓存、复用或复制 PasswordFile。
 
 **安全口径（I-02 / I-15）**：登录信息明文在本场景唯一的存在形态是本模块生成的 0600 临时文件（目录 0700、随机文件名、用毕删除、启动清扫）；消费方仅持有路径。与 §4.9 ToolCredentialGateway 返回明文的差异：db-tools 须把登录信息拼进连接串/环境变量，故只能取值；cron-backup 的 mongodump 原生支持 `--config` 文件，故可做到「取路径不取值」。两者共同点：明文均不出服务端进程边界，均不进 HTTP 响应/日志/审计。
 
-**不触发审计**：四个方法均为读操作（R-03 语义为变更留痕），本模块侧无审计动作；备份执行与产物下载的审计由 cron-backup 承载（backup_run_triggered / backup_artifact_downloaded）。
+**不触发审计**：前四个方法（InstanceArchive / DumpStream·DatabaseNames / MongoDumpTarget / PgDumpTarget）均为读操作（R-03 语义为变更留痕），本模块侧无审计动作；备份执行与产物下载的审计由 cron-backup 承载（backup_run_triggered / backup_artifact_downloaded）。**v2.10 注（RestoreStream）**：覆盖导入为数据写通道，但其审计事实是「备份还原」而非本域数据库治理——还原发起 / 终态 / 回退的审计全部由 cron-backup 承载（backup_restore_started / backup_restore_finished 等，api-cron-backup.md v2.4 3.4），本模块侧不另写审计动作（与 DumpStream 供备份执行时的口径一致）。**v0.8.1 B2 追加消费方（登记，不升版本）**：app-mgmt 一键部署应用备份消费 `DumpStream`（api-app-mgmt.md v1.8 D-27 / D-30——`database.sql` 边读边写入归档）——同一前置链（familyMySQL）与只读口径，本模块不另写审计（备份发起 / 删除审计由 app-mgmt 承载 quick_deploy_app_backed_up / quick_deploy_app_backup_deleted）；调用方读毕即 Close、实例忙锁口径沿既有导出先例。
 
-**不提供**：mongodump 二进制的查找、安装与版本管理（消费方经其配置键 cron.mongodump_bin 解析；缺失/版本过旧由消费方按执行失败如实记录）；MongoDB 归档的还原（不在本轮）；Redis 实例的备份信息（引擎为 redis 的实例在 InstanceArchive 中如实返回，由消费方拒绝）；**v2.8**：pg_dump 二进制的查找、安装与版本管理归 cron-backup（配置键 cron.pg_dump_bin）；PostgreSQL 备份还原不做；PostgreSQL 复制/集群与远程 PostgreSQL 实例不做。
+**不提供**：mongodump 二进制的查找、安装与版本管理（消费方经其配置键 cron.mongodump_bin 解析；缺失/版本过旧由消费方按执行失败如实记录）；~~MongoDB 归档的还原（不在本轮）~~ **v2.10 按 v0.8.1 B1 现状登记**：MongoDB / PostgreSQL 的还原**导入通道不在本模块**——mongorestore / psql 由 cron-backup 运行（连接信息与登录信息经 MongoDumpTarget / PgDumpTarget 提供，api-cron-backup.md v2.4 D-25），本模块仅为 MySQL/MariaDB 提供 RestoreStream 覆盖导入；Redis 实例的备份信息（引擎为 redis 的实例在 InstanceArchive 中如实返回，由消费方拒绝）；**v2.8**：pg_dump 二进制的查找、安装与版本管理归 cron-backup（配置键 cron.pg_dump_bin）；PostgreSQL 复制/集群与远程 PostgreSQL 实例不做。
 
 ## 5. 模块清单汇总
 
@@ -805,7 +816,7 @@ PgDumpTarget struct {
 | 服务方法 | 消费方 | 契约要点 |
 |---------|--------|---------|
 | AuditService.Record(entry)（account-auth OHS，消费） | 本模块 → account-auth | R-03 四要素；同事务；凭据脱敏（D-13）；见 api-account-auth.md 4.3.4 |
-| ~~DbGateway.DumpDatabase（预期暴露）~~ → **BackupInstanceGateway（v2.5 补登+扩展，已兑现）** | cron-backup（定时备份；消费方登记见 api-cron-backup.md §3.2/§5.1 v2.0） | **进程内 OHS（§4.10/D-28）**：InstanceArchive（实例档案读取——可备份性判定数据源，v2.5 扩返回 ConnMode）/ DumpStream·DatabaseNames（MySQL/MariaDB 导出流与整实例库清单，即原「预期暴露」的落地形态）/ **MongoDumpTarget（MongoDB 连接信息 + 0600 临时密码文件，v2.5 新增；socket 方式 → DBM_030）**；登录信息明文不出本模块（I-15）；调度/mongodump 执行/产物管理归 cron-backup；**v2.8：+PgDumpTarget（PostgreSQL 连接信息 + 0600 临时密码文件，PGPASSFILE 形态；socket 方式 → DBM_030）与 DatabaseNames 扩 postgres** |
+| ~~DbGateway.DumpDatabase（预期暴露）~~ → **BackupInstanceGateway（v2.5 补登+扩展，已兑现）** | cron-backup（定时备份；消费方登记见 api-cron-backup.md §3.2/§5.1 v2.0） | **进程内 OHS（§4.10/D-28）**：InstanceArchive（实例档案读取——可备份性判定数据源，v2.5 扩返回 ConnMode）/ DumpStream·DatabaseNames（MySQL/MariaDB 导出流与整实例库清单，即原「预期暴露」的落地形态）/ **MongoDumpTarget（MongoDB 连接信息 + 0600 临时密码文件，v2.5 新增；socket 方式 → DBM_030）**；登录信息明文不出本模块（I-15）；调度/mongodump 执行/产物管理归 cron-backup；**v2.8：+PgDumpTarget（PostgreSQL 连接信息 + 0600 临时密码文件，PGPASSFILE 形态；socket 方式 → DBM_030）与 DatabaseNames 扩 postgres**；**v2.10（Gate 1 订正 W-02）：+RestoreStream（MySQL/MariaDB 覆盖导入——cron-backup v2.4 备份还原消费：以产物 SQL 流为输入、已存凭据建连导入、库不存在先建库、字符集沿转储文件；实例忙锁〔D-12〕同样覆盖还原任务；契约权威定义 api-cron-backup.md v2.4 D-25 / 3.2 / 5.1，§4.10 为提供方最小登记）**；**v0.8.1 B2 追加消费方（登记，不升版本）：app-mgmt 一键部署应用备份（已部署应用需数据库时经 DumpStream 取该应用库的转储流写入归档 `database.sql`；api-app-mgmt.md v1.8 D-27 / D-30）** |
 | InstanceProber / CredentialVault / BackupService | 本模块内部 | 4.1.1 领域服务；busy 任务表 D-12；**v2.3 InstanceProber 两阶段 TCP 优先探测 + rescan 保守清理（D-21）** |
 | **TableGovernanceService / MongoGovernanceService（v2.3 新增）** | **本模块内部** | **4.7.1/4.8.1 领域服务：表级治理（单列主键判定 I-10 + JSON_OBJECT 行分页 D-22）与集合文档治理（_id 定位 + JSON 校验 D-23 + 系统库保护 I-12）；审计同事务脱敏（行/文档内容不入 detail）** |
 | **BootstrapAfterInstall(ctx, engine, actorName) → BootstrapOutcome（v2.2 提供）** | **env-mgmt（安装后配置就绪 worker 消费）** | **进程内 OHS（§4.6/D-20）：建管理账户/设随机强密码 + 注册 db_instance 与凭据密文（装完即可管）；幂等保守（已配置/已存在跳过不覆盖）；治理通道 TCP 验证后落库（D-03 哲学）；BootstrapOutcome{Status,Note,InstanceID} 回传（Note 不含密码）；审计 instance_bootstrapped 同事务脱敏；引擎引导窄接口注入（零 runner 实况依赖）** |
@@ -899,6 +910,7 @@ CREATE INDEX IF NOT EXISTS idx_dbinst_engine ON db_instance(engine);
 | v2.6 | 2026-11-30 | rule_changed（契约对齐）/ rule_added | 主会话裁定：「实例登录信息变更」进程内契约此前由提供方（本模块 v2.5）与消费方（db-tools）各设计一版，统一为一个口径——**①rule_changed（§4.9 通知契约签名）**——订阅方回调由 `OnCredentialsChanged(ctx, CredentialChange{InstanceID, Engine, ChangedAt})` 改为 `OnInstanceCredentialsChanged(ctx context.Context, instanceID int64) error`（载荷只含实例标识，CredentialChange 载荷结构废止）；提供方接口 `CredentialChangeNotifier.RegisterCredentialChangeSubscriber(sub)` 名称不变（本模块 Service 实现，db-tools 于 main 装配期注册）；`ReadyInfo.CredentialsUpdatedAt`（RFC3339 UTC，从未配置过为 null）保留为惰性校正依据；D-29 ②、1.5 db-tools 行、I-13、2.3 通知编排、3.2 依赖行、5.1 清单行同步；**②rule_added**——D-30 调用语义（落库事务提交后才调用、响应写出前执行完；同步执行；不重试；ctx 不随浏览器断开取消、单订阅方等待上限 CREDENTIAL_NOTIFY_TIMEOUT=30s；订阅方幂等要求；响应体不携带通知结果），3.4 业务常量 +1。**HTTP 接口（44 个）/ DTO / 错误码 / 枚举 / DDL / 配置键零变更** | 1.3（D-29 修订、D-30 新增）/ 1.5 / 2.2（I-13）/ 2.3 / 3.2 / 3.4 / 4.9 / 5.1 / 6.1 |
 | v2.7 | 2026-11-30 | rule_added（提供方义务登记）/ rule_changed（消费登记写全、文档头订正） | 消费侧定稿同步（api-db-tools.md v1.8 D-28：惰性校正经主会话裁定改为「登录信息更新时间比对」，消费侧持久化 db_tool 新列 cred_synced_at〔迁移 025，已批准〕）：**①rule_added**——§4.9 +「对提供方的依赖」表：(a) 每次成功写入登录信息都推进 cred_updated_at（CredentialsUpdatedAt 来源；四个写点 instance/credentials〔含连接目标纠正〕/ mysql/root-password / redis/password / 安装后配置就绪首次写入，重复提交同样推进；DBM_019 与探测/rescan/remove 不推进）；(b) 读取顺序先取 CredentialsUpdatedAt 再取凭据（反序会在并发改密窗口把旧串标成已同步；顺序由调用方保证，提供方不设合并读取方法）；D-29 ③ 同步；**②rule_changed**——5.1 ToolCredentialGateway 行消费登记写全（比对点 tool/list / access/open / access/reopen；cred_synced_at 写入点 install / upgrade / 通知刷新成功 / rotate 成功；读取顺序）；§4.9 义务表第 ③ 行同步；**③文档头订正**——「接口规约」由「无激活技术栈」改为 go-vue3 栈规约现状口径（沿 api-docker-mgmt.md / api-firewall.md 先例）。**HTTP 接口 / DTO / 错误码 / 枚举 / DDL / 配置键零变更**；**Gate 1 订正（不升版本，2026-11-30）**：W-01——「输入」行 prd 指针 v1.3→v1.4、api-db-tools 指针 v1.8→v1.9（活文本全量，更新记录行保留历史锚点）；W-03——1.2 边界⑧ / D-28 理由 / DBM_030 说明中「socket 方式 MongoDB 备份是否放开待裁决」改为**已裁决不支持**（D0 §8.1）；W-04——D-29 末句、1.5 db-tools 行、§4.9 义务表表头由「db-tools 侧归其自身设计 / 跨模块待同步 / 本轮不代改」改为**已在 api-db-tools.md v1.9 D-28 登记**（并把 1.5 中「PageSpec 渲染待同步项」订正为已落地于本模块 admin PageSpec 6.8）；I-03——§4.9 OHS 签名块的 ReadyInfo 补 CredentialsUpdatedAt 成为**单一权威定义**（原 3 字段为 v2.4 遗留），D-27 摘要同步，并加注：通知契约块末的 ReadyInfo 行随该块与 api-db-tools.md 逐字一致、不构成第二个定义；I-06——6.1 变更记录表内的空行去除（恢复为单表）并把误排在 v2.0 之后的 v1.2 行按版本升序理顺（历史遗留，非本轮引入；12 行内容未改） | 1.3（D-29 ③）/ 4.9 / 5.1 / 6.1 |
 | v2.8 | 2026-12-19 | rule_added / event_added（OHS） | v0.8.0 重发增量——PostgreSQL 备份分支（输入 d0-clarification-v080-r2-2026-12-19.md §2，消费方 api-cron-backup.md v2.3 D-20）：**§4.10 BackupInstanceGateway 增补**——新增 `PgDumpTarget(instanceID)`（沿 MongoDumpTarget 形态：I-05 前置链〔familyPostgres〕→ 解密 → 面板数据目录下 `tmp-pg-dump` 0700 子目录内 0600 临时密码文件〔libpq 行 `127.0.0.1:port:*:user:password`〕→ 返回 `{Engine:"postgres", Host, Port, Username, InstanceName, PasswordFile, Release}`；socket 方式 → DBM_030）；**DatabaseNames 扩 postgres**（dbpostgres 库清单，滤 postgres / template0 / template1，按引擎分流、签名不变）；调用方使用约定与「不提供」清单同步补 PostgreSQL；**规则新增 D-31**（同 D-28 边界：实例与登录信息唯一持有者、明文不出域）；零新 HTTP 接口/零 DDL/零新错误码；M1~M5 增量重跑通过 | 1.3（D-31）/4.10/5.1/6.1 |
+| v2.10（Gate 2 订正，不升版本） | 2026-12-21 | rule_added（错误码补登） | **Gate 2 订正（05-reports/gate2-v081-2026-12-20.md，用户裁定 2026-12-21）**：W-04——§3.4 错误码表补登 DBM_031~034 四码（以 backend/internal/errcode/dbmgmt.go:89-96 定义与中英双语固定文案为准）：①DBM_031 TABLE_EXISTS 同名表已存在（建表实况前置，参数冲突）；②DBM_032 SQL_REJECTED 语句为空，或一次写了多条语句（SQL 工作台语句被拒，参数错误）；③DBM_033 SQL_FAILED 语句执行失败（data.reason=引擎原文或超时说明，操作失败）；④DBM_034 KEY_WRITE_FAILED 键操作失败（Redis 键写入失败 data.reason，操作失败）；错误码计数 30→34；四码为 v0.8.0 基线已实发、本次补登（后端 errcode 与前端 DBM_ERROR_TEXT 均已同步）；零 HTTP 接口 / DTO / DDL / 枚举变更 | 3.4 / 6.1 |
 
 ### 6.2 变更类型词汇表
 
@@ -928,3 +940,14 @@ CREATE INDEX IF NOT EXISTS idx_dbinst_engine ON db_instance(engine);
   - 清理：DeleteDBUser + DeleteDatabase（移除应用且 deleteData=true 时；不存在由调用方视为已清理）——审计沿用 dbuser_deleted / database_dropped；
   - 不自动安装或升级数据库；不触碰 PostgreSQL / MongoDB / Redis 引擎；不新增密码存储（应用随机密码仅在 app-mgmt 创建响应返回一次并从 compose env 使用）。
 - **调用边界**：建库名/用户名/密码由 app-mgmt 生成并经参数传入；本模块不感知模板；错误码透传上游 DBM_* 由 app-mgmt 包装 QD_009。
+
+## 增量 v2.10（2026-12-21）：RestoreStream 提供方最小登记（Gate 1 订正 W-02）
+
+> 依据 05-reports/gate1-v081-B1-2026-12-20.md W-02 与用户裁定（2026-12-21：文档登记在本轮订正完成，实现归 B1 代码阶段）；消费方契约为 api-cron-backup.md v2.4 D-25 / 3.2 / 5.1（备份自动还原，ADR-035）。本节是权威增量；**零新 HTTP 接口 / 零 DDL / 零迁移 / 零错误码 / 零枚举 / 零审计动作码变更**。
+
+- **提供方登记（§4.10/§5.1）**：BackupInstanceGateway 增第⑤方法 `RestoreStream(ctx, instanceID, database, sqlStream) error`——MySQL/MariaDB 覆盖导入通道，供 cron-backup 备份还原（restore_run）消费：
+  - 语义（以消费方定义为准，本处为最小登记）：以备份产物 SQL 流为输入、用本域已存凭据建连导入；库不存在先建库；字符集沿转储文件；凭据解密在本域内完成、明文不出域（⚠️A18/I-15，与 DumpStream 同精神）；
+  - **实例忙锁覆盖还原任务**：D-12 在途互斥对 RestoreStream 同样生效——该实例已有导出 / 导入 / 还原任务在途即拒绝（DBM_016 语义），导入期间标记 busy、结束（成败皆然）解除；
+  - 失败语义：前置链失败返回对应 DBM 码；导入失败返回 error——调用方按该源 failure（阶段 import）如实记录（api-cron-backup.md D-25 / prd-cron-backup.md FR-20），本模块不判定还原业务规则（来源可还原性 / 强确认 / 恢复前快照归 cron-backup）；
+  - 审计：本模块侧不写审计动作（还原发起 / 终态 / 回退的审计由 cron-backup 承载，§4.10「不触发审计」段 v2.10 注）。
+- **边界说明**：MongoDB / PostgreSQL 的还原导入不经本模块——mongorestore / psql 由 cron-backup 运行，连接信息与登录信息经既有 MongoDumpTarget / PgDumpTarget 提供（「不提供」清单已按 v0.8.1 B1 现状登记）；本增量不改变 §4.10 其余四方法与安全口径。

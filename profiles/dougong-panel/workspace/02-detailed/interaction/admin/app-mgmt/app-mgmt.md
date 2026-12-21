@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.5 |
-| 状态 | 稳定 |
-| 最后更新 | 2026-12-19（v1.5 一键部署应用目录增量——/deploy 页面重做：应用目录 8 模板 + 已部署应用管理；Action +8（deployTemplateList/deployAppList/deployAppLogs 两角色；deployAppCreate/Start/Stop/Restart/Remove admin），Action 17→25；详见增量 v1.5）；2026-11-30（v1.4 接口路径订正（M2 三段式）：appLogGet 路径 /app/log → **/app/log/tail**，与 api v1.6 同步；Action 17 不变、界面零变更、前后端同版本发布旧路径不留。v1.3 site-mgmt v3.0 跨模块登记：站点列与「建站」入口补呈现口径——经「建站」生成的站点在网站管理页被删除后，应用列表回到「仅本机可访问」、建站入口恢复；Action 与接口零变更。v1.2 v0.7 迭代增量 D4：C6 应用健康检查——应用列表增「健康」列；运维抽屉增「健康检查」页签；新增 Action appHealthSave 与字典 app_health_status；17 Action） |
+| 版本 | v1.7 |
+| 状态 | 稳定（**v1.6 增量 ⚠️A15〔一键部署增强〕设计默认已由用户 2026-12-21 已确认——ADR-039（Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项）**） |
+| 最后更新 | 2026-12-21（**v1.7 B5 文档同步注记**：权限键 app.view / app.manage 注记（内置角色等价）；compose pull 不新增对外动作裁定；无 Action/界面变化）；2026-12-21（**Gate 1 订正，不升版本**：W-07 回填正文汇总表——第 2 节 Action 表补全至 36（/app 17 + /app/deploy 19，含 11 个 v1.6 新 Action）、第 3 节字典表补至 9（+deploy_app_status / deploy_template_source / deploy_app_task_action）、第 7 节路由表补 /deploy、第 8 节第 1/2 项改 36/36 与 9/9）；2026-12-21（v1.6 v0.8.1 B2 一键部署增强增量（数据源升 api-app-mgmt.md v1.8 D-22~D-32 / prd-app-mgmt.md v1.7 4.5 节 FR-14~21 ⚠️A15 / FL v2.3；ADR-039 设计默认待复核→用户 2026-12-21 已确认）：/deploy 页面再扩——应用目录扩为 16 个内置模板 + 自定义模板卡片（来源 tag）+ 分类筛选 + 「新建自定义模板」入口；自定义模板 NModal 表单（compose 文本 64 KiB、保存校验链 QD_013 三步定位 / QD_014）；已部署应用表 +「镜像 / 有新版本」标记与行操作「修改配置 / 升级 / 备份 / 备份记录 / 任务记录」；修改配置 NModal；升级强确认 + 备份 NModal + 备份记录抽屉（下载 / 删除仅管理员）+ 任务记录抽屉；**Action 25→36**（+11，S7 36/36）；字典 +deploy_template_source / deploy_app_task_action（9 Key）；路由不变）；2026-12-19（v1.5 一键部署应用目录增量——/deploy 页面重做：应用目录 8 模板 + 已部署应用管理；Action +8（deployTemplateList/deployAppList/deployAppLogs 两角色；deployAppCreate/Start/Stop/Restart/Remove admin），Action 17→25；详见增量 v1.5）；2026-11-30（v1.4 接口路径订正（M2 三段式）：appLogGet 路径 /app/log → **/app/log/tail**，与 api v1.6 同步；Action 17 不变、界面零变更、前后端同版本发布旧路径不留。v1.3 site-mgmt v3.0 跨模块登记：站点列与「建站」入口补呈现口径——经「建站」生成的站点在网站管理页被删除后，应用列表回到「仅本机可访问」、建站入口恢复；Action 与接口零变更。v1.2 v0.7 迭代增量 D4：C6 应用健康检查——应用列表增「健康」列；运维抽屉增「健康检查」页签；新增 Action appHealthSave 与字典 app_health_status；17 Action）；2026-12-21（**Gate 1 订正，不升版本，B5 文档同步**：I-06 第 8 节检查 5 错误码范围改 APP_001~017 + QD_001~020；9 节变更记录 +Gate 1 订正行） |
 | 用户类型 | admin |
-| 唯一数据源 | 02-detailed/api/api-app-mgmt.md v1.7 |
+| 唯一数据源 | 02-detailed/api/api-app-mgmt.md v1.9（v1.6 起） |
 | 组件体系 | Vue 3 + Naive UI（NGrid/NCard/NTag/NButton/NModal/NPopconfirm/NDrawer/NAlert/NSwitch/NSpin/NInputNumber/NSelect/NDataTable/NInput/NForm/NFormItem） |
 | 确认方式 | headless run：7 项交互确认依据 D3 契约（api-app-mgmt.md D-01~D-21）+ ⚠️A1~A12 + ⚠️A14 + FL v2.1 + PRD FR-01~13 推导，标注于各节；呈现裁定沿 env-mgmt/db-tools 先例（任务 Drawer 5s 轮询终态即停、强确认 NModal 输入锁定、实况三态如实） |
 
@@ -48,8 +48,27 @@
 | appLogGet | GET | /app/log/tail | 详情运维 Drawer（日志 Tab；v1.4 路径订正，原 /app/log） | **admin 专属** | — |
 | appSiteLink | POST | /app/site/link | 详情运维 Drawer（建站联动） | admin | ✓ |
 | appHealthSave | POST | /app/app/health | 详情运维 Drawer「健康检查」页签（保存 / 关闭，v1.2） | admin | ✓ |
+| deployTemplateList | GET | /app/deploy/templates | /deploy 应用目录（页面加载，两区块共用；v1.5） | admin+readonly | — |
+| deployAppList | GET | /app/deploy/apps | /deploy 已部署应用（页面加载 / 操作后刷新；v1.5） | admin+readonly | — |
+| deployAppLogs | GET | /app/deploy/logs | /deploy 已部署应用行「日志」（v1.5） | admin+readonly | — |
+| deployAppCreate | POST | /app/deploy/create | /deploy 模板卡片「部署」弹窗确认（v1.5） | admin | ✓ |
+| deployAppStart | POST | /app/deploy/start | /deploy 已部署应用行「启动」（v1.5） | admin | ✓ |
+| deployAppStop | POST | /app/deploy/stop | /deploy 已部署应用行「停止」（v1.5） | admin | ✓ |
+| deployAppRestart | POST | /app/deploy/restart | /deploy 已部署应用行「重启」（v1.5） | admin | ✓ |
+| deployAppRemove | POST | /app/deploy/remove | /deploy 已部署应用行「移除」确认弹窗（v1.5） | admin | ✓ |
+| deployTemplateCreate | POST | /app/deploy/template-create | /deploy 应用目录「新建自定义模板」NModal 确认（v1.6） | admin | ✓ |
+| deployTemplateUpdate | POST | /app/deploy/template-update | /deploy 自定义模板卡片 / 行「编辑」NModal 确认（v1.6） | admin | ✓ |
+| deployTemplateDelete | POST | /app/deploy/template-delete | /deploy 自定义模板卡片「删除」强确认（v1.6） | admin | ✓ |
+| deployAppUpdate | POST | /app/deploy/update | /deploy 已部署应用行「修改配置」NModal 确认（v1.6） | admin | ✓ |
+| deployAppUpgrade | POST | /app/deploy/upgrade | /deploy 已部署应用行「升级」强确认（v1.6） | admin | ✓ |
+| deployAppBackup | POST | /app/deploy/backup | /deploy 已部署应用行「备份」NModal 确认（v1.6） | admin | ✓ |
+| deployAppBackups | GET | /app/deploy/backups | /deploy 备份记录抽屉（页面加载 / 写后刷新；v1.6） | admin+readonly | — |
+| deployAppBackupDelete | POST | /app/deploy/backup-delete | /deploy 备份记录行「删除」NPopconfirm（v1.6） | admin | ✓ |
+| deployAppBackupDownload | GET | /app/deploy/backup-download | /deploy 备份记录行「下载」（v1.6） | admin（readonly 负空间） | — |
+| deployAppTaskList | GET | /app/deploy/task-list | /deploy 任务记录抽屉（筛选 / 分页；v1.6） | admin+readonly | — |
+| deployAppTaskDetail | GET | /app/deploy/task-detail | /deploy 任务记录抽屉详情区（v1.6） | admin+readonly | — |
 
-> S7 一致性：17 Action 与 api-app-mgmt.md 17 接口一一对应（无未覆盖接口、无虚构接口；v1.2 +appHealthSave；v1.4 appLogGet 路径订正为 /app/log/tail——前端 api/app.ts 日志请求常量随同版本发布同步，旧路径不留）。
+> S7 一致性：36 Action 与 api-app-mgmt.md v1.8 36 接口一一对应（无未覆盖接口、无虚构接口；v1.2 +appHealthSave；v1.4 appLogGet 路径订正为 /app/log/tail——前端 api/app.ts 日志请求常量随同版本发布同步，旧路径不留；v1.5 +8 deploy* → 25；v1.6 +11 deploy* → 36；/app 17 + /app/deploy 19）。
 
 ## 第 3 节 字典 Key 清单
 
@@ -59,6 +78,9 @@
 | app_task_status | pending / running / succeeded / failed | 任务状态 Tag（colorTag）+筛选+retryable 按钮 |
 | app_start_mode | preset_fastapi / custom（v1.1 起 Python 分栏取值；Node 分栏为 node_file / npm_script） | 启动方式（创建向导 NSelect + 列表呈现「FastAPI 预设」/「自定义命令」） |
 | app_health_status | healthy / unhealthy / unknown（**v1.2 新增**，与池 / api / 前端 enums 同值） | 「健康」列 dict + colorTag：healthy=「健康」/ unhealthy=「异常」/ unknown=「未知」 |
+| deploy_app_status | running / partial / stopped / missing / unavailable（**v1.5 新增**，已入池） | /deploy 已部署应用状态 Tag（运行中 / 部分运行 / 已停止 / 已丢失 / 不可用） |
+| deploy_template_source | builtin / custom（**v1.6 新增**，已入池） | 模板卡片 / 行「来源」Tag（内置 / 自定义） |
+| deploy_app_task_action | upgrade / backup（**v1.6 新增**，已入池） | 任务记录抽屉「动作」列（升级 / 备份） |
 | env_type | （引用，九值） | 就绪度引导呈现（python 项；创建拒绝提示上下文） |
 | panel_role | admin / readonly | 角色判断（按钮可见性） |
 
@@ -233,6 +255,7 @@
 | 路由 | 页面 | meta |
 |------|------|------|
 | /app | app-list | `{requiresAuth:true, title:'应用管理'}`（readonly 只读视图） |
+| /deploy | deploy（一键部署：应用目录 + 已部署应用；v1.5 起） | `{requiresAuth:true, title:'一键部署'}`（菜单 key quick-deploy，两角色可见；readonly 只读视图） |
 
 **守卫顺序**（与全局框架一致）：sessionCurrent 探测 → roles 校验（两角色均可达；unauthorized → 403 页）。
 
@@ -242,24 +265,30 @@
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-app-mgmt.md 接口一一对应（S7） | ✅ 17/17 全映射，无虚构（v1.2 +appHealthSave ↔ POST /app/app/health） |
-| 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 6/6（app_task_action/app_task_status/app_start_mode/app_health_status〔v1.2 新增，三值〕/env_type〔引用〕/panel_role，取值逐字对齐定稿；app_health_status 已入池 04-business-enum.md——Gate 1 订正：原写「聚合文档待同步项」，池内已有） |
+| 1 | Action ↔ api-app-mgmt.md 接口一一对应（S7） | ✅ 36/36 全映射，无虚构（v1.2 +appHealthSave ↔ POST /app/app/health；v1.5 +8 deploy* → 25，S7 25/25；v1.6 +11 deploy* → 36，S7 36/36；/app 17 + /app/deploy 19） |
+| 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 9/9（app_task_action/app_task_status/app_start_mode/app_health_status〔v1.2 新增，三值〕/deploy_app_status〔v1.5 新增，五值〕/deploy_template_source〔v1.6 新增，二值〕/deploy_app_task_action〔v1.6 新增，二值〕/env_type〔引用〕/panel_role，取值逐字对齐定稿；app_health_status 已入池 04-business-enum.md——Gate 1 订正：原写「聚合文档待同步项」，池内已有） |
 | 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ |
 | 4 | ADR-018 边界：readonly 操作列/创建/删除/重试/建站/参数/日志入口不渲染 + 后端 AUTH_008 双保险（log/env 读取面 admin 专属 ⚠️A8） | ✅ 4.1/4.3 |
-| 5 | 错误文案与 api 3.4 错误码一一对应（APP_001~012/AUTH 族） | ✅ 第 1 节错误处理 |
+| 5 | 错误文案与 api 3.4 错误码一一对应（APP_001~017 + QD_001~020 / AUTH 族） | ✅ 第 1 节错误处理 |
 | 6 | 查询条件仅含 API 真实参数（任务列表 appId/action/status；应用列表无筛选）——不虚构 | ✅ 4.2 |
 | 7 | 字典数据源偏差（无 dict/batch，前端常量）已声明 | ✅ 第 3 节 |
 | 8 | 实况如实呈现：服务态/依赖/端口监听三态（含 null「未探测」）≠ 混同；面板重启中断任务如实展示；就绪度分层呈现（缺 python/venv/pip 明细） | ✅ 4.1/4.3（D-01/D-08） |
 | 9 | ⚠️A5 删除强确认两段警示+范围开关默认保留+操作锁定；创建「立即启动」默认关；⚠️A10 参数保存后提示重启不自动重启 | ✅ 4.1 |
 | 10 | 时间展示本地时区、提交 ISO UTC；generatedAt 投影时刻呈现（D-01） | ✅ 4.1 |
 | 11 | **v1.2 健康检查**：入口链路完整（保存并检查 / 关闭健康检查 → appHealthSave → POST /app/app/health）；「关闭」经 NPopconfirm 二次确认、确认类按钮不自带执行；健康地址前端预校验限本机（与 api D-21 一致）；只检查不处置——页面无任何由健康结论触发的自动动作 | ✅ 4.1 / 4.3.1 |
-| 12 | **v1.3 站点删除关系**：站点列与「建站」入口的呈现口径与 api v1.4 §1.5 一致（站点在网站管理页被删除后回到「仅本机可访问」、建站入口恢复；面板不自动重建）；app-mgmt 无「解除建站」入口；Action 零变更（17/17 不变）；readonly 同步 | ✅ 4.1 / 4.1.1 |
-| 13 | **v1.4 接口路径三段式**：appLogGet 路径为 /app/log/tail（api v1.6 订正），17 Action 路径全部为三段式；界面元素零变更 | ✅ 第 2 节 |
+| 12 | **v1.3 站点删除关系**：站点列与「建站」入口的呈现口径与 api v1.4 §1.5 一致（站点在网站管理页被删除后回到「仅本机可访问」、建站入口恢复；面板不自动重建）；app-mgmt 无「解除建站」入口；Action 零变更（当时 17/17 不变；现行全集见第 14 项 36/36）；readonly 同步 | ✅ 4.1 / 4.1.1 |
+| 13 | **v1.4 接口路径三段式**：appLogGet 路径为 /app/log/tail（api v1.6 订正），当时 17 Action 路径全部为三段式（现行 36/36 全三段式见第 14 项）；界面元素零变更 | ✅ 第 2 节 |
+| 14 | **v1.6 一键部署增强（ADR-039 待复核）**：Action 25→36（+11 全为 /app/deploy/* 三段式，S7 36/36）；模板目录 16 内置 + 自定义并列、分类筛选；自定义模板保存校验链错误（QD_013 reason：syntax / docker_unavailable / placeholder / guard / builtin；QD_014；QD_015 被引用不可删列出项目）在表单内定位呈现、不含 compose 全文回显；已部署应用表「有新版本」仅离线比对（不自动联网）、运行中任务禁用行操作（QD_016 服务端兜底）；升级强确认写明不自动备份并给「先去备份」入口；备份下载 / 删除仅管理员（readonly 负空间）；备份记录与任务记录抽屉 running 5s 轮询终态即停；**无面板内还原 / 回滚 / 取消入口**（诚实不渲染） | ✅ 文末增量 v1.6 |
 
 ## 第 9 节 文档版本与变更记录
 
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
+| v1.7（Gate 1 订正，不升版本；B5 文档同步） | 2026-12-21 | content_changed | **Gate 1 订正（05-reports/gate1-v081-B5-2026-12-20.md，用户裁定 2026-12-21，I-06）**：第 8 节检查 5 错误码范围由「APP_001~012/AUTH 族」改为「APP_001~017 + QD_001~020 / AUTH 族」（与 api-app-mgmt.md v1.9 3.4 错误码表和错误处理一致）；头部最后更新同步；Action / 字段 / 字典零变更 | 第 8 节 / 9 节 / 头部 |
+| v1.7（B5 文档同步，不升版本） | 2026-12-21 | 文档同步 | 随 api-app-mgmt.md v1.9：权限键 app.view / app.manage 注记（内置角色等价）；docker-mgmt ComposeRunner.Pull 为进程内能力不新增对外动作；Action/负空间/字典/路由零变化 |
+| v1.6（Gate 1 订正，不升版本） | 2026-12-21 | content_changed | Gate 1 订正落实（05-reports/gate1-v081-B2-2026-12-20.md，用户裁定 2026-12-21）：**W-07** 正文汇总表回填——第 2 节 Action 表补全至 36（原 17 + v1.5 8 个 deploy* + v1.6 11 个 deploy*；S7 36/36）；第 3 节字典表 6→9（+deploy_app_status v1.5 / deploy_template_source、deploy_app_task_action v1.6）；第 7 节路由表补 /deploy（一键部署）；第 8 节第 1/2 项改 36/36、9/9（第 12/13 项历史表述加注现行口径指针） |
+| v1.5（补登） | 2026-12-19 | action_added + content_changed | 一键部署应用目录（正文见文末「增量 v1.5」节；补登 第 9 节 行）：Action 17→25（+8 deploy*，S7 25/25）；新增 /deploy 页面（应用目录 8 模板 + 已部署应用表 + 部署弹窗 + 凭证结果弹窗 + 移除确认 + 日志抽屉）；字典 +deploy_app_status（7 Key） |
+| v1.6 | 2026-12-21 | action_added + dict_changed + content_changed | v0.8.1 B2 一键部署增强增量（数据源升 api-app-mgmt.md v1.8 D-22~D-32 / prd-app-mgmt.md v1.7 4.5 节 FR-14~21 ⚠️A15〔ADR-039 设计默认，用户 2026-12-21 已确认〕 / FL v2.3）：①**Action 25→36**（+deployTemplateCreate / deployTemplateUpdate / deployTemplateDelete / deployAppUpdate / deployAppUpgrade / deployAppBackup / deployAppBackups / deployAppBackupDelete / deployAppBackupDownload / deployAppTaskList / deployAppTaskDetail，S7 36/36）；②**字典 7→9**（+deploy_template_source / deploy_app_task_action）；③文末「增量 v1.6」：应用目录扩 16 模板 + 自定义模板卡片 + 分类筛选；4.6 自定义模板表单 NModal；4.7 已部署应用增强（镜像 / 有新版本列、行操作、修改配置 NModal、升级强确认、备份 NModal）；4.8 备份记录抽屉；4.9 任务记录抽屉；第 9 节 +v1.5（补登）/ v1.6 行；第 8 节 +第 14 项。路由不变；readonly 同步（备份 / 任务记录只读可见，写入口与备份下载 / 删除负空间） |
 | v1.0 | 2026-11-20 | initial | 首次生成：1 hybrid 页面（应用表格 + 创建向导 Modal + 应用运维 Drawer 三 Tab〔概要/参数/日志〕+ 任务 Drawer 双区）+ 16 Action（13 admin/3 两角色）、5 字典 Key、0 独立表单路由/0 独立详情路由；创建向导两分组（基本信息/启动配置，mode 条件显隐）；删除强确认 NModal（两段警示+范围开关默认保留+输入锁定）；服务操作组实况驱动；任务 retry 按钮态（retryable）；详情 running 5s 轮询终态即停+终态跃迁重拉（env-mgmt 先例）；UI 文案人话化（「创建应用/重装依赖/开机自启/建站暴露」，无内部术语） |
 | v1.1 | 2026-11-23 | 增量 | 宝塔式重组 D4（ADR-033）：应用管理不再独立成页——原页面改为可嵌入面板，由网站管理页「Python 项目」「Node 项目」分栏各实例化一次；路由 /app 重定向 /sites?tab=python，侧栏菜单项移除；Node 分栏为 PM2 进程视角（状态、重启次数、内存、开机自启开关说明）；创建表单去掉「容器运行」，Node 启动方式为启动文件 / npm 脚本；Action 无新增 |
 | v1.2 | 2026-11-30 | 增量 | v0.7 迭代增量 D4（C6 应用健康检查；数据源升 api v1.3 / prd v1.3 FR-13 / FL v2.1）：①Action +appHealthSave（POST /app/app/health，admin+CSRF）——17 Action；②应用表格新增「健康」列（dict app_health_status colorTag：健康 green / 异常 red / 未知 gray；tooltip 含最近检查时间、耗时、原因、检查间隔；未配置与尚未检查均为「未知」并说明）；③运维抽屉新增「健康检查」页签（admin）：当前状态区 + 配置表单（健康地址 / 检查间隔 / 期望状态码）+「保存并检查」（保存即同步探测）+「关闭健康检查」（NPopconfirm 二次确认）；入口链路表见 4.3.1；④字典 +app_health_status、颜色方案 +1 行、错误处理 +APP_017；两运行时分栏同等适用。涉及节：1 / 2 / 3 / 4.1 / 4.3 / 4.3.1 / 8 |
@@ -350,3 +379,62 @@
 - **字典引用**：新引用 `deploy_app_status`（新入池）；既有 `db_engine`（数据库实例显示名）；无新增其它字典 Key。
 - **第 7 节路由表**：`/deploy` 一键部署（既有路由，页面组件 views/deploy/index.vue 重做；菜单 key quick-deploy 两角色可见；meta.title「一键部署」）。
 - **第 8 节自查增项**：22 一键部署页面与 api v1.7 8 接口 S7 25/25；模板固定 8 个顺序一致；Action 触发即执行且一次点击一个写请求；凭证不回显二次；只读负空间与 readonly v1.5 一致；loading/空态/失败重试齐备。
+
+## 增量 v1.6（2026-12-21）：一键部署增强（自定义模板 / 配置修改 / 升级 / 备份 / 更多内置模板）
+
+> 依据 api-app-mgmt.md v1.8 增量 v1.8、prd-app-mgmt.md v1.7 4.5 节 FR-14~21 与 ⚠️A15（**ADR-039 设计默认，~~待用户复核~~ 用户 2026-12-21 已确认〔Gate 1 报告 05-reports/gate1-v081-B2-2026-12-20.md 第七节第 1 项〕**）。本节是权威增量：/deploy 页面在 v1.5 基础上扩 11 个 Action（admin Action 25→36；S7 36/36）；路由 `/deploy` 不变（页面内新增区块与抽屉）；字典 +2。
+
+### 第 2 节 Action 增量（11 个；全部 /app/deploy/* 三段式）
+
+| Action | 方法 | 路径 | 入口 | 权限 | CSRF |
+|--------|------|------|------|------|------|
+| deployTemplateCreate | POST | /app/deploy/template-create | 应用目录「新建自定义模板」NModal 确认 | admin | ✓ |
+| deployTemplateUpdate | POST | /app/deploy/template-update | 自定义模板卡片 / 行「编辑」NModal 确认 | admin | ✓ |
+| deployTemplateDelete | POST | /app/deploy/template-delete | 自定义模板卡片「删除」强确认 | admin | ✓ |
+| deployAppUpdate | POST | /app/deploy/update | 已部署应用行「修改配置」NModal 确认 | admin | ✓ |
+| deployAppUpgrade | POST | /app/deploy/upgrade | 已部署应用行「升级」强确认 | admin | ✓ |
+| deployAppBackup | POST | /app/deploy/backup | 已部署应用行「备份」NModal 确认 | admin | ✓ |
+| deployAppBackups | GET | /app/deploy/backups | 备份记录抽屉（页面加载 / 写后刷新） | admin+readonly | — |
+| deployAppBackupDelete | POST | /app/deploy/backup-delete | 备份记录行「删除」NPopconfirm | admin | ✓ |
+| deployAppBackupDownload | GET | /app/deploy/backup-download | 备份记录行「下载」 | admin（readonly 负空间） | — |
+| deployAppTaskList | GET | /app/deploy/task-list | 任务记录抽屉（筛选 / 分页） | admin+readonly | — |
+| deployAppTaskDetail | GET | /app/deploy/task-detail | 任务记录抽屉详情区 | admin+readonly | — |
+
+**既有 Action 增项**：deployTemplateList query +category（分类筛选）；deployAppCreate templateId 可为自定义模板 slug；deployAppStart / Stop / Restart / Remove 在存在在途任务（runningTaskId 非空）时按钮禁用并说明（服务端 QD_016 兜底）。
+
+### 第 3 节 字典增量（7→9）
+
+- `deploy_template_source`（builtin | custom）：模板卡片 / 行「来源」Tag（内置 green / 自定义 blue）。
+- `deploy_app_task_action`（upgrade | backup）：任务记录抽屉「动作」列（升级 / 备份）。
+- 模板分类 `blog/cloud/code/knowledge/tools/custom` 为筛选 NSelect 选项（编译期目录键，不入字典；显示名：博客 / 云存储 / 代码托管 / 知识库 / 工具 / 自定义）。
+
+### 第 4 节页面增量
+
+**4.6 自定义模板管理（应用目录区扩项）**
+- 应用目录区：分类筛选 NSelect（全部 + 六分类）+「新建自定义模板」按钮（admin）；模板卡片 = 16 内置模板（v1.5 的 8 个在前 + 新增 8 个：Uptime Kuma / Vaultwarden / n8n / Ghost / Memos / Syncthing / NocoDB / FreshRSS，分类 Tag `tools` / `blog`）与自定义模板卡片并列（自定义卡片带「自定义」Tag 与「编辑 / 删除」入口；内置模板无编辑 / 删除）。
+- 自定义模板表单 NModal（新 / 编辑共用；:mask-closable=false）：分组①基本信息——名称 / 标识 slug（^[a-z0-9][a-z0-9-]{0,31}$，新建时编辑不可改）/ 说明 / 分类（NSelect，缺省自定义）；②部署参数——容器端口 / 默认宿主端口 / 是否需要数据库（NSwitch）+ 数据库引擎（仅需要数据库时显示，缺省 mysql）/ 镜像（可选）；③compose 文本——NInput textarea 等宽（≤64 KiB，实时字节计数；占位符提示区列出 9 个白名单占位符）。
+- 保存校验链失败呈现（QD_013 data.reason 三步定位）：`syntax` → 表单底部 NAlert error「compose 语法校验未通过」+ data.detail（检测输出首行）；`docker_unavailable` → 「本机不能执行 docker compose，无法校验模板语法」；`placeholder` → 「只允许以下占位符…」+ data.hits[]；`guard` → 「模板包含面板不允许的高危配置」+ data.hits[]（rule / line 定位）；`builtin` → 不渲染入口（正常不可达）；QD_014 → slug 字段下方「该模板标识已被占用，请换一个」；保存成功 → toast + 重拉 deployTemplateList + 关闭弹窗。
+- 删除：自定义模板卡片「删除」→ NModal 强确认（写明 slug / 名称）；QD_015 → 列出引用项目名「以下应用正在使用该模板，请先移除后再删除模板」不关闭；成功 → 重拉 deployTemplateList。
+
+**4.7 已部署应用表增强**
+- 新增列「镜像」：`image`（部署镜像；空串 → 「未知」灰字）+ 其后「有新版本」NTag orange（仅 `upgradeAvailable===true` 渲染，title「模板镜像已更新为 {templateImage}；可点「升级」拉取并重建」）。
+- 操作列增：「修改配置」「升级」（有新版本时 primary，否则 default）「备份」「任务记录」（打开 4.9 抽屉并筛至该应用）；原启动 / 停止 / 重启 / 日志 / 移除保留；**runningTaskId 非空 → 启动 / 停止 / 重启 / 移除 / 修改配置 / 升级 / 备份 全部禁用**并显示「任务进行中」+「查看任务」，操作列替换为「查看任务」主入口。
+- **修改配置 NModal**（deployAppUpdate）：可改字段——访问端口 / 内存上限 / CPU 上限 / 域名 / HTTPS（不可改项只读呈现并注明「模板、数据库凭据、安装目录不可改——改动这些等于重新部署」）；确认按钮「保存并重建容器」；弹窗内 NAlert warning「重建会短暂中断应用访问；数据与数据库不受影响」；提交成功 → 关闭 + toast + 重拉 deployAppList（warnings 非空时逐条 toast：https_no_certificate / https_attach_failed / service_not_running 等）；QD_018 → 弹窗内 NAlert error「容器重建失败（配置已写入，可重试）」+ data.reason；QD_010 → toast error「站点同步失败，请到网站管理处理」但列表已刷新（容器已重建）。
+- **升级强确认 NModal**（deployAppUpgrade）：写明「将拉取 {templateImage} 并重建容器；数据与数据库不受影响；会有短暂中断；**不会自动备份**」+ 按钮「先去备份」（打开备份 NModal，备份成功后可再回来升级）与「确认升级」；成功后关闭并打开 4.9 任务记录抽屉定位新任务（running → 5s 轮询终态即停；终态重拉 deployAppList）。
+- **备份 NModal**（deployAppBackup）：唯一选项「包含数据目录」NCheckbox（默认不勾；hint「不勾选只备份编排文件与数据库转储（如有）」）+ 确认「开始备份」；成功 → 关闭并打开 4.8 备份记录抽屉定位新记录（running 5s 轮询终态即停；终态重拉 deployAppList + deployAppBackups）；QD_020 data.reason=backup_root_unwritable → 弹窗内提示备份目录不可写。
+
+**4.8 备份记录抽屉（NDrawer，宽 880）**
+- 入口：已部署应用行「备份记录」（打开时按该应用筛选；页头「备份记录」入口看全部）；数据源 deployAppBackups（query project）；列：文件名 / 大小 / 含数据 / 含数据库 / 状态（running blue / succeeded green / failed red）/ 创建时间 / 创建人 / 操作（「下载」→ deployAppBackupDownload 流式附件〔仅 admin 渲染〕；「删除」→ NPopconfirm → deployAppBackupDelete〔仅 admin 渲染〕）。
+- 空态 NEmpty「还没有备份」；失败 NAlert error + 重试；**无「还原」按钮**（面板内还原不做，界面不虚构入口）；下载遇 QD_017 → toast「备份文件已不存在，请刷新列表」。
+
+**4.9 任务记录抽屉（NDrawer，宽 880）**
+- 入口：页头「任务记录」按钮 + 已部署应用行「任务记录」；数据源 deployAppTaskList（project / action / status 筛选，分页）；列：应用 / 动作（升级 / 备份）/ 状态（pending gray / running blue / succeeded green / failed red）/ 发起人 / 发起时间 / 耗时；点行 → 详情区（deployAppTaskDetail）：概要 + 输出尾部只读等宽块 + 失败原因（errorCode + reason 的对应文案：pull_failed=镜像拉取失败 / rebuild_failed=容器重建失败 / port_conflict=端口冲突 / dump_failed=数据库转储失败 / write_failed / archive_failed=磁盘写入失败 / timeout=超时 / 面板重启中断）+ 备份任务「关联备份」（记录文件名 / 大小 / 状态，可开 4.8）。
+- 轮询：列表或详情存在 running / pending 项 → 5s 轮询终态即停（onUnmounted 清理）；终态跃迁重拉 deployAppList（image / upgradeAvailable / runningTaskId / 状态）与列表；空态 NEmpty「暂无任务」；**无「取消」按钮**（任务取消不做）。
+
+**入口链路与错误处理**：新增入口 9 条（新建自定义模板 / 编辑模板 / 删除模板 / 修改配置 / 升级〔含「先去备份」〕/ 备份 / 备份下载 / 备份删除 / 任务记录），确认类按钮均不自带执行；第 1 节错误处理补 QD_013~020 映射（同上文各弹层落点）、QD_016 → 「该应用已有任务进行中」+ 查看任务引导；**字典数据源偏差沿用（无 dict/batch）**。
+
+### 第 8 节自查增项
+
+- 36 Action 与 api-app-mgmt.md v1.8 36 接口一一对应（S7 36/36：/app 17 + /app/deploy 19）；11 个新 Action 全为三段式。
+- 字典 9/9（+deploy_template_source / deploy_app_task_action）；模板分类 / pm 等编译期取值不入字典已声明。
+- 只读负空间与 readonly v1.6 一致（备份下载 / 删除、模板与 pool 写入口不渲染）；升级 / 备份发起后轮询与终态重拉齐备；无还原 / 回滚 / 取消入口（不虚构）。

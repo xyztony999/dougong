@@ -70,7 +70,7 @@ Web 终端是斗拱面板 M6 里程碑模块、全面板安全暴露面最大的
 | 时间格式 | ISO-8601 UTC（公共约定）；closedAt 为断开时刻 |
 | 认证 | 复用 account-auth：HttpOnly Cookie `dg_session`（握手级，R-18/R-02）；浏览器 WS 自动携带同源 Cookie |
 | CSRF | HTTP GET 豁免；WS 端点豁免（D-09：握手会话鉴权 + Origin 同源校验替代，帧层无 CSRF 面） |
-| 中间件链 | HTTP：AuthRequired → RoleRequired（admin）；WS：TerminalHandshakeGuard（Origin 同源 → VerifyWs → 角色判定 → 准入编排，4.1.4）。**v1.3：docker-mgmt 容器内终端通道复用同一握手守卫（Origin 同源 → VerifyWs → admin）**（api-docker-mgmt.md D-23） |
+| 中间件链 | HTTP：AuthRequired → RequirePerm(terminal.use)（保留，仅内置 admin）；WS：TerminalHandshakeGuard（Origin 同源 → VerifyWs → 按保留权限 terminal.use 判定 → 准入编排，4.1.4）。**v1.3：docker-mgmt 容器内终端通道复用同一握手守卫（Origin 同源 → VerifyWs → terminal.use）**（api-docker-mgmt.md D-23；用户 2026-12-21 裁定 W-10：主机终端与容器内终端统一按保留权限 terminal.use，仅内置 admin） |
 | 访问频次（v1.4） | 终端 WebSocket **握手请求**计入 panel-core 全局访问频次（api-panel-core.md v3.2 D-P24：WebSocket 仅握手 HTTP 请求计一次，升级后的帧不计；阈值 `ratelimit.global_per_minute`，默认每来源地址 600 次 / 分钟）——**主机终端的 /terminal/session/connect 握手与 docker-mgmt 容器内终端通道的握手（WS /docker/container/terminal-connect）及其预检（GET /docker/container/terminal-check）同口径**；握手超限时握手被拒（HTTP 429 + Retry-After + 包络 RATE_LIMITED），不产生会话、不占并发配额；浏览器读不到握手失败的错误体，前端按既有握手失败分流提示稍后重试；限流码与阈值归 panel-core，本模块不定义 |
 | 用户类型标注 | 全部端点：admin（readonly 无界面入口 + 越界 AUTH_008 边界拒绝，ADR-018——本模块为全项目唯一 readonly 完全无功能模块） |
 
@@ -98,7 +98,7 @@ Web 终端是斗拱面板 M6 里程碑模块、全面板安全暴露面最大的
 | GET /terminal/user/options | ✓ | ✗（无界面入口 + AUTH_008 边界拒绝，ADR-018） | —（GET） |
 | WS /terminal/session/connect | ✓ | ✗（握手角色判定拒绝，AUTH_008 附边界原因） | 豁免（D-09） |
 
-数据权限规则：无行级隔离亦无集合共享——readonly 对本模块零可达；admin 仅能操作自己建立的会话（会话归操作者私有，无跨用户会话操作面，I-05 并发计数同口径）。**v1.3：并发计数按 userId 对主机终端与托管会话（容器内终端）合并统计**——上限 5 对两类终端合计生效；托管会话同样仅 admin 可用（docker-mgmt 容器内终端端点 admin 专属，握手守卫同链）。
+数据权限规则：无行级隔离亦无集合共享——readonly 对本模块零可达；admin 仅能操作自己建立的会话（会话归操作者私有，无跨用户会话操作面，I-05 并发计数同口径）。**v1.3：并发计数按 userId 对主机终端与托管会话（容器内终端）合并统计**——上限 5 对两类终端合计生效；托管会话同样按保留权限 `terminal.use` 判定、仅内置 admin 可用（docker-mgmt 容器内终端与主机终端统一按 `terminal.use`，握手守卫同链——用户 2026-12-21 裁定 W-10）。
 
 ### 3.4 公共规范
 
