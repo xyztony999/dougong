@@ -11,7 +11,8 @@
 #   DOUGONG_LANG=en bash install.sh            # 非交互指定语言（zh|en；交互终端会询问）
 #   DOUGONG_MIRROR=https://ghproxy.com sudo -E bash install.sh      # 国内加速前缀（三源统一）
 #   DOUGONG_VERSION=v0.1.2 DOUGONG_MIRROR=... sudo -E bash install.sh  # 指定版本（跳过 API 查询）
-#   DOUGONG_SKIP_SIGSTORE=1 bash install.sh  # 显式跳过 Sigstore 签名校验（仍校验 sha256；无 cosign 时的逃生口）
+#   DOUGONG_SKIP_SIGSTORE=1 bash install.sh  # 显式跳过 Sigstore 签名校验（仍校验 sha256；自动安装 cosign 失败时的逃生口）
+#   缺少 cosign 时脚本会自动检测架构，从 cosign 官方 Release 下载校验并安装到 /usr/local/bin/cosign（自愈；受 DOUGONG_MIRROR 镜像前缀控制）
 #
 # 重复执行 = 升级：替换二进制并重启服务；配置与数据目录（/var/lib/dougong）不动。
 # Re-running = upgrade: binary replaced & service restarted; config and the
@@ -46,8 +47,10 @@ if [ -n "$MIRROR" ]; then
   API_BASE="$MIRROR/$API_BASE"
 fi
 # 短超时+有限重试：直连被 RST 时快速失败给出指引，而非挂死几分钟。
+# --speed-limit/--speed-time：传输停滞（低于 1KB/s 持续 60s）时中止并重试，避免大文件下载挂死。
 # Short timeout + bounded retries: fail fast with guidance instead of hanging.
-CURL_OPTS="--connect-timeout 8 --retry 2 --retry-delay 2"
+# --speed-limit/--speed-time: abort and retry a stalled transfer (< 1KB/s for 60s).
+CURL_OPTS="--connect-timeout 8 --retry 2 --retry-delay 2 --speed-limit 1024 --speed-time 60"
 
 # ── Sigstore 发布签名 / Release signature ───────────────────────────────────
 # 身份与颁发方以 .github/workflows/release.yml 顶部 env 为准（与面板在线更新
@@ -93,6 +96,74 @@ command -v systemctl >/dev/null 2>&1 || {
   exit 1
 }
 
+# ensure_cosign —— 验签工具自愈 / cosign bootstrap
+# 发布签名校验需要 cosign。本机已有就直接用；没有就自动检测架构，从 cosign
+# 官方 GitHub Release 下载对应二进制（同受 DOUGONG_MIRROR 镜像前缀控制；能拿到
+# 官方 cosign_checksums.txt 时先核验 sha256），安装到 /usr/local/bin/cosign 并
+# 立即用于本次验签。自动安装失败才中止，给出手动安装与 DOUGONG_SKIP_SIGSTORE=1 指引。
+# 成功时设置全局 COSIGN_BIN 并返回 0；失败返回 1（原因/指引已打印）。
+# Needs cosign for signature verification; when absent, fetch the official release
+# binary (arch-detected, checksum-checked when the manifest is available) and
+# install it to /usr/local/bin/cosign. Sets COSIGN_BIN on success.
+ensure_cosign() {
+  if command -v cosign >/dev/null 2>&1; then
+    COSIGN_BIN="$(command -v cosign)"
+    return 0
+  fi
+  local arch_raw arch dir
+  arch_raw="$(uname -m)"
+  case "$arch_raw" in
+    x86_64 | amd64) arch="amd64" ;;
+    aarch64 | arm64) arch="arm64" ;;
+    *)
+      msg "错误：未找到 cosign，且自动安装不支持当前架构（$arch_raw）。请手动安装 cosign（https://github.com/sigstore/cosign）后重试；如暂时无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+          "Error: cosign not found and auto-install does not support this architecture ($arch_raw). Install cosign manually (https://github.com/sigstore/cosign) and retry; if that is not possible right now, set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
+      return 1
+      ;;
+  esac
+  dir="$TMP/cosign"
+  mkdir -p "$dir"
+  msg ">> 未找到 cosign，自动从 cosign 官方 Release 下载安装（cosign-linux-$arch）…" \
+      ">> cosign not found — downloading the official release binary (cosign-linux-$arch)..."
+  if ! curl -fsSL $CURL_OPTS -o "$dir/cosign-linux-$arch" "$GH_BASE/sigstore/cosign/releases/latest/download/cosign-linux-$arch"; then
+    msg "错误：cosign 自动下载失败（无法访问 GitHub，或镜像未同步 cosign）。请手动安装 cosign（https://github.com/sigstore/cosign）后重试；如暂时无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+        "Error: downloading cosign failed (GitHub unreachable, or the mirror lacks cosign). Install cosign manually (https://github.com/sigstore/cosign) and retry; if that is not possible right now, set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
+    msg "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash" \
+        "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash"
+    msg "     DOUGONG_SKIP_SIGSTORE=1 sudo -E bash install.sh" \
+        "     DOUGONG_SKIP_SIGSTORE=1 sudo -E bash install.sh"
+    return 1
+  fi
+  # 官方校验清单：拿得到就核验 sha256（不符即失败）；拿不到则继续（下面还会实跑 version）。
+  # Official checksum manifest: verify when available; otherwise continue (binary is still smoke-run below).
+  if curl -fsSL $CURL_OPTS -o "$dir/cosign_checksums.txt" "$GH_BASE/sigstore/cosign/releases/latest/download/cosign_checksums.txt"; then
+    if ! (cd "$dir" && grep -E "[[:space:]]cosign-linux-$arch\$" cosign_checksums.txt | sha256sum -c - >/dev/null 2>&1); then
+      msg "错误：自动下载的 cosign 与官方校验清单 cosign_checksums.txt 不符，已中止安装。" \
+          "Error: the downloaded cosign does not match the official cosign_checksums.txt — aborted."
+      return 1
+    fi
+  else
+    msg "提示：未能获取 cosign_checksums.txt，跳过对 cosign 二进制的 sha256 核验。" \
+        "Note: cosign_checksums.txt unavailable — skipping the sha256 check of the cosign binary."
+  fi
+  chmod 0755 "$dir/cosign-linux-$arch"
+  if ! "$dir/cosign-linux-$arch" version >/dev/null 2>&1; then
+    msg "错误：自动下载的 cosign 无法运行（架构不匹配或文件损坏）。请手动安装 cosign 后重试，或显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+        "Error: the downloaded cosign binary does not run (wrong architecture or corrupted). Install cosign manually and retry, or set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
+    return 1
+  fi
+  if install -m 0755 "$dir/cosign-linux-$arch" /usr/local/bin/cosign 2>/dev/null; then
+    COSIGN_BIN="/usr/local/bin/cosign"
+    msg ">> 已自动安装 cosign 到 /usr/local/bin/cosign（后续升级直接复用）。" \
+        ">> cosign installed to /usr/local/bin/cosign (reused by later upgrades)."
+  else
+    COSIGN_BIN="$dir/cosign-linux-$arch"
+    msg "提示：无法写入 /usr/local/bin，本次用临时 cosign 完成验签（下次运行会再次自动下载）。" \
+        "Note: /usr/local/bin is not writable — using the temporary cosign for this run (it will be downloaded again next time)."
+  fi
+  return 0
+}
+
 # ── 2) 获取二进制 / Fetch the binary ────────────────────────────────────────
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 if [ "${1:-}" != "" ]; then
@@ -101,19 +172,13 @@ if [ "${1:-}" != "" ]; then
       "Note: local binary mode performs no sha256 / Sigstore verification (you supplied the file; trust it yourself)."
   cp "$1" "$TMP/dougong"
 else
-  # 签名校验策略：默认 fail-closed；仅 DOUGONG_SKIP_SIGSTORE 严格等于 1 时跳过（sha256 始终校验）。
-  # Signature policy: fail-closed by default; skipped only when DOUGONG_SKIP_SIGSTORE is exactly "1".
+  # 签名校验策略：默认校验；仅 DOUGONG_SKIP_SIGSTORE 严格等于 1 时跳过（sha256 始终校验）。
+  # 缺少 cosign 时由 ensure_cosign 自动下载安装（自愈）；自动安装失败才中止（fail-closed）。
+  # Signature policy: verify by default; skipped only when DOUGONG_SKIP_SIGSTORE is exactly "1".
+  # When cosign is missing, ensure_cosign downloads and installs the official binary.
   if [ "${DOUGONG_SKIP_SIGSTORE:-}" = "1" ]; then
     msg "警告：已按 DOUGONG_SKIP_SIGSTORE=1 跳过 Sigstore 签名校验（仍会校验 sha256）。" \
         "Warning: DOUGONG_SKIP_SIGSTORE=1 set — skipping Sigstore signature verification (sha256 is still checked)."
-  elif ! command -v cosign >/dev/null 2>&1; then
-    msg "错误：未找到 cosign，无法校验发布包的 Sigstore 签名。请安装 cosign（https://github.com/sigstore/cosign）后重试；如环境确无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
-        "Error: cosign not found — cannot verify the release Sigstore signature. Install cosign (https://github.com/sigstore/cosign) and retry; if that is not possible here, set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
-    msg "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash" \
-        "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash"
-    msg "     DOUGONG_SKIP_SIGSTORE=1 sudo -E bash install.sh" \
-        "     DOUGONG_SKIP_SIGSTORE=1 sudo -E bash install.sh"
-    exit 1
   fi
   # 网络失败指引（直连 RST / 镜像不支持 API 等场景的统一出口）。
   # Unified guidance for network failures (direct RST, mirror without API).
@@ -175,8 +240,13 @@ else
       exit 1
     fi
     SIGSTORE_IDENTITY="https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$VER"
+    COSIGN_BIN=""
+    if ! ensure_cosign; then
+      msg "已中止安装（二进制未替换）。" "Install aborted (binary not replaced)."
+      exit 1
+    fi
     msg ">> Sigstore 签名校验：" ">> Sigstore signature verification:"
-    if ! cosign verify-blob "$TMP/$PACKAGE" \
+    if ! "$COSIGN_BIN" verify-blob "$TMP/$PACKAGE" \
         --bundle "$TMP/$BUNDLE" \
         --certificate-identity "$SIGSTORE_IDENTITY" \
         --certificate-oidc-issuer "$SIGSTORE_ISSUER"; then

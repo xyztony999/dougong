@@ -89,7 +89,7 @@ sudo bash install.sh release/dougong-linux-amd64   # 本地二进制安装
 
 每个 Release 附带两个安装包、`sha256sums.txt`，以及它们各自的 Sigstore 签名包（`*.sigstore.json`）。签名由发布工作流用 GitHub 的 OIDC 身份完成（无密钥签名），仓库里不保存任何私钥。
 
-安装脚本默认同时校验 sha256 与 Sigstore 签名（需本机有 `cosign`）；缺失 `cosign` 时可显式设置 `DOUGONG_SKIP_SIGSTORE=1` 跳过签名校验，sha256 始终校验。手工校验命令、签名身份与版本边界（v0.7.0 起提供签名包，v0.6.11 及更早没有）见 [SECURITY.md](SECURITY.md)「发布签名校验」。
+安装脚本默认同时校验 sha256 与 Sigstore 签名；本机没有 `cosign` 时会自动检测架构并从 cosign 官方 Release 下载安装到 `/usr/local/bin/cosign`（自动安装失败时可显式设置 `DOUGONG_SKIP_SIGSTORE=1` 跳过签名校验，sha256 始终校验）。手工校验命令、签名身份与版本边界（v0.7.0 起提供签名包，v0.6.11 及更早没有）见 [SECURITY.md](SECURITY.md)「发布签名校验」。
 
 ## 安全设计 / Security
 
