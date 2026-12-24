@@ -11,7 +11,7 @@ NOSHELL_ALLOWLIST := ../.github/noshellcheck/allowlist.txt
 .PHONY: web build-linux build-dev dev test test-linux check e2e check-noshell vuln
 
 web: ## Build frontend and sync into backend/web/dist (go:embed source)
-	cd frontend && npm install && npm run build
+	cd frontend && pnpm install && pnpm run build
 	rm -rf backend/web/dist
 	cp -r frontend/dist backend/web/dist
 	touch backend/web/dist/.gitkeep
@@ -24,7 +24,7 @@ build-dev: web ## 本机开发二进制 backend/dougong(.exe)，内嵌前端；e
 	cd backend && $(GO) build -o dougong$(EXE) ./cmd/dougong
 
 dev: ## Frontend dev mode (Vite dev server proxying the Go backend)
-	cd frontend && npm run dev
+	cd frontend && pnpm run dev
 
 # Windows 本机原生 go test 会因测试里的通配地址端口探测被防火墙反复弹窗
 # （go test 每次编译到新临时路径，防火墙按 exe 路径记规则）；统一走 Linux
@@ -44,7 +44,7 @@ check: ## go build + vet
 	cd backend && $(GO) build ./... && $(GO) vet ./...
 
 e2e: build-dev ## Playwright 冒烟：登录、全部侧栏页巡检、关键读操作（详见 e2e/README.md）
-	cd e2e && npm ci && npx playwright test
+	cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright test
 
 check-noshell: ## 禁止用 shell 字符串拼接执行外部命令的检查（与 CI 是同一条命令）
 	cd backend && $(GO) run ./cmd/noshellcheck -allowlist $(NOSHELL_ALLOWLIST) .

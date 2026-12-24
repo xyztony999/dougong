@@ -13,22 +13,26 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+      # pnpm 12 要求 Node >= 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
 
       # 漏洞扫描：高危 / 严重让步骤失败，中低危只出现在报告里。
       # --registry 写死官方源：npmmirror 一类镜像没有实现 audit 接口（返回 404），不能跟着本机 .npmrc 走。
       # 存量依赖里有高危，暂不阻断；清完后删掉 continue-on-error。
-      - name: npm audit (high/critical fail)
+      - name: pnpm audit (high/critical fail)
         continue-on-error: true
-        run: npm audit --audit-level=high --registry=https://registry.npmjs.org
+        run: pnpm audit --audit-level=high --registry=https://registry.npmjs.org
 
-      - run: npm run build        # vue-tsc --noEmit + vite build（frontend-rules F-06）
-      - run: npx vitest run
+      - run: pnpm run build        # vue-tsc --noEmit + vite build（frontend-rules F-06）
+      - run: pnpm exec vitest run
 
   backend:
     runs-on: ubuntu-latest

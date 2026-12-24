@@ -7,12 +7,13 @@
 | 依赖 | 版本 | 说明 |
 |---|---|---|
 | Go | 以 [`backend/go.mod`](backend/go.mod) 的 `go` 指令为准（当前 1.26） | CI 用同一个文件选版本，本机版本低了会自动下载对应工具链 |
-| Node.js | 20 或更高 | 前端构建与 Playwright；CI 用 20 |
+| Node.js | 22 或更高 | 前端构建与 Playwright；pnpm 12 要求 Node ≥ 22，CI 用 22 |
+| pnpm | 12（版本由 `frontend/package.json` 的 `packageManager` 钉住） | 前端依赖与脚本、e2e 依赖 |
 | make | 可选 | 仓库根的 `Makefile` 只是常用命令的 shortcuts，没有它也可以照着里面的命令手动执行 |
 
 ```bash
 git clone https://github.com/xyztony999/dougong.git && cd dougong
-cd frontend && npm ci && cd ..     # 前端依赖
+cd frontend && pnpm install --frozen-lockfile && cd ..     # 前端依赖
 make check                         # 后端 go build + go vet
 make test                          # 后端单元测试
 ```
@@ -34,7 +35,7 @@ backend/
     config/              配置定义与加载（配置文件 + 环境变量覆盖）
   web/dist/             前端构建产物，go:embed 内嵌进二进制（不入库）
 frontend/               Vue 3 + TypeScript + Naive UI + Vite；接口层只在 src/api/
-e2e/                    Playwright 冒烟，独立的 npm 包（说明见 e2e/README.md）
+e2e/                    Playwright 冒烟，独立的 Node 包（说明见 e2e/README.md）
 .github/
   workflows/ci.yml      每次 push / PR：前端构建与单测、后端 gofmt/vet/test、禁 shell 拼接、漏洞扫描
   workflows/integration.yml   装 nginx/MySQL/Redis 后的实联测试 + Playwright 冒烟
@@ -105,12 +106,12 @@ fix(site-mgmt): skip db-tools landing block when scanning certificates
 
 | 检查 | 本地命令 | CI 里 | 目前是否阻断 |
 |---|---|---|---|
-| 前端类型检查 + 构建 | `cd frontend && npm run build` | `ci.yml` | 阻断 |
-| 前端单元测试 | `cd frontend && npx vitest run` | `ci.yml` | 阻断 |
+| 前端类型检查 + 构建 | `cd frontend && pnpm run build` | `ci.yml` | 阻断 |
+| 前端单元测试 | `cd frontend && pnpm exec vitest run` | `ci.yml` | 阻断 |
 | 后端格式 / 编译 / vet | `cd backend && gofmt -l .`、`make check` | `ci.yml` | 阻断 |
 | 后端单元测试（带竞态检测） | `cd backend && go test -race ./...` | `ci.yml` | 阻断 |
 | 禁止 shell 字符串拼接执行外部命令 | `make check-noshell` | `ci.yml` | 暂不阻断 |
-| 漏洞扫描（govulncheck、npm audit） | `make vuln`（Go 部分） | `ci.yml` | 暂不阻断 |
+| 漏洞扫描（govulncheck、pnpm audit） | `make vuln`（Go 部分） | `ci.yml` | 暂不阻断 |
 | 实联集成测试（nginx / MySQL / Redis） | 只在 CI 上跑 | `integration.yml` | 暂不阻断 |
 | Playwright 冒烟 | `make e2e` | `integration.yml` | 暂不阻断 |
 

@@ -25,13 +25,17 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+      # pnpm 12 要求 Node >= 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
+          cache: pnpm
           cache-dependency-path: |
-            frontend/package-lock.json
-            e2e/package-lock.json
+            frontend/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -40,7 +44,7 @@ jobs:
       # 与 release.yml 相同的构建步骤（只出 linux/amd64）：测的是和发布同形态的二进制。
       - name: Build frontend & embed
         run: |
-          cd frontend && npm ci && npm run build && cd ..
+          cd frontend && pnpm install --frozen-lockfile && pnpm run build && cd ..
           rm -rf backend/web/dist
           cp -r frontend/dist backend/web/dist
           touch backend/web/dist/.gitkeep
@@ -71,9 +75,9 @@ jobs:
           E2E_USERNAME: ${{ env.SMOKE_ADMIN_USER }}
           E2E_PASSWORD: ${{ env.SMOKE_ADMIN_PASSWORD }}
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npx playwright test
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test
 
       - name: Collect diagnostics
         if: failure()

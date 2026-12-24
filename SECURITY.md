@@ -81,7 +81,7 @@
 
 ## 四、其他安全说明
 
-- 面板的安全设计要点（审计、零遥测、命令参数数组、配置写入回滚等）见 README「安全设计」；依赖/仓库漏洞扫描由 CI 的 `govulncheck` 与 `npm audit` 承担（高危/严重阻断，见 `.github/workflows/ci.yml`）。
+- 面板的安全设计要点（审计、零遥测、命令参数数组、配置写入回滚等）见 README「安全设计」；依赖/仓库漏洞扫描由 CI 的 `govulncheck` 与 `pnpm audit` 承担（高危/严重阻断，见 `.github/workflows/ci.yml`）。
 
 ## 更新记录
 

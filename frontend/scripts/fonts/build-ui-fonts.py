@@ -18,7 +18,7 @@ Noto Sans SC（中文），这里把两者按界面实际用字裁小后随面�
 中文下限字重取 430 而不是 400：实测 Windows 100% 缩放下 12px/13px 中文，Noto 标准字重的
 像素墨量比微软雅黑浅 17%/12%，取 430 只浅 7%/3%，与 Roboto 拉丁（浅 4-8%）正好平衡。
 
-何时重跑：界面或后端新增文案、含 ui-corpus.txt 之外的字时，npm test 的字体守卫会失败并列出
+何时重跑：界面或后端新增文案、含 ui-corpus.txt 之外的字时，pnpm test 的字体守卫会失败并列出
 缺字，此时执行
     python frontend/scripts/fonts/build-ui-fonts.py
 依赖：Python 3.10+、fonttools、brotli（python -m pip install fonttools brotli）。上游字体首次

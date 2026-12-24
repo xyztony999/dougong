@@ -1,6 +1,7 @@
 {
   "name": "dougong-panel-frontend",
   "private": true,
+  "packageManager": "pnpm@12.30.1",
   "version": "0.1.0",
   "type": "module",
   "scripts": {

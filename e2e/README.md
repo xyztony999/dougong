@@ -8,7 +8,7 @@
 | `tests/sidebar-tour.spec.ts` | 把后端下发的**每一个**侧栏页面都点开一遍：地址正确、顶栏标题正确、页面主体非空，且没有前端未捕获异常、没有 5xx、没有丢会话、没有服务端内部错误 |
 | `tests/read-ops.spec.ts` | 14 个不依赖宿主机环境的关键读接口必须成功且数据形态正确；另核对「关于」页的版本号与接口一致、「监控概览」页展示了 CPU 与内存、审计日志里有刚才的登录记录 |
 
-这个目录是独立的 npm 包（自己的 `package.json` / `package-lock.json`），不依赖也不改动 `frontend/` 里的任何东西。
+这个目录是独立的 Node 包（自己的 `package.json` / `pnpm-lock.yaml`，用 pnpm 安装，版本由 `packageManager` 钉住），不依赖也不改动 `frontend/` 里的任何东西。
 
 ## 巡检的判据
 
@@ -28,12 +28,12 @@
 make e2e
 ```
 
-它会依次：构建前端并内嵌 → 构建本机开发二进制 `backend/dougong`（Windows 上是 `dougong.exe`）→ 在 `e2e/` 里 `npm ci` → 运行 Playwright。Playwright 发现没有面板在跑，会自己把这个二进制拉起来：监听 `127.0.0.1:18687`，数据放在系统临时目录下的 `dougong-e2e/`，第一次运行时初始化账号 `e2e-admin` / `e2e-local-only`。
+它会依次：构建前端并内嵌 → 构建本机开发二进制 `backend/dougong`（Windows 上是 `dougong.exe`）→ 在 `e2e/` 里 `pnpm install --frozen-lockfile` → 运行 Playwright。Playwright 发现没有面板在跑，会自己把这个二进制拉起来：监听 `127.0.0.1:18687`，数据放在系统临时目录下的 `dougong-e2e/`，第一次运行时初始化账号 `e2e-admin` / `e2e-local-only`。
 
 第一次需要下载 Playwright 自带的 Chromium（一次性下载到用户目录的缓存里，不在仓库内；下载不动时见下文的 Windows 说明）。只想下载浏览器、不跑测试：
 
 ```bash
-cd e2e && npx playwright install chromium
+cd e2e && pnpm exec playwright install chromium
 ```
 
 ### 方式二：对着已经在跑的面板
@@ -42,7 +42,7 @@ cd e2e && npx playwright install chromium
 
 ```bash
 cd e2e
-E2E_BASE_URL=http://127.0.0.1:8080 E2E_USERNAME=admin E2E_PASSWORD='你的密码' npx playwright test
+E2E_BASE_URL=http://127.0.0.1:8080 E2E_USERNAME=admin E2E_PASSWORD='你的密码' pnpm exec playwright test
 ```
 
 > 面板开着「安全入口路径」时不适用：测试假定页面在根路径下。另外每跑一轮会往登录失败计数里加 1（有用例故意输错密码），但测试开跑前的成功登录会把它清零，不会把账号锁住。
@@ -68,7 +68,7 @@ E2E_BASE_URL=http://127.0.0.1:8080 E2E_USERNAME=admin E2E_PASSWORD='你的密码
 
 ```powershell
 # PowerShell 示例
-$env:E2E_BROWSER_CHANNEL = 'msedge'; npx playwright test
+$env:E2E_BROWSER_CHANNEL = 'msedge'; pnpm exec playwright test
 ```
 
 ### 看结果、查失败
@@ -77,10 +77,10 @@ $env:E2E_BROWSER_CHANNEL = 'msedge'; npx playwright test
 - 失败的用例会在 `e2e/test-results/` 下留下截图和 trace，可直接回放：
 
   ```bash
-  npx playwright show-trace test-results/<用例目录>/trace.zip
+  pnpm exec playwright show-trace test-results/<用例目录>/trace.zip
   ```
 
-- 调试单个用例：`npx playwright test tests/login.spec.ts`；想看浏览器界面：`npx playwright test --headed`；交互式调试：`npm run test:ui`。
+- 调试单个用例：`pnpm exec playwright test tests/login.spec.ts`；想看浏览器界面：`pnpm exec playwright test --headed`；交互式调试：`pnpm run test:ui`。
 
 ## 在 CI 里
 
