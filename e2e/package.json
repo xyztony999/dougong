@@ -1,6 +1,7 @@
 {
   "name": "dougong-panel-e2e",
   "private": true,
+  "packageManager": "pnpm@12.30.1",
   "version": "0.0.0",
   "description": "斗拱面板 Playwright 冒烟：登录、全部侧栏页巡检、少量关键读操作",
   "scripts": {
