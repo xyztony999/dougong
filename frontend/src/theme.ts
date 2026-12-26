@@ -1,22 +1,25 @@
 /**
- * 三主题设计令牌（visual-theme-reskin-2026-12-19.md v2.2 §2–§5）——唯一事实源。
+ * 三主题设计令牌（visual-theme-reskin-2026-12-19.md v2.3 §2–§5）——唯一事实源。
  * 三套配色主题（Palette）× 暗/亮两套模式 = 6 套 TokenSet，逐值取自规格 §3–§5：
- *   - wood   木构 · 暖调（暗 #151413 暖炭底 / 亮暖纸底）
- *   - indigo 靛蓝 · 冷调（预装默认；暗 #12141A 冷炭底 / 亮冷白底）
- *   - bright 明亮 · 青绿（暗 #12161B 镜像 / 亮 #F5F6F8 底）
+ *   - wood   木构 · 暖调（暗 #161412 暖炭底 / 亮暖纸底）
+ *   - indigo 靛蓝 · 冷调（预装默认；暗 #121318 冷炭底 / 亮冷白底）
+ *   - bright 明亮 · 青绿（暗 #121514 青炭底 / 亮 #F5F6F8 底）
  * 同一份 TokenSet 驱动两个出口（程序化生成，永不漂移）：
  *   1. Naive UI themeOverrides（getThemeOverrides(palette, mode)）；
  *   2. DG_CSS_VARS[palette][mode]（同名 --dg-* CSS 变量表）——根组件按当前
  *      (palette, resolvedDark) 写到 documentElement，视图层一律 var(--dg-*)，禁止写死 hex/rgba 语义色。
- * 设计立场：状态优先（run/warn/stop 语义三族+idle）；单一重彩（accent-nav 只出现在侧栏
- * 当前项胶囊与键盘焦点环）；数字等宽；暗色一等公民、亮色为镜像；表面只允许表面令牌。
+ * 设计立场：状态优先（run/warn/stop 语义三族+idle）；单一重彩（亮色 accent-nav 是侧栏
+ * 当前项实底胶囊+白字；暗色参考 Material 3/UI 暗色体系——近中性低彩度表面、柔化的浅色
+ * 主色与语义色、深色 onPrimary，侧栏当前项用 accent-nav 20% 调的容器底 + 浅色字，
+ * 不再用高饱和实底胶囊）；键盘焦点环用 accent-nav 实色；数字等宽；暗色一等公民、亮色为
+ * 镜像；表面只允许表面令牌。
  * 形状阶梯/运动曲线沿用 Material 借鉴轮（6/8px 圆角、MD 曲线）；字体见下方 FONT_FAMILY；
  * 卡片圆角 10px。
  */
 import type { GlobalThemeOverrides } from 'naive-ui'
 
 /** 品牌原色（favicon.svg 取样源，勿随手改——改了要与 favicon.svg 同步；
- *  控制室轮的导航重彩是 accent-nav #C4553B，与此取样源独立） */
+ *  导航强调色 accent-nav 以三主题令牌表为准，与此取样源独立） */
 export const BRAND_INK = '#2E3742'
 export const BRAND_VERMILION = '#D9482B'
 
@@ -61,7 +64,7 @@ const METRICS = {
 } as const
 
 /* ------------------------------------------------------------------ */
-/* 令牌表（visual-theme-reskin-2026-12-19.md v2.2 §3–§5 逐值落实）        */
+/* 令牌表（visual-theme-reskin-2026-12-19.md v2.3 §3–§5 逐值落实）        */
 /* ------------------------------------------------------------------ */
 
 /** 三套配色主题（按账号偏好存 user_pref panel.palette；无记录 = indigo 预装默认） */
@@ -95,9 +98,9 @@ export interface TokenSet {
   primaryHover: string
   primaryPressed: string
   accentNav: string
-  /** 主按钮字色（规格 §6：暗主题深色字 #10151A；亮主题白字） */
+  /** 主按钮字色（规格 §6：暗主题取各主题色相的深色 onPrimary；亮主题白字） */
   onPrimary: string
-  /** pressed 叠色（各主题 surface-3 同色相更高透明度：暗 0.10 / 亮 0.09） */
+  /** pressed 叠色（各主题 surface-3 同色相更高透明度：暗 0.12 / 亮 0.09） */
   pressed: string
   /** 阴影基色 rgb 三元组（boxShadow/滚动条透明度合成用；沿用现行） */
   shadowRgb: string
@@ -105,27 +108,27 @@ export interface TokenSet {
 
 /** 3 主题 × 暗/亮 = 6 套令牌（规格 §3 / §4 / §5 逐值） */
 export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
-  // A 木构 · 暖调（暗：中性暖炭底 + 黄铜主色 + 暗漆红胶囊；亮：暖纸底）
+  // A 木构 · 暖调（暗：暖炭底 + 柔黄铜主色 + 陶土色导航容器；亮：暖纸底）
   wood: {
     dark: {
-      surface0: '#151413',
-      surface1: '#1E1C19',
-      surface2: '#292622',
-      surface3: 'rgba(240,234,223,0.07)',
-      line: '#3A352E',
-      text1: '#F1EDE5',
-      text2: '#B8B1A4',
-      text3: '#888175',
-      run: '#5DC192',
-      warn: '#E3AE5F',
-      stop: '#DB6E5A',
-      idle: '#888175',
-      primary: '#C18D57',
-      primaryHover: '#D19E68',
-      primaryPressed: '#AB7A47',
-      accentNav: '#A94A36',
-      onPrimary: '#10151A',
-      pressed: 'rgba(240,234,223,0.11)',
+      surface0: '#161412',
+      surface1: '#1E1B18',
+      surface2: '#292521',
+      surface3: 'rgba(233,228,219,0.08)',
+      line: '#3A342E',
+      text1: '#E9E4DB',
+      text2: '#B5AEA2',
+      text3: '#8A8378',
+      run: '#8FC7A6',
+      warn: '#D8B578',
+      stop: '#DC958A',
+      idle: '#8A8378',
+      primary: '#D4B58A',
+      primaryHover: '#E2C9A5',
+      primaryPressed: '#C2A078',
+      accentNav: '#C99173',
+      onPrimary: '#2C2115',
+      pressed: 'rgba(233,228,219,0.12)',
       shadowRgb: '0, 0, 0'
     },
     light: {
@@ -150,27 +153,27 @@ export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
       shadowRgb: '18, 26, 34'
     }
   },
-  // B 靛蓝 · 冷调（暗：中性冷炭底 + 靛紫蓝主色 + 靛蓝胶囊；预装默认）
+  // B 靛蓝 · 冷调（暗：冷炭底 + 柔长春花蓝主色 + 靛蓝导航容器；预装默认）
   indigo: {
     dark: {
-      surface0: '#12141A',
-      surface1: '#1A1D25',
-      surface2: '#242832',
-      surface3: 'rgba(226,232,245,0.07)',
-      line: '#343A48',
-      text1: '#ECF0F7',
-      text2: '#A7B0C1',
-      text3: '#777F90',
-      run: '#4EC79A',
-      warn: '#E2AC62',
-      stop: '#E27468',
-      idle: '#777F90',
-      primary: '#7A8FE8',
-      primaryHover: '#92A5F2',
-      primaryPressed: '#667BDB',
-      accentNav: '#4F5FD6',
-      onPrimary: '#10151A',
-      pressed: 'rgba(226,232,245,0.11)',
+      surface0: '#121318',
+      surface1: '#1A1C22',
+      surface2: '#24272F',
+      surface3: 'rgba(228,231,239,0.08)',
+      line: '#353A46',
+      text1: '#E4E7EF',
+      text2: '#A8AFBF',
+      text3: '#7D8595',
+      run: '#86C7AF',
+      warn: '#D9B77A',
+      stop: '#DE938D',
+      idle: '#7D8595',
+      primary: '#A9B8F3',
+      primaryHover: '#BECBFA',
+      primaryPressed: '#95A6E4',
+      accentNav: '#9BA9EC',
+      onPrimary: '#141C45',
+      pressed: 'rgba(228,231,239,0.12)',
       shadowRgb: '0, 0, 0'
     },
     light: {
@@ -195,27 +198,27 @@ export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
       shadowRgb: '18, 26, 34'
     }
   },
-  // C 明亮 · 青绿
+  // C 明亮 · 青绿（暗：青炭底 + 柔青绿主色 + 珊瑚陶导航容器）
   bright: {
     dark: {
-      surface0: '#12161B',
-      surface1: '#1A1F26',
-      surface2: '#232932',
-      surface3: 'rgba(230,235,241,0.06)',
-      line: '#303823',
-      text1: '#E6EBF1',
-      text2: '#9BA7B4',
-      text3: '#6E7A87',
-      run: '#42BE90',
-      warn: '#DEA45A',
-      stop: '#DA6A5C',
-      idle: '#6E7A87',
-      primary: '#7FB5A6',
-      primaryHover: '#98C6B9',
-      primaryPressed: '#689D8F',
-      accentNav: '#C4553B',
-      onPrimary: '#10151A',
-      pressed: 'rgba(230,235,241,0.10)',
+      surface0: '#121514',
+      surface1: '#191D1C',
+      surface2: '#222726',
+      surface3: 'rgba(228,233,231,0.08)',
+      line: '#303836',
+      text1: '#E4E9E7',
+      text2: '#A5AFAC',
+      text3: '#7B8683',
+      run: '#81C6AB',
+      warn: '#D7B275',
+      stop: '#DE9389',
+      idle: '#7B8683',
+      primary: '#9BC8B9',
+      primaryHover: '#B0D6C8',
+      primaryPressed: '#88B7A8',
+      accentNav: '#D08D7B',
+      onPrimary: '#0D2B25',
+      pressed: 'rgba(228,233,231,0.12)',
       shadowRgb: '0, 0, 0'
     },
     light: {
@@ -365,8 +368,16 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
   const shadow1 = `0 1px 2px rgba(${t.shadowRgb}, ${mode === 'dark' ? '0.35' : '0.05'}), 0 1px 3px rgba(${t.shadowRgb}, ${mode === 'dark' ? '0.3' : '0.07'})`
   const shadow2 = `0 4px 14px rgba(${t.shadowRgb}, ${mode === 'dark' ? '0.45' : '0.12'})`
   const shadow3 = `0 12px 36px rgba(${t.shadowRgb}, ${mode === 'dark' ? '0.55' : '0.18'})`
-  // 焦点环：2px accent-nav（规格 §3；输入类控件用 35% 透明环避免过抢）
-  const focusRing = `0 0 0 2px ${rgbaOf(t.accentNav, 0.35)}`
+  // 焦点环：2px accent-nav（规格 §3；输入类控件用透明环避免过抢，暗色 45% / 亮色 35%）
+  const focusRing = `0 0 0 2px ${rgbaOf(t.accentNav, mode === 'dark' ? 0.45 : 0.35)}`
+  // 侧栏当前项（规格 §3 / v2.3）：
+  //   亮色 = accent-nav 实底胶囊 + 白字白图标；
+  //   暗色 = Material 3 导航指示器思路——accent-nav 20% 混入侧栏底（surface-0）的低彩度
+  //   容器底 + 浅色 on-container 文字/图标，悬停提到 28%（不再用高饱和实底胶囊）。
+  const navActiveBg = mode === 'dark' ? mixHex(t.accentNav, t.surface0, 0.2) : t.accentNav
+  const navActiveBgHover =
+    mode === 'dark' ? mixHex(t.accentNav, t.surface0, 0.28) : mixHex('#FFFFFF', t.accentNav, 0.12)
+  const navActiveText = mode === 'dark' ? mixHex('#FFFFFF', t.accentNav, 0.82) : '#FFFFFF'
 
   return {
     common: {
@@ -441,14 +452,15 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
       itemHeight: '40px',
       itemMargin: '4px 10px',
       itemBorderRadius: '20px',
-      // 当前项=accent-nav 全圆胶囊 + 白字 + 图标同白（规格 §3：全界面唯一重彩落点）
-      itemColorActive: t.accentNav,
-      itemColorActiveHover: mixHex('#FFFFFF', t.accentNav, 0.12),
-      itemColorActiveCollapsed: t.accentNav,
-      itemTextColorActive: '#FFFFFF',
-      itemTextColorActiveHover: '#FFFFFF',
-      itemIconColorActive: '#FFFFFF',
-      itemIconColorActiveHover: '#FFFFFF',
+      // 当前项：亮色=accent-nav 实底胶囊+白字；暗色=accent-nav 调的容器底+浅色字
+      // （规格 §3 / v2.3；全界面唯一重彩落点）
+      itemColorActive: navActiveBg,
+      itemColorActiveHover: navActiveBgHover,
+      itemColorActiveCollapsed: navActiveBg,
+      itemTextColorActive: navActiveText,
+      itemTextColorActiveHover: navActiveText,
+      itemIconColorActive: navActiveText,
+      itemIconColorActiveHover: navActiveText,
       itemTextColorChildActive: t.primary,
       itemTextColorChildActiveHover: t.primary,
       itemIconColorChildActive: t.primary,
@@ -460,7 +472,7 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
       itemIconColorHover: t.text2,
       arrowColor: t.text3,
       arrowColorHover: t.text2,
-      arrowColorActive: '#FFFFFF',
+      arrowColorActive: navActiveText,
       arrowColorChildActive: t.primary,
       // 分组标题 text-3（规格 §3；12px 为 Naive 默认，不加字距装饰）
       groupTextColor: t.text3
@@ -476,7 +488,7 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
       borderRadiusLarge: '10px',
       paddingMedium: '0 16px',
       fontWeight: '500',
-      // 主按钮=primary 实底 + 深色字（暗 #10151A / 亮白字，规格 §3）
+      // 主按钮=primary 实底 + 深色字（暗取各主题 onPrimary / 亮白字，规格 §3/§6）
       colorPrimary: t.primary,
       colorHoverPrimary: t.primaryHover,
       colorPressedPrimary: t.primaryPressed,
@@ -502,7 +514,7 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
       border: `1px solid ${t.line}`,
       borderHover: `1px solid ${t.primaryHover}`,
       borderFocus: `1px solid ${t.primary}`,
-      // 焦点环=accent-nav（规格 §3：朱红仅导航胶囊与焦点环）
+      // 焦点环=accent-nav（规格 §3：accent-nav 只出现在导航当前项与焦点环）
       boxShadowFocus: focusRing,
       color: t.surface2,
       colorFocus: t.surface2,

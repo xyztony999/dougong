@@ -160,6 +160,7 @@ fix(site-mgmt): skip db-tools landing block when scanning certificates
 
 - `<script setup lang="ts">` + 组合式 API；不用 `any`；组件库只用 Naive UI。
 - 所有请求走 `src/api/`，页面和组件里不直接 `fetch`。
+- 菜单图标必须唯一：后端每个菜单项登记的 `Icon` 键互不相同（`backend/cmd/dougong/main.go` / `menus.go` / `help_menu.go`），且每个键在 `frontend/src/layouts/MainLayout.vue` 的 `MENU_ICONS` 里解析到的图标组件也互不相同；新增或调整菜单项时同步 `frontend/src/layouts/__tests__/menuIcons.test.ts`，该测试会拦住任何重复图标。
 
 **文案**
 

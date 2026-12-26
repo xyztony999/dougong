@@ -296,7 +296,7 @@ func run(args []string) error {
 					Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 				{Key: "audit-logs", Permission: "account.audit.view", Title: "审计日志", Path: "/audit-logs", Icon: "document", Order: 30,
 					Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
-				{Key: "roles", Title: "角色管理", Path: "/roles", Icon: "shield", Order: 35,
+				{Key: "roles", Title: "角色管理", Path: "/roles", Icon: "key", Order: 35,
 					Permission: "account.role.manage",
 					Visibility: []string{storeauth.RoleAdmin}},
 				{Key: "profile", Title: "个人安全设置", Path: "/profile", Icon: "person-circle", Order: 40,
@@ -504,7 +504,7 @@ func run(args []string) error {
 		firewallsvc.WithDataDir(panelDataDir))
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "firewall", Permission: "firewall.view", Title: "防火墙", Path: "/firewall",
-			Icon: "shield", Order: 700, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+			Icon: "flame", Order: 700, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
 	// docker-mgmt：容器管理（M9）——零持久化投影（D-10 无表无 SQL）；官方
@@ -680,7 +680,7 @@ func run(args []string) error {
 	quickDeploy.RecoverInFlight(ctx)
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "quick-deploy", Permission: "app.view", Title: "一键部署", Path: "/deploy",
-			Icon: "container", Order: 820, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+			Icon: "rocket", Order: 820, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 	// v0.8 Kubernetes 接管已有集群（粘贴的 kubeconfig 加密存迁移 033，接口不回显）。
 	k8sSvc, err := k8ssvc.New(db, panelDataDir, auditSvc)

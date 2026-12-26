@@ -1,11 +1,12 @@
 /**
- * 三主题视觉规格守卫（visual-theme-reskin-2026-12-19.md v2.0；取代控制室 v1.2 单主题令牌表）。
+ * 三主题视觉规格守卫（visual-theme-reskin-2026-12-19.md v2.3；取代控制室 v1.2 单主题令牌表）。
  * 源码断言 + 模块导入，沿全仓先例不引 DOM 库。
  *
  * 守住四件事：
  *   ① theme.ts 是设计唯一事实源：3 主题（wood / indigo〔预装默认〕/ bright）× 暗/亮 = 6 套
  *     DG_CSS_VARS 键齐全、逐值等于规格 §3–§5；Naive themeOverrides 与令牌同源
- *     （primary / 状态三族 / 表面四档 / accent-nav / 表格悬停不透明）。
+ *     （primary / 状态三族 / 表面四档 / accent-nav / 表格悬停不透明）；暗色走 Material 3
+ *     体系——柔化主色/语义色、按主题取深色 onPrimary、侧栏当前项用 accent-nav 调的容器底 + 浅色字。
  *   ② App.vue 按当前 (palette, 明暗) 把 --dg-* 写到 documentElement，且 prefers-color-scheme
  *     跟随机制不破坏；Naive locale 随界面语言切换。
  *   ③ appearance.ts 同时管理明暗模式与配色主题（默认 indigo）。
@@ -26,6 +27,7 @@ import {
   getThemeOverrides,
   isPalette,
   lightThemeOverrides,
+  TOKENS,
   type Palette
 } from '@/theme'
 import appSource from '@/App.vue?raw'
@@ -40,22 +42,22 @@ const SPEC: Record<Palette, { dark: Record<string, string>; light: Record<string
   // A 木构 · 暖调
   wood: {
     dark: {
-      '--dg-surface-0': '#151413',
-      '--dg-surface-1': '#1E1C19',
-      '--dg-surface-2': '#292622',
-      '--dg-surface-3': 'rgba(240,234,223,0.07)',
-      '--dg-line': '#3A352E',
-      '--dg-text-1': '#F1EDE5',
-      '--dg-text-2': '#B8B1A4',
-      '--dg-text-3': '#888175',
-      '--dg-run': '#5DC192',
-      '--dg-warn': '#E3AE5F',
-      '--dg-stop': '#DB6E5A',
-      '--dg-idle': '#888175',
-      '--dg-primary': '#C18D57',
-      '--dg-primary-hover': '#D19E68',
-      '--dg-primary-pressed': '#AB7A47',
-      '--dg-accent-nav': '#A94A36'
+      '--dg-surface-0': '#161412',
+      '--dg-surface-1': '#1E1B18',
+      '--dg-surface-2': '#292521',
+      '--dg-surface-3': 'rgba(233,228,219,0.08)',
+      '--dg-line': '#3A342E',
+      '--dg-text-1': '#E9E4DB',
+      '--dg-text-2': '#B5AEA2',
+      '--dg-text-3': '#8A8378',
+      '--dg-run': '#8FC7A6',
+      '--dg-warn': '#D8B578',
+      '--dg-stop': '#DC958A',
+      '--dg-idle': '#8A8378',
+      '--dg-primary': '#D4B58A',
+      '--dg-primary-hover': '#E2C9A5',
+      '--dg-primary-pressed': '#C2A078',
+      '--dg-accent-nav': '#C99173'
     },
     light: {
       '--dg-surface-0': '#F5F1E9',
@@ -79,22 +81,22 @@ const SPEC: Record<Palette, { dark: Record<string, string>; light: Record<string
   // B 靛蓝 · 冷调（预装默认）
   indigo: {
     dark: {
-      '--dg-surface-0': '#12141A',
-      '--dg-surface-1': '#1A1D25',
-      '--dg-surface-2': '#242832',
-      '--dg-surface-3': 'rgba(226,232,245,0.07)',
-      '--dg-line': '#343A48',
-      '--dg-text-1': '#ECF0F7',
-      '--dg-text-2': '#A7B0C1',
-      '--dg-text-3': '#777F90',
-      '--dg-run': '#4EC79A',
-      '--dg-warn': '#E2AC62',
-      '--dg-stop': '#E27468',
-      '--dg-idle': '#777F90',
-      '--dg-primary': '#7A8FE8',
-      '--dg-primary-hover': '#92A5F2',
-      '--dg-primary-pressed': '#667BDB',
-      '--dg-accent-nav': '#4F5FD6'
+      '--dg-surface-0': '#121318',
+      '--dg-surface-1': '#1A1C22',
+      '--dg-surface-2': '#24272F',
+      '--dg-surface-3': 'rgba(228,231,239,0.08)',
+      '--dg-line': '#353A46',
+      '--dg-text-1': '#E4E7EF',
+      '--dg-text-2': '#A8AFBF',
+      '--dg-text-3': '#7D8595',
+      '--dg-run': '#86C7AF',
+      '--dg-warn': '#D9B77A',
+      '--dg-stop': '#DE938D',
+      '--dg-idle': '#7D8595',
+      '--dg-primary': '#A9B8F3',
+      '--dg-primary-hover': '#BECBFA',
+      '--dg-primary-pressed': '#95A6E4',
+      '--dg-accent-nav': '#9BA9EC'
     },
     light: {
       '--dg-surface-0': '#EEF1FA',
@@ -118,22 +120,22 @@ const SPEC: Record<Palette, { dark: Record<string, string>; light: Record<string
   // C 明亮 · 青绿
   bright: {
     dark: {
-      '--dg-surface-0': '#12161B',
-      '--dg-surface-1': '#1A1F26',
-      '--dg-surface-2': '#232932',
-      '--dg-surface-3': 'rgba(230,235,241,0.06)',
-      '--dg-line': '#303823',
-      '--dg-text-1': '#E6EBF1',
-      '--dg-text-2': '#9BA7B4',
-      '--dg-text-3': '#6E7A87',
-      '--dg-run': '#42BE90',
-      '--dg-warn': '#DEA45A',
-      '--dg-stop': '#DA6A5C',
-      '--dg-idle': '#6E7A87',
-      '--dg-primary': '#7FB5A6',
-      '--dg-primary-hover': '#98C6B9',
-      '--dg-primary-pressed': '#689D8F',
-      '--dg-accent-nav': '#C4553B'
+      '--dg-surface-0': '#121514',
+      '--dg-surface-1': '#191D1C',
+      '--dg-surface-2': '#222726',
+      '--dg-surface-3': 'rgba(228,233,231,0.08)',
+      '--dg-line': '#303836',
+      '--dg-text-1': '#E4E9E7',
+      '--dg-text-2': '#A5AFAC',
+      '--dg-text-3': '#7B8683',
+      '--dg-run': '#81C6AB',
+      '--dg-warn': '#D7B275',
+      '--dg-stop': '#DE9389',
+      '--dg-idle': '#7B8683',
+      '--dg-primary': '#9BC8B9',
+      '--dg-primary-hover': '#B0D6C8',
+      '--dg-primary-pressed': '#88B7A8',
+      '--dg-accent-nav': '#D08D7B'
     },
     light: {
       '--dg-surface-0': '#F5F6F8',
@@ -166,6 +168,42 @@ const lum = (hex: string): number => {
   const h = hex.replace('#', '')
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** 与 theme.ts 同式的实底叠色（测试侧独立实现，守住派生色的具体取值） */
+const mixHex = (top: string, bottom: string, alpha: number): string => {
+  const rgb = (hex: string): number[] => [0, 2, 4].map((i) => parseInt(hex.replace('#', '').slice(i, i + 2), 16))
+  const t = rgb(top)
+  const b = rgb(bottom)
+  return (
+    '#' +
+    t
+      .map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha)).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  )
+}
+
+/** WCAG 2.1 对比度（规格 §6 门槛核对） */
+const contrast = (a: string, b: string): number => {
+  const rel = (hex: string): number => {
+    const h = hex.replace('#', '')
+    const [r, g, b] = [0, 2, 4].map((i) => {
+      const c = parseInt(h.slice(i, i + 2), 16) / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const la = rel(a)
+  const lb = rel(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/** 主按钮字色（规格 §3/§6）：暗色按主题取主色色相的深色 onPrimary，亮色白字 */
+const ON_PRIMARY: Record<Palette, { dark: string; light: string }> = {
+  wood: { dark: '#2C2115', light: '#FFFFFF' },
+  indigo: { dark: '#141C45', light: '#FFFFFF' },
+  bright: { dark: '#0D2B25', light: '#FFFFFF' }
 }
 
 describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落实规格令牌表', () => {
@@ -203,16 +241,19 @@ describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落�
     }
   })
 
-  it('accent-nav 每套主题暗/亮同值（木构 #A94A36，靛蓝 #4F5FD6，明亮 #C4553B）', () => {
+  it('accent-nav：亮色沿用原值，暗色改为 Material 柔化色（暗/亮不再同值）', () => {
+    expect(DG_CSS_VARS.wood.light['--dg-accent-nav']).toBe('#A94A36')
+    expect(DG_CSS_VARS.indigo.light['--dg-accent-nav']).toBe('#4F5FD6')
+    expect(DG_CSS_VARS.bright.light['--dg-accent-nav']).toBe('#C4553B')
+    expect(DG_CSS_VARS.wood.dark['--dg-accent-nav']).toBe('#C99173')
+    expect(DG_CSS_VARS.indigo.dark['--dg-accent-nav']).toBe('#9BA9EC')
+    expect(DG_CSS_VARS.bright.dark['--dg-accent-nav']).toBe('#D08D7B')
     for (const palette of PALETTES) {
       expect(
-        DG_CSS_VARS[palette].light['--dg-accent-nav'],
+        DG_CSS_VARS[palette].dark['--dg-accent-nav'],
         palette
-      ).toBe(DG_CSS_VARS[palette].dark['--dg-accent-nav'])
+      ).not.toBe(DG_CSS_VARS[palette].light['--dg-accent-nav'])
     }
-    expect(DG_CSS_VARS.wood.dark['--dg-accent-nav']).toBe('#A94A36')
-    expect(DG_CSS_VARS.indigo.dark['--dg-accent-nav']).toBe('#4F5FD6')
-    expect(DG_CSS_VARS.bright.dark['--dg-accent-nav']).toBe('#C4553B')
   })
 
   it('兼容导出 darkThemeOverrides / lightThemeOverrides 等于默认主题 indigo', () => {
@@ -244,7 +285,11 @@ describe('① Naive themeOverrides 与令牌同源（3 主题 × 暗/亮，规�
         expect(common.textColor2).toBe(spec['--dg-text-2'])
         expect(common.textColor3).toBe(spec['--dg-text-3'])
         expect(overrides.DataTable!.thColor).toBe(spec['--dg-surface-2'])
-        expect(overrides.Menu!.itemColorActive).toBe(spec['--dg-accent-nav'])
+        // 亮色当前项=accent-nav 实底；暗色=accent-nav 混入侧栏底（surface-0）的容器底
+        const accent = spec['--dg-accent-nav']
+        expect(overrides.Menu!.itemColorActive, `${palette}/${mode}`).toBe(
+          mode === 'dark' ? mixHex(accent, spec['--dg-surface-0'], 0.2) : accent
+        )
       }
     }
   })
@@ -265,26 +310,76 @@ describe('① Naive themeOverrides 与令牌同源（3 主题 × 暗/亮，规�
     }
   })
 
-  it('侧栏当前项胶囊=accent-nav 实底+白字白图标；卡片圆角 10px；6 套一致', () => {
+  it('侧栏当前项：亮色=accent-nav 实底+白字白图标；暗色=accent-nav 容器底+浅色字；卡片圆角 10px', () => {
     for (const palette of PALETTES) {
       for (const mode of MODES) {
         const overrides = getThemeOverrides(palette, mode)
-        expect(overrides.Menu!.itemColorActive).toBe(SPEC[palette][mode]['--dg-accent-nav'])
-        expect(overrides.Menu!.itemTextColorActive).toBe('#FFFFFF')
-        expect(overrides.Menu!.itemIconColorActive).toBe('#FFFFFF')
+        const spec = SPEC[palette][mode]
+        const accent = spec['--dg-accent-nav']
+        if (mode === 'light') {
+          expect(overrides.Menu!.itemColorActive, palette).toBe(accent)
+          expect(overrides.Menu!.itemColorActiveHover, palette).toBe(mixHex('#FFFFFF', accent, 0.12))
+          expect(overrides.Menu!.itemColorActiveCollapsed, palette).toBe(accent)
+          expect(overrides.Menu!.itemTextColorActive, palette).toBe('#FFFFFF')
+          expect(overrides.Menu!.itemTextColorActiveHover, palette).toBe('#FFFFFF')
+          expect(overrides.Menu!.itemIconColorActive, palette).toBe('#FFFFFF')
+          expect(overrides.Menu!.itemIconColorActiveHover, palette).toBe('#FFFFFF')
+          expect(overrides.Menu!.arrowColorActive, palette).toBe('#FFFFFF')
+        } else {
+          const bg = mixHex(accent, spec['--dg-surface-0'], 0.2)
+          const bgHover = mixHex(accent, spec['--dg-surface-0'], 0.28)
+          const text = mixHex('#FFFFFF', accent, 0.82)
+          expect(overrides.Menu!.itemColorActive, palette).toBe(bg)
+          expect(overrides.Menu!.itemColorActive, palette).not.toBe(accent)
+          expect(overrides.Menu!.itemColorActiveHover, palette).toBe(bgHover)
+          expect(overrides.Menu!.itemColorActiveCollapsed, palette).toBe(bg)
+          expect(overrides.Menu!.itemTextColorActive, palette).toBe(text)
+          expect(overrides.Menu!.itemTextColorActiveHover, palette).toBe(text)
+          expect(overrides.Menu!.itemIconColorActive, palette).toBe(text)
+          expect(overrides.Menu!.itemIconColorActiveHover, palette).toBe(text)
+          expect(overrides.Menu!.arrowColorActive, palette).toBe(text)
+          // 暗色当前项不再刺眼：容器底与侧栏底接近（低彩度、不抢眼），字对比度 ≥ 7
+          expect(contrast(spec['--dg-surface-0'], bg), `${palette} nav bg 应低彩度`).toBeLessThan(1.8)
+          expect(contrast(text, bg), `${palette} nav text`).toBeGreaterThanOrEqual(7)
+          expect(contrast(text, bgHover), `${palette} nav text hover`).toBeGreaterThanOrEqual(7)
+        }
         expect(overrides.Card!.borderRadius).toBe('10px')
-        expect(overrides.Card!.borderColor).toBe(SPEC[palette][mode]['--dg-line'])
+        expect(overrides.Card!.borderColor).toBe(spec['--dg-line'])
       }
     }
   })
 
-  it('主按钮：primary 实底，暗主题深色字 #10151A / 亮主题白字（规格 §6）', () => {
+  it('主按钮：primary 实底，暗主题按主题取深色 onPrimary / 亮主题白字（规格 §6）', () => {
     for (const palette of PALETTES) {
       for (const mode of MODES) {
         const overrides = getThemeOverrides(palette, mode)
-        expect(overrides.Button!.colorPrimary).toBe(SPEC[palette][mode]['--dg-primary'])
-        expect(overrides.Button!.textColorPrimary).toBe(mode === 'dark' ? '#10151A' : '#FFFFFF')
+        const button = overrides.Button!
+        const expectedText = ON_PRIMARY[palette][mode]
+        expect(TOKENS[palette][mode].onPrimary, `${palette}/${mode}`).toBe(expectedText)
+        expect(button.colorPrimary).toBe(SPEC[palette][mode]['--dg-primary'])
+        expect(button.textColorPrimary).toBe(expectedText)
+        expect(button.textColorHoverPrimary).toBe(expectedText)
+        expect(button.textColorPressedPrimary).toBe(expectedText)
+        for (const bg of [button.colorPrimary, button.colorHoverPrimary, button.colorPressedPrimary]) {
+          expect(contrast(expectedText, String(bg)), `${palette}/${mode} 主按钮文字`).toBeGreaterThanOrEqual(4.5)
+        }
       }
+    }
+  })
+
+  it('暗色可读性门槛（WCAG 2.1，规格 §6）：文字/语义/主色/导航字对比度达标', () => {
+    for (const palette of PALETTES) {
+      const vars = DG_CSS_VARS[palette].dark
+      const color = (key: string): string => vars[key]
+      expect(contrast(color('--dg-text-1'), color('--dg-surface-1')), `${palette} text1`).toBeGreaterThanOrEqual(12)
+      expect(contrast(color('--dg-text-2'), color('--dg-surface-1')), `${palette} text2`).toBeGreaterThanOrEqual(6)
+      expect(contrast(color('--dg-text-3'), color('--dg-surface-1')), `${palette} text3`).toBeGreaterThanOrEqual(4.5)
+      for (const key of ['--dg-run', '--dg-warn', '--dg-stop']) {
+        expect(contrast(color(key), color('--dg-surface-1')), `${palette} ${key}`).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(contrast(color('--dg-primary'), color('--dg-surface-0')), `${palette} primary`).toBeGreaterThanOrEqual(4.5)
+      const menu = getThemeOverrides(palette, 'dark').Menu!
+      expect(contrast(String(menu.itemTextColorActive), String(menu.itemColorActive)), `${palette} nav`).toBeGreaterThanOrEqual(7)
     }
   })
 

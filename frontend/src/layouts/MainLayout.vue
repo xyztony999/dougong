@@ -26,9 +26,11 @@ import {
   DocumentTextOutline,
   FlameOutline,
   FolderOutline,
+  GitNetworkOutline,
   GlobeOutline,
   HelpCircleOutline,
   InformationCircleOutline,
+  KeyOutline,
   LanguageOutline,
   LockClosedOutline,
   MoonOutline,
@@ -38,6 +40,7 @@ import {
   PieChartOutline,
   PowerOutline,
   PulseOutline,
+  RocketOutline,
   ServerOutline,
   SettingsOutline,
   ShieldCheckmarkOutline,
@@ -91,7 +94,11 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   people: PeopleOutline,
   time: TimeOutline,
   document: DocumentTextOutline,
+  // 菜单图标唯一性规则（CONTRIBUTING「必须遵守的约定」）：每个菜单项一个不同图标；
+  // 新增/调整菜单 icon 键时同步 menuIcons.test.ts，后端登记键也必须唯一。
+  // shield 仅服务器安全使用；角色管理改用 key（钥匙=权限/授权）。
   shield: ShieldCheckmarkOutline,
+  key: KeyOutline,
   settings: SettingsOutline,
   info: InformationCircleOutline,
   // 「用户与安全」分组子项（main.go 登记：users=person / sessions=time /
@@ -123,14 +130,16 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   // terminal 菜单项（后端模块 todo：ModuleMenuRegistry 登记名暂按 terminal 预置映射；
   // 菜单项仅对 admin 下发——ADR-018 禁 Web 终端，readonly 零可达，服务端不下发即无入口）
   terminal: TerminalOutline,
-  // firewall 菜单项（后端模块 todo：「防火墙」flame 预置映射，同上兜底口径；
-  // 菜单项对 admin/readonly 均下发——ADR-018 全可看，readonly 可进入查看）
+  // firewall 菜单项（main.go 登记 icon=flame → 火焰；菜单项对 admin/readonly 均下发——
+  // ADR-018 全可看，readonly 可进入查看）
   flame: FlameOutline,
-  // docker-mgmt 菜单项（后端已登记 icon 键 container（main.go ModuleMenuRegistry，A-D19），
-  // 此处补映射闭环；docker 预置键保留兼容，未命中兜底 AppsOutline；
-  // 菜单项对 admin/readonly 均下发——ADR-018 全可看，readonly 可进入查看五类清单与日志）
+  // docker-mgmt 菜单项（main.go 登记 icon 键 container（A-D19），此处映射 CubeOutline；
+  // docker 预置键保留兼容，未命中兜底 AppsOutline；菜单项对 admin/readonly 均下发——
+  // ADR-018 全可看，readonly 可进入查看五类清单与日志）
   docker: CubeOutline,
   container: CubeOutline,
+  // quick-deploy 菜单项（main.go 登记 icon=rocket → 火箭；与容器管理的 container 区分）
+  rocket: RocketOutline,
   // cron-backup 菜单项（后端模块 todo：「计划任务」cron /「备份」backup 预置映射，同上兜底口径；
   // 菜单项对 admin/readonly 均下发——ADR-018 全可看，readonly 可进入查看，操作面为其不可见）
   cron: TimerOutline,
@@ -143,10 +152,9 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   // db-tools 菜单项（main.go 登记 icon=dbtool；两角色下发——ADR-018 目录/任务可看，
   // 工具访问整体 admin 专属 ⚠️A10：readonly 操作面不渲染+工具路径 gating 不可达）
   dbtool: ConstructOutline,
-  k8s: ServerOutline,
-  // v0.8.1 B4 角色管理菜单项（/roles；icon 键 role/roles 兜底映射，未命中仍兜底 AppsOutline）
-  role: ShieldCheckmarkOutline,
-  roles: ShieldCheckmarkOutline,
+  // k8s 菜单项（main.go 登记 icon=k8s → GitNetworkOutline 集群/网络拓扑；与数据库
+  // ServerOutline 区分）
+  k8s: GitNetworkOutline,
   // migration 菜单项（api-panel-core v3.9 B.2-9 菜单登记 icon=swap；两角色同项——ADR-018 观测全可看，
   // 写入口 admin 专属：前端不渲染 + 后端 RequirePerm(migration.manage) 双保险）
   swap: SwapHorizontalOutline,
