@@ -10,9 +10,17 @@ frontend/dist/
 backend/web/dist/*
 !backend/web/dist/.gitkeep
 
+# —— help 帮助：构建期生成数据与官网静态站产物（api-help.md v1.0 §3.6.4 / D-13，不入库）——
+frontend/src/generated/help/
+site/node_modules/
+site/dist/
+site/src/generated/help/
+
 # —— Go 构建产物 ——
 backend/dougong.exe
 backend/dougong
+# 仓库根误构建的 Go 工具二进制（如 helpgen.exe），不入库
+/*.exe
 release/
 
 # —— 运行期本地产态（防误提交）——
@@ -24,6 +32,8 @@ dougong.json
 db-cred.key
 conf.backup/
 backend/.secgate-probe.go
+# curl 会话 cookie jar（可能含本机会话令牌，不入库）
+backend/cookies.txt
 
 # —— OS ——
 Thumbs.db

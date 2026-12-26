@@ -1,0 +1,100 @@
+/* Material 3 角色令牌：浅色 / 深色两套（官网仅使用令牌，不散落 hex）。 */
+:root,
+[data-theme='light'] {
+  --md-primary: #9c3b24;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffdbd1;
+  --md-on-primary-container: #3b0a02;
+  --md-secondary: #77574e;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #ffdbd1;
+  --md-on-secondary-container: #2c160f;
+  --md-surface: #fff8f6;
+  --md-surface-container-low: #fff1ec;
+  --md-surface-container: #fcebe5;
+  --md-surface-container-high: #f6e3dd;
+  --md-surface-container-highest: #f0ddd7;
+  --md-on-surface: #231917;
+  --md-on-surface-variant: #56423d;
+  --md-outline: #89716c;
+  --md-outline-variant: #dcc1bb;
+  --md-error: #ba1a1a;
+  --md-on-error: #ffffff;
+  --md-scrim: rgba(20, 12, 10, 0.42);
+  --md-shadow-1: 0 1px 2px rgba(35, 25, 23, 0.16), 0 1px 3px 1px rgba(35, 25, 23, 0.08);
+  --md-shadow-2: 0 2px 6px rgba(35, 25, 23, 0.16), 0 4px 10px rgba(35, 25, 23, 0.08);
+}
+
+[data-theme='dark'] {
+  --md-primary: #ffb4a3;
+  --md-on-primary: #5f1505;
+  --md-primary-container: #7f2a15;
+  --md-on-primary-container: #ffdbd1;
+  --md-secondary: #e7bdb2;
+  --md-on-secondary: #442a22;
+  --md-secondary-container: #5d4037;
+  --md-on-secondary-container: #ffdbd1;
+  --md-surface: #1a1110;
+  --md-surface-container-low: #231a18;
+  --md-surface-container: #281f1d;
+  --md-surface-container-high: #332926;
+  --md-surface-container-highest: #3f3431;
+  --md-on-surface: #f1dfdb;
+  --md-on-surface-variant: #d8c2bc;
+  --md-outline: #a08c87;
+  --md-outline-variant: #56423d;
+  --md-error: #ffb4ab;
+  --md-on-error: #690005;
+  --md-scrim: rgba(0, 0, 0, 0.6);
+  --md-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px 1px rgba(0, 0, 0, 0.24);
+  --md-shadow-2: 0 2px 6px rgba(0, 0, 0, 0.44), 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+:root {
+  /* 字体栈与面板 frontend/src/theme.ts 同源（拉丁 + 中文系统回退，无外部字体） */
+  --md-font-family: Roboto, 'Noto Sans SC UI', 'Noto Sans SC Extra', 'Helvetica Neue', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --md-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono',
+    'DejaVu Sans Mono', 'Courier New', 'Noto Sans SC UI', 'Noto Sans SC Extra', 'Microsoft YaHei',
+    monospace;
+
+  /* M3 字体阶梯 */
+  --md-display-size: 57px;
+  --md-display-line: 64px;
+  --md-headline-size: 32px;
+  --md-headline-line: 40px;
+  --md-title-size: 22px;
+  --md-title-line: 28px;
+  --md-subtitle-size: 16px;
+  --md-subtitle-line: 24px;
+  --md-body-size: 16px;
+  --md-body-line: 24px;
+  --md-body-small-size: 14px;
+  --md-body-small-line: 20px;
+  --md-label-size: 14px;
+  --md-label-line: 20px;
+
+  /* 形状 / 间距 / 高度 */
+  --md-radius-sm: 8px;
+  --md-radius-md: 12px;
+  --md-radius-lg: 16px;
+  --md-radius-full: 999px;
+  --md-space-1: 4px;
+  --md-space-2: 8px;
+  --md-space-3: 12px;
+  --md-space-4: 16px;
+  --md-space-5: 20px;
+  --md-space-6: 24px;
+  --md-space-8: 32px;
+  --md-space-12: 48px;
+  --md-space-16: 64px;
+  --md-height-control: 40px;
+  --md-height-search: 56px;
+
+  --md-content-max: 1200px;
+  --md-sidebar-width: 280px;
+  --md-toc-width: 220px;
+  --md-header-height: 64px;
+  --md-motion-fast: 160ms;
+  --md-motion-curve: cubic-bezier(0.2, 0, 0, 1);
+}

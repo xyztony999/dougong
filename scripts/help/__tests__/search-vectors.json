@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "description": "help 搜索共享测试向量（api-help §3.5 / help-frontend-contract §3.5 / C-2）：面板与官网单测读取同一文件断言输出顺序、分数与截断一致。",
+  "index": {
+    "schemaVersion": 1,
+    "lang": "zh-CN",
+    "docs": [
+      {
+        "slug": "docs/backup-guide",
+        "title": "备份与恢复指南",
+        "summary": "把站点和数据库备份到本地或远端。",
+        "category": "troubleshooting",
+        "text": "备份任务失败时，先检查磁盘空间与目录权限。恢复前会创建快照。",
+        "headings": [
+          "备份失败怎么排查"
+        ],
+        "relatedErrorCodes": [
+          "CB_001"
+        ]
+      },
+      {
+        "slug": "docs/site-config",
+        "title": "站点配置",
+        "summary": "nginx 站点配置与证书部署。",
+        "category": "module_manual",
+        "text": "在站点配置中修改 server_name 和反向代理。",
+        "headings": [
+          "nginx 配置校验"
+        ],
+        "relatedErrorCodes": []
+      },
+      {
+        "slug": "docs/error-overview",
+        "title": "Error codes",
+        "summary": "about error code families",
+        "category": "error_codes",
+        "text": "auth_001 means not signed in. migration codes start with migrate.",
+        "headings": [
+          "Error code families"
+        ],
+        "relatedErrorCodes": []
+      },
+      {
+        "slug": "docs/migration",
+        "title": "迁移指南",
+        "summary": "从宝塔面板迁移站点与数据库。",
+        "category": "migration",
+        "text": "运行 migrate-bt 命令，迁移 tasks。",
+        "headings": [
+          "迁移步骤"
+        ],
+        "relatedErrorCodes": [
+          "MIG_001"
+        ]
+      },
+      {
+        "slug": "docs/website",
+        "title": "Website publishing",
+        "summary": "How to publish a website",
+        "category": "faq",
+        "text": "A website can use a domain.",
+        "headings": [
+          "Website publishing"
+        ],
+        "relatedErrorCodes": []
+      },
+      {
+        "slug": "docs/long-query",
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "summary": "long query target",
+        "category": "reference",
+        "text": "x",
+        "headings": [],
+        "relatedErrorCodes": []
+      }
+    ],
+    "errors": [
+      {
+        "code": "AUTH_001",
+        "family": "AUTH",
+        "module": "account-auth",
+        "message": "未登录或会话无效",
+        "meaning": "尚未登录或会话不可用",
+        "trigger": "未携带有效会话访问受保护页面",
+        "suggestion": "请先登录后再访问",
+        "interfaces": [
+          "GET /panel/menu/list"
+        ]
+      },
+      {
+        "code": "MIG_001",
+        "family": "MIG",
+        "module": "migration",
+        "message": "参数错误",
+        "meaning": "迁移参数不合法",
+        "trigger": "提交的迁移参数未通过校验",
+        "suggestion": "检查参数字段后重试",
+        "interfaces": [
+          "POST /migration/task/apply"
+        ]
+      },
+      {
+        "code": "MIG_007",
+        "family": "MIG",
+        "module": "migration",
+        "message": "迁移前备份失败",
+        "meaning": "迁移前快照创建失败",
+        "trigger": "快照目录不可写或磁盘空间不足",
+        "suggestion": "检查目录权限与磁盘空间",
+        "interfaces": [
+          "POST /migration/task/apply"
+        ]
+      },
+      {
+        "code": "CB_001",
+        "family": "CB",
+        "module": "cron-backup",
+        "message": "备份失败",
+        "meaning": "备份任务执行失败",
+        "trigger": "备份目标不可写",
+        "suggestion": "检查备份目标与磁盘空间",
+        "interfaces": [
+          "GET /cron/backup-job/list"
+        ]
+      },
+      {
+        "code": "AUTH_012",
+        "family": "AUTH",
+        "module": "account-auth",
+        "message": "参数错误",
+        "meaning": "请求参数校验失败",
+        "trigger": "字段校验未通过",
+        "suggestion": "按提示修正字段",
+        "interfaces": [
+          "POST /auth/login"
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "中文子串",
+      "query": "备份",
+      "expected": [
+        {
+          "type": "doc",
+          "key": "docs/backup-guide",
+          "score": 400
+        },
+        {
+          "type": "error",
+          "key": "CB_001",
+          "score": 200
+        },
+        {
+          "type": "error",
+          "key": "MIG_007",
+          "score": 200
+        }
+      ]
+    },
+    {
+      "name": "中文二元组",
+      "query": "磁盘空间不足",
+      "expected": [
+        {
+          "type": "error",
+          "key": "MIG_007",
+          "score": 60
+        },
+        {
+          "type": "error",
+          "key": "CB_001",
+          "score": 50
+        },
+        {
+          "type": "doc",
+          "key": "docs/backup-guide",
+          "score": 20
+        }
+      ]
+    },
+    {
+      "name": "英文词边界",
+      "query": "nginx",
+      "expected": [
+        {
+          "type": "doc",
+          "key": "docs/site-config",
+          "score": 150
+        }
+      ]
+    },
+    {
+      "name": "英文不匹配子串",
+      "query": "site",
+      "expected": []
+    },
+    {
+      "name": "错误码精确",
+      "query": "AUTH_001",
+      "expected": [
+        {
+          "type": "error",
+          "key": "AUTH_001",
+          "score": 1000
+        },
+        {
+          "type": "doc",
+          "key": "docs/error-overview",
+          "score": 20
+        }
+      ]
+    },
+    {
+      "name": "错误码前缀",
+      "query": "MIG_",
+      "expected": [
+        {
+          "type": "error",
+          "key": "MIG_001",
+          "score": 800
+        },
+        {
+          "type": "error",
+          "key": "MIG_007",
+          "score": 800
+        }
+      ]
+    },
+    {
+      "name": "多词 AND",
+      "query": "备份 磁盘",
+      "expected": [
+        {
+          "type": "doc",
+          "key": "docs/backup-guide",
+          "score": 400
+        },
+        {
+          "type": "error",
+          "key": "CB_001",
+          "score": 200
+        },
+        {
+          "type": "error",
+          "key": "MIG_007",
+          "score": 200
+        }
+      ]
+    },
+    {
+      "name": "无结果",
+      "query": "不存在的关键词",
+      "expected": []
+    },
+    {
+      "name": "特殊字符",
+      "query": "\"><script>alert(1)</script>",
+      "expected": []
+    },
+    {
+      "name": "超长截断",
+      "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": [
+        {
+          "type": "doc",
+          "key": "docs/long-query",
+          "score": 600
+        }
+      ],
+      "queryLength": 128
+    },
+    {
+      "name": "大小写",
+      "query": "NgInX",
+      "expected": [
+        {
+          "type": "doc",
+          "key": "docs/site-config",
+          "score": 150
+        }
+      ]
+    }
+  ]
+}

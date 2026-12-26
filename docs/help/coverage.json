@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "key": "account-auth",
+      "pages": [
+        "login",
+        "init-wizard",
+        "users",
+        "sessions",
+        "audit-logs",
+        "profile",
+        "roles"
+      ],
+      "docs": [
+        "modules/account-auth"
+      ]
+    },
+    {
+      "key": "panel-core",
+      "pages": [
+        "settings",
+        "about",
+        "appearance",
+        "language",
+        "updates",
+        "cert",
+        "cli"
+      ],
+      "docs": [
+        "modules/panel-core"
+      ]
+    },
+    {
+      "key": "monitoring",
+      "pages": [
+        "overview",
+        "history",
+        "alerts",
+        "notify-channels"
+      ],
+      "docs": [
+        "modules/monitoring"
+      ]
+    },
+    {
+      "key": "service-mgmt",
+      "pages": [
+        "units",
+        "logs",
+        "actions"
+      ],
+      "docs": [
+        "modules/service-mgmt"
+      ]
+    },
+    {
+      "key": "file-manager",
+      "pages": [
+        "browse",
+        "editor",
+        "trash",
+        "quota"
+      ],
+      "docs": [
+        "modules/file-manager"
+      ]
+    },
+    {
+      "key": "site-mgmt",
+      "pages": [
+        "sites",
+        "source-editor",
+        "certificates",
+        "php-pools",
+        "logs"
+      ],
+      "docs": [
+        "modules/site-mgmt"
+      ]
+    },
+    {
+      "key": "database-mgmt",
+      "pages": [
+        "instances",
+        "mysql",
+        "redis",
+        "mongo",
+        "postgres",
+        "backups"
+      ],
+      "docs": [
+        "modules/database-mgmt"
+      ]
+    },
+    {
+      "key": "terminal",
+      "pages": [
+        "session",
+        "history"
+      ],
+      "docs": [
+        "modules/terminal"
+      ]
+    },
+    {
+      "key": "firewall",
+      "pages": [
+        "rules",
+        "address-lists",
+        "forward",
+        "geoip",
+        "backend"
+      ],
+      "docs": [
+        "modules/firewall"
+      ]
+    },
+    {
+      "key": "docker-mgmt",
+      "pages": [
+        "containers",
+        "images",
+        "volumes",
+        "networks",
+        "compose",
+        "apps",
+        "build"
+      ],
+      "docs": [
+        "modules/docker-mgmt"
+      ]
+    },
+    {
+      "key": "cron-backup",
+      "pages": [
+        "tasks",
+        "backup-jobs",
+        "backup-runs",
+        "restore",
+        "runs"
+      ],
+      "docs": [
+        "modules/cron-backup"
+      ]
+    },
+    {
+      "key": "env-mgmt",
+      "pages": [
+        "environments",
+        "packages",
+        "pecl",
+        "config-history",
+        "versions"
+      ],
+      "docs": [
+        "modules/env-mgmt"
+      ]
+    },
+    {
+      "key": "db-tools",
+      "pages": [
+        "tools",
+        "access",
+        "tasks"
+      ],
+      "docs": [
+        "modules/db-tools"
+      ]
+    },
+    {
+      "key": "app-mgmt",
+      "pages": [
+        "apps",
+        "deps",
+        "params",
+        "health",
+        "logs",
+        "deploy-apps",
+        "deploy-templates"
+      ],
+      "docs": [
+        "modules/app-mgmt"
+      ]
+    },
+    {
+      "key": "k8s-mgmt",
+      "pages": [
+        "namespaces",
+        "deployments",
+        "pods",
+        "logs",
+        "config"
+      ],
+      "docs": [
+        "modules/k8s-mgmt"
+      ]
+    },
+    {
+      "key": "migration",
+      "pages": [
+        "preview",
+        "tasks",
+        "switch",
+        "cleanup",
+        "cli"
+      ],
+      "docs": [
+        "modules/migration"
+      ]
+    },
+    {
+      "key": "help",
+      "pages": [
+        "home",
+        "docs",
+        "search",
+        "error-codes",
+        "site"
+      ],
+      "docs": [
+        "modules/help"
+      ]
+    },
+    {
+      "key": "server-security",
+      "pages": [
+        "ssh",
+        "fail2ban",
+        "users",
+        "sudo",
+        "check",
+        "updates",
+        "tasks"
+      ],
+      "docs": [
+        "modules/server-security"
+      ]
+    }
+  ]
+}

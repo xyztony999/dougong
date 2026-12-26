@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="斗拱面板文档与下载：安装、功能手册、错误码大全、更新日志。" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <title>斗拱面板</title>
+    <script>
+      // 首屏主题解析（api-help.md D-12 / help-frontend-contract §4.4）：
+      // 在样式与主脚本前同步执行，读取 localStorage['dougong-site-theme'] 并写入 data-theme / color-scheme。
+      (function () {
+        try {
+          var pref = 'system'
+          try {
+            var stored = window.localStorage.getItem('dougong-site-theme')
+            if (stored === 'system' || stored === 'light' || stored === 'dark') pref = stored
+          } catch (err) {
+            pref = 'system'
+          }
+          var resolved = pref
+          if (pref === 'system') {
+            resolved =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+          }
+          document.documentElement.dataset.theme = resolved
+          document.documentElement.style.colorScheme = resolved
+        } catch (err) {
+          document.documentElement.dataset.theme = 'light'
+          document.documentElement.style.colorScheme = 'light'
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -8,7 +8,7 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.10.0
 # 禁 shell 拼接检查的豁免登记清单。路径相对 backend/，因为检查是在 backend/ 下运行的。
 NOSHELL_ALLOWLIST := ../.github/noshellcheck/allowlist.txt
 
-.PHONY: web build-linux build-dev dev test test-linux check e2e check-noshell vuln
+.PHONY: web build-linux build-dev dev test test-linux check e2e check-noshell vuln help-data help-check web-site
 
 web: ## Build frontend and sync into backend/web/dist (go:embed source)
 	cd frontend && pnpm install && pnpm run build
@@ -55,3 +55,14 @@ vuln: ## 漏洞扫描（需联网）：govulncheck 找出代码调用到的漏�
 		$(GO) run $(GOVULNCHECK) -json ./... > "$$out/scan.json" && \
 		{ $(GO) run ./cmd/vulnpolicy enrich -in "$$out/scan.json" -out "$$out/advisories.tsv"; true; } && \
 		$(GO) run ./cmd/vulnpolicy check -in "$$out/scan.json" -advisories "$$out/advisories.tsv"
+
+help-data: ## 生成错误码目录校验产物 docs/help/generated/error-codes.json（helpgen export）
+	go run ./backend/cmd/helpgen export
+
+help-check: ## 帮助内容与错误码门禁：helpgen check + scripts/help verify + node --test（api-help §3.6.4）
+	go run ./backend/cmd/helpgen check
+	node scripts/help/cli.mjs verify
+	node --test scripts/help/__tests__/
+
+web-site: ## 构建官网静态站 site/dist（独立 pnpm 工程；锁文件 frozen）
+	cd site && pnpm install --frozen-lockfile && pnpm run build

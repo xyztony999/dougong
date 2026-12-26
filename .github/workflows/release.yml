@@ -31,8 +31,8 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - uses: actions/setup-go@v5
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
       - name: Build frontend & embed
         run: |
@@ -45,9 +45,9 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME#v}"
           LDFLAGS="-s -w \
-            -X github.com/dougong/dougong/internal/service/panel.buildVersion=${VER} \
-            -X github.com/dougong/dougong/internal/service/panel.buildGitCommit=${GITHUB_SHA::7} \
-            -X github.com/dougong/dougong/internal/service/panel.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            -X github.com/dougong/dougong/backend/internal/service/panel.buildVersion=${VER} \
+            -X github.com/dougong/dougong/backend/internal/service/panel.buildGitCommit=${GITHUB_SHA::7} \
+            -X github.com/dougong/dougong/backend/internal/service/panel.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           mkdir -p out
           cd backend
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o ../out/dougong-linux-amd64 ./cmd/dougong

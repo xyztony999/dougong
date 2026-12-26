@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "installCommand": "curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash",
+  "upgradeCommand": "curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash",
+  "upgradeNote": {
+    "zh": "升级时重复执行同一条安装命令：替换二进制并重启服务，配置与数据目录保持不变。",
+    "en": "To upgrade, run the same install command again: the binary is replaced and the service restarts, while configuration and data directories stay unchanged."
+  },
+  "mirrorExamples": [
+    {
+      "label": {
+        "zh": "指定版本安装",
+        "en": "Install a specific version"
+      },
+      "command": "DOUGONG_VERSION=v0.8.1 sudo -E bash install.sh",
+      "note": {
+        "zh": "直接把版本写进命令，适合在镜像没有同步最新版本时使用。",
+        "en": "Pin the version directly, useful when a mirror has not synced the latest release."
+      }
+    },
+    {
+      "label": {
+        "zh": "本地二进制安装",
+        "en": "Install from a local binary"
+      },
+      "command": "sudo bash install.sh ./dougong-linux-amd64",
+      "note": {
+        "zh": "文件由你自行准备，此模式不校验 sha256 与发布签名，请先确认文件来源可信。",
+        "en": "The file is provided by you; this mode skips sha256 and signature verification, so confirm the source is trusted."
+      }
+    },
+    {
+      "label": {
+        "zh": "无法安装校验工具时的跳过方式",
+        "en": "Escape hatch when the verification tool cannot be installed"
+      },
+      "command": "sudo DOUGONG_SKIP_SIGSTORE=1 bash install.sh",
+      "note": {
+        "zh": "仅在 cosign 无法自动安装时使用；跳过签名校验但 sha256 仍会校验，请评估风险后再用。",
+        "en": "Use only when cosign cannot be installed automatically; signature verification is skipped while sha256 is still checked. Assess the risk first."
+      }
+    }
+  ],
+  "requirements": {
+    "zh": [
+      "Linux 服务器，使用 systemd 管理服务（Debian、Ubuntu、CentOS、Rocky 等常见发行版）",
+      "处理器架构为 amd64 或 arm64",
+      "一个可访问面板的域名或 IP 地址，例如 example.com 或 203.0.113.10",
+      "安装脚本需要 root 权限执行"
+    ],
+    "en": [
+      "A Linux server with systemd (common Debian, Ubuntu, CentOS, and Rocky releases)",
+      "An amd64 or arm64 processor architecture",
+      "A domain or IP address that can reach the panel, for example example.com or 203.0.113.10",
+      "Root permission to run the install script"
+    ]
+  },
+  "afterInstall": {
+    "zh": [
+      "按安装脚本输出的访问地址打开面板，首次访问会进入初始化向导",
+      "在初始化向导中创建管理员账号与密码",
+      "登录后在设置页面确认主题、界面语言与问候说明",
+      "在计划任务与备份页面创建第一份备份"
+    ],
+    "en": [
+      "Open the panel at the address printed by the install script; the first visit opens the setup wizard",
+      "Create the administrator account and password in the setup wizard",
+      "After signing in, confirm theme and interface language on the settings page",
+      "Create your first backup on the cron and backups page"
+    ]
+  },
+  "verification": {
+    "summary": {
+      "zh": "安装脚本默认先校验 sha256 摘要，再用 Sigstore 校验安装包自身的签名包。签名校验失败会中止安装；本机缺少 cosign 时会尝试自动安装，安装失败时按失败处理并给出手动指引。",
+      "en": "The install script verifies the sha256 checksum first, then verifies the package signature bundle with Sigstore. A failed signature check aborts the install. When cosign is missing, the script tries to install it automatically and fails closed with manual guidance if that fails."
+    },
+    "identity": "https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/<版本 tag>",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "steps": [
+      {
+        "title": {
+          "zh": "校验 sha256 摘要",
+          "en": "Verify the sha256 checksum"
+        },
+        "detail": {
+          "zh": "下载安装包与 sha256sums.txt 后逐文件比对摘要，摘要不一致立即中止安装。",
+          "en": "Download the package and sha256sums.txt, then compare the digest file by file; a mismatch aborts the install immediately."
+        }
+      },
+      {
+        "title": {
+          "zh": "校验 Sigstore 签名",
+          "en": "Verify the Sigstore signature"
+        },
+        "detail": {
+          "zh": "使用 cosign 校验签名包中的证书身份与颁发方，确认产物来自发布工作流且未被篡改。",
+          "en": "Use cosign to verify the certificate identity and issuer in the signature bundle, confirming the artifact came from the release workflow and was not altered."
+        }
+      },
+      {
+        "title": {
+          "zh": "自动补装 cosign",
+          "en": "Install cosign automatically when missing"
+        },
+        "detail": {
+          "zh": "本机缺少 cosign 时自动检测架构并下载安装到系统命令目录，安装后继续完成验签。",
+          "en": "When cosign is missing, the script detects the architecture and installs it into the system command directory, then continues verification."
+        }
+      },
+      {
+        "title": {
+          "zh": "失败中止",
+          "en": "Abort on failure"
+        },
+        "detail": {
+          "zh": "签名缺失、校验失败或 cosign 无法安装时一律中止安装，不会自动跳过。",
+          "en": "A missing bundle, failed verification, or unavailable cosign always aborts the install and never skips verification automatically."
+        }
+      }
+    ],
+    "skipEnv": "DOUGONG_SKIP_SIGSTORE=1",
+    "skipNote": {
+      "zh": "仅在 cosign 无法自动安装时显式设置该变量跳过 Sigstore 签名校验；sha256 仍会校验。跳过签名校验会降低对发布产物来源的保证，请确认网络与工具链正常后再安装。",
+      "en": "Set this variable explicitly only when cosign cannot be installed, to skip Sigstore signature verification; sha256 is still checked. Skipping signature verification weakens the guarantee of artifact origin, so fix the network or toolchain when possible."
+    },
+    "manualCommands": [
+      {
+        "title": {
+          "zh": "校验 sha256 摘要",
+          "en": "Verify the sha256 checksum"
+        },
+        "command": "sha256sum -c sha256sums.txt --ignore-missing"
+      },
+      {
+        "title": {
+          "zh": "校验 sha256sums.txt 的签名",
+          "en": "Verify the signature of sha256sums.txt"
+        },
+        "command": "cosign verify-blob sha256sums.txt --bundle sha256sums.txt.sigstore.json --certificate-identity \"https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/<版本 tag>\" --certificate-oidc-issuer \"https://token.actions.githubusercontent.com\""
+      },
+      {
+        "title": {
+          "zh": "校验安装包的签名",
+          "en": "Verify the signature of the package"
+        },
+        "command": "cosign verify-blob dougong-linux-amd64.tar.gz --bundle dougong-linux-amd64.tar.gz.sigstore.json --certificate-identity \"https://github.com/xyztony999/dougong/.github/workflows/release.yml@refs/tags/<版本 tag>\" --certificate-oidc-issuer \"https://token.actions.githubusercontent.com\""
+      }
+    ]
+  }
+}
