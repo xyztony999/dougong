@@ -3,7 +3,7 @@ package panel
 import (
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // 配置生效方式（config_effect_mode 枚举，D1 AA 附录C：仅 listen.* 为

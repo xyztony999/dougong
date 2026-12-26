@@ -35,9 +35,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/i18n"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // entryPathStaleReport staleCheck 结论（逐项）。

@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // ---- 修复轮补充替身 ----

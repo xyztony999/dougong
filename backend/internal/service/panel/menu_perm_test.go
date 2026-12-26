@@ -3,8 +3,8 @@ package panel
 import (
 	"testing"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // menu_perm_test.go 覆盖 v2.12 菜单权限过滤（D-19）：MenuItem.Permission +

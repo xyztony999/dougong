@@ -3,8 +3,8 @@ package dbmgmt
 import (
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 func TestV08WriteRoutes(t *testing.T) {

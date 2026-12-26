@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	"github.com/dougong/dougong/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // v07_terminal_test.go 是容器内终端（v1.3 C7）的服务层测试：ExecPty 适配语义

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // C5 环境新版本检测（api-env-mgmt.md v1.6/v1.8，D-24）：只读、依据本机包

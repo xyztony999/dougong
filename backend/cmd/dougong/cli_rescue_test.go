@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 func TestCLIRenameUser(t *testing.T) {

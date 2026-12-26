@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // storeapi.go 将 *storecron.Store / *storecron.TxStore 适配为 StoreAPI/TxAPI

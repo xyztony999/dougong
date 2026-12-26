@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Store 聚合 panel-core 仓储（panel_config/panel_cert）+ 复用 account-auth

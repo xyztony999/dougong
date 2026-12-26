@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 )
 
 // BootstrapAdminUser 是 MySQLBootstrap 引导窄接口实现（api-database-mgmt.md

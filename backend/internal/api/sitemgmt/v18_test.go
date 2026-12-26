@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
 )
 
 type apiPHPSource struct {

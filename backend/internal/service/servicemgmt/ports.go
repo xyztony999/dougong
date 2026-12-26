@@ -3,9 +3,9 @@ package servicemgmt
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/adapter/journalx"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/adapter/journalx"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 )
 
 // Gateway 是 systemd dbus 网关契约（api §4.1.5 SysdGateway；接口定义在消费方，

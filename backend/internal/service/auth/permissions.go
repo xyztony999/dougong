@@ -3,11 +3,11 @@ package auth
 import (
 	"strings"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
-// v2.12 权限目录（api-account-auth.md v2.12 §C，编译期常量 38 键，服务端权威
-// 下发）：15 view / 14 manage / 9 sensitive（其中 7 保留仅内置 admin）；管理类
+// v2.14 权限目录（api-account-auth.md v2.14 §A 增量：40→42 键；编译期常量，服务端
+// 权威下发）：17 view / 16 manage / 9 sensitive（其中 7 保留仅内置 admin）；管理类
 // 权限自动蕴含同模块查看权限（implies 递归补齐）；保留权限不可授予自定义角色。
 
 // 权限类别（编译期结果值，非枚举池条目）。
@@ -57,6 +57,12 @@ const (
 	PermDbToolsAccess      = "dbtools.access"
 	PermK8sView            = "k8s.view"
 	PermK8sManage          = "k8s.manage"
+	// v2.13（B.2-8）：迁移模块权限键。
+	PermMigrationView   = "migration.view"
+	PermMigrationManage = "migration.manage"
+	// v2.14（B.1）：服务器安全模块权限键（目录 40→42 键；readonly 16→17 查看键）。
+	PermSecurityView   = "security.view"
+	PermSecurityManage = "security.manage"
 )
 
 // PermissionGroup 权限分组（key + 双语名）。
@@ -95,6 +101,8 @@ var permissionGroups = []PermissionGroup{
 	{"app", "应用管理", "Application Management"},
 	{"dbtools", "数据库工具", "Database Tools"},
 	{"k8s", "K8s 管理", "Kubernetes"},
+	{"migration", "迁移", "Migration"},
+	{"security", "服务器安全", "Server Security"},
 }
 
 var permissionCatalog = []PermissionDef{
@@ -150,6 +158,14 @@ var permissionCatalog = []PermissionDef{
 
 	{PermK8sView, "k8s", "查看集群、工作负载与资源", "View clusters, workloads and resources", "查看集群状态、命名空间、Deployment、Pod 与日志", "View cluster status, namespaces, deployments, pods and logs", PermCategoryView, false, nil},
 	{PermK8sManage, "k8s", "管理 K8s 资源", "Manage Kubernetes resources", "保存/清除 kubeconfig，扩缩容、重启 Deployment 与删除 Pod", "Save/clear kubeconfig, scale and restart deployments, delete pods", PermCategoryManage, false, []string{PermK8sView}},
+
+	// v2.13（B.2-8）：迁移模块两键（非保留；manage 蕴含 view）。
+	{PermMigrationView, "migration", "查看迁移预览、任务、标准版切换计划与残留清理预览", "View migration preview, tasks, standard-version switch plans and cleanup preview", "查看迁移预览清单、迁移任务与结果、标准版切换预检计划与残留清理预览", "View migration preview lists, migration tasks and results, standard-version switch prechecks and cleanup previews", PermCategoryView, false, nil},
+	{PermMigrationManage, "migration", "管理迁移：开始迁移 / 回滚 / 标准版切换 / 切换回滚 / 清理与恢复", "Manage migration: apply / rollback / standard-version switch / switch rollback / cleanup and restore", "发起迁移与回滚、执行标准版切换与切换回滚、执行残留清理与恢复", "Start migration and rollback, execute standard-version switch and switch rollback, run cleanup and restore", PermCategoryManage, false, []string{PermMigrationView}},
+
+	// v2.14（B.1）：服务器安全两键（非保留；manage 蕴含 view）。
+	{PermSecurityView, "security", "查看 SSH 配置、登录防护、系统用户与授权、安全巡检与安全更新", "View SSH configuration, login protection, system users/grants, security checks and updates", "查看 SSH 配置与公钥、fail2ban 状态与日志、系统用户与用户组、sudo 授权摘要、安全巡检与安全更新", "View SSH configuration and keys, fail2ban status and logs, system users and groups, sudo grant summaries, security checks and updates", PermCategoryView, false, nil},
+	{PermSecurityManage, "security", "管理服务器安全：SSH 配置、公钥、fail2ban、系统用户与授权、巡检修复、安全更新", "Manage server security: SSH configuration, keys, fail2ban, system users/grants, check fixes and updates", "修改 SSH 安全项、管理访问公钥、安装与启停 fail2ban、管理 sshd jail 与封禁、维护系统用户与用户组、管理 sudo 授权、执行巡检修复与安全更新安装", "Modify SSH security items, manage authorized keys, install and control fail2ban, manage the sshd jail and bans, maintain system users and groups, manage sudo grants, fix check items and install security updates", PermCategoryManage, false, []string{PermSecurityView}},
 }
 
 var (
@@ -184,13 +200,13 @@ func PermissionCatalog() []PermissionDef { return permissionCatalog }
 // PermissionGroupList 返回权限分组（顺序与目录一致）。
 func PermissionGroupList() []PermissionGroup { return permissionGroups }
 
-// AllPermissionCodes 全部 38 个权限键（目录序）。
+// AllPermissionCodes 全部 42 个权限键（目录序；v2.14 起 40→42）。
 func AllPermissionCodes() []string { return append([]string(nil), allPermissionCodes...) }
 
-// ReadonlyPermissions 内置 readonly 的 15 个查看键。
+// ReadonlyPermissions 内置 readonly 的 17 个查看键（v2.14 起 16→17）。
 func ReadonlyPermissions() []string { return append([]string(nil), readonlyPermissionCodes...) }
 
-// BuiltinPermissions 内置角色有效权限集（admin=38 键全集；readonly=15 查看键）。
+// BuiltinPermissions 内置角色有效权限集（admin=42 键全集；readonly=17 查看键）。
 func BuiltinPermissions(role string) []string {
 	switch role {
 	case "admin":

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // newTestService 以真实 :memory: SQLite 装配服务（backend-03 §6：不 mock 数据库）。

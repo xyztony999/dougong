@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // npmCommand 返回执行 npm 的命令与前置参数。Windows 上 PATH 解析到的是

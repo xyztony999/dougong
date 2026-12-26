@@ -3,7 +3,7 @@ package envmgmt
 import (
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
 )
 
 // TestUnitServiceStatesNotInstalled systemd LoadUnit 对系统上不存在的单元也

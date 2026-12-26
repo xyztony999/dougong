@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/notifyx"
-	"github.com/dougong/dougong/internal/errcode"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/adapter/notifyx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 // Service 是系统监控只读查询门面（api §4.1.4/§4.2.4 四接口的业务承载）：

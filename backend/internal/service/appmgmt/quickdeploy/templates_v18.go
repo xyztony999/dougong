@@ -8,11 +8,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 // 模板标识与字段形态（api-app-mgmt.md v1.8 D-23 / §3.4）。

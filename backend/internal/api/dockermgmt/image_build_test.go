@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
+	dockersvc "github.com/dougong/dougong/backend/internal/service/dockermgmt"
 )
 
 type apiBuilder struct {

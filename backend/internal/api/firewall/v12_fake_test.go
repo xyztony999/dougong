@@ -3,7 +3,7 @@ package firewall
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
 )
 
 // v12_fake_test.go 为 api 层 fakeGateway 补齐 v1.2 Gateway 扩展方法。

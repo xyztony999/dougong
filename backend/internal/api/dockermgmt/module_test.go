@@ -17,14 +17,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/api"
-	authapi "github.com/dougong/dougong/internal/api/auth"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/api"
+	authapi "github.com/dougong/dougong/backend/internal/api/auth"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	dockersvc "github.com/dougong/dougong/backend/internal/service/dockermgmt"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 	"github.com/gorilla/websocket"
 )
 

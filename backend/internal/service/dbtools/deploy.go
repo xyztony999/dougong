@@ -15,13 +15,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // ---- 同步入口（D-04：校验 → 创建 pending 与发起审计同事务 → 立即返回

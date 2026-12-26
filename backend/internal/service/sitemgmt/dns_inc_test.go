@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // v1.2/v2.0 增量测试：聚合投影（D-17）、DNS 凭证（D-20）、replace（D-18）。

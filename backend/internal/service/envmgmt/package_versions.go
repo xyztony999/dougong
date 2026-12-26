@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // 可用版本列表与指定版本（api-env-mgmt.md D-31，v1.9 用户裁决增补）：五通道版本

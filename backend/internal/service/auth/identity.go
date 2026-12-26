@@ -6,8 +6,8 @@ import "time"
 // handler/service 共用）。CsrfToken 与会话一一绑定（I-12），不得下发到
 // 响应体以外的日志（敏感字段脱敏纪律）。
 // v2.12：Role 为有效角色 code（admin / readonly / custom-<id>）；RoleName 为
-// 展示名；Permissions 为逐请求解析的有效权限集（admin=38 键全集；readonly=
-// 15 查看键；自定义角色=角色权限集合；角色缺失失败关闭为空集）。
+// 展示名；Permissions 为逐请求解析的有效权限集（admin=42 键全集；readonly=
+// 17 查看键；自定义角色=角色权限集合；角色缺失失败关闭为空集）。
 type Identity struct {
 	UserID        int64
 	Username      string
@@ -21,7 +21,7 @@ type Identity struct {
 }
 
 // Has 权限判定（D-18/D-19）：内置 admin 通配恒真；其余按有效权限集包含判定；
-// 兼容直接构造的旧 Identity（Permissions 为 nil 时 readonly 回退内置 15 查看键）。
+// 兼容直接构造的旧 Identity（Permissions 为 nil 时 readonly 回退内置 17 查看键）。
 func (id *Identity) Has(perm string) bool {
 	if id == nil {
 		return false

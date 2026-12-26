@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 // generateTrashName 生成 trash 内唯一标识子目录名（D-15：{deletedAt 时间戳}-

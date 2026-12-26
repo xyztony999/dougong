@@ -30,11 +30,11 @@ import (
 	"net"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // OnInstanceCredentialsChanged CredentialChangeSubscriber 实现（database-mgmt

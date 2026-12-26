@@ -6,10 +6,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/errcode"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // SiteProjector（§4.2.1）：扫描条目 → list/detail 投影 + certRef 匹配纳管证书

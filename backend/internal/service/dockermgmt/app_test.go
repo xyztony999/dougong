@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 	"gopkg.in/yaml.v3"
 )
 

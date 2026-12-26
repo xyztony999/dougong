@@ -17,9 +17,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // sessionCompensator 原内容快照通道（补偿回写用；api §4.1.5 SessionConfigStore

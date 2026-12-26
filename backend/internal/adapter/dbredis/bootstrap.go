@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 )
 
 // BootstrapRequirepass 是 RedisBootstrap 引导窄接口实现（api-database-mgmt.md

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // 本文件是 panel-core 对 db-tools 的进程内读契约（api-db-tools.md D-03/

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 func containsHan(s string) bool {

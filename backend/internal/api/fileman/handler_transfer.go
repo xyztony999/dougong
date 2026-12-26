@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 	"github.com/gin-gonic/gin"
 )
 

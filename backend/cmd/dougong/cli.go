@@ -25,13 +25,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dougong/dougong/internal/config"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/config"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 const (
@@ -174,8 +174,10 @@ func runCLI(args []string, env cliEnv) int {
 		return cliMigrationsList(env, rest)
 	case "update-guard": // v3.8 在线更新安装守护（D-P32③；不面向人工操作）
 		return cliUpdateGuard(ctx, env, rest)
+	case "migrate-bt": // api-migration.md §3.6：宝塔迁移 CLI 8 子命令族（B.2-9）
+		return runMigrateBT(ctx, env, rest)
 	default:
-		fmt.Fprintf(env.stdout, "AUTH_012: 参数错误 — 未知子命令 %q（可用：status / info / reset-password / rename-user / unbind-domain / disable-2fa / visit-urls / https-off / cert-detach / migrations-list / update-guard / set-port / entrypath / service）\n", args[0])
+		fmt.Fprintf(env.stdout, "AUTH_012: 参数错误 — 未知子命令 %q（可用：status / info / reset-password / rename-user / unbind-domain / disable-2fa / visit-urls / https-off / cert-detach / migrations-list / update-guard / set-port / entrypath / service / migrate-bt）\n", args[0])
 		return cliExitUsage
 	}
 }

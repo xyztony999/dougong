@@ -1,7 +1,7 @@
 package envmgmt
 
 import (
-	"github.com/dougong/dougong/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/api/response"
 	"github.com/gin-gonic/gin"
 )
 

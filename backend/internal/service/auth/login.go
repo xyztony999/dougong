@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Login POST /auth/session/login（§4.2.4 登录编排）：

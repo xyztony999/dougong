@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // v1.12 包管理增强与配置历史回看（api-env-mgmt.md v1.12，D-37~D-40）：

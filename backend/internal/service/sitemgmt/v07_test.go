@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	"github.com/dougong/dougong/internal/service/fileman"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/service/fileman"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // ---- v0.7 增量测试（api-site-mgmt.md v3.1 D-22~D-27）----

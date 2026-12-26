@@ -39,76 +39,82 @@ import (
 	"syscall"
 	"time"
 
-	acmegw "github.com/dougong/dougong/internal/adapter/acme"
-	"github.com/dougong/dougong/internal/adapter/appx"
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	"github.com/dougong/dougong/internal/adapter/dbmongo"
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	"github.com/dougong/dougong/internal/adapter/dbredis"
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	"github.com/dougong/dougong/internal/adapter/fslocal"
-	"github.com/dougong/dougong/internal/adapter/journalx"
-	"github.com/dougong/dougong/internal/adapter/netlisten"
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/adapter/pmx"
-	"github.com/dougong/dougong/internal/adapter/ptyx"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/adapter/sysuser"
-	"github.com/dougong/dougong/internal/adapter/toolx"
-	"github.com/dougong/dougong/internal/adapter/webauthnx"
-	"github.com/dougong/dougong/internal/api"
-	appapi "github.com/dougong/dougong/internal/api/appmgmt"
-	quickapi "github.com/dougong/dougong/internal/api/appmgmt/quickdeploy"
-	authapi "github.com/dougong/dougong/internal/api/auth"
-	cronapi "github.com/dougong/dougong/internal/api/cronback"
-	dbapi "github.com/dougong/dougong/internal/api/dbmgmt"
-	dbtoolapi "github.com/dougong/dougong/internal/api/dbtools"
-	dockerapi "github.com/dougong/dougong/internal/api/dockermgmt"
-	envapi "github.com/dougong/dougong/internal/api/envmgmt"
-	fileapi "github.com/dougong/dougong/internal/api/fileman"
-	fwapi "github.com/dougong/dougong/internal/api/firewall"
-	k8sapi "github.com/dougong/dougong/internal/api/k8smgmt"
-	"github.com/dougong/dougong/internal/api/middleware"
-	monitoringapi "github.com/dougong/dougong/internal/api/monitoring"
-	panelapi "github.com/dougong/dougong/internal/api/panel"
-	svcapi "github.com/dougong/dougong/internal/api/servicemgmt"
-	siteapi "github.com/dougong/dougong/internal/api/sitemgmt"
-	terminalapi "github.com/dougong/dougong/internal/api/terminal"
-	"github.com/dougong/dougong/internal/config"
-	"github.com/dougong/dougong/internal/errcode"
-	appsvc "github.com/dougong/dougong/internal/service/appmgmt"
-	quicksvc "github.com/dougong/dougong/internal/service/appmgmt/quickdeploy"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	cronbacksvc "github.com/dougong/dougong/internal/service/cronback"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
-	dbtoolssvc "github.com/dougong/dougong/internal/service/dbtools"
-	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
-	firewallsvc "github.com/dougong/dougong/internal/service/firewall"
-	k8ssvc "github.com/dougong/dougong/internal/service/k8smgmt"
-	monitoringsvc "github.com/dougong/dougong/internal/service/monitoring"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	svcsvc "github.com/dougong/dougong/internal/service/servicemgmt"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
-	terminalsvc "github.com/dougong/dougong/internal/service/terminal"
-	"github.com/dougong/dougong/internal/store"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storecronback "github.com/dougong/dougong/internal/store/cronback"
-	storedbmgmt "github.com/dougong/dougong/internal/store/dbmgmt"
-	storedbtools "github.com/dougong/dougong/internal/store/dbtools"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	acmegw "github.com/dougong/dougong/backend/internal/adapter/acme"
+	"github.com/dougong/dougong/backend/internal/adapter/appx"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmongo"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/adapter/dbredis"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	"github.com/dougong/dougong/backend/internal/adapter/fslocal"
+	"github.com/dougong/dougong/backend/internal/adapter/journalx"
+	"github.com/dougong/dougong/backend/internal/adapter/netlisten"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/adapter/pmx"
+	"github.com/dougong/dougong/backend/internal/adapter/ptyx"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/adapter/sysuser"
+	"github.com/dougong/dougong/backend/internal/adapter/toolx"
+	"github.com/dougong/dougong/backend/internal/adapter/webauthnx"
+	"github.com/dougong/dougong/backend/internal/api"
+	appapi "github.com/dougong/dougong/backend/internal/api/appmgmt"
+	quickapi "github.com/dougong/dougong/backend/internal/api/appmgmt/quickdeploy"
+	authapi "github.com/dougong/dougong/backend/internal/api/auth"
+	cronapi "github.com/dougong/dougong/backend/internal/api/cronback"
+	dbapi "github.com/dougong/dougong/backend/internal/api/dbmgmt"
+	dbtoolapi "github.com/dougong/dougong/backend/internal/api/dbtools"
+	dockerapi "github.com/dougong/dougong/backend/internal/api/dockermgmt"
+	envapi "github.com/dougong/dougong/backend/internal/api/envmgmt"
+	fileapi "github.com/dougong/dougong/backend/internal/api/fileman"
+	fwapi "github.com/dougong/dougong/backend/internal/api/firewall"
+	k8sapi "github.com/dougong/dougong/backend/internal/api/k8smgmt"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	migapi "github.com/dougong/dougong/backend/internal/api/migration"
+	monitoringapi "github.com/dougong/dougong/backend/internal/api/monitoring"
+	panelapi "github.com/dougong/dougong/backend/internal/api/panel"
+	secapi "github.com/dougong/dougong/backend/internal/api/serversecurity"
+	svcapi "github.com/dougong/dougong/backend/internal/api/servicemgmt"
+	siteapi "github.com/dougong/dougong/backend/internal/api/sitemgmt"
+	terminalapi "github.com/dougong/dougong/backend/internal/api/terminal"
+	"github.com/dougong/dougong/backend/internal/config"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	appsvc "github.com/dougong/dougong/backend/internal/service/appmgmt"
+	quicksvc "github.com/dougong/dougong/backend/internal/service/appmgmt/quickdeploy"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	cronbacksvc "github.com/dougong/dougong/backend/internal/service/cronback"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
+	dbtoolssvc "github.com/dougong/dougong/backend/internal/service/dbtools"
+	dockersvc "github.com/dougong/dougong/backend/internal/service/dockermgmt"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
+	firewallsvc "github.com/dougong/dougong/backend/internal/service/firewall"
+	k8ssvc "github.com/dougong/dougong/backend/internal/service/k8smgmt"
+	migsvc "github.com/dougong/dougong/backend/internal/service/migration"
+	monitoringsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	secsvc "github.com/dougong/dougong/backend/internal/service/serversecurity"
+	svcsvc "github.com/dougong/dougong/backend/internal/service/servicemgmt"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
+	terminalsvc "github.com/dougong/dougong/backend/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storecronback "github.com/dougong/dougong/backend/internal/store/cronback"
+	storedbmgmt "github.com/dougong/dougong/backend/internal/store/dbmgmt"
+	storedbtools "github.com/dougong/dougong/backend/internal/store/dbtools"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
+	storemig "github.com/dougong/dougong/backend/internal/store/migration"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
+	storesec "github.com/dougong/dougong/backend/internal/store/serversecurity"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 
 	"github.com/gin-gonic/gin"
 )
@@ -134,7 +140,7 @@ func main() {
 	explicitStart := false
 	if len(args) > 0 {
 		switch args[0] {
-		case "status", "info", "reset-password", "rename-user", "unbind-domain", "disable-2fa", "visit-urls", "https-off", "cert-detach", "migrations-list", "update-guard", "set-port", "entrypath", "service":
+		case "status", "info", "reset-password", "rename-user", "unbind-domain", "disable-2fa", "visit-urls", "https-off", "cert-detach", "migrations-list", "update-guard", "set-port", "entrypath", "service", "migrate-bt":
 			os.Exit(runCLI(args, newCLIEnv()))
 		case "start", "serve":
 			// 显式启动别名（systemd ExecStart 推荐 dougong start）；剥离后走启动路径。
@@ -272,6 +278,10 @@ func run(args []string) error {
 			Icon: "info", Order: 910, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
+	// 帮助（api-help.md v1.0 §4.6 XM-1）：无 Permission、登录会话即可，
+	// Visibility 含 admin/readonly（含自定义角色登录用户），位于关于页之后。
+	panelSvc.Menus().Register(helpMenuItem())
+
 	// account-auth 菜单分组（v2.2 D-P18，v0.1.2 反馈第 6 项）：「用户与安全」
 	// 分组四子项两角色可达——设计侧 PageSpec account-auth 第 7 节本有菜单登记，
 	// 实现侧此前未登记致 /users 不可达，本增量实现回归设计并升格为分组
@@ -317,7 +327,8 @@ func run(args []string) error {
 	// v0.7 C3：服务日志通道 journalx（JournalGateway 契约实现；二进制路径复用
 	// 既有配置键 cron.journalctl_bin——D-10 跨模块共用键，无新增配置键）。
 	sysdGateway := sysd.NewGateway(svcsvc.ActionWaitLimit)
-	svcMgmtSvc := svcsvc.New(sysdGateway, journalx.New(cfg.Cron.JournalctlBin), auditSvc)
+	journalGateway := journalx.New(cfg.Cron.JournalctlBin)
+	svcMgmtSvc := svcsvc.New(sysdGateway, journalGateway, auditSvc)
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "services", Permission: "service.view", Title: "服务管理", Path: "/services",
 			Icon: "services", Order: 200, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
@@ -584,7 +595,7 @@ func run(args []string) error {
 	// 配置了镜像也不生效。
 	envPackGw := envpack.NewGateway()
 	envPackGw.SetNpmRegistry(cfg.Tools.NpmRegistry)
-	envSvc := envsvc.New(envPackGw, sysdGateway, envStore, envsvc.Options{Bootstrap: dbSvc})
+	envSvc := envsvc.New(envPackGw, sysdGateway, envStore, envsvc.Options{Bootstrap: dbSvc, DataDir: panelDataDir})
 	// v0.8.1 B2（api-env-mgmt v1.11 F / api-site-mgmt v3.5 F）：
 	// env-mgmt ← site-mgmt PhpVersionUsage（卸载在用守卫）；site-mgmt ← env-mgmt
 	// PhpVersionSource（已装版本清单）+ 共享 SysdGateway（pool 变更重启版本服务）。
@@ -596,6 +607,39 @@ func run(args []string) error {
 	panelSvc.Menus().Register(
 		panelsvc.MenuItem{Key: "env", Permission: "env.view", Title: "环境管理", Path: "/env",
 			Icon: "env", Order: 850, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+	)
+	// B.5：env-mgmt 系统包通道进程内 OHS（main 装配注入 server-security 消费方）。
+	envPackageGw := envsvc.NewSystemPackageGateway(envPackGw)
+
+	// server-security：服务器安全（api-server-security.md v1.0）——SSH 安全防护 /
+	// authorized_keys 公钥管理 / fail2ban 登录防护 / 系统用户与用户组 / sudoers.d
+	// 授权 / 安全基线巡检与一键修复 / 系统安全更新 + security_task 台账（迁移 050，
+	// 四态状态机 + 全机单在途互斥）。依赖：sysdGateway（B.4 ReloadUnit）、
+	// journalGateway（B.4 日志回退）、fwSvc 只读放行查询（B.3）、envPackageGw 系统包
+	// 通道（B.5）、netlisten 监听端口（SSH 端口占用检查）。启动恢复 I-04：
+	// pending/running → failed「面板重启中断」。worker 为创建即触发的有限时
+	// goroutine（受 InstallTimeout 600s 约束，G-06）。菜单 /security（Order 710，
+	// Icon shield，两角色可见）与权限键 security.view / security.manage（B.1/B.2）。
+	secStore := storesec.New(db)
+	secSvc := secsvc.New(secStore, secsvc.Options{
+		Audit:     auditSvc,
+		Sysd:      sysdGateway,
+		Journal:   journalGateway,
+		Firewall:  secFirewallAllowanceAdapter{svc: fwSvc},
+		Packages:  secPackageAdapter{gw: envPackageGw},
+		Listeners: netlisten.New(),
+		PanelPort: fwPort,
+		DataDir:   panelDataDir,
+	})
+	if recovered, rerr := secSvc.RecoverInFlight(ctx); rerr != nil {
+		closeErr := db.Close()
+		return errors.Join(fmt.Errorf("recover in-flight security tasks: %w", rerr), closeErr)
+	} else if recovered > 0 {
+		slog.Warn("recovered in-flight security tasks", "count", recovered)
+	}
+	panelSvc.Menus().Register(
+		panelsvc.MenuItem{Key: "security", Permission: "security.view", Title: "服务器安全", Path: "/security",
+			Icon: "shield", Order: 710, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
 	// app-mgmt：运行时项目托管（ADR-033，api-app-mgmt v1.2）——app/app_task
@@ -698,6 +742,35 @@ func run(args []string) error {
 	// 菜单已在构建期登记（icon=dbtool，Order 550）——此处不再重复 Register（W1 修复：
 	// MenuRegistry 纯 append 无去重，重复登记致侧栏渲染两个「数据库工具」项）。
 
+	// migration：宝塔 → 斗拱同机迁移（api-migration.md v1.0 新模块）——只读扫描与
+	// 三分类判定预览（零台账实时投影）+ migration_task 单表任务台账（迁移 049，
+	// 五态状态机 + 全机单任务互斥）+ 标准版切换 + 宝塔残留清理/恢复 + CLI
+	// `dougong migrate-bt`；依赖提供方进程内 OHS（service 定义消费方接口 +
+	// migrate_wire.go 注入 B.2-1~B.2-7 真实提供方实现：env-mgmt / site-mgmt /
+	// database-mgmt / cron-backup / firewall / app-mgmt）；启动恢复 running/
+	// 遗留 pending → failed「面板重启中断」。菜单 /migration 两角色可见
+	// （Permission migration.view，ADR-018；B.2-9）。
+	migrateStore := storemig.New(db)
+	migrateSvc := migsvc.New(migrateStore, migsvc.Options{
+		DataDir:          panelDataDir,
+		Sysd:             sysdGateway,
+		EnvRegistry:      migrateEnvAdapter{svc: envSvc},
+		Packages:         migratePackageAdapter{svc: envSvc},
+		SiteRegistry:     migrateSiteAdapter{reg: siteSvc},
+		DBRegistry:       migrateDBAdapter{svc: dbSvc},
+		CronImporter:     migrateCronAdapter{svc: cronSvc},
+		FirewallImporter: migrateFirewallAdapter{svc: fwSvc},
+		NodeAdopter:      migrateNodeAdapter{svc: appSvc},
+		Facts: &migrateFactsAdapter{
+			sites: siteSvc, envs: envSvc, dbs: dbSvc, crons: cronSvc, apps: appSvc,
+		},
+	})
+	migrateSvc.RecoverInFlight(ctx)
+	panelSvc.Menus().Register(
+		panelsvc.MenuItem{Key: "migration", Permission: "migration.view", Title: "迁移", Path: "/migration",
+			Icon: "swap", Order: 860, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
+	)
+
 	// HTTP 骨架 + 模块挂载（后续模块在此追加 RegisterModules 参数）。
 	server := api.NewServer()
 	// 下发入口 HTML 时按安全入口状态注入 <base>（D-P03：页面、脚本、接口都在入口路径之下）。
@@ -727,6 +800,8 @@ func run(args []string) error {
 		quickapi.NewModule(authSvc, quickDeploy),
 		k8sapi.NewModule(authSvc, k8sSvc),
 		dbtoolapi.NewModule(authSvc, dbtoolsSvc, cfg.CookieSecure),
+		migapi.NewModule(authSvc, migrateSvc),
+		secapi.NewModule(authSvc, secSvc),
 	)
 
 	// D-P03：EntryPathGuard 为全局第一环，以 net/http 包装器包裹整个 gin

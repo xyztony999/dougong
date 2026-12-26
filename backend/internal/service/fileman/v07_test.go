@@ -16,10 +16,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/fslocal"
-	"github.com/dougong/dougong/internal/errcode"
-	. "github.com/dougong/dougong/internal/service/fileman"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	"github.com/dougong/dougong/backend/internal/adapter/fslocal"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	. "github.com/dougong/dougong/backend/internal/service/fileman"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 // limitedGW 以 fslocal 为基、仅覆写 CountTree/ChmodTree/Rename 的测试网关

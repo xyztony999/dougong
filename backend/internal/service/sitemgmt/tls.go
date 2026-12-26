@@ -9,10 +9,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // TLS 配置服务（v3.6 D-34，api-site-mgmt.md §4.2.4 site/tls）：TLS 版本 /

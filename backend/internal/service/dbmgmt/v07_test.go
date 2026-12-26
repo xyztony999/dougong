@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	"github.com/dougong/dougong/internal/store"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/store"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // ---- v0.7 增量（MongoDumpTarget / ReadyInfo.CredentialsUpdatedAt /

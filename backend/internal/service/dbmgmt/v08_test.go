@@ -6,12 +6,12 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	"github.com/dougong/dougong/internal/adapter/dbpostgres"
-	"github.com/dougong/dougong/internal/adapter/dbredis"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/adapter/dbpostgres"
+	"github.com/dougong/dougong/backend/internal/adapter/dbredis"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 func (f *fakeMySQL) CreateTable(_ context.Context, _ dbconn.Target, _ dbconn.Creds, db, table string, cols []dbmysql.ColumnDef) error {

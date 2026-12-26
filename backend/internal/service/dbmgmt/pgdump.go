@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // pgdump.go 是 BackupInstanceGateway 的 PostgreSQL 分支（api-database-mgmt.md

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // 引导窄接口替身（零 runner 实况引擎依赖，CI 第 7 起预防；治理 Ping/version

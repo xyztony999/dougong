@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // ---- D-25 apply 生效结果回报 ----

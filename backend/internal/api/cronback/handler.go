@@ -11,11 +11,11 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	cronbacksvc "github.com/dougong/dougong/internal/service/cronback"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	cronbacksvc "github.com/dougong/dougong/backend/internal/service/cronback"
 	"github.com/gin-gonic/gin"
 )
 

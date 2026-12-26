@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
 )
 
 // siteLinkAdapter 是 site-mgmt 建站 OHS 的适配器（SiteLinkGateway 实现；

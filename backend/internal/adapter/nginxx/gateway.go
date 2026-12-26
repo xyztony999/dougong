@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // ErrUnavailable 表示 nginx 通道不可用（二进制未检出/无法执行/执行超时，

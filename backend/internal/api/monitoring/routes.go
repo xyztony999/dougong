@@ -1,10 +1,10 @@
 package monitoring
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
 	"github.com/gin-gonic/gin"
 )
 

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // SiteCreateService（§4.2.1）：三模板建站（FR-14~16）+ D-15 防重 + D-03 落点。

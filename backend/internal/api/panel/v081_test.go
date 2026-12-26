@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
 )
 
 // TestUpdateRoutesGuardsHTTP 在线更新四接口的权限矩阵与同步门控（api-panel-core.md

@@ -3,7 +3,7 @@ package panel
 import (
 	"time"
 
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // CalcCertStatus 是 PanelCertStatusCalculator 领域服务（D-P13 读时惰性推算，

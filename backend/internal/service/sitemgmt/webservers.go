@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // v3.6（D-35）多 Web 服务器适配：WebServerAdapter + WebServerRegistry。

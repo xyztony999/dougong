@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // 本文件是 CLI 管理通道（api-panel-core.md v2.1 4.1.4「CLI 入口」，ADR-030/

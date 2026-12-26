@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/api"
-	authapi "github.com/dougong/dougong/internal/api/auth"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/api"
+	authapi "github.com/dougong/dougong/backend/internal/api/auth"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 // 测试口令占位（程序内生成语义的固定串，非真实凭据；仅 :memory: 测试库）。

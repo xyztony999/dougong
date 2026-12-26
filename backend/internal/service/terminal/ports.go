@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 )
 
 // ErrUnsupportedPlatform 平台不支持哨兵（Windows 开发机退化实现；fslocal

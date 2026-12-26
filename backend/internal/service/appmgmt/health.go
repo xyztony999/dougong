@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/appx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/appx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // C6 应用健康检查（api-app-mgmt.md v1.3，D-19~D-21）：

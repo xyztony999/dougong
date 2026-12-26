@@ -229,7 +229,7 @@ type PermissionListItem struct {
 	Implies     []string      `json:"implies"`
 }
 
-// PermissionListData GET /auth/permission/list 响应（38 键）。
+// PermissionListData GET /auth/permission/list 响应（42 键；v2.14）。
 type PermissionListData struct {
 	Groups      []PermissionGroupItem `json:"groups"`
 	Items       []PermissionListItem  `json:"items"`

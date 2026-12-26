@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // 代配常量（api-env-mgmt.md §3.4 业务常量；模板编译期内置）。

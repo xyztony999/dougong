@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // 界面语言偏好（v0.8.0，api-panel-core.md v3.7 D-P27 / api-account-auth.md

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // memPrefs 是按键隔离的内存用户偏好替身（user_pref 表语义：user_id + pref_key）。

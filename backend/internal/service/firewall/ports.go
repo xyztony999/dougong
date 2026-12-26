@@ -8,9 +8,9 @@ package firewall
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	"github.com/dougong/dougong/internal/adapter/netlisten"
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	"github.com/dougong/dougong/backend/internal/adapter/netlisten"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 )
 
 // Gateway 是 ufw/firewalld 命令网关契约（api §4.1.5 FirewallGateway + v1.1

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dbpostgres"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbpostgres"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // ---- v2.8 PostgreSQL 备份分支（PgDumpTarget / DatabaseNames postgres / D-31）----

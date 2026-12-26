@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 type memAudit struct{ entries []audit.Entry }

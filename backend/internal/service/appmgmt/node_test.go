@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/pmx"
-	"github.com/dougong/dougong/internal/errcode"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/pmx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // ---- Node 运行时替身（ADR-033：npm 通道与 PM2 通道；零实机依赖）----

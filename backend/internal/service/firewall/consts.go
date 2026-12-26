@@ -1,6 +1,6 @@
 package firewall
 
-import "github.com/dougong/dougong/internal/adapter/firewallx"
+import "github.com/dougong/dougong/backend/internal/adapter/firewallx"
 
 // 枚举取值（workspace/01-solution/04-business-enum.md，D2 定稿引用无新增）。
 const (

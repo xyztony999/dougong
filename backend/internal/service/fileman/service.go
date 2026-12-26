@@ -10,10 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 // AuditRecorder 是审计 OHS 契约（*audit.Service 实现；R-03，D-09 非同事务

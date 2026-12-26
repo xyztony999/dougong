@@ -6,11 +6,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // zone.go 承载区域配置投影与切换编排（v1.1 §4.4，仅 firewalld）：

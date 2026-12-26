@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/service/audit"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // worker（D-04）：任务执行链 running 落库 → RefreshIndex →（需官方仓库时

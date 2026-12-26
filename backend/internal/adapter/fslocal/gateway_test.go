@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"testing"
 
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 )
 
 func TestGatewayAtomicWriteAndRead(t *testing.T) {

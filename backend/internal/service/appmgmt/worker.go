@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/service/audit"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // worker（D-04/D-05/D-07）：任务执行链 running 落库 → 步骤执行 → 终态落库+

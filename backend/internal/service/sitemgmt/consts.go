@@ -16,9 +16,9 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/acme"
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/adapter/acme"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
 )
 
 // 业务常量（api-site-mgmt.md §3.4 操作参数与阈值，编译期常量非配置键）。

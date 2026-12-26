@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // VerifyToken 验证会话（AuthRequired 中间件消费）：

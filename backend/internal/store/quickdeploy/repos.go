@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Tx 是事务绑定的仓储视图（任务创建+审计 / 任务终态+备份回写+审计同事务）。

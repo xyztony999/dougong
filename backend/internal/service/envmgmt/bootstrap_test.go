@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // fakeBoot 是 db-mgmt BootstrapAfterInstall OHS 替身（零 runner 实况依赖）。

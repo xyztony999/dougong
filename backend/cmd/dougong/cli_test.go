@@ -19,11 +19,11 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // ---- 测试基座 ----

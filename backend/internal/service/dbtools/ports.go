@@ -5,12 +5,12 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/service/audit"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
 )
 
 // DeployGateway 工具部署网关契约（api §4.1.5 ToolDeployGateway；adapter/toolx

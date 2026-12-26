@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // update.go 是在线更新接口编排（api-panel-core.md v3.8 D-P32 ~ D-P34）：状态视图

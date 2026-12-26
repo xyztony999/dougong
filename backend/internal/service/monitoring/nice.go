@@ -5,9 +5,9 @@ import (
 	"math"
 	"os"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // nice.go 是进程优先级调整（api-monitoring.md v1.5 D-14）：只调 nice 值

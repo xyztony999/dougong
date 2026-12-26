@@ -2,7 +2,7 @@
 // 条目）、审计对象类型、tail 参数域、动作序。
 package dockermgmt
 
-import "github.com/dougong/dougong/internal/adapter/dockerx"
+import "github.com/dougong/dougong/backend/internal/adapter/dockerx"
 
 // 操作审计细粒度动作码（api §3.4 业务常量；action 列存此码，
 // category=audit_action.change）。

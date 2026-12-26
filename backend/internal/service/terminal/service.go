@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 )
 
 // 审计类别/结果/来源常量透传（audit OHS 定稿值，account-auth §3.4）。

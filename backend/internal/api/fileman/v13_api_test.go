@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 )
 
 func TestV13SearchResolveVersionQuotaOverHTTP(t *testing.T) {

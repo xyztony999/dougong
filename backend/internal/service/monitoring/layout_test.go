@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // ---- 概览布局偏好校验与读写（api-monitoring v1.3，D0 用户拍板）----

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 const (

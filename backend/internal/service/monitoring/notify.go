@@ -12,11 +12,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/dougong/dougong/internal/adapter/notifyx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/adapter/notifyx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 // notify.go 是告警通知渠道管理（api-monitoring.md v1.5 D-15 / §4.5）：渠道

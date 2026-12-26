@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // role_test.go 是 v2.12 角色与权限管理五接口 HTTP 全栈测试：权限边界
@@ -24,7 +24,7 @@ func TestRoleEndpointsHTTP(t *testing.T) {
 			Permissions []string `json:"permissions"`
 		} `json:"user"`
 	}
-	if err := json.Unmarshal(env.Data, &wiz); err != nil || wiz.User.RoleName == "" || len(wiz.User.Permissions) != 38 {
+	if err := json.Unmarshal(env.Data, &wiz); err != nil || wiz.User.RoleName == "" || len(wiz.User.Permissions) != 42 {
 		t.Fatalf("wizard user = %+v data=%s", wiz.User, env.Data)
 	}
 	adminCookie := extractCookie(t, resp, authsvc.SessionCookieName)
@@ -45,7 +45,7 @@ func TestRoleEndpointsHTTP(t *testing.T) {
 		} `json:"user"`
 	}
 	_ = json.Unmarshal(env.Data, &vlogin)
-	if vlogin.User.Role != "readonly" || vlogin.User.RoleName == "" || len(vlogin.User.Permissions) != 15 {
+	if vlogin.User.Role != "readonly" || vlogin.User.RoleName == "" || len(vlogin.User.Permissions) != 17 {
 		t.Fatalf("readonly login user = %+v", vlogin.User)
 	}
 	roCookie := extractCookie(t, vresp, authsvc.SessionCookieName)
@@ -69,7 +69,7 @@ func TestRoleEndpointsHTTP(t *testing.T) {
 		map[string]string{"Cookie": authsvc.SessionCookieName + "=" + adminCookie, "Origin": ts.URL})
 	wantCode(t, env, "AUTH_003")
 
-	// admin：角色列表（内置 2 + 自定义 0）与权限目录（38 键）。
+	// admin：角色列表（内置 2 + 自定义 0）与权限目录（42 键；v2.14）。
 	env, _ = do(t, ts, "GET", "/auth/role/list", nil, cookieOnly(adminCookie))
 	wantCode(t, env, "0")
 	if !strings.Contains(string(env.Data), `"code":"admin"`) ||
@@ -80,7 +80,7 @@ func TestRoleEndpointsHTTP(t *testing.T) {
 	}
 	env, _ = do(t, ts, "GET", "/auth/permission/list", nil, cookieOnly(adminCookie))
 	wantCode(t, env, "0")
-	if !strings.Contains(string(env.Data), `"total":38`) ||
+	if !strings.Contains(string(env.Data), `"total":42`) ||
 		!strings.Contains(string(env.Data), `"code":"site.cert_export"`) ||
 		!strings.Contains(string(env.Data), `"reserved":true`) ||
 		!strings.Contains(string(env.Data), `"name":{"zh":`) {

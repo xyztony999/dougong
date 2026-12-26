@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // 就绪度探测不可确认的内部哨兵（调用方按「探测不可用」如实呈现，不与未装混同）。

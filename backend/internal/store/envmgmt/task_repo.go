@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // TaskRepo 实现 env_install_task 表访问（api §5.2 SQL #1~#9 全参数化）。

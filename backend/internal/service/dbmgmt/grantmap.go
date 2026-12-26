@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
 )
 
 // GrantLevelMapper 是 D-10 反向映射领域服务：SHOW GRANTS raw 权限串 → 三档

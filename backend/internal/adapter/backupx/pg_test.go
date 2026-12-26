@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // ---- v2.3 PostgreSQL 备份（pg_dump 分支）测试 ----

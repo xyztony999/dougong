@@ -4,8 +4,8 @@ import (
 	"context"
 	"io"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // restore.go 是 BackupInstanceGateway 的第⑤方法 RestoreStream（api-database-mgmt.md

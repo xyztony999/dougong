@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/i18n"
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 )
 
 // Gateway 实现 fileman.FSGateway（每次调用直达文件系统实况；versionRoot

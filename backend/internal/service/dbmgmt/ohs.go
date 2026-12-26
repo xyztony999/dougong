@@ -5,7 +5,7 @@ import (
 	"io"
 	"sort"
 
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // 本文件是 database-mgmt 对 cron-backup 的进程内 OHS（api-database-mgmt.md

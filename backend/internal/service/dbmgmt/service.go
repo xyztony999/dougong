@@ -9,16 +9,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/adapter/dbmongo"
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	"github.com/dougong/dougong/internal/adapter/dbpostgres"
-	"github.com/dougong/dougong/internal/adapter/dbredis"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmongo"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/adapter/dbpostgres"
+	"github.com/dougong/dougong/backend/internal/adapter/dbredis"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // Service 是数据库管理应用服务（门面：instance/mysql/database/dbuser/
@@ -53,6 +53,10 @@ type Service struct {
 	// 登记表运行期只读；互斥锁仅护装配并发）。
 	credMu   sync.Mutex
 	credSubs []CredentialChangeSubscriber
+
+	// extRegMu 保护迁移外部实例登记台账侧车文件（B.2-4；回滚时区分本次新建
+	// 与既有纳管，不动既有纳管）。
+	extRegMu sync.Mutex
 }
 
 // New 构造服务（装配：store/mysql/redis/mongo/vault/audit；探测与 busy 表内建）。

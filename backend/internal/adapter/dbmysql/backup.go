@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 )
 
 // ErrDumpFailed mysqldump 执行失败（磁盘/权限/锁——不虚构成功，PRD N2）→

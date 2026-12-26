@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 type fakeLanguageResolver struct {

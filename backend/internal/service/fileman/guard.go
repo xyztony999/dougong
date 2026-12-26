@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // ScopeConfig 是受管根白名单配置的进程内副本（D-02：fs_path_scope 单行表

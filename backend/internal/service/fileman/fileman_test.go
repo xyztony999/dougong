@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/fslocal"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	. "github.com/dougong/dougong/internal/service/fileman" // 外部测试包 dot-import：用例主体沿用包内符号名
-	"github.com/dougong/dougong/internal/store"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	"github.com/dougong/dougong/backend/internal/adapter/fslocal"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	. "github.com/dougong/dougong/backend/internal/service/fileman" // 外部测试包 dot-import：用例主体沿用包内符号名
+	"github.com/dougong/dougong/backend/internal/store"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 // fakeAudit 是审计 OHS 内存替身（断言调用次数与内容；同事务路径走真库，

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	"github.com/dougong/dougong/internal/store"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // ---- 注入替身（零 runner 实况依赖——CI 纪律；实机 python3/systemd/journalctl

@@ -3,9 +3,9 @@ package cronback
 import (
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // dto.go 是传输契约 DTO（§4.3.4/§4.1.4/§4.2.4；时间 ISO-8601 UTC，§3.1）。

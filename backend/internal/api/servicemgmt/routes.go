@@ -4,10 +4,10 @@
 package servicemgmt
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	svcsvc "github.com/dougong/dougong/internal/service/servicemgmt"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	svcsvc "github.com/dougong/dougong/backend/internal/service/servicemgmt"
 	"github.com/gin-gonic/gin"
 )
 

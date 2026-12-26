@@ -3,11 +3,11 @@ package servicemgmt
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	svcsvc "github.com/dougong/dougong/internal/service/servicemgmt"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	svcsvc "github.com/dougong/dougong/backend/internal/service/servicemgmt"
 	"github.com/gin-gonic/gin"
 )
 

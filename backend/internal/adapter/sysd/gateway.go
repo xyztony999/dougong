@@ -170,6 +170,13 @@ func (g *Gateway) RestartUnit(ctx context.Context, name string) (JobResult, erro
 	return g.runUnitJob(ctx, "RestartUnit", name)
 }
 
+// ReloadUnit 提交 reload Job 并等待终态（v1.3 B.4 扩展：graceful reload；
+// 单元不支持 reload 或 systemd 拒绝时返回明确错误，调用方回退 RestartUnit；
+// 等待超时/结果语义与 Start/Stop/Restart 一致——复用 runUnitJob）。
+func (g *Gateway) ReloadUnit(ctx context.Context, name string) (JobResult, error) {
+	return g.runUnitJob(ctx, "ReloadUnit", name)
+}
+
 // EnableUnit 开机自启启用（轻量同步，无 Job 等待——api §3.4 调用形态）。
 func (g *Gateway) EnableUnit(ctx context.Context, name string) error {
 	conn, err := g.ensureConn()

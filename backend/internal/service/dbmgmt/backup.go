@@ -8,9 +8,9 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // ExportStream 是导出编排结果（D-06 双形态响应载体）：Body 为 mysqldump

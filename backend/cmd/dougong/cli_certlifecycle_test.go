@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // seedPanelCert 直插面板证书行（测试预置态）。

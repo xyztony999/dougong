@@ -9,7 +9,7 @@ package fileman
 import (
 	"time"
 
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 // 操作参数与阈值（api-file-manager.md §3.4 业务常量，编译期定值无配置面）。

@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // ListUsers GET /auth/user/list：全量用户（脱敏，§4.1.4）。

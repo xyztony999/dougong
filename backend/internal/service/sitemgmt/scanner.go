@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // SiteEntry 是扫描出的一个站点（server 块）及其写回锚点（D-02 定位）。
@@ -59,6 +59,19 @@ func (s *Service) scanSites(ctx context.Context) (*ScanResult, error) {
 	files, err := s.gw.ScanConfDirs()
 	if err != nil {
 		return nil, err
+	}
+	// v3.7 B.2-3：纳管来源（宝塔装 nginx 配置根）只读纳入扫描来源——未加载
+	// 的文件由 include 链结论如实标 loaded=false，不改写/不复制配置。
+	if extra := s.scanAdoptionFiles(); len(extra) > 0 {
+		seen := make(map[string]bool, len(files))
+		for i := range files {
+			seen[filepath.Clean(files[i].Path)] = true
+		}
+		for _, f := range extra {
+			if !seen[filepath.Clean(f.Path)] {
+				files = append(files, f)
+			}
+		}
 	}
 	res := &ScanResult{GeneratedAt: s.clock()}
 	for _, f := range files {

@@ -2121,3 +2121,44 @@
 - 修复：npm 镜像源配置此前对环境管理里的 npm 安装不生效，现已生效。
 - 变更：Ubuntu / Debian 上随 PHP-FPM 安装的数据库扩展包由 php-mysqli 改为 php-mysql（前者在 Ubuntu 的仓库里不存在）。
 - 升级注意：新增一张数据表（env_package_task，迁移 027），无既有表结构变更；非 Linux 系统上「包与扩展」页签不显示。
+
+
+## 模块：migration 后端代码阶段（2026-12-25）
+
+- [x] T01 · DDL 与迁移：`internal/store/migrations/049_migration_task.sql`（migration_task 18 列 + 4 索引含全机互斥部分唯一索引 idx_migration_task_inflight）；`internal/errcode/migration.go` MIG_001~026；`internal/service/auth/permissions.go` 权限目录 38→40（migration.view / migration.manage，readonly 15→16）；`internal/service/audit/audit.go` 13 动作码 + 2 对象类型（B.2-8）。
+- [x] T02 · store 层：`internal/store/migration`（models.go / repo.go SQL#1~#9 全参数化 + JSON 列编解码；panelmeta.go 宝塔面板 SQLite 只读容错解析 ⚠️A17）。
+- [x] T03 · service 层：`internal/service/migration`（consts / dto / ports 全注入面；scanner + nginx 解析 + feasibility + preview；service 任务创建/互斥/审计/列表/详情；worker apply / rollback / switch / switch_rollback / cleanup / cleanup_restore；fsops 摘要/快照/隔离移动；sanitize 脱敏）。
+- [x] T04 · api 层：`internal/api/migration`（13 接口；7 GET migration.view 两角色 + 6 POST migration.manage+CSRF；包络 code/message/data）。
+- [x] T05 · middleware：复用既有 InitGuard / AuthRequired / CsrfGuard / RequirePerm（无新增中间件文件）。
+- [x] CLI：`cmd/dougong/cli_migrate.go` + `cmd/dougong/main.go` 子命令白名单 + `cmd/dougong/cli.go` 分发（`dougong migrate-bt` 8 子命令；写命令同步执行至终态，审计 source=cli）。
+- [x] T06 · 单元测试：新增 37 个测试函数（store 4 / service 29 / api 1 / cli 3）；`go test -race` 三新包全过；覆盖率 service 70.9% / store 75.6% / api 98.7%；同步更新既有权限目录测试（38→40、15→16）。
+- [x] T07 · Gate 2 扫描：G-01~G-08 0 命中（G-04 曾命中一句注释已改写为「任务落库」）；`go build ./...` + `go vet ./...` 全绿。
+- 未完成 / 集成阶段：B.2-1~B.2-7 提供方 OHS 提供方实现尚未落码（migration 侧消费接口 + 测试替身完备；main 注入 Unwired 占位返回明确错误，不虚构成功）；facts 适配器基于既有 EnvList（无 source 字段）暂按已装=标准版；Linux/宝塔实机冒烟未跑。
+
+## 模块：help 后端代码阶段（2026-12-26）
+
+- 输入：api-help.md v1.0（§3.6.1 `backend/cmd/helpgen` / §3.6.3 数据契约 / §4.6 XM-1）、prd-help.md v1.0（FR-08~10）、help-frontend-contract.md v1.0、枚举池 04-business-enum.md（help 3 枚举仅前端/数据契约使用，后端不新增枚举；`panel_role` 既有复用）。
+- 设计要点：help 模块新增 HTTP 接口 0 个、运行时错误码 0 个（`HELP_` 前缀保留未分配）、表/迁移/权限键/审计动作码 0 个；后端交付物 = 构建期 CLI `backend/cmd/helpgen`（export/check）+ panel-core 菜单登记 XM-1。
+
+- [x] T01 · DDL 与迁移：无（0 表 / 0 迁移，迁移号自 050 起保留未用）——契约 §5.2/§5.3。
+- [x] T02 · store 层：无（零持久化、零 SQL）。
+- [x] T03 · service 层：无（无运行时业务逻辑，纯只读/构建期投影）。
+- [x] T04 · 构建期 CLI：`backend/cmd/helpgen/{main.go,scan.go,catalog.go}` 实现 `export` / `check`（仅标准库 + `internal/errcode`）——默认 flags `-out`/`-in` = `docs/help/generated/error-codes.json`、`-meta` = `docs/help/error-codes/meta.json`、`-exempt` = `docs/help/error-codes/exemptions.json`、`-api-dir` = `profiles/dougong-panel/workspace/02-detailed/api`、`-backend-dir` = `backend`；`go/parser` AST 扫描非测试 Go 源码（package errcode 未限定 `New` + 包外 `errcode.New`，3 个字符串字面量，排除 `TEST_`，同码多定义文案须一致，码族/模块映射与格式校验，`messageEn` 非空不含汉字）+ `errcode.All()` 交叉核对；`meta.json` 严格校验（仅 meaning/trigger/suggestion/relatedInterfaces 四组字段、中英非空、键集合 === 注册表集合、`relatedInterfaces` 缺省 `[]`、禁止 `message*` 等额外字段）；`exemptions.json` 校验（未知 code/空 reason/重复/额外字段）；`api-*.md` 的 `### 3.4` 区间符号核对（未知码失败；未覆盖码须豁免）；固定排序（码族固定顺序 → 数字后缀升序/通用码 `RATE_LIMITED,NOT_FOUND,INTERNAL` → 字典序；`order` 1..N；`families` 去重定序）；确定性 JSON（2 空格/LF/无时间戳/`relatedInterfaces` 非 null）；原子写（同目录临时文件 + rename，失败不覆盖既有文件）；`check` 逐字段 diff（schemaVersion/total/families/顺序/缺失/多余/字段）且不写文件；退出码 0/1/2 与 `<文件>:<行>: <规则>: <说明>` 诊断（全部违规不早停）。
+- [x] T04b · 菜单登记（XM-1）：`backend/cmd/dougong/help_menu.go` `helpMenuItem()` + `main.go` 注册 `{Key:"help", Title:"帮助", Path:"/help", Icon:"help", Order:920, Permission:"", Visibility:[admin, readonly]}`（无 Permission、无子项，位于面板设置 900 / 关于 910 之后；内置 admin/readonly 与自定义角色登录用户可见）。
+- [x] T05 · middleware：无新增（既有 Entry → Host → RateLimit 链不变；帮助页纯前端内嵌不新增路由组）。
+- [x] T06 · 单元测试：`backend/cmd/helpgen/helpgen_test.go` 13 个测试函数（61 个用例：导出成功/确定性/`relatedInterfaces: []`/排序与模块映射/重复定义冲突不覆盖既有文件/定义校验 7 项/meta 校验 13 项/`relatedInterfaces` null 归一/api §3.4 与豁免 12 项/check diff 11 项/缺目录不级联/注册表交叉核对 3 项/用法与退出码 8 项/仓库定义扫描/仓库 check 门禁）+ `backend/cmd/dougong/help_menu_test.go` 1 个测试函数（菜单字段与四类登录身份可见性，4 子用例）。
+- [x] T07 · Go 编码规则合规检查（backend-rules §8 / backend-04）：新增文件 G-01~G-06 0 命中（无 exec/panic/goroutine/SQL/硬编码凭据；`main.go` 既有 `go func` 与 `fmt.Printf` 不在本轮改动面）、G-08 新增文案无 emoji/感叹号；`go build ./... && go vet ./...`（仓根）全绿；`go test ./backend/cmd/helpgen/... ./backend/cmd/dougong/` 全 ok。
+- 未完成 / 集成阶段：
+  - `docs/help/error-codes/meta.json`（345 码双语释义，人工维护）与 `docs/help/generated/error-codes.json`（`helpgen export` 产物，入库校验产物）属内容阶段/导出产物，当前仓库尚未存在；内容落盘后执行 `go run ./backend/cmd/helpgen export` 生成目录并复跑 `TestRepoCatalogCheck`（`go run ./backend/cmd/helpgen check` 应输出 `helpgen: ok (345 error codes, 19 families)`，以实际截图/输出为准）。当前 `TestRepoCatalogCheck` 在两文件缺失时 `t.Skip`（不伪造通过）。
+  - 当前 17 个注册表码未出现在任何 `api-*.md` 的 `### 3.4` 区间（文档以区间简写/增量章节登记：APP_015/APP_016 → api-app-mgmt.md 增量 v1.2 C 节、DK_029~DK_032 → api-docker-mgmt.md 增量 v1.2 C 节、QD_002~QD_012 → api-app-mgmt.md 增量 v1.7 C 节），按契约须登记 `docs/help/error-codes/exemptions.json`（`{code, reason}`，reason 非空）：APP_015、APP_016、DK_029、DK_030、DK_031、DK_032、QD_002、QD_003、QD_004、QD_005、QD_006、QD_007、QD_008、QD_009、QD_010、QD_011、QD_012。
+  - §3.6.4 根构建/CI/忽略项（`Makefile` `help-data`/`help-check`/`web-site`、CI `site` job 与 `node --test scripts/help/__tests__/`、`.gitignore` 增补 `site/`、`frontend/src/generated/help/`、`site/src/generated/help/`）不在后端代码根内，留给集成/前端阶段；本轮未改 `Makefile`/`.github/workflows/*`/`.gitignore`。
+
+## 模块：help 内容源与集成修复轮（2026-12-26，自动修复记录）
+
+- 触发：Gate 2 第 1 轮 FAIL（C-03 docs/help/** 缺失、TestRepoCatalogCheck SKIP；I-02 helpgen best-effort 清理缺注释；W-03 根 helpgen.exe 未忽略）；按用户 2026-12-26 睡前临时规则（Gate 1/2 的 WARN 与 FAIL 一律自动修复并记录，不向用户确认）执行。
+- [x] C-03 内容源：落仓 `docs/help/zh/**` 与 `docs/help/en/**` 成对 Markdown（28 对 / 56 文件，9 分类全覆盖：quick_start、module_manual 17 模块、reference、error_codes、faq、troubleshooting、security、changelog、migration；迁移指南覆盖 `MIG_001~026` 与 `dougong migrate-bt`；示例仅 `example.com` / `203.0.113.10`）；`docs/help/coverage.json`（17 已发布模块 pages/docs）；`docs/help/error-codes/meta.json`（345 码双语 meaning/trigger/suggestion + relatedInterfaces）；`docs/help/error-codes/exemptions.json`（17 码：APP_015/016、DK_029~032、QD_002~012，reason 非空）；`docs/help/releases/download-guide.json`（installCommand 与 README 一致、upgradeCommand 严格相等、identity/issuer/skipEnv 与 SECURITY.md/install.sh 一致、无 64 位 hex、外链白名单）；`docs/help/en/changelog/<tag>.md`（覆盖 CHANGELOG 45 个正式版本，与 `release.yml` 固定 6 资产一致）。
+- [x] 导出与门禁：`go run ./backend/cmd/helpgen export` 生成并入库 `docs/help/generated/error-codes.json`（`helpgen: ok (345 error codes, 19 families)`）；`go run ./backend/cmd/helpgen check` ok；`go test -count=1 -v ./backend/cmd/helpgen/...` 的 `TestRepoCatalogCheck` 由 SKIP 转 PASS（不再跳过）。
+- [x] I-02：`backend/cmd/helpgen/catalog.go` 的 `writeFileAtomic` 失败清理路径补注释说明 best-effort（不覆盖主流程根因错误、既有输出不动）。
+- [x] W-03：删除仓库根 `helpgen.exe`；`.gitignore` Go 构建产物段增加 `/*.exe`（根级二进制不入库）。
+- 自验：`go build ./... && go vet ./...` 全绿；`go test -count=1 ./backend/cmd/helpgen/... ./backend/cmd/dougong/` 全 ok；`go run ./backend/cmd/helpgen check` ok；`make help-check` exit 0（含 `node scripts/help/cli.mjs verify` 与 `node --test scripts/help/__tests__/`）。
+

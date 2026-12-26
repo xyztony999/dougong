@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	"github.com/dougong/dougong/internal/store"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 // ---- 测试替身（全注入，无外部进程/网络依赖）----

@@ -3,9 +3,9 @@ package fileman
 import (
 	"strconv"
 
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 	"github.com/gin-gonic/gin"
 )
 

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/config"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/config"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // newSessionTestService 构造带 SessionFileStore（临时配置文件）的 service

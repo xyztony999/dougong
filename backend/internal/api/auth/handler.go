@@ -13,11 +13,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 	"github.com/gin-gonic/gin"
 )
 

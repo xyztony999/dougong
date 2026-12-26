@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )

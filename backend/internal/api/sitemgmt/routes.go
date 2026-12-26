@@ -4,10 +4,10 @@
 package sitemgmt
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
 	"github.com/gin-gonic/gin"
 )
 

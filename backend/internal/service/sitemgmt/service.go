@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/acme"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/acme"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // Service 是网站管理门面（v0.7 起 28 接口的业务承载；handler 薄壳，不感知
@@ -51,6 +51,9 @@ type Service struct {
 	webServers *webServerRegistry
 	resolvConf string
 	migrateMu  sync.Mutex
+	// adoption 是 nginx 纳管来源登记表（v3.7 B.2-3：宝塔装 nginx 配置根为存量
+	// 导入扫描来源；JSON 侧车落 {dataDir}/nginx-adoption-sources.json）。
+	adoption *NginxAdoptionRegistry
 }
 
 // SetPanelCertSync 注入面板证书回写通道（main 装配期调用一次）。
@@ -136,6 +139,9 @@ func New(gw NginxGateway, phpfpmGw PhpFpmGateway, acmeGw AcmeGateway,
 	s.webrootDir = orDefault(opts.WebrootDir, acme.DefaultWebrootDir) // v2.4 公共可读
 	s.resolvConf = orDefault(opts.ResolvConfPath, OCSPResolvConf)
 	s.webServers = newWebServerRegistry(s, opts)
+	// v3.7 B.2-3：纳管来源登记表（显式 Opts.DataDir 可能为空 -> 默认 "." 时
+	// 仅进程内；main/CLI 传入真实面板数据目录以跨进程共享）。
+	s.adoption = NewNginxAdoptionRegistry(opts.DataDir)
 	return s
 }
 

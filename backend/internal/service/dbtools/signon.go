@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // SignonService signon 桥接令牌服务（D-09 安全核心）：HMAC-SHA256 签发 +

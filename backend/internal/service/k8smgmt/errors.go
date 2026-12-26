@@ -1,6 +1,6 @@
 package k8smgmt
 
-import "github.com/dougong/dougong/internal/errcode"
+import "github.com/dougong/dougong/backend/internal/errcode"
 
 var (
 	errK8sNone    = errcode.New("K8S_001", "还没有 kubeconfig", "No kubeconfig yet")

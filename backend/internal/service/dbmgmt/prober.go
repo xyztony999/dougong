@@ -6,13 +6,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/adapter/dbmongo"
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	"github.com/dougong/dougong/internal/adapter/dbpostgres"
-	"github.com/dougong/dougong/internal/adapter/dbredis"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmongo"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/adapter/dbpostgres"
+	"github.com/dougong/dougong/backend/internal/adapter/dbredis"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // InstanceProber 是探测纳管领域服务（D-07/D-21）：DISCOVERY_PROBE_SET

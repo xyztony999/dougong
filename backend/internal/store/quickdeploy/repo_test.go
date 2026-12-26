@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 func openTestDB(t *testing.T) *sql.DB {

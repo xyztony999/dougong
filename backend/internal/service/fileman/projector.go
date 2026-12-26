@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // ListDir GET /files/entry/list 编排（I-08 校验前置 → I-06 即时投影 → D-03

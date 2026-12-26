@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // 业务常量（api-env-mgmt.md §3.4）。
@@ -64,15 +64,18 @@ type ChannelDTO struct {
 // EnvItem 环境全景条目（目录+实况+在途标记；探测不可用字段为 null，D-01）。
 // v1.11：php_fpm 条目 +phpVersions / defaultPhpVersion / multiVersionSupported。
 type EnvItem struct {
-	EnvType               string   `json:"envType"`
-	DisplayName           string   `json:"displayName"`
-	Description           string   `json:"description"`
-	Installed             *bool    `json:"installed"`
-	Version               *string  `json:"version"`
-	ServiceRunning        *bool    `json:"serviceRunning"`
-	ServiceEnabled        *bool    `json:"serviceEnabled"`
-	UnitName              string   `json:"unitName"`
-	RunningTaskID         *int64   `json:"runningTaskId"`
+	EnvType        string  `json:"envType"`
+	DisplayName    string  `json:"displayName"`
+	Description    string  `json:"description"`
+	Installed      *bool   `json:"installed"`
+	Version        *string `json:"version"`
+	ServiceRunning *bool   `json:"serviceRunning"`
+	ServiceEnabled *bool   `json:"serviceEnabled"`
+	UnitName       string  `json:"unitName"`
+	RunningTaskID  *int64  `json:"runningTaskId"`
+	// Source 是环境来源维度（v1.14 B.2-1）：external_bt=外部（宝塔装）/
+	// standard=标准版（系统包管理器）；未装或探测不可用为 null。
+	Source                *string  `json:"source"`
 	PHPVersions           []string `json:"phpVersions"`
 	DefaultPHPVersion     *string  `json:"defaultPhpVersion"`
 	MultiVersionSupported *bool    `json:"multiVersionSupported"`
@@ -209,8 +212,9 @@ func (s *Service) ServiceOp(ctx context.Context, actor *authsvc.Identity, envTyp
 		}
 		unit = u
 	} else {
+		_, hasExternal := s.externalEnvFor(ctx, envType)
 		ch := s.pack.DetectChannel()
-		if ch.Available {
+		if ch.Available && !hasExternal {
 			if _, _, found, ok := s.installedPkg(ctx, entry, ch.Family); ok && !found {
 				return nil, errcodeNotInstalled()
 			}

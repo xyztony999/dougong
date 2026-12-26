@@ -14,10 +14,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/store"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // svcExit 带退出码的命令错误替身。

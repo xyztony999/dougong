@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // WritePipeline（D-04，I-11 管线强制）：全部配置写入的唯一放行口径——

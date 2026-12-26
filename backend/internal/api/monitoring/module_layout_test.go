@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
 )
 
 // ---- 布局偏好 HTTP 层回归（api-monitoring v1.3）：鉴权/CSRF/用户隔离/校验 ----

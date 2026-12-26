@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 func floatPtr(v float64) *float64 { return &v }

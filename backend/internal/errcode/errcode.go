@@ -20,7 +20,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // Error 实现标准 error 接口的业务错误；经 %w 包装后仍可被 errors.As 提取。

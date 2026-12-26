@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
 )
 
 // ---- v0.7 C5 / D-26 传输层 ----

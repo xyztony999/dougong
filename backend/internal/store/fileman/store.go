@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Store 聚合 file-manager 仓储（trash_entry/fs_path_scope）+ 复用 account-auth

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // TestHasNodeProjects env-mgmt 面板依赖包卸载警示的在用判定读契约（pm2 在用 ⇔

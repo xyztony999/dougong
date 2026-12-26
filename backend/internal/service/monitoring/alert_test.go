@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 type memRules struct {

@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // siteRef 注入落点标识（db_tool.site_ref JSON：来源文件+server 块定位，

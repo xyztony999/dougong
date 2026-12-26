@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Store 聚合 cron-backup 仓储（backup_job/backup_run/restore_run）+ 复用 account-auth 的

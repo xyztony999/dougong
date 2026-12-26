@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // ---------- 测试替身 ----------

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 	"github.com/gin-gonic/gin"
 )
 

@@ -10,15 +10,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // v2.12 角色与权限管理服务（api-account-auth.md v2.12 §B，D-15~D-20）：
 // 角色列表/权限目录/角色创建·编辑·删除（与审计同事务 I-05）；有效权限集
-// 逐请求解析（内置 admin 通配 / readonly 15 查看键 / 自定义角色权限集合；
+// 逐请求解析（内置 admin 通配 / readonly 17 查看键 / 自定义角色权限集合；
 // 角色缺失失败关闭）。
 
 const (
@@ -138,7 +138,7 @@ func (s *Service) ListRoles(ctx context.Context) (*RoleListData, error) {
 	return &RoleListData{Items: items, Total: len(items), GeneratedAt: formatTS(s.now())}, nil
 }
 
-// ListPermissions GET /auth/permission/list：编译期权限目录（38 键，双语）。
+// ListPermissions GET /auth/permission/list：编译期权限目录（42 键，双语；v2.14）。
 func (s *Service) ListPermissions(ctx context.Context) (*PermissionListData, error) {
 	_ = ctx
 	groups := make([]PermissionGroupItem, 0, len(permissionGroups))

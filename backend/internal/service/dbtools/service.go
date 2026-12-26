@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // Service 是 db-tools 门面（面板面 9 接口 + 内部 2 端点业务承载 + 进程内

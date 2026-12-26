@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 func TestAccessURLs(t *testing.T) {

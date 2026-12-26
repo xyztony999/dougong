@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // createPortPattern 契约端口形态（api §3.4 业务常量：^([1-9]\d{0,4})(

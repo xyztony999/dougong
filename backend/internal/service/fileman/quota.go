@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 // QuotaService（v1.3 D-23/D-24，api-file-manager.md §4.5）：面板级目录配额

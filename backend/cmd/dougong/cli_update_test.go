@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	"github.com/dougong/dougong/internal/store"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 // cli_update_test.go 覆盖 v3.8 新增两条非 HTTP CLI 入口（api-panel-core.md D-P34）：

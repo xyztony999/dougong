@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
 )
 
 // restore.go 是备份还原适配器（api-cron-backup.md v2.4 §3.2 RestoreExecutor）：

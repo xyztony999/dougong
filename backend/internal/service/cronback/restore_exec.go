@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/i18n"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // restore_exec.go 是还原执行器（RestoreExecutor，2.3 还原编排 / 回退编排）、启动

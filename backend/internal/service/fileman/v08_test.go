@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	. "github.com/dougong/dougong/internal/service/fileman"
-	storefileman "github.com/dougong/dougong/internal/store/fileman"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	. "github.com/dougong/dougong/backend/internal/service/fileman"
+	storefileman "github.com/dougong/dougong/backend/internal/store/fileman"
 )
 
 func TestChunkTaskTTLIs24Hours(t *testing.T) {

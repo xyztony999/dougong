@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // SignonVerify signon/verify 内部端点业务入口（api 层防护链后调用；

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	. "github.com/dougong/dougong/internal/service/fileman"
+	. "github.com/dougong/dougong/backend/internal/service/fileman"
 )
 
 // v0.8.1 B3 文件管理增强（api-file-manager.md v1.3）：搜索/路径解析、版本

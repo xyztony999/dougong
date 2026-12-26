@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // IsInitialized 报告系统是否已完成初始化（InitGuard I-01 消费）。

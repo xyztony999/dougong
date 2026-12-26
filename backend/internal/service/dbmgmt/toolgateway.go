@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // 本文件是 database-mgmt 对 db-tools 的进程内 OHS（api-database-mgmt.md

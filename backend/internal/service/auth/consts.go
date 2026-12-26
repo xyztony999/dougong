@@ -6,7 +6,7 @@ package auth
 import (
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // 角色常量（panel_role 固定枚举，透出供 api 层路由/守卫使用）。

@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/store"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // update_test.go 覆盖面板内在线更新（api-panel-core.md v3.8 D-P29 ~ D-P34）：

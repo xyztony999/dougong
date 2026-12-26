@@ -13,7 +13,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/dougong/dougong/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
 )
 
 func TestEntryDisabledStalePrefixInternalIs404(t *testing.T) {

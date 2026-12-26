@@ -4,10 +4,10 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // ListInstances GET /db/instance/list：进程内首次调用触发自动探测（D-07：

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/service/audit"
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 func openTestDB(t *testing.T) *Store {

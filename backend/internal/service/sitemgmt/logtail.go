@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // LogTailService（§4.2.1，D-07）：路径解析链 ⚠️A15（server 块 access_log/

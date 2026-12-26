@@ -3,7 +3,7 @@ package panel
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // 外观偏好（v0.8 D0 第 1 节 / api-panel-core.md v3.7 D-P28）：按账号存

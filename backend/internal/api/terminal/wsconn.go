@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/service/terminal"
 	"github.com/gorilla/websocket"
 )
 

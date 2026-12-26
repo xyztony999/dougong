@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // ---- app（应用档案仓储，api §5.2 SQL #8/#9 + 查询通道）----

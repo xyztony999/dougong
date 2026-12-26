@@ -13,10 +13,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	"github.com/dougong/dougong/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // Service 是容器管理应用服务（构造注入网关与审计 OHS；clock 测试可注入）。

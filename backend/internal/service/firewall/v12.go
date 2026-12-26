@@ -10,11 +10,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // v12.go 承载 v1.2 六类新对象服务编排（api-firewall.md v1.2，D-21~D-30）：

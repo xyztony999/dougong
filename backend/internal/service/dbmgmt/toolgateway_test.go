@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // TestInstanceReadyForTool 就绪四形态。

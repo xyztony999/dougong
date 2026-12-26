@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // CertStatusCalculator（§4.1.1 领域服务，D-08 读时惰性推算）：valid/

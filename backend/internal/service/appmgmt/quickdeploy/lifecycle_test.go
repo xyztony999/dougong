@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 func seedApp(t *testing.T, store *storequick.Store, rec storequick.App) storequick.App {

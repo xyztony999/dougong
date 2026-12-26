@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // 审计类别（audit_action 枚举）。
@@ -56,6 +56,44 @@ const (
 	ActionRoleCreated = "role_created"
 	ActionRoleUpdated = "role_updated"
 	ActionRoleDeleted = "role_deleted"
+	// v2.13（B.2-8）migration 13 码（api-migration.md §3.4 审计动作码表）。
+	ActionMigrationApplyStarted           = "migration_apply_started"
+	ActionMigrationApplyFinished          = "migration_apply_finished"
+	ActionMigrationRollbackStarted        = "migration_rollback_started"
+	ActionMigrationRollbackFinished       = "migration_rollback_finished"
+	ActionMigrationSwitchStarted          = "migration_switch_started"
+	ActionMigrationSwitchFinished         = "migration_switch_finished"
+	ActionMigrationSwitchRollbackStarted  = "migration_switch_rollback_started"
+	ActionMigrationSwitchRollbackFinished = "migration_switch_rollback_finished"
+	ActionMigrationCleanupStarted         = "migration_cleanup_started"
+	ActionMigrationCleanupFinished        = "migration_cleanup_finished"
+	ActionMigrationCleanupRestoreStarted  = "migration_cleanup_restore_started"
+	ActionMigrationCleanupRestoreFinished = "migration_cleanup_restore_finished"
+	ActionMigrationSnapshotsPruned        = "migration_snapshots_pruned"
+	// v2.14（B.1）server-security 23 码（api-server-security.md §3.4 审计动作码表，category=change）。
+	ActionSshdConfigUpdated            = "sshd_config_updated"
+	ActionSSHKeyAdded                  = "ssh_key_added"
+	ActionSSHKeyDeleted                = "ssh_key_deleted"
+	ActionSSHKeyPermissionFixed        = "ssh_key_permission_fixed"
+	ActionFail2banJailUpdated          = "fail2ban_jail_updated"
+	ActionFail2banServiceChanged       = "fail2ban_service_changed"
+	ActionFail2banBanRemoved           = "fail2ban_ban_removed"
+	ActionSystemUserCreated            = "system_user_created"
+	ActionSystemUserDeleted            = "system_user_deleted"
+	ActionSystemUserLocked             = "system_user_locked"
+	ActionSystemUserUnlocked           = "system_user_unlocked"
+	ActionSystemUserPasswordReset      = "system_user_password_reset"
+	ActionSystemGroupCreated           = "system_group_created"
+	ActionSystemGroupDeleted           = "system_group_deleted"
+	ActionSystemGroupMemberAdded       = "system_group_member_added"
+	ActionSystemGroupMemberRemoved     = "system_group_member_removed"
+	ActionSudoGrantCreated             = "sudo_grant_created"
+	ActionSudoGrantUpdated             = "sudo_grant_updated"
+	ActionSudoGrantDeleted             = "sudo_grant_deleted"
+	ActionSecurityCheckFixed           = "security_check_fixed"
+	ActionSecurityUpdateIndexRefreshed = "security_update_index_refreshed"
+	ActionSecurityTaskCreated          = "security_task_created"
+	ActionSecurityTaskFinished         = "security_task_finished"
 )
 
 // 审计对象类型（object_type 常用取值，业务模块可扩展）。
@@ -65,6 +103,21 @@ const (
 	ObjectTypeAuditLog = "audit_log"
 	ObjectTypeInit     = "init"
 	ObjectTypeRole     = "role"
+	// v2.13 migration 审计对象类型（api-migration.md §3.4 D-16）。
+	ObjectTypeMigrationTask     = "migration_task"
+	ObjectTypeMigrationSnapshot = "migration_snapshot"
+	// v2.14 server-security 11 种审计对象类型（api-server-security.md §3.4）。
+	ObjectTypeSshdConfig         = "sshd_config"
+	ObjectTypeSSHAuthorizedKey   = "ssh_authorized_key"
+	ObjectTypeFail2banJail       = "fail2ban_jail"
+	ObjectTypeFail2banService    = "fail2ban_service"
+	ObjectTypeFail2banBan        = "fail2ban_ban"
+	ObjectTypeSystemUser         = "system_user"
+	ObjectTypeSystemGroup        = "system_group"
+	ObjectTypeSudoGrant          = "sudo_grant"
+	ObjectTypeSecurityCheck      = "security_check"
+	ObjectTypeSystemPackageIndex = "system_package_index"
+	ObjectTypeSecurityTask       = "security_task"
 )
 
 // RetentionDays 审计保留天数（ADR-020 固定 90 天，编译期常量，非配置键不入库）。

@@ -8,9 +8,9 @@ import (
 // 构建期版本信息（FR-03：ldflags 注入；api 4.1.4 GET /panel/system/version
 // 数据源）。经 -X 覆盖：
 //
-//	-X github.com/dougong/dougong/internal/service/panel.buildVersion=1.2.0
-//	-X github.com/dougong/dougong/internal/service/panel.buildGitCommit=abc123…
-//	-X github.com/dougong/dougong/internal/service/panel.buildTime=2026-11-14T00:00:00Z
+//	-X github.com/dougong/dougong/backend/internal/service/panel.buildVersion=1.2.0
+//	-X github.com/dougong/dougong/backend/internal/service/panel.buildGitCommit=abc123…
+//	-X github.com/dougong/dougong/backend/internal/service/panel.buildTime=2026-11-14T00:00:00Z
 var (
 	buildVersion   = "dev"
 	buildGitCommit = "none"

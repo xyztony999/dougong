@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 )
 
 // ownerMaps 是 uid/gid → 名称映射（每次调用实时读取 /etc/passwd、/etc/group

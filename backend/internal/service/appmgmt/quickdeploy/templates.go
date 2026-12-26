@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 // templateCategory 取值域（api-app-mgmt.md v1.8 D-22：blog/cloud/code/knowledge/tools/custom）。

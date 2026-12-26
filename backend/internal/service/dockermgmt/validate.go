@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // imageRefRe 镜像引用格式（`名称[:tag]`，api §4.2.4/DK_012）：可选 registry

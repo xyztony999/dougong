@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // buildSiteID 生成站点标识（D-02：{来源文件绝对路径}#{server 块序号}）。

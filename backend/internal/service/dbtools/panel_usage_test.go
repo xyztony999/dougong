@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // TestToolDeployed env-mgmt 面板依赖包卸载警示的在用判定读契约（mongo-express /

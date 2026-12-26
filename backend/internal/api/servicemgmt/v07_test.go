@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/journalx"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	svcsvc "github.com/dougong/dougong/internal/service/servicemgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/journalx"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	svcsvc "github.com/dougong/dougong/backend/internal/service/servicemgmt"
 )
 
 // fakeJournalGateway 是 JournalGateway 契约的进程内替身（脚本化按次序出队；

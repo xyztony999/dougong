@@ -1,10 +1,10 @@
 package dbmgmt
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
 	"github.com/gin-gonic/gin"
 )
 

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // run.go 是 backup_run 编排：立即执行（D-07 异步提交）/执行 worker（A-C9）/

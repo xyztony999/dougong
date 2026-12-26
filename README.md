@@ -8,7 +8,7 @@
   <a href="https://github.com/xyztony999/dougong/releases/latest"><img src="https://img.shields.io/github/v/release/xyztony999/dougong?sort=semver&label=release" alt="Release" /></a>
   <a href="https://github.com/xyztony999/dougong/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xyztony999/dougong/ci.yml?branch=main&label=CI" alt="CI" /></a>
   <a href="https://github.com/xyztony999/dougong/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License: GPL-3.0" /></a>
-  <a href="https://github.com/xyztony999/dougong/blob/main/backend/go.mod"><img src="https://img.shields.io/github/go-mod/go-version/xyztony999/dougong?filename=backend%2Fgo.mod" alt="Go version" /></a>
+  <a href="https://github.com/xyztony999/dougong/blob/main/go.mod"><img src="https://img.shields.io/github/go-mod/go-version/xyztony999/dougong?filename=go.mod" alt="Go version" /></a>
   <a href="https://github.com/xyztony999/dougong/releases"><img src="https://img.shields.io/github/downloads/xyztony999/dougong/total?label=downloads" alt="Downloads" /></a>
   <a href="https://github.com/xyztony999/dougong/commits/main"><img src="https://img.shields.io/github/last-commit/xyztony999/dougong" alt="Last commit" /></a>
 </p>
@@ -74,7 +74,7 @@ bash install.sh ./dougong-linux-amd64
 
 镜像仅是传输通道——下载包仍强制 **sha256 校验**，完整性不受镜像方影响。
 
-从源码构建（需要 Go 1.26+ 与 Node 20+，Go 版本以 [backend/go.mod](backend/go.mod) 为准）/ Build from source：
+从源码构建（需要 Go 1.26+ 与 Node 20+，Go 版本以 [go.mod](go.mod) 为准）/ Build from source：
 
 ```bash
 make build-linux          # 前端构建 + 内嵌 + linux/amd64 静态二进制 → release/dougong-linux-amd64

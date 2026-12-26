@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // terminal.go 承载容器内终端（v1.3 C7，api-docker-mgmt.md §4.4）：握手前校验

@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // mongodump.go 是 BackupInstanceGateway 的 MongoDB 分支（api-database-mgmt.md

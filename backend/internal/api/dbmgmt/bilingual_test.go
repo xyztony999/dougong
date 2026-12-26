@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
-	"github.com/dougong/dougong/internal/i18n"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 type langResolver struct{ panel string }

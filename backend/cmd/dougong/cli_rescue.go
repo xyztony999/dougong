@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 const (

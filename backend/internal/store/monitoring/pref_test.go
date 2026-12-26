@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 // ---- 迁移 028（user_pref 用户级视图偏好，d0-clarification-monitoring-layout-

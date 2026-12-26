@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/errcode"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // BuildIdentityKey 组装 identity_key（D-01：socket=engine|socket:{path}、

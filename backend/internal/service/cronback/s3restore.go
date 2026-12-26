@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/i18n"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // s3restore.go 是 S3 目标的还原侧（api-cron-backup.md v2.4 D-27）：代际清单重建

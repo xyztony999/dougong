@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	"github.com/dougong/dougong/internal/errcode"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // unavailableTab 模拟主机未安装 crontab（cronx gateway lookupErr 链路）。

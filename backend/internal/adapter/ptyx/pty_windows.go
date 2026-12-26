@@ -8,7 +8,7 @@ import (
 	"context"
 	"fmt"
 
-	terminalsvc "github.com/dougong/dougong/internal/service/terminal"
+	terminalsvc "github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // Spawn Windows 无 PTY 语义：明确报不支持（service 归一 TERM_004）。

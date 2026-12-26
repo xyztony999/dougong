@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // TestSessionAliveAbsoluteCap 当前配置绝对时长对已签发会话设上限：

@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // roles_test.go 覆盖 v2.12 角色与权限管理（api-account-auth.md v2.12）：
-// 权限目录 38 键 / 内置角色权限 / 角色 CRUD 校验与审计 / 用户角色指派 /
+// 权限目录 42 键（v2.14）/ 内置角色权限 / 角色 CRUD 校验与审计 / 用户角色指派 /
 // 有效权限集逐请求解析与失败关闭。
 
 func wantSym(t *testing.T, err error, sym string) *errcode.Error {
@@ -39,8 +39,8 @@ func fieldOfErr(t *testing.T, err error) string {
 
 func TestPermissionCatalogShape(t *testing.T) {
 	catalog := PermissionCatalog()
-	if len(catalog) != 38 {
-		t.Fatalf("catalog len = %d, want 38", len(catalog))
+	if len(catalog) != 42 {
+		t.Fatalf("catalog len = %d, want 42", len(catalog))
 	}
 	counts := map[string]int{}
 	reserved := 0
@@ -63,8 +63,8 @@ func TestPermissionCatalogShape(t *testing.T) {
 			}
 		}
 	}
-	if counts[PermCategoryView] != 15 || counts[PermCategoryManage] != 14 || counts[PermCategorySensitive] != 9 {
-		t.Fatalf("category counts = %+v, want 15/14/9", counts)
+	if counts[PermCategoryView] != 17 || counts[PermCategoryManage] != 16 || counts[PermCategorySensitive] != 9 {
+		t.Fatalf("category counts = %+v, want 17/16/9", counts)
 	}
 	if reserved != 7 {
 		t.Fatalf("reserved = %d, want 7", reserved)
@@ -76,11 +76,11 @@ func TestPermissionCatalogShape(t *testing.T) {
 			t.Fatalf("%s must be reserved: %+v ok=%v", code, p, ok)
 		}
 	}
-	if got := BuiltinPermissions(RoleAdmin); len(got) != 38 {
+	if got := BuiltinPermissions(RoleAdmin); len(got) != 42 {
 		t.Fatalf("admin perms = %d", len(got))
 	}
 	ro := BuiltinPermissions(RoleReadonly)
-	if len(ro) != 15 {
+	if len(ro) != 17 {
 		t.Fatalf("readonly perms = %d", len(ro))
 	}
 	for _, code := range ro {
@@ -88,8 +88,8 @@ func TestPermissionCatalogShape(t *testing.T) {
 			t.Fatalf("readonly permission %s not view", code)
 		}
 	}
-	// 名称双语与分组齐备（15 组）。
-	if len(PermissionGroupList()) != 15 {
+	// 名称双语与分组齐备（17 组；v2.14 +security）。
+	if len(PermissionGroupList()) != 17 {
 		t.Fatalf("groups = %d", len(PermissionGroupList()))
 	}
 }
@@ -328,7 +328,7 @@ func TestRoleFailClosedAndList(t *testing.T) {
 	svc, repo, clk := newTestService(t)
 	ctx := context.Background()
 	issued, id := bootstrapAdmin(t, svc, "admin", "admin12345")
-	if issued.User.Role != RoleAdmin || issued.User.RoleName == "" || len(issued.User.Permissions) != 38 {
+	if issued.User.Role != RoleAdmin || issued.User.RoleName == "" || len(issued.User.Permissions) != 42 {
 		t.Fatalf("admin login user = %+v", issued.User)
 	}
 	// 角色缺失失败关闭：custom_role_id 指向不存在行 → 空权限集。
@@ -343,7 +343,7 @@ func TestRoleFailClosedAndList(t *testing.T) {
 	if ident.Has("panel.view") || ident.Has("env.view") || ident.Has("firewall.manage") {
 		t.Fatalf("fail-closed identity must deny all")
 	}
-	// 内置 admin 通配；手动构造 readonly（Permissions nil）回退 15 查看键。
+	// 内置 admin 通配；手动构造 readonly（Permissions nil）回退 17 查看键。
 	adminID := &Identity{UserID: 1, Role: RoleAdmin}
 	if !adminID.Has("terminal.use") || !adminID.Has("site.cert_export") {
 		t.Fatal("admin wildcard must allow reserved")
@@ -362,18 +362,18 @@ func TestRoleFailClosedAndList(t *testing.T) {
 		t.Fatal(err)
 	}
 	if list.Total != 3 || list.Items[0].Code != "admin" || !list.Items[0].Builtin ||
-		list.Items[0].ID != nil || len(list.Items[0].Permissions) != 38 || list.Items[0].UserCount != 1 {
+		list.Items[0].ID != nil || len(list.Items[0].Permissions) != 42 || list.Items[0].UserCount != 1 {
 		t.Fatalf("admin list item = %+v", list.Items[0])
 	}
-	if list.Items[1].Code != "readonly" || len(list.Items[1].Permissions) != 15 || list.Items[1].UserCount != 0 {
+	if list.Items[1].Code != "readonly" || len(list.Items[1].Permissions) != 17 || list.Items[1].UserCount != 0 {
 		t.Fatalf("readonly list item = %+v", list.Items[1])
 	}
 	if list.Items[2].Code != "custom-1" || list.Items[2].ID == nil || list.Items[2].UserCount != 0 {
 		t.Fatalf("custom list item = %+v", list.Items[2])
 	}
-	// 权限目录响应：38 键 + 15 组 + 双语对象。
+	// 权限目录响应：42 键 + 17 组 + 双语对象。
 	perms, err := svc.ListPermissions(ctx)
-	if err != nil || perms.Total != 38 || len(perms.Groups) != 15 ||
+	if err != nil || perms.Total != 42 || len(perms.Groups) != 17 ||
 		perms.Items[0].Code != "panel.view" || perms.Items[0].Name.En == "" {
 		t.Fatalf("permission list = %+v err=%v", perms, err)
 	}

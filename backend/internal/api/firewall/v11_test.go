@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	fwsvc "github.com/dougong/dougong/internal/service/firewall"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	fwsvc "github.com/dougong/dougong/backend/internal/service/firewall"
 )
 
 // v11_test.go 是防火墙 v1.1（C9）9 个新端点的 HTTP 全栈测试：路由可达性与

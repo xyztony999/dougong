@@ -1,14 +1,14 @@
 package middleware
 
 import (
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
 	"github.com/gin-gonic/gin"
 )
 
 // RequirePerm 权限键守卫（v2.12 D-19）：依据 Identity.Has 判定；失败返回
 // AUTH_008 并在 data.missingPermission 附缺失权限键。内置 admin 通配恒真；
-// readonly 持全部 15 查看键；自定义角色按权限集合判定；角色缺失失败关闭。
+// readonly 持全部 16 查看键；自定义角色按权限集合判定；角色缺失失败关闭。
 func RequirePerm(perm string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, ok := Identity(c)

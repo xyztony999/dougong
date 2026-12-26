@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/sigstorex"
+	"github.com/dougong/dougong/backend/internal/adapter/sigstorex"
 )
 
 // updateenv.go 是在线更新的进程内任务态、环境预检探针与 update/ 文件操作

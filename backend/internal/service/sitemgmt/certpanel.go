@@ -18,8 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // PanelInstallRecord 是 GetForPanelInstall 返回的证书行实况与材料（结构权威

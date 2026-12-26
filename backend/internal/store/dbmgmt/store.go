@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Store 聚合 database-mgmt 仓储（db_instance）+ 复用 account-auth 的 audit_log

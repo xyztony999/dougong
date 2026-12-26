@@ -9,7 +9,7 @@ package dbmgmt
 import (
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbmysql"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmysql"
 )
 
 // ---- 审计动作码（D-13 基础 13 + v2.0 mongo 4 + v2.2 bootstrap 1〔bootstrap.go〕

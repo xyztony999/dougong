@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // auditEntryForTest 构造合法审计四要素（audit_log 表随 001 迁移就位）。

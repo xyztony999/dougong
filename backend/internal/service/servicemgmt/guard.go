@@ -3,8 +3,8 @@ package servicemgmt
 import (
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // UnitActionGuard 统一校验链（api §4.1.4 跨接口复用规则，I-04）：unit 名称

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
 	"github.com/gin-gonic/gin"
 )
 

@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	store "github.com/dougong/dougong/internal/store"
+	store "github.com/dougong/dougong/backend/internal/store"
 )
 
 // Executor 是 *sql.DB 与 *sql.Tx 共同满足的最小执行接口（store 基座别名；

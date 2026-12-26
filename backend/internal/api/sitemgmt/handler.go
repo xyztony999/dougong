@@ -4,11 +4,11 @@ import (
 	"errors"
 	"reflect"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
 	"github.com/gin-gonic/gin"
 )
 

@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // PanelInstallRecord 是 cert/deploy 经 site-mgmt OHS 读取的证书行实况与材料

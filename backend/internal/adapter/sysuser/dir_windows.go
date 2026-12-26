@@ -9,7 +9,7 @@ import (
 	"context"
 	"fmt"
 
-	terminalsvc "github.com/dougong/dougong/internal/service/terminal"
+	terminalsvc "github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // ListLoginShellUsers Windows 无 /etc/passwd 实况语义：明确报不支持。

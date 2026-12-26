@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	"github.com/dougong/dougong/internal/adapter/netlisten"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	"github.com/dougong/dougong/backend/internal/adapter/netlisten"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // Service 是防火墙门面（v1.0 5 接口 + v1.1 9 接口的业务承载；handler 薄壳，

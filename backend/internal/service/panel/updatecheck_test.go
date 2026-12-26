@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/dougong/dougong/internal/store"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/store"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // GitHubReleaseSource 取最新 release 的 tag_name（D-P09 版本源接线）。

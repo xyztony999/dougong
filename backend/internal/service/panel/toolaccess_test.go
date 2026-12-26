@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // TestPanelAccessProjection 绑定域名/监听形态/入口前缀/HTTPS 投影。

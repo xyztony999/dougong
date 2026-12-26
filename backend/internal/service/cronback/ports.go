@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	"github.com/dougong/dougong/internal/service/audit"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // ports.go 定义本模块全部进程内契约（接口定义在消费方，backend-01 §1）。
@@ -18,6 +18,9 @@ import (
 type CronTabGateway interface {
 	List(ctx context.Context) (*cronx.TabProjection, error)
 	ReadRaw(ctx context.Context) (string, error)
+	// WriteRaw 写回 root crontab 原文（B.2-5：既有宝塔条目来源标注补全/撤销，
+	// 纯注释行改动，不改变 cron_source=existing 语义）。
+	WriteRaw(ctx context.Context, content string) error
 	Upsert(ctx context.Context, oldJobKey string, job cronx.JobInput) (string, error)
 	Delete(ctx context.Context, jobKey string) error
 }

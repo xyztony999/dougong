@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // cronexpr.go 是 CronExpr 领域服务（§4.1.1/D-03）：标准五段（分 时 日 月 周）

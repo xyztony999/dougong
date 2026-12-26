@@ -4,10 +4,10 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // 本文件是 env-mgmt 安装后配置就绪引导触发器（api-env-mgmt.md D-15~D-19，

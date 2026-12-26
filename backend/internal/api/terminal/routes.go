@@ -1,10 +1,10 @@
 package terminal
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	terminalsvc "github.com/dougong/dougong/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	terminalsvc "github.com/dougong/dougong/backend/internal/service/terminal"
 	"github.com/gin-gonic/gin"
 )
 

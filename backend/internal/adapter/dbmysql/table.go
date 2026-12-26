@@ -26,7 +26,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 )
 
 // ColumnDef 是建表列（SQLType 只能是适配器白名单形态）。

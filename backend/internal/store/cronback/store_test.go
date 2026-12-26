@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 // orphanMessageLiteral 与 service 层 OrphanRunMessage 同文案（store 层不依赖 service）。

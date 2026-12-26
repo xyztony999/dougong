@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/appx"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/appx"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // writeFile 测试辅助（os.WriteFile 别名，语义化命名）。

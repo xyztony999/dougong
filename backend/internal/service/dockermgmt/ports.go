@@ -11,8 +11,8 @@ package dockermgmt
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 )
 
 // DockerGateway 是 daemon SDK 通道契约（api §4.1.5/§4.2.5；接口定义在

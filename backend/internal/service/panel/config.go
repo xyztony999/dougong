@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // UpdateConfig POST /panel/config/update（admin）：部分字段集更新。

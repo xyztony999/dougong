@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )

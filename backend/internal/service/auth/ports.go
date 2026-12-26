@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Store 是仓储聚合契约：连接池视图 + 事务开启（I-05 跨仓储原子写）。

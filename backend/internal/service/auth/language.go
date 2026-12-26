@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // 请求语言解析（v0.8.0，api-account-auth.md v2.7 §3.4「错误消息语言」）：

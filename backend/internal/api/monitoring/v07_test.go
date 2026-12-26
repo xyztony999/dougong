@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
 )
 
 // fillLatestWithNICs 注入携带逐网卡速率的实时层采样（合计由明细求和——I-09

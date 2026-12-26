@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 // history.go 是监控历史落库与查询（api-monitoring.md v1.5 D-10 ~ D-13，ADR-034）：

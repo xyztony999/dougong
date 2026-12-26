@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
 )
 
 // 编译期断言：Service 实现 panel-core ConfigChangeHook 契约（D-20⑤，

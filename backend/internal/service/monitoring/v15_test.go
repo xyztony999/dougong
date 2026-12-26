@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/notifyx"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/adapter/notifyx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 // v15_test.go 覆盖 v0.8.1 B1 监控增量（api-monitoring.md v1.5）：历史落库 / 查询

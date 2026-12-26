@@ -14,7 +14,7 @@ import (
 	"syscall"
 
 	"github.com/creack/pty"
-	terminalsvc "github.com/dougong/dougong/internal/service/terminal"
+	terminalsvc "github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // Spawn 创建 PTY 并启动登录 shell（参数数组，R-08）。StartWithSize 以

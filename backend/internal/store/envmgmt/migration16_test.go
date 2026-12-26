@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 // TestMigrate16PythonCheck 迁移 016 回归（v1.4 ⚠️A18）：env_type CHECK 九值

@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 // recordingPanelSync 记录回写调用（续期/替换成功后是否带上变更前指纹）。

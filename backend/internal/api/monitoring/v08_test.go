@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
 )
 
 // recordingSignal 假进程：测试只记录调用，不向操作系统发信号。

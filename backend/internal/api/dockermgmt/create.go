@@ -3,8 +3,8 @@
 package dockermgmt
 
 import (
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/service/dockermgmt"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/service/dockermgmt"
 	"github.com/gin-gonic/gin"
 )
 

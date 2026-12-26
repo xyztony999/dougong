@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // auditEntryForTest 同事务审计测试载荷（四要素齐备）。

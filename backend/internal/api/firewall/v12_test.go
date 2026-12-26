@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/firewallx"
-	fwsvc "github.com/dougong/dougong/internal/service/firewall"
+	"github.com/dougong/dougong/backend/internal/adapter/firewallx"
+	fwsvc "github.com/dougong/dougong/backend/internal/service/firewall"
 )
 
 // v12_test.go 是防火墙 v1.2 新增 17 接口 HTTP 全栈测试（api-firewall.md v1.2）：

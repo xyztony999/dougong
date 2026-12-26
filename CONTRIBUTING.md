@@ -6,7 +6,7 @@
 
 | 依赖 | 版本 | 说明 |
 |---|---|---|
-| Go | 以 [`backend/go.mod`](backend/go.mod) 的 `go` 指令为准（当前 1.26） | CI 用同一个文件选版本，本机版本低了会自动下载对应工具链 |
+| Go | 以 [`go.mod`](go.mod) 的 `go` 指令为准（当前 1.26） | CI 用同一个文件选版本，本机版本低了会自动下载对应工具链 |
 | Node.js | 22 或更高 | 前端构建与 Playwright；pnpm 12 要求 Node ≥ 22，CI 用 22 |
 | pnpm | 12（版本由 `frontend/package.json` 的 `packageManager` 钉住） | 前端依赖与脚本、e2e 依赖 |
 | make | 可选 | 仓库根的 `Makefile` 只是常用命令的 shortcuts，没有它也可以照着里面的命令手动执行 |

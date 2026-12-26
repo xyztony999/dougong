@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 func testActor() *authsvc.Identity {

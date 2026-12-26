@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/acme"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/adapter/acme"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 type panelChallengeRecord struct {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 // v1.8 ComposeRunner 扩展方法（apiCompose 测试替身）。

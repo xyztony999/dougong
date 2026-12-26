@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	terminalsvc "github.com/dougong/dougong/internal/service/terminal"
+	terminalsvc "github.com/dougong/dougong/backend/internal/service/terminal"
 )
 
 // ListLoginShellUsers /etc/passwd 直读 + 非交互 shell 过滤（§3.4 排除集）

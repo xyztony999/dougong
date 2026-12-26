@@ -20,9 +20,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	"github.com/dougong/dougong/internal/config"
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/config"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 	"gopkg.in/yaml.v3"
 )
 

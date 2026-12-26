@@ -14,11 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // newPackageTestApp apt 通道 + npm 可用的环境管理服务（node 环境已装）。

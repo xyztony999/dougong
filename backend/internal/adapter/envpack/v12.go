@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // v1.12 包管理增强（api-env-mgmt.md v1.12 §C，D-37/D-39）：包更新检测（五通道、

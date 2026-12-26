@@ -27,9 +27,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
 )
 
 // 源/目标类型（backup_source_type / backup_target_type 枚举）。

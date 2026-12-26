@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // HasNodeProjects 是否存在 Node 项目档案（runtime=node 的应用条目数 ≥1）——

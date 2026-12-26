@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // langResolver 固定面板默认语言（测试中可切换 en-US / zh-CN）。

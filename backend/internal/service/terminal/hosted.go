@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // 本文件承载托管会话（v1.3 D-12，api-terminal.md §4.1.4）：被依赖契约

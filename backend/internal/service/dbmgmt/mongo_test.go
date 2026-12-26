@@ -10,10 +10,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	"github.com/dougong/dougong/internal/adapter/dbmongo"
-	"github.com/dougong/dougong/internal/errcode"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbmongo"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // fakeMongo 是 MongoGateway 同构替身（记忆实况+行为注入；零值=成功路径）。

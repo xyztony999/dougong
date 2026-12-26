@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // RedisInfo GET /db/redis/info：info 概览（REDIS_INFO_FIELDS 白名单 sections

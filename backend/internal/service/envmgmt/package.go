@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // v1.9 包与扩展管理（api-env-mgmt.md D-27~D-32，⚠️A23）：php_fpm（distro）/

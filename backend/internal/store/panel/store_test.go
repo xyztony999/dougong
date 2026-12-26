@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // 审计四要素字面量（category/result/source 取值域由 audit_log DDL CHECK

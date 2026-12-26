@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // Executor 是 store.Executor 的别名（*sql.DB 与 *sql.Tx 共同满足）。

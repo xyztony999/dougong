@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/i18n"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 const s3Scheme = "s3://"

@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
 )
 
 // ServiceProjector（api §4.1.1 领域服务）：清单投影组装 + 服务端状态过滤/

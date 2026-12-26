@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	dockersvc "github.com/dougong/dougong/backend/internal/service/dockermgmt"
 	"gopkg.in/yaml.v3"
 )
 

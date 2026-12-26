@@ -11,12 +11,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	dbtoolssvc "github.com/dougong/dougong/internal/service/dbtools"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	dbtoolssvc "github.com/dougong/dougong/backend/internal/service/dbtools"
 	"github.com/gin-gonic/gin"
 )
 

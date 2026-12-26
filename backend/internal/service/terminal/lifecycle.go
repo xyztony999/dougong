@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // RunLifecycle 是 TerminalLifecycleService 后台扫描（I-03/D-03/D-07/D-10）：

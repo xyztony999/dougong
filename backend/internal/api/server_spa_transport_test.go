@@ -17,8 +17,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/web"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/web"
 )
 
 // 内嵌前端页面文件的传输规则（api D-P19）。用确定性的内存文件系统替换内嵌 dist，

@@ -15,7 +15,7 @@ import (
 
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/client"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // sdkImageBuilder 用 Docker Engine API 客户端执行 build。和守护进程网关同一套客户端库，

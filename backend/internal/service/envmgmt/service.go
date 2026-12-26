@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // SysdGateway 是 systemd 通道契约（service-mgmt SysdGateway 共享适配层，D-09；
@@ -57,22 +57,28 @@ type Service struct {
 	// phpUsage PHP 版本卸载在用守卫读契约（v1.11 D-35；site-mgmt 提供，main 装配
 	// 注入；nil=未装配 → 保守按 usage_unknown 拒绝）。
 	phpUsage PhpVersionUsageGateway
+	// dataDir 面板数据目录（B.2-1 外部环境登记侧车文件 env-external-registry.json
+	// 落位；main/CLI 经 Options.DataDir 或 SetDataDir 注入，空=仅内存态不落盘）。
+	dataDir string
+	// extMu 保护外部环境登记侧车文件的读改写（进程内串行；跨进程靠原子 rename）。
+	extMu sync.Mutex
 }
 
 // Options 构造选项（taskOutput 为测试注入钩子，生产用默认内存 ring；Bootstrap
-// 为 db-mgmt OHS 消费注入，v1.2）。
+// 为 db-mgmt OHS 消费注入，v1.2；DataDir 为 B.2-1 外部环境登记侧车落位）。
 type Options struct {
 	Clock           func() time.Time
 	TaskOutput      *outputRing
 	Bootstrap       BootstrapGateway
 	ConfigFS        *ConfigFS
 	PhpVersionUsage PhpVersionUsageGateway
+	DataDir         string
 }
 
 // New 构造服务。
 func New(pack *envpack.Gateway, sysdGw SysdGateway, store *storeenv.Store, opts Options) *Service {
 	s := &Service{pack: pack, sysd: sysdGw, store: store, clock: time.Now, taskOutput: opts.TaskOutput, bootstrap: opts.Bootstrap,
-		upgCache: newUpgradeCache(), goos: runtime.GOOS, phpUsage: opts.PhpVersionUsage}
+		upgCache: newUpgradeCache(), goos: runtime.GOOS, phpUsage: opts.PhpVersionUsage, dataDir: opts.DataDir}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -266,6 +272,11 @@ func (s *Service) EnvStatus(ctx context.Context, envType string) (installed bool
 	if entry == nil {
 		return false, "", false
 	}
+	// v1.14 B.2-1：外部（宝塔装）登记环境纳入环境实况读契约（即便系统包数据库
+	// 无对应包，已接管的外部服务仍按已装呈现）。
+	if ext, ok := s.externalEnvFor(ctx, envType); ok {
+		return true, ext.Version, true
+	}
 	ch := s.pack.DetectChannel()
 	if !ch.Available {
 		return false, "", false
@@ -284,6 +295,17 @@ func (s *Service) EnvStatus(ctx context.Context, envType string) (installed bool
 // 命中即用；php-fpm apt 系版本化单元经 ListUnits 正则扫描解析；解析失败仍
 // 返回映射全名（下发供呈现，操作时 systemd 如实报 ENV_006）。
 func (s *Service) unitFor(ctx context.Context, e *CatalogEntry, family string) (unit string, detail sysd.UnitDetail, ok bool) {
+	// v1.14 B.2-1：外部环境登记携带的启停单元优先（宝塔装服务单元名与发行版
+	// 标准单元可能不同，纳入观测与服务运维须用被接管服务的真实单元）。
+	if extUnit := s.externalUnitFor(ctx, e.Type); extUnit != "" {
+		if d, err := s.sysd.GetUnit(ctx, extUnit); err == nil {
+			if d.LoadState != "not-found" && d.LoadState != "" {
+				return extUnit, d, true
+			}
+			return extUnit, d, false
+		}
+		return extUnit, sysd.UnitDetail{}, false
+	}
 	lit := e.UnitByFamily[family]
 	if alt := s.mariadbUnit(ctx, e, family); alt != "" {
 		lit = alt
@@ -386,6 +408,25 @@ func (s *Service) EnvList(ctx context.Context) (*EnvListData, error) {
 				installed := false
 				item.Installed = &installed
 			}
+		}
+		// v1.14 B.2-1：环境来源维度（external_bt / standard）与环境实况合并。
+		// 已接管的外部（宝塔装）服务即使不在系统包数据库也按已装呈现；标准版
+		// 包探测已装为 standard；未装/探测不可用保持 null。
+		if ext, hasExt := s.externalEnvFor(ctx, e.Type); hasExt {
+			src := ext.Source
+			item.Source = &src
+			installed := true
+			item.Installed = &installed
+			if strings.TrimSpace(ext.Version) != "" {
+				v := strings.TrimSpace(ext.Version)
+				item.Version = &v
+			}
+			if item.UnitName == "" && strings.TrimSpace(ext.ServiceUnit) != "" {
+				item.UnitName = strings.TrimSpace(ext.ServiceUnit)
+			}
+		} else if item.Installed != nil && *item.Installed {
+			src := ExternalEnvSourceStandard
+			item.Source = &src
 		}
 		if e.Type == storeenv.EnvPHPFPM {
 			// v1.11 D-33 ⑦：php_fpm 条目 +phpVersions / defaultPhpVersion / multiVersionSupported。

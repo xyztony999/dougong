@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/acme"
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/adapter/acme"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // Store 是仓储聚合契约：连接池视图 + 事务开启（I-P07 原子保存与 I-05

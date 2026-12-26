@@ -19,13 +19,13 @@ import (
 
 	"sync"
 
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // EnvReadySource 是 env-mgmt 运行时就绪度读契约 OHS（D-08；envsvc.Service

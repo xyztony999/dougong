@@ -3,10 +3,10 @@
 package fileman
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	filemansvc "github.com/dougong/dougong/internal/service/fileman"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	filemansvc "github.com/dougong/dougong/backend/internal/service/fileman"
 	"github.com/gin-gonic/gin"
 )
 

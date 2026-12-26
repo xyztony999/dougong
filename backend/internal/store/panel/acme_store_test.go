@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
+	"github.com/dougong/dougong/backend/internal/store"
 )
 
 // newTestDBACME 迁移后的 :memory: 库（007 增量后形态；复用 store_test 的

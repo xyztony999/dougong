@@ -59,7 +59,7 @@ FAILS=0
 RAN=0
 
 for pkg in $TEST_PKGS; do
-  rel=${pkg#github.com/dougong/dougong/}
+  rel=${pkg#github.com/dougong/dougong/backend/}
   name=${rel//\//_}
   mkdir -p "$WORK/$name"
 

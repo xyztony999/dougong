@@ -1,8 +1,8 @@
 package main
 
 import (
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // registerFileMenus 登记 file-manager 菜单项（构建期装配；抽为函数便于对真实

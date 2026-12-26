@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/errcode"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // testLandingConf 与 landingConfPath 同口径（filepath.Join——Windows 测试

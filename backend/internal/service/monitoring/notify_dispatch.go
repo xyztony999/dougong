@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/notifyx"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
+	"github.com/dougong/dougong/backend/internal/adapter/notifyx"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
 )
 
 // notify_dispatch.go 是告警通知发送编排（api-monitoring.md v1.5 §2.3 / D-16）：

@@ -17,16 +17,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	"github.com/dougong/dougong/internal/api"
-	authapi "github.com/dougong/dougong/internal/api/auth"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	cronbacksvc "github.com/dougong/dougong/internal/service/cronback"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	"github.com/dougong/dougong/backend/internal/api"
+	authapi "github.com/dougong/dougong/backend/internal/api/auth"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	cronbacksvc "github.com/dougong/dougong/backend/internal/service/cronback"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 const testCred = "dougong-test-only" // 测试口令（非真实凭据，仅 :memory: 库）
@@ -63,6 +63,12 @@ func (f *fakeTab) List(context.Context) (*cronx.TabProjection, error) {
 	}, nil
 }
 func (f *fakeTab) ReadRaw(context.Context) (string, error) { return f.content, nil }
+func (f *fakeTab) WriteRaw(_ context.Context, content string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.content = content
+	return nil
+}
 func (f *fakeTab) Upsert(_ context.Context, oldKey string, job cronx.JobInput) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

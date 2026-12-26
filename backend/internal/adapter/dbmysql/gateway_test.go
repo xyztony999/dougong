@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 )
 
 // connArgs 连接参数组装（v0.1.4 修复轮）：tcp 模式必须显式 --protocol=TCP——

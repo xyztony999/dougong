@@ -7,7 +7,7 @@ package cronback
 import (
 	"time"
 
-	"github.com/dougong/dougong/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/service/audit"
 )
 
 // ---- 审计动作码（§3.4 业务常量：10 契约动作码 + 1 启动恢复系统码 A-C13）----

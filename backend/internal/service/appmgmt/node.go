@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/pmx"
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storeapp "github.com/dougong/dougong/internal/store/appmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/pmx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storeapp "github.com/dougong/dougong/backend/internal/store/appmgmt"
 )
 
 // NodeGateway 是 Node 本机通道契约（*appx.Gateway 实现；接口化供测试注入替身）。

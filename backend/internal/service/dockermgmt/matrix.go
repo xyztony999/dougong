@@ -3,7 +3,7 @@
 // 过渡态（restarting/removing）为空数组恒拒。
 package dockermgmt
 
-import "github.com/dougong/dougong/internal/adapter/dockerx"
+import "github.com/dougong/dougong/backend/internal/adapter/dockerx"
 
 // SupportedActions 计算当前态的权威动作面（六动作子集，containerActionOrder
 // 序）：start←stopped；stop/restart←running|paused；pause←running；

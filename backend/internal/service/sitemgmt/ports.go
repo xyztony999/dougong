@@ -4,14 +4,14 @@ import (
 	"context"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/acme"
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/adapter/phpfpm"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	"github.com/dougong/dougong/internal/service/fileman"
+	"github.com/dougong/dougong/backend/internal/adapter/acme"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/adapter/phpfpm"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	"github.com/dougong/dougong/backend/internal/service/fileman"
 )
 
 // NginxGateway 是 nginx 通道与受管配置域文件系统原语的网关契约（api §4.2.5；

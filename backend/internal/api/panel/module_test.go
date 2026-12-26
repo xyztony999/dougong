@@ -13,17 +13,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/api"
-	authapi "github.com/dougong/dougong/internal/api/auth"
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/errcode"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storemon "github.com/dougong/dougong/internal/store/monitoring"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/api"
+	authapi "github.com/dougong/dougong/backend/internal/api/auth"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storemon "github.com/dougong/dougong/backend/internal/store/monitoring"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // 测试口令占位（程序内生成语义的固定串，非真实凭据；仅 :memory: 测试库）。

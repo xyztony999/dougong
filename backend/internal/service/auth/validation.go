@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // usernameRe 用户名字符集（I-10：非空、≤32、[a-zA-Z0-9_.-]）。

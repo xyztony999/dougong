@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // scheduler.go 是 BackupScheduler（§3.2 进程内契约）：进程内分钟级 tick

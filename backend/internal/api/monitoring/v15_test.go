@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/notifyx"
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
+	"github.com/dougong/dougong/backend/internal/adapter/notifyx"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
 )
 
 // fakeNotifier 测试通知适配器（只记录调用，不出网）。

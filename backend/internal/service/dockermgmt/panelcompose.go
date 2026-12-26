@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
 	"gopkg.in/yaml.v3"
 )
 

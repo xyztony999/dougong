@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // fakeWA 是 WebAuthn 端口替身（协议层真校验归浏览器虚拟认证器验收；此处测服务编排）。

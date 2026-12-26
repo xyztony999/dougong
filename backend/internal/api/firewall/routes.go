@@ -3,10 +3,10 @@
 package firewall
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	fwsvc "github.com/dougong/dougong/internal/service/firewall"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	fwsvc "github.com/dougong/dougong/backend/internal/service/firewall"
 	"github.com/gin-gonic/gin"
 )
 

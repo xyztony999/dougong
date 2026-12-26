@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storesitemgmt "github.com/dougong/dougong/internal/store/sitemgmt"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storesitemgmt "github.com/dougong/dougong/backend/internal/store/sitemgmt"
 )
 
 func TestV36HTTPEndpoints(t *testing.T) {

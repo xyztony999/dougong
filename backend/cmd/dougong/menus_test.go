@@ -3,9 +3,9 @@ package main
 import (
 	"testing"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // menus_test.go 覆盖 file-manager 菜单登记（含 v0.8.1 B3 磁盘配额入口

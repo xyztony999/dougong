@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/store"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 // ---- C5 新版本检测（upgrade-check / versions 扩展 / relation）----

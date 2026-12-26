@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // v1.9 包与扩展管理（api-env-mgmt.md §4.1.5 EnvPackGateway 扩展段，D-27~D-32）：

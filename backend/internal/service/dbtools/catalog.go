@@ -1,6 +1,6 @@
 package dbtools
 
-import storedbt "github.com/dougong/dougong/internal/store/dbtools"
+import storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 
 // CatalogEntry 工具目录条目（编译期常量 D-13/I-13；⚠️A1 两工具，扩展走
 // 面板版本迭代）。

@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/api"
-	authapi "github.com/dougong/dougong/internal/api/auth"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	k8ssvc "github.com/dougong/dougong/internal/service/k8smgmt"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/api"
+	authapi "github.com/dougong/dougong/backend/internal/api/auth"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	k8ssvc "github.com/dougong/dougong/backend/internal/service/k8smgmt"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 	"github.com/gin-gonic/gin"
 )
 

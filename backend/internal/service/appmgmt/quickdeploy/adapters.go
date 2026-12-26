@@ -6,10 +6,10 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/dougong/dougong/internal/i18n"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	dbmgmtsvc "github.com/dougong/dougong/internal/service/dbmgmt"
-	sitesvc "github.com/dougong/dougong/internal/service/sitemgmt"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	dbmgmtsvc "github.com/dougong/dougong/backend/internal/service/dbmgmt"
+	sitesvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
 )
 
 // DatabaseInstance 是已校验可用的 MySQL/MariaDB 实例（端口供容器内连接）。

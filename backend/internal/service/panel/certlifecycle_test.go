@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	storepanel "github.com/dougong/dougong/internal/store/panel"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	storepanel "github.com/dougong/dougong/backend/internal/store/panel"
 )
 
 // genSANCert 生成自签证书与私钥 PEM（SAN 注入；deploy/防重/指纹判定用——

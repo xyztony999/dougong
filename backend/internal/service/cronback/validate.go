@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // validate.go 是 SourceValidator/TargetValidator 领域服务（§4.1.1 I-09/I-10，

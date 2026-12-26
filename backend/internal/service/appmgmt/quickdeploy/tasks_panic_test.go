@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	storequick "github.com/dougong/dougong/internal/store/quickdeploy"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	storequick "github.com/dougong/dougong/backend/internal/store/quickdeploy"
 )
 
 // tasks_panic_test.go 覆盖 W-06：部署任务 worker 顶层 panic 隔离（升级/备份

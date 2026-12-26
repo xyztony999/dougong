@@ -5,10 +5,10 @@ import (
 	"errors"
 	"io"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	fwsvc "github.com/dougong/dougong/internal/service/firewall"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	fwsvc "github.com/dougong/dougong/backend/internal/service/firewall"
 	"github.com/gin-gonic/gin"
 )
 

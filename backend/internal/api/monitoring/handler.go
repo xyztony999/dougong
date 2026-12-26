@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	monsvc "github.com/dougong/dougong/internal/service/monitoring"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	monsvc "github.com/dougong/dougong/backend/internal/service/monitoring"
 	"github.com/gin-gonic/gin"
 )
 

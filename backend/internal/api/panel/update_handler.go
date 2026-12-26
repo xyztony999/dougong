@@ -5,10 +5,10 @@ import (
 	"io"
 	"strings"
 
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
 	"github.com/gin-gonic/gin"
 )
 

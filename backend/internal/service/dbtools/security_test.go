@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // installPMAForSignon 建立 phpmyadmin 档案（signon 密钥在位）。

@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	"github.com/dougong/dougong/internal/adapter/cronx"
-	"github.com/dougong/dougong/internal/errcode"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	"github.com/dougong/dougong/backend/internal/adapter/cronx"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 // ---- 测试替身 ----
@@ -40,6 +40,12 @@ func (f *fakeTab) ReadRaw(context.Context) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.content, nil
+}
+func (f *fakeTab) WriteRaw(_ context.Context, content string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.content = content
+	return nil
 }
 func (f *fakeTab) Upsert(_ context.Context, oldKey string, job cronx.JobInput) (string, error) {
 	f.mu.Lock()

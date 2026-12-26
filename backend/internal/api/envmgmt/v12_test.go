@@ -14,10 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/envpack"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	envsvc "github.com/dougong/dougong/internal/service/envmgmt"
-	storeenv "github.com/dougong/dougong/internal/store/envmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/envpack"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	envsvc "github.com/dougong/dougong/backend/internal/service/envmgmt"
+	storeenv "github.com/dougong/dougong/backend/internal/store/envmgmt"
 )
 
 func newV12TestApp(t *testing.T) *testApp {

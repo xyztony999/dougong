@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/backupx"
-	storecron "github.com/dougong/dougong/internal/store/cronback"
+	"github.com/dougong/dougong/backend/internal/adapter/backupx"
+	storecron "github.com/dougong/dougong/backend/internal/store/cronback"
 )
 
 func TestSigV4MatchesAWSExample(t *testing.T) {

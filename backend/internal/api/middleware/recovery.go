@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"runtime/debug"
 
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
 	"github.com/gin-gonic/gin"
 )
 

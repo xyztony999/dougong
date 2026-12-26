@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
 )
 
 // 哨兵错误（service 层翻译 DBM_ 错误码语义）。

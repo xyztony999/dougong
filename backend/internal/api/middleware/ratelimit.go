@@ -41,8 +41,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
-	"github.com/dougong/dougong/internal/i18n"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/i18n"
 )
 
 // AuthRateLimitPaths 认证入口集合（api-panel-core.md §3.4 常量

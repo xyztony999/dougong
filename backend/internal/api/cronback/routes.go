@@ -1,10 +1,10 @@
 package cronback
 
 import (
-	"github.com/dougong/dougong/internal/api"
-	"github.com/dougong/dougong/internal/api/middleware"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	cronbacksvc "github.com/dougong/dougong/internal/service/cronback"
+	"github.com/dougong/dougong/backend/internal/api"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	cronbacksvc "github.com/dougong/dougong/backend/internal/service/cronback"
 	"github.com/gin-gonic/gin"
 )
 

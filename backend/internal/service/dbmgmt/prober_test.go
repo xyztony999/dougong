@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/dbconn"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
-	storedb "github.com/dougong/dougong/internal/store/dbmgmt"
+	"github.com/dougong/dougong/backend/internal/adapter/dbconn"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
+	storedb "github.com/dougong/dougong/backend/internal/store/dbmgmt"
 )
 
 // reachBy 构造 reachable 注入（按 connMode+端口/路径判定）。

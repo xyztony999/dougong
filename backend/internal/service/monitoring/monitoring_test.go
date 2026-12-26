@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/errcode"
+	"github.com/dougong/dougong/backend/internal/errcode"
 )
 
 // fixedClock 返回固定时刻（缓冲锚点确定性）。

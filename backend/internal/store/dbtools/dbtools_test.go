@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 func newTestStore(t *testing.T) *Store {

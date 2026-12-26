@@ -4,8 +4,8 @@ import (
 	"sort"
 	"sync"
 
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // MenuItem 是构建期菜单登记项（D-P07：模块以 {key,title,path,icon,order,

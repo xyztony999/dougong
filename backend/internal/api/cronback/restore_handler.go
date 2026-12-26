@@ -3,9 +3,9 @@ package cronback
 import (
 	"strconv"
 
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	cronbacksvc "github.com/dougong/dougong/internal/service/cronback"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	cronbacksvc "github.com/dougong/dougong/backend/internal/service/cronback"
 	"github.com/gin-gonic/gin"
 )
 

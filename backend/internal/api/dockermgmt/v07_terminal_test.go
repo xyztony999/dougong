@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/dockerx"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
-	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
-	"github.com/dougong/dougong/internal/service/terminal"
+	"github.com/dougong/dougong/backend/internal/adapter/dockerx"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
+	dockersvc "github.com/dougong/dougong/backend/internal/service/dockermgmt"
+	"github.com/dougong/dougong/backend/internal/service/terminal"
 	"github.com/gorilla/websocket"
 )
 

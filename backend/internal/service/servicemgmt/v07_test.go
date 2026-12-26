@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dougong/dougong/internal/adapter/journalx"
-	"github.com/dougong/dougong/internal/adapter/sysd"
-	"github.com/dougong/dougong/internal/errcode"
-	appmgmt "github.com/dougong/dougong/internal/service/appmgmt"
-	authsvc "github.com/dougong/dougong/internal/service/auth"
+	"github.com/dougong/dougong/backend/internal/adapter/journalx"
+	"github.com/dougong/dougong/backend/internal/adapter/sysd"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	appmgmt "github.com/dougong/dougong/backend/internal/service/appmgmt"
+	authsvc "github.com/dougong/dougong/backend/internal/service/auth"
 )
 
 // ---- 日志网关替身 ----

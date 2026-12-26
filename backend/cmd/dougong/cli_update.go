@@ -17,12 +17,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dougong/dougong/internal/config"
-	"github.com/dougong/dougong/internal/service/audit"
-	auditsvc "github.com/dougong/dougong/internal/service/audit"
-	panelsvc "github.com/dougong/dougong/internal/service/panel"
-	"github.com/dougong/dougong/internal/store"
-	storeauth "github.com/dougong/dougong/internal/store/auth"
+	"github.com/dougong/dougong/backend/internal/config"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	auditsvc "github.com/dougong/dougong/backend/internal/service/audit"
+	panelsvc "github.com/dougong/dougong/backend/internal/service/panel"
+	"github.com/dougong/dougong/backend/internal/store"
+	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
 // cliMigrationsList `dougong migrations-list`（只读；D-P30/D-P31/D-P34）：逐行

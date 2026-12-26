@@ -5,10 +5,10 @@
 package dockermgmt
 
 import (
-	"github.com/dougong/dougong/internal/api/middleware"
-	"github.com/dougong/dougong/internal/api/response"
-	"github.com/dougong/dougong/internal/errcode"
-	dockersvc "github.com/dougong/dougong/internal/service/dockermgmt"
+	"github.com/dougong/dougong/backend/internal/api/middleware"
+	"github.com/dougong/dougong/backend/internal/api/response"
+	"github.com/dougong/dougong/backend/internal/errcode"
+	dockersvc "github.com/dougong/dougong/backend/internal/service/dockermgmt"
 	"github.com/gin-gonic/gin"
 )
 

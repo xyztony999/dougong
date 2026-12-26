@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dougong/dougong/internal/adapter/nginxx"
-	"github.com/dougong/dougong/internal/service/audit"
-	sitemgmtsvc "github.com/dougong/dougong/internal/service/sitemgmt"
-	storedbt "github.com/dougong/dougong/internal/store/dbtools"
+	"github.com/dougong/dougong/backend/internal/adapter/nginxx"
+	"github.com/dougong/dougong/backend/internal/service/audit"
+	sitemgmtsvc "github.com/dougong/dougong/backend/internal/service/sitemgmt"
+	storedbt "github.com/dougong/dougong/backend/internal/store/dbtools"
 )
 
 // TestNonSiteConfNamesContainLanding 落地块文件名在 site-mgmt 面板自有配置
