@@ -16,7 +16,7 @@
 | Redis 实例 | redis_instance | 发现并接管的 Redis 实例 | 连接方式、info 状态、慢日志、密码 |
 | 文件条目 | file_entry | 文件管理器中的文件/目录对象 | 路径、大小、权限、属主、内容（在线编辑） |
 | 回收站条目 | trash_entry | 文件删除回收站记录（澄清新增 2026-11-12，ADR-021） | 原路径、删除时间、操作者、类型（文件/目录）、大小、trash 内标识（落 SQLite） |
-| 系统用户 | system_user | 操作系统层用户（终端指定用户、文件 chown、以指定身份运行） | 名称、uid、gid、home、shell |
+| 系统用户 | system_user | 操作系统层用户（终端指定用户、文件 chown、以指定身份运行）；**2026-12-26 server-security D2 补充：本模块作为可写管理对象（投影实体，系统账号文件为事实源，零台账；写操作仅普通登录用户 UID 1000~65533，root 与系统账号受保护）** | 名称、uid、gid、home、shell、锁定/空口令派生布尔、所属组、sudo 授权来源摘要、SSH 公钥指纹摘要 |
 | systemd 服务 | systemd_service | 已装 systemd 服务（发现即接管，dbus 管理） | 名称、active 状态、sub 状态、开机自启 |
 | 容器 | container | 已有 Docker daemon 上的容器（接管而非重装） | 名称、镜像、状态、资源占用、日志、所属 Compose 项目（label） |
 | 镜像 | image | 容器镜像 | 名称、tag、大小 |
@@ -33,6 +33,25 @@
 | 监控指标 | metric | 实时 + 历史系统指标 | CPU（总/核）、内存、磁盘（容量/IO）、网络（上下行）、负载、TOP 进程、环形缓冲 |
 | 终端会话 | terminal_session | Web 终端 PTY 会话（xterm.js ↔ WebSocket ↔ PTY） | 运行用户、连接超时、并发限制（并发 5/空闲 30min/硬上限 8h，ADR-023）、鉴权来源（内存态不落库） |
 | 面板配置 | panel_config | 面板自身设置 | 监听地址/端口（默认随机高位）、安全入口路径、HTTPS、更新检查开关 |
+| 帮助文档条目 | help_doc_entry | 帮助内容单一事实源条目：`docs/help/` 的 Markdown + frontmatter（zh/en 成对同 slug）；构建期为面板内置帮助与官网文档站产出只读数据（2026-12-25 help D2 补充，无聚合根/零台账） | slug、语言、标题、摘要、分类、排序、更新日期、关联模块、关联错误码、正文 |
+| 错误码目录条目 | error_code_entry | 全量错误码参考目录条目：由 errcode 注册表 + 释义元数据 + 各 `api-*.md §3.4` 构建期生成（只读；`error-codes.json` 为入库校验产物、不入 SQLite；2026-12-25 help D2 补充） | 错误码、码族、所属模块、中英固定文案、含义、触发原因、处理建议、相关接口/模块 |
+| 错误码释义 | error_code_description | 错误码条目的人工维护释义值对象（中英双语；不含固定文案；2026-12-25 help D2 补充） | 含义、触发原因、处理建议、相关接口/命令 |
+| 版本文档条目 | release_entry | 由 `CHANGELOG.md` 正式发布小节构建期生成的版本文档条目（只读，零台账；2026-12-25 help D2 补充） | 版本号、日期、发布说明、英文摘要、Release/产物链接、最新标记 |
+| 下载与校验说明 | download_verification_guide | 由 `SECURITY.md` / `install.sh` / `README.md` 构建期整理的安装与校验签名说明值对象（只读；2026-12-25 help D2 补充） | 安装升级命令、国内镜像/指定版本、sha256 + Sigstore 校验链、cosign 自愈、`DOUGONG_SKIP_SIGSTORE=1` 说明、手工校验示例 |
+| 安全变更任务 | security_task | 异步安全变更任务台账（聚合根，落 SQLite 表 security_task，迁移 050）：`fail2ban_install`（fail2ban 安装）/ `security_update_install`（系统安全更新安装）；全机同一时刻至多一个在途任务；面板重启在途任务置 failed 标注中断；2026-12-26 server-security D2 补充 | 任务动作、状态、包清单、输出尾部、失败原因、结果摘要（逐包结果、重启需求提示）、发起者、时间 |
+| 安全任务包结果 | security_task_package_result | 隶属 security_task 聚合的域内对象-实体（内嵌 result JSON；按任务 + 包名域内寻址，随执行更新、终态定格；2026-12-26 server-security D2 补充） | 包名、当前版本、目标版本、逐包结果（succeeded/failed/skipped）、失败原因 |
+| SSH 安全项 | ssh_security_item | sshd 受管 12 个安全项的实时投影实体（`sshd -T` 与 sshd 配置为事实源，零台账；2026-12-26 server-security D2 补充） | 受管键名、当前生效值、来源（file/default）、是否受管；Include 探测与 drop-in 可写性 |
+| SSH 公钥条目 | ssh_authorized_key | root 与普通登录用户 `~/.ssh/authorized_keys` 文件行投影实体（零台账；永不返回公钥原文、永不接触私钥；2026-12-26 server-security D2 补充） | 用户、密钥类型、SHA256 指纹、注释、行号、权限状态（`.ssh` 700 / `authorized_keys` 600 / 属主） |
+| fail2ban jail | fail2ban_jail | fail2ban jail 配置 + `fail2ban-client` 实况投影实体（零台账；仅 sshd jail 5 参数受管可写，其他 jail 只读；2026-12-26 server-security D2 补充） | jail 名、启用状态、封禁计数；sshd jail 参数 enabled/maxretry/findtime/bantime/ignoreip |
+| fail2ban 封禁条目 | fail2ban_ban | fail2ban 封禁实况投影实体（`fail2ban-client status sshd` 实况，零台账；仅 sshd jail 可解封、不提供手动加封；2026-12-26 server-security D2 补充） | 所属 jail、封禁 IP、计数 |
+| 系统用户组 | system_group | Linux 系统用户组的实况投影实体（`/etc/group` + `/etc/passwd` 主组映射，零台账；写操作仅非系统组 GID ≥ 1000；2026-12-26 server-security D2 补充） | 组名、gid、成员列表、是否系统组、主组归属用户 |
+| sudo 授权项 | sudoers_grant | `/etc/sudoers.d/*` 文件投影实体（零台账；写操作仅面板管理文件 `dougong-{user,group}-<name>`，`visudo -cf` + `visudo -c` 校验失败回滚；外部文件只读；2026-12-26 server-security D2 补充） | 文件名、是否面板管理、权限/属主、授权摘要（主体用户/组、命令范围 ALL 或绝对路径命令 ≤16 条、NOPASSWD） |
+| 安全基线巡检项 | security_check_item | 12 项安全基线实时只读扫描投影实体（不落库、不缓存、不定时、无历史；2026-12-26 server-security D2 补充） | 项标识、名称、状态（pass/info/risk/unknown）、证据、建议、是否可修复、修复动作标识 |
+| 安全更新包条目 | security_update_item | 系统包管理器索引/通道查询的安全更新包投影实体（零台账、不缓存；2026-12-26 server-security D2 补充） | 包名、当前版本、候选版本、来源、摘要、是否安全更新 |
+
+> 帮助与文档（help，2026-12-25 D2 补充）：无聚合根、无状态机、零持久化；帮助内容单一事实源（`docs/help/` 成对双语）→ 构建期产出面板内置帮助（`/help`，登录会话即可、无 Permission、纯前端内嵌）与官网静态站（`site/`，Material 3 浅/深色、真实斗拱 logo、中英双语、公开只读）；错误码目录全量收录并完整性校验（注册表 + 各 `api-*.md §3.4`，固定文案取自注册表）；`help_doc_category` / `help_doc_lang` / `help_site_theme` 已入枚举池。**状态机：无**（主题三态为本机偏好，非状态机）。
+
+> 服务器安全（server-security，2026-12-26 D2 补充）：**1 聚合根** `security_task`（迁移 050 纯建表，四态状态机 `security_task_status`）+ 1 域内对象-实体 安全任务包结果（内嵌 result JSON）+ 9 投影实体（SSH 安全项 / SSH 公钥条目 / fail2ban jail / fail2ban 封禁条目 / 系统用户 / 系统用户组 / sudo 授权项 / 安全基线巡检项 / 安全更新包条目）；无子流程、无关联领域对象、除 `security_task` 外零持久化（系统账号/配置文件/包管理器实况为事实源；备份落 `{面板数据目录}/security-backup/` 文件事实源；巡检不落库、不定时、无历史）；权限键 `security.view` / `security.manage`（权限目录 40→42、readonly 16→17）与菜单 `/security` 为待同步项；枚举 `ssh_permit_root_login` / `ssh_key_type` / `security_check_status` / `security_task_action` / `security_task_status` 已入池定稿；敏感数据零回显（口令哈希/私钥/公钥原文/密码）；错误码族 `SEC_` 预留（D3 定编号）。
 
 ## 状态机表
 
@@ -51,6 +70,8 @@
 | 面板用户 | 锁定 | → 正常 | 锁定期满自动解除 |
 | 会话 | 有效 | → 过期 / → 强制下线 | 过期时间到 / 管理员操作（R-02） |
 | 备份执行记录 | running | → success / → failure；记录按保留份数轮转清理（R-11） | cron 定时触发或手动触发 |
+| 安全变更任务 | pending | → running | 任务受理后后台 worker 开始执行（fail2ban 安装 / 系统安全更新安装，经 env-mgmt 系统包通道；全机单在途互斥） |
+| 安全变更任务 | running | → succeeded / → failed（终态不可逆，重新发起=新任务） | 系统包通道执行结果回写（逐包结果、输出尾部、失败原因、重启需求提示定格）；面板重启在途任务置 failed 并标注中断（server-security D2，security_task_status） |
 
 ## 角色表
 

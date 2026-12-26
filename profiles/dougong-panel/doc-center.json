@@ -2,7 +2,7 @@
   "_generated": {
     "version": 3,
     "note": "本文件由 engine-gui 文档中心根据项目架构自动生成，可手工编辑（编辑后原样生效）；删除本文件后下次访问将按最新架构重新生成。",
-    "generatedAt": "2026-12-21T09:13:21.998Z",
+    "generatedAt": "2026-12-25T20:21:25.785Z",
     "generator": "engine-gui doc-center 生成器（/dc/api/domains · /api/projects/:id/funcview）"
   },
   "names-map": {},
@@ -22,7 +22,7 @@
             {
               "code": "AGG-2",
               "name": "firewall_masquerade_state（地址伪装状态，v1.36 追加）",
-              "desc": "角色名称（唯一，大小写不敏感，2~32 字）、说明（≤128）、权限集合（JSON 数组，37 键权限目录的子集，保存时…"
+              "desc": "角色名称（唯一，大小写不敏感，2~32 字）、说明（≤128）、权限集合（JSON 数组，38 键权限目录的子集，保存时…"
             },
             {
               "code": "panel_session",
@@ -264,8 +264,8 @@
           "lowerRibs": []
         }
       },
-      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看）": {
-        "name": "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看）",
+      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看；v1.37 +PostgreSQL（v0.8.0 已发布补登））": {
+        "name": "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看；v1.37 +PostgreSQL（v0.8.0 已发布补登））",
         "layer": "支撑域",
         "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；service-mgmt（共享 SysdGateway systemd 适配层资产，进程内共享非模块调用）；**database-mgmt（v1.22 消费其 BootstrapAfterInstall 进程内 OHS——安装后配置就绪建账户/注册实例凭据，单向硬依赖）**；docker-mgmt/database-mgmt/site-mgmt/db-tools（被消费：环境未装实况软引导；**db-tools v1.24 消费环境实况读契约〔PHP-FPM/Node/nginx 依赖就绪度〕与 Node 供给**）；**app-mgmt（v1.27 被消费：环境实况读契约〔Python 就绪度 python3/venv/pip 能力位〕与 Python 供给 FR-09〔发行版仓库包 ⚠️A18〕）**；cron-backup（v1.30 软依赖说明：MongoDB 备份依赖 mongodb-database-tools，其安装与版本管理不在本域——缺失时备份如实失败并提示）；**app-mgmt / db-tools（v1.32：卸载面板依赖包时经进程内读契约 PanelUsageGateway 读取其档案判断面板是否在用——命中编译期清单且在用才加重警示；用户裁决 2026-12-09；只读存在性判断、不持对方聚合根 ID、Go 包依赖方向不变——卸载后由其既有就绪度探测如实呈现缺位并引导补装）**；**pip/npm registry（v1.32 R-09 用户主动例外：包安装/升级与可用版本查询联网拉取，与 app-mgmt pip 先例同判，面板零遥测不变）**；**site-mgmt（v1.34：被消费——提供「PHP 版本是否在用」读契约 PhpVersionUsage 供本域卸载守卫，只读存在性判断、不持对方聚合根 ID；本域环境实况读契约向其提供已装 PHP 版本清单；Go 包依赖方向为单向 site-mgmt → env-mgmt〔本轮新增的包依赖〕）**；**Ondřej Surý 第三方软件源（v1.34：Debian/Ubuntu coinstallable PHP 的 apt 源——面板仅代配源文件与签名密钥，包索引刷新与安装仍经 apt 本地通道；联网拉取为 R-09 用户主动例外语义，与 NodeSource 代配 ⚠️A16 同判；RHEL 系 remi / SCL 二期）**；apt/dnf·yum/systemd、python3 -m pip、npm/bun/pnpm（本机系统组件与命令，envpack 适配器扩展承载，非业务域）",
         "fishbone": {
@@ -306,10 +306,26 @@
           "lowerRibs": []
         }
       },
-      "未归组聚合": {
-        "name": "未归组聚合",
-        "layer": "",
-        "related": "",
+      "Kubernetes 管理（k8s-mgmt）（v1.37 补登；v0.8.0 已发布）": {
+        "name": "Kubernetes 管理（k8s-mgmt）（v1.37 补登；v0.8.0 已发布）",
+        "layer": "支撑域",
+        "related": "account-auth（遵奉会话鉴权与权限键 k8s.view / k8s.manage；消费审计写入 OHS R-03）；Kubernetes API（外部集群，经 kubeconfig 指定 server，用户主动接管 R-09 例外，ACL）；本机文件系统（只读默认 kubeconfig：`$HOME/.kube/config`、`/root/.kube/config`）；本机系统组件无其他业务域依赖",
+        "fishbone": {
+          "spine": [
+            {
+              "code": "D14",
+              "name": "Kubernetes 管理（k8s-mgmt）（v1.37 补登；v0.8.0 已发布）",
+              "desc": "接管本机已有 Kubernetes 集群的只读观测（命名空间 / Deployment / Pod / Pod 日志，两角色同等，ADR-018）与三项管理员预置变更（扩副本 / 滚动重启 / 删除 Pod，admin 专属；不安装集群、不下发任意 YAML、不做多集群）；kubeconfig 凭据管理（管理员粘贴保存/清除，AES-256-GCM 加密落库、接口永不回显，仅接受 token 或内联客户端证书，拒绝 exec/auth-provider 与本地证书文件路径）；集群请求安全约束（TLS≥1.2、20s 超时、不跟随重定向、响应上限 1 MiB）；变更操作审计（执行阶段失败记 failure+error，参数/解析校验拒绝与 save/clear 失败不记，查看类不记）"
+            }
+          ],
+          "upperRibs": [],
+          "lowerRibs": []
+        }
+      },
+      "应用管理（app-mgmt）（v1.27 追加；v1.34 +一键部署增强线）": {
+        "name": "应用管理（app-mgmt）（v1.27 追加；v1.34 +一键部署增强线）",
+        "layer": "支撑域",
+        "related": "account-auth（遵奉会话鉴权与只读边界 R-02/ADR-018；消费审计写入 OHS R-03）；**env-mgmt（消费环境实况读契约：Python 就绪度 python3/venv/pip 能力位——env-mgmt v1.4 FR-09 供给；缺失软引导回其安装页）**；**site-mgmt（消费建站能力：reverse_proxy 站点反代，进程内单向 OHS sitesvc.CreateSite；v1.30：建站联动产物为「面板创建」站点、可在网站管理页删除，删除后「已建站」随站点实况变为未建站）**；service-mgmt（共享 SysdGateway 适配层资产：应用单元启停/自启/查询；应用单元在其清单如实可见——通用单元层双入口并存 ⚠️A12；v1.30：应用单元日志经其服务日志接口同样仅管理员可读〔约定同步〕）；file-manager（软引导：代码放置指引，无跨模块硬调用）；pip 索引（第三方依赖源，用户主动 R-09 例外语义与 ACME 同判）；**docker-mgmt（v1.34 消费：ComposeRunner 共享适配层资产扩展 Pull〔`docker compose pull`〕与 ConfigCheck〔`docker compose -f - config -q`，标准输入零落盘〕——进程内适配器共享，与 SysdGateway 同性质；compose 动词 pull 不入 compose_action 枚举池，沿 v1.7 stop 先例）**；**database-mgmt（v1.34：建库建用户服务方法〔v0.8.0 落码〕+ DumpStream 转储读契约〔应用备份取数据库转储流〕；db_instance 为关联领域对象〔第五部分表行，v1.34 补登〕）**；Docker 镜像仓库（v1.34：镜像拉取为 daemon 侧外呼、用户主动 R-09 例外，与 docker-mgmt 镜像拉取同判）；systemd/python3/pip（本机系统组件，非业务域）",
         "fishbone": {
           "spine": [
             {
@@ -346,11 +362,59 @@
           "upperRibs": [],
           "lowerRibs": []
         }
+      },
+      "迁移（migration）（v1.38 追加）": {
+        "name": "迁移（migration）（v1.38 追加）",
+        "layer": "支撑域",
+        "related": "account-auth（遵奉会话鉴权/只读边界/细粒度权限；消费审计写入 OHS；+迁移权限键待同步 B.2-8）；env-mgmt（消费：外部环境登记 OHS + 包管理器通道复用/标准版切换不触发引导 + 环境实况读契约；B.2-1/B.2-2）；site-mgmt（消费：nginx 纳管来源登记 OHS + 存量导入/加载识别/证书识别复用；B.2-3）；database-mgmt（消费：外部实例登记与凭据接管 OHS；B.2-4）；cron-backup（消费：计划任务接管登记/导入 OHS；B.2-5）；firewall（消费：规则导入 OHS；B.2-6）；app-mgmt（消费：Node 项目接管登记 OHS；B.2-7）；docker-mgmt（复用容器/Compose 既有识别，无新增契约）；service-mgmt（共享 SysdGateway 适配层资产）；panel-core（菜单/路由挂载与 CLI 入口承载；B.2-9）；本机文件系统/apt·dnf/systemd/crontab/ufw·firewalld（本机系统组件，非业务域）",
+        "fishbone": {
+          "spine": [
+            {
+              "code": "AGG-1",
+              "name": "migration_task（迁移任务）",
+              "desc": "任务动作（apply / rollback / switch_standard / switch_standard_ro…"
+            }
+          ],
+          "upperRibs": [],
+          "lowerRibs": []
+        }
+      },
+      "帮助与文档（help）（v1.39 追加）": {
+        "name": "帮助与文档（help）（v1.39 追加）",
+        "layer": "支撑域",
+        "related": "account-auth（遵奉会话鉴权/前端路由守卫；不新增权限键与审计码）；panel-core（菜单/路由挂载：新增菜单项 help，无 Permission、Visibility [admin, readonly]、Order 920、Icon help；跨模块待同步项 XM-1）；各业务模块文档与仓库文档（只读消费 BA/FL/PRD/PageSpec、README/CHANGELOG/SECURITY/CONTRIBUTING/docs/RELEASING 与 CLI 契约）；errcode 注册表（含包外 K8S_ 等定义）与各 api-*.md §3.4（构建/测试期只读）；migration（迁移指南与 MIG_001~026 内容源）；发布流程（release.yml/install.sh/SECURITY.md 只读）与真实斗拱 logo/字体资产（同源复用）；根 Makefile/CI（新增目标，设计默认）",
+        "fishbone": {
+          "spine": [
+            {
+              "code": "D17",
+              "name": "帮助与文档（help）（v1.39 追加）",
+              "desc": "帮助文档体系与官网静态站：帮助内容组织（四类内容、9 个分类、frontmatter 与双语成对规范、功能手册模块×页面覆盖、迁移指南）→ 构建期生成/校验（面板内置帮助数据 + 官网静态数据 + 搜索索引 + 错误码目录 + 版本与下载清单；内容覆盖/双语/合规/错误码完整性校验失败即阻断，零外呼、无第三方文档平台运行时）→ 两处交付：面板内置帮助 `/help`（登录会话即可、无 Permission 菜单项、纯前端内嵌路由懒加载、不新增权限键/审计码/后端接口，离线可用）与官网静态站 `site/`（Vue3 + Vite、Material 3 浅/深主题、真实斗拱 logo、响应式 860/520、中英双语、首页 + 文档站 + 下载/版本页、首页不展示错误码列表、公开只读）"
+            }
+          ],
+          "upperRibs": [],
+          "lowerRibs": []
+        }
+      },
+      "服务器安全（server-security）（v1.40 追加）": {
+        "name": "服务器安全（server-security）（v1.40 追加）",
+        "layer": "支撑域",
+        "related": "account-auth（遵奉会话鉴权 / 只读边界 / 细粒度权限 `security.view` / `security.manage`；消费审计写入 OHS；权限键 40→42 与审计字典待同步 B.1）；panel-core（菜单 `/security` 与路由挂载待同步 B.2；面板监听端口只读）；firewall（消费：只读端口放行查询 OHS 待同步 B.3）；service-mgmt（共享适配层 SysdGateway 复用 + `ReloadUnit` 扩展 B.4 已同步 + JournalGateway）；env-mgmt（消费：系统包通道 OHS B.5 已同步）；terminal / file-manager（系统用户实况只读口径同源 `internal/adapter/sysuser`，非契约）；help（后续帮助文档增补，备注项）；本机系统组件（sshd / fail2ban / 账号文件 / sudoers / apt·dnf / SELinux·AppArmor，非业务域）",
+        "fishbone": {
+          "spine": [
+            {
+              "code": "AGG-1",
+              "name": "security_task（安全变更任务）",
+              "desc": "任务动作（`fail2ban_install` / `security_update_install`）、状态、包清单（…"
+            }
+          ],
+          "upperRibs": [],
+          "lowerRibs": []
+        }
       }
     },
     "domainDetails": {
       "账户与安全基座（account-auth）": {
-        "description": "初始化双入口仲裁、登录认证与锁定、会话全生命周期治理、RBAC 边界（v1.36 扩展为细粒度权限判定：37 键权限目录、接口按权限键守卫、菜单按查看权限过滤）、审计记录与治理、**角色与权限管理（v1.36：自定义角色 CRUD、内置 admin/readonly 不可改删、保留权限仅 admin、权限变更即时生效并写审计）**",
+        "description": "初始化双入口仲裁、登录认证与锁定、会话全生命周期治理、RBAC 边界（v1.36 扩展为细粒度权限判定：38 键权限目录、接口按权限键守卫、菜单按查看权限过滤）、审计记录与治理、**角色与权限管理（v1.36：自定义角色 CRUD、内置 admin/readonly 不可改删、保留权限仅 admin、权限变更即时生效并写审计）**",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "panel_user",
@@ -367,7 +431,7 @@
             "name": "firewall_masquerade_state（地址伪装状态，v1.36 追加）",
             "table": "",
             "type": "aggregate",
-            "relation": "投影集合条目（ruleKey=geo:<cc>；由默认区域引用 dougong-geo- 前缀 ipset 的丢弃富规则与 ipset 清单合并投影，无聚合根守门）",
+            "relation": "内嵌于 migration_task（cleanup_manifest JSON 列；cleanup 类任务 1:1），并与隔离目录内 manifest 文件同内容（文件系统事实为准、读时校验）",
             "parent": null,
             "condition": ""
           },
@@ -957,8 +1021,8 @@
           }
         ]
       },
-      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看）": {
-        "description": "运行环境本体供给（软件包层，v0.1.2 反馈第 4 项补位）：内置九环境目录+实况实时探测合并呈现（nginx/Apache/Docker/MySQL/Redis/PHP-FPM/MongoDB/Node.js/Python，⚠️A1/A7/A9，零环境台账投影——包管理器/systemd 为事实源；**v1.24 +Node.js：NodeSource 三系代配+LTS 轨道钉死+npm 随包 ⚠️A16，运行时型无服务单元——服务态 null/启停入口禁用/装完即用无引导 ⚠️A17；v1.27 +Python：发行版仓库包无第三方源代配 ⚠️A18，运行时型 ⚠️A17 同构，venv/pip 能力位入就绪度**）、apt/dnf·yum 双系通道探测择一与官方仓库源代配（⚠️A2/A10，写入审计）、异步变更任务四态机 pending→running→succeeded/failed（⚠️A3，同环境互斥、任务台账落 SQLite、重启恢复 running→failed）、安装与升级同通道幂等（⚠️A4，先刷新索引）、卸载保守语义（⚠️A6 remove 保留配置数据+强确认风险提示）、**安装后配置就绪（v1.22，⚠️A11~A15：数据库类安装成功后 worker 经 db-mgmt OHS 建管理账户/设随机强密码+注册实例凭据，装完即可管；引导结果独立维度 bootstrap_status/note 入任务台账，幂等保守不覆盖）**、已装环境服务启停自启（复用 service-mgmt SysdGateway 共享适配层，操作限定目录环境单元，Node/Python 无单元不适用）、变更与任务终态审计留痕（R-03）、包操作参数数组纪律（R-08）、环境新版本检测与仓库版本切换、环境配置文件编辑与常用设置（v1.30 补登，环境设置页）、**包与扩展管理（v1.32，⚠️A23：php_fpm/python/node 三类已装环境的 PHP 扩展包 / 系统 pip 包 / npm·bun·pnpm 全局包之清单〔两角色〕与安装/升级/卸载，异步任务落独立包任务台账 env_package_task，双层互斥，面板依赖包卸载加重警示不硬阻断，php-fpm 不自动重启）**、**PHP 多版本并存供给（v1.34，⚠️A24：首批 Debian/Ubuntu coinstallable PHP-FPM——多版本安装 / 卸载仍以 env_install_task 为载体〔+target_version 列，迁移 040〕，sury 源代配为安装前置步骤，版本轨道清单为编译期常量，已装版本清单零台账实况投影；服务操作与包管理按版本寻址；卸载守卫硬阻断〔被站点在用 / 最后一个已装版本 / 读取失败〕；RHEL 系二期评估〔OUT-24〕，EOL 版本不提供〔OUT-25〕）**",
+      "环境管理（env-mgmt）（v1.19 追加；v1.22 安装后配置就绪；v1.24 +Node；v1.27 +Python；v1.32 +包与扩展管理；v1.34 +PHP 多版本并存；v1.36 +包管理增强与配置历史回看；v1.37 +PostgreSQL（v0.8.0 已发布补登））": {
+        "description": "运行环境本体供给（软件包层，v0.1.2 反馈第 4 项补位）：内置十环境目录+实况实时探测合并呈现（nginx/Apache/Docker/MySQL/MongoDB/Redis/PHP-FPM/Node.js/Python/PostgreSQL，⚠️A1/A7/A9，零环境台账投影——包管理器/systemd 为事实源；**v1.37：+PostgreSQL（env_type=postgresql，发行版仓库包、systemd 单元 postgresql.service、rpm 系安装后 postgresql-setup --initdb、不做安装后配置就绪引导，迁移 034 扩 env_install_task CHECK 十值、迁移 047 env_config_history CHECK 十值）；MySQL/MariaDB 跨大版本升级与卸载并删除数据（v0.8.0 已发布，审计 env_major_upgrade_started / env_purge_uninstall_started）**；**v1.24 +Node.js：NodeSource 三系代配+LTS 轨道钉死+npm 随包 ⚠️A16，运行时型无服务单元——服务态 null/启停入口禁用/装完即用无引导 ⚠️A17；v1.27 +Python：发行版仓库包无第三方源代配 ⚠️A18，运行时型 ⚠️A17 同构，venv/pip 能力位入就绪度**）、apt/dnf·yum 双系通道探测择一与官方仓库源代配（⚠️A2/A10，写入审计）、异步变更任务四态机 pending→running→succeeded/failed（⚠️A3，同环境互斥、任务台账落 SQLite、重启恢复 running→failed）、安装与升级同通道幂等（⚠️A4，先刷新索引）、卸载保守语义（⚠️A6 remove 保留配置数据+强确认风险提示）、**安装后配置就绪（v1.22，⚠️A11~A15：数据库类安装成功后 worker 经 db-mgmt OHS 建管理账户/设随机强密码+注册实例凭据，装完即可管；引导结果独立维度 bootstrap_status/note 入任务台账，幂等保守不覆盖）**、已装环境服务启停自启（复用 service-mgmt SysdGateway 共享适配层，操作限定目录环境单元，Node/Python 无单元不适用）、变更与任务终态审计留痕（R-03）、包操作参数数组纪律（R-08）、环境新版本检测与仓库版本切换、环境配置文件编辑与常用设置（v1.30 补登，环境设置页）、**包与扩展管理（v1.32，⚠️A23：php_fpm/python/node 三类已装环境的 PHP 扩展包 / 系统 pip 包 / npm·bun·pnpm 全局包之清单〔两角色〕与安装/升级/卸载，异步任务落独立包任务台账 env_package_task，双层互斥，面板依赖包卸载加重警示不硬阻断，php-fpm 不自动重启）**、**PHP 多版本并存供给（v1.34，⚠️A24：首批 Debian/Ubuntu coinstallable PHP-FPM——多版本安装 / 卸载仍以 env_install_task 为载体〔+target_version 列，迁移 040〕，sury 源代配为安装前置步骤，版本轨道清单为编译期常量，已装版本清单零台账实况投影；服务操作与包管理按版本寻址；卸载守卫硬阻断〔被站点在用 / 最后一个已装版本 / 读取失败〕；RHEL 系二期评估〔OUT-24〕，EOL 版本不提供〔OUT-25〕）**",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "env_install_task",
@@ -1037,8 +1101,24 @@
           }
         ]
       },
-      "未归组聚合": {
-        "description": "对象清单中归属域不在业务域清单的聚合根（自动归集）",
+      "Kubernetes 管理（k8s-mgmt）（v1.37 补登；v0.8.0 已发布）": {
+        "description": "接管本机已有 Kubernetes 集群的只读观测（命名空间 / Deployment / Pod / Pod 日志，两角色同等，ADR-018）与三项管理员预置变更（扩副本 / 滚动重启 / 删除 Pod，admin 专属；不安装集群、不下发任意 YAML、不做多集群）；kubeconfig 凭据管理（管理员粘贴保存/清除，AES-256-GCM 加密落库、接口永不回显，仅接受 token 或内联客户端证书，拒绝 exec/auth-provider 与本地证书文件路径）；集群请求安全约束（TLS≥1.2、20s 超时、不跟随重定向、响应上限 1 MiB）；变更操作审计（执行阶段失败记 failure+error，参数/解析校验拒绝与 save/clear 失败不记，查看类不记）",
+        "tablePrefix": "",
+        "tableCount": 6,
+        "aggregateRoot": "",
+        "objects": [
+          {
+            "name": "k8s_kubeconfig（Kubernetes 接管配置，v1.37 补登）",
+            "table": "",
+            "type": "entity",
+            "relation": "域级单例（单行配置，不经聚合根）",
+            "parent": null,
+            "condition": ""
+          }
+        ]
+      },
+      "应用管理（app-mgmt）（v1.27 追加；v1.34 +一键部署增强线）": {
+        "description": "Python 应用托管（应用生命周期管理，D0 用户拍板 2026-11-20）：应用档案台账（名称/目录/入口/启动方式/端口，落 SQLite）+实况实时探测合并呈现（服务运行态/自启态/依赖就绪度〔Python 环境/venv/依赖三层〕/端口监听，零实况台账投影——systemd/env-mgmt 实况/本机监听为事实源）、应用变更（创建〔前置校验→venv→依赖安装→服务单元生成：FastAPI 预设/自定义命令白名单、默认绑 127.0.0.1、Restart=on-failure、unit 安全写入 ⚠️A6〕/依赖安装〔requirements.txt，失败可重试〕/删除〔停服务撤单元撤档案，**代码目录默认保留绝不静默删代码** ⚠️A5、关联站点不自动删〕，异步任务四态机同应用互斥台账落 SQLite ⚠️A3、失败原因含 data.reason）、进程托管与自启（service-mgmt 双入口并存同结果 ⚠️A12）、参数编辑（.env 与启动参数安全写回、重启生效提示 ⚠️A10）、应用日志（admin 专属 ⚠️A8）、建站联动（消费 site-mgmt 建 reverse_proxy 站点反代 127.0.0.1:端口 ⚠️A7）、应用健康检查（v1.30：按间隔探测本机健康地址，结论健康 / 异常 / 未知，只呈现不处置）、变更/服务操作/参数编辑审计同事务脱敏（R-03，detail 不含参数值）、外部命令参数数组+白名单（R-08）、零遥测 pip 用户主动例外（R-09）、应用健康检查（v1.30：后台探测循环只探本机环回地址，不跟随重定向、不携带面板登录态；结论不驱动自动动作）、**一键部署增强线（v1.34，⚠️A15）：应用模板目录（16 个内置模板 + 自定义模板并列呈现，不做远端商店）、自定义模板管理（保存校验链：compose 语法 → 占位符白名单 → 安全守卫硬阻断；被引用不可删）、已部署应用配置修改（同步重建 + 域名变化同步站点）/ 升级（异步任务：拉取镜像 → 重生成编排 → 重建 → 回写部署镜像；离线「有新版本」比对；升级前不自动备份、升级后不回滚）/ 备份（异步任务：manifest + 编排 + 可选数据目录 + 可选数据库转储，每应用保留 5 份，下载 / 删除仅管理员，无面板内还原）/ 操作任务跟踪（最近 100 条、同应用在途互斥）**",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "app（应用档案）",
@@ -1055,7 +1135,7 @@
             "name": "app_task（应用变更任务）",
             "table": "",
             "type": "aggregate",
-            "relation": "",
+            "relation": "—（与 app 为同域两个独立聚合：执行事实与档案各自一致性边界，终态驱动档案登记/更新同事务协作——backup_job/backup_run、db_tool/tool_deploy_task 同构）",
             "parent": null,
             "condition": ""
           },
@@ -1063,7 +1143,7 @@
             "name": "quick_deploy_app（已部署应用登记，一键部署线）",
             "table": "",
             "type": "aggregate",
-            "relation": "",
+            "relation": "—（deploy_app_task / deploy_app_backup 按项目名归组，为同域聚合弱引用非父子隶属）",
             "parent": null,
             "condition": ""
           },
@@ -1071,7 +1151,7 @@
             "name": "deploy_template（自定义部署模板）",
             "table": "",
             "type": "aggregate",
-            "relation": "",
+            "relation": "—（被 quick_deploy_app.template_id 弱引用；与内置模板并列呈现，内置模板为编译期常量不入库）",
             "parent": null,
             "condition": ""
           },
@@ -1079,7 +1159,7 @@
             "name": "deploy_app_task（已部署应用变更任务）",
             "table": "",
             "type": "aggregate",
-            "relation": "",
+            "relation": "—（与 quick_deploy_app 为同域两个独立聚合：执行事实与登记各自一致性边界，终态驱动登记回写同事务协作——app / app_task 同构；清单仅保留最近 100 条）",
             "parent": null,
             "condition": ""
           },
@@ -1087,7 +1167,175 @@
             "name": "deploy_app_backup（应用备份记录）",
             "table": "",
             "type": "aggregate",
+            "relation": "—（按 project 归组；来源任务 task_id 弱引用无 FK，同域聚合引用，备份任务 1:1）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "启动方式（start spec）",
+            "table": "",
+            "type": "entity",
+            "relation": "内嵌于 app",
+            "parent": null,
+            "condition": ""
+          }
+        ]
+      },
+      "迁移（migration）（v1.38 追加）": {
+        "description": "同机「宝塔面板 → 斗拱面板」迁移（D0 澄清 2026-12-25 Q1~Q6）：宝塔识别与四类对象只读扫描（网站与证书 / 数据库 / 计划任务与防火墙 / 环境与容器，⚠️A1~A2、⚠️A17；不依赖宝塔进程存活、面板在场只读补元数据）、三分类可行性判定与 dry-run 迁移预览清单（可迁/需人工/不可迁 + 风险 + 已处理推导，实时投影不落库零清单台账，⚠️A3~A4）、勾选 + 强确认 + 迁移前快照（失败阻断、保留最近 3 批次不自动删，⚠️A5~A6）、按依赖顺序经提供方 OHS 执行接管登记/导入（env-mgmt 外部环境登记 + Node 项目登记 app-mgmt + docker-mgmt 既有识别；site-mgmt nginx 配置根登记 + 存量站点/证书识别；database-mgmt 外部实例与凭据登记；cron-backup 计划任务接管/导入；firewall 规则导入，⚠️A8~A11、⚠️A16）、迁移任务五态状态机 + 全机互斥 + 重启恢复 + 整批回滚（逆序撤销 + 还原备份，不删宝塔数据，⚠️A7）、`dougong migrate-bt` CLI 本地通道（8 动作、写命令显式确认、审计 source=cli，⚠️A14）、可选标准版切换（预检计划 → 强确认 → 分步执行 → 校验 → 失败自动回滚，首批 Debian/Ubuntu apt 六类服务，不触发安装后配置就绪引导，⚠️A12）、可选宝塔残留清理（默认保留、强确认、只移动面板自身残留到隔离目录不删除、可恢复、依赖阻断，⚠️A13）、凭据/私钥零回显与零外呼（I-02 / R-09 / ⚠️A15）",
+        "tablePrefix": "",
+        "tableCount": 6,
+        "aggregateRoot": "migration_task（迁移任务）",
+        "objects": [
+          {
+            "name": "migration_task（迁移任务）",
+            "table": "",
+            "type": "aggregate",
             "relation": "",
+            "parent": null,
+            "condition": ""
+          }
+        ]
+      },
+      "帮助与文档（help）（v1.39 追加）": {
+        "description": "帮助文档体系与官网静态站：帮助内容组织（四类内容、9 个分类、frontmatter 与双语成对规范、功能手册模块×页面覆盖、迁移指南）→ 构建期生成/校验（面板内置帮助数据 + 官网静态数据 + 搜索索引 + 错误码目录 + 版本与下载清单；内容覆盖/双语/合规/错误码完整性校验失败即阻断，零外呼、无第三方文档平台运行时）→ 两处交付：面板内置帮助 `/help`（登录会话即可、无 Permission 菜单项、纯前端内嵌路由懒加载、不新增权限键/审计码/后端接口，离线可用）与官网静态站 `site/`（Vue3 + Vite、Material 3 浅/深主题、真实斗拱 logo、响应式 860/520、中英双语、首页 + 文档站 + 下载/版本页、首页不展示错误码列表、公开只读）",
+        "tablePrefix": "",
+        "tableCount": 6,
+        "aggregateRoot": "",
+        "objects": [
+          {
+            "name": "帮助文档条目（help_doc_entry）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（`docs/help/` Markdown + frontmatter 源 + 构建期派生数据；零台账不落库，无聚合根守门）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "错误码目录条目（error_code_entry）",
+            "table": "",
+            "type": "entity",
+            "relation": "只读参考目录投影条目（由 errcode 注册表 + 释义元数据 + 各 api-*.md §3.4 构建期生成；`docs/help/generated/error-codes.json` 为入库校验产物、不入 SQLite）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "错误码释义（error_code_description）",
+            "table": "",
+            "type": "entity",
+            "relation": "内嵌于错误码目录条目（`docs/help/error-codes/meta.json` 人工维护）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "版本文档条目（release_entry）",
+            "table": "",
+            "type": "entity",
+            "relation": "构建期投影条目（由 `CHANGELOG.md` 正式发布小节解析；零台账不落库）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "下载与校验说明（download_verification_guide）",
+            "table": "",
+            "type": "entity",
+            "relation": "构建期整理的值对象（内容源 `SECURITY.md` / `install.sh` / `README.md`）",
+            "parent": null,
+            "condition": ""
+          }
+        ]
+      },
+      "服务器安全（server-security）（v1.40 追加）": {
+        "description": "SSH 安全防护（12 受管安全项结构化编辑 + drop-in 优先写入/备份/`sshd -t` 校验失败回滚/reload/生效复核 + 防锁死检查 + `authorized_keys` 公钥管理）、fail2ban 登录防护（安装与启停、sshd jail 5 参数、封禁列表与解封、状态与日志）、Linux 系统用户管理（用户查看/创建/删除/锁定解锁/密码重置；root 与系统账号保护；口令哈希永不返回）、用户组与 sudo 授权管理（非系统组维护、sudoers.d 面板管理文件结构化授权 + `visudo` 校验回滚）、安全基线巡检（12 项实时只读扫描 + 5 类一键修复；不落库不定时）、系统安全更新（apt/dnf 安全更新口径、显式刷新索引、强确认异步安装、不自动重启）、安全变更任务执行（`security_task` 迁移 050、四态状态机、全机单在途互斥、重启中断如实置 failed）",
+        "tablePrefix": "",
+        "tableCount": 6,
+        "aggregateRoot": "security_task（安全变更任务）",
+        "objects": [
+          {
+            "name": "security_task（安全变更任务）",
+            "table": "",
+            "type": "aggregate",
+            "relation": "",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "security_task_package_result（安全任务包结果）",
+            "table": "",
+            "type": "child",
+            "relation": "隶属 security_task 聚合（按任务 + 包名域内寻址，无独立全局 ID）",
+            "parent": "security_task",
+            "condition": ""
+          },
+          {
+            "name": "ssh_security_item（SSH安全项）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（`sshd -T` 与 sshd 配置实时投影；零台账不落库，无聚合根守门）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "ssh_authorized_key（SSH公钥条目）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（`<home>/.ssh/authorized_keys` 文件行投影；零台账不落库）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "fail2ban_jail（fail2ban登录防护jail）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（配置 + `fail2ban-client` 实况投影；零台账不落库）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "fail2ban_ban（fail2ban封禁条目）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（`fail2ban-client status sshd` 实况投影；零台账不落库）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "system_user（Linux系统用户）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（系统账号文件实况投影；零台账不落库；与 terminal / file-manager 的「系统实况只读引用」同源，本模块作为可写管理对象建模）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "system_group（Linux系统用户组）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（`/etc/group` + `/etc/passwd` 主组映射实况投影；零台账不落库）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "sudoers_grant（sudo授权项）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（`/etc/sudoers.d/*` 文件投影；零台账不落库）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "security_check_item（安全基线巡检项）",
+            "table": "",
+            "type": "entity",
+            "relation": "实时扫描投影集合条目（每次扫描重算、零台账不落库、不缓存、无历史）",
+            "parent": null,
+            "condition": ""
+          },
+          {
+            "name": "security_update_item（安全更新包条目）",
+            "table": "",
+            "type": "entity",
+            "relation": "投影集合条目（系统包管理器索引/通道查询实况投影；零台账不落库、不缓存）",
             "parent": null,
             "condition": ""
           }

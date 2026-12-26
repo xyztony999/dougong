@@ -340,3 +340,5 @@ v1.2 组织口径：新增的端口转发与地址伪装（2.3.5）、流量与�
 - **跨模块/外部**：国家地址数据源为外部公开源（用户主动新增封禁时联网，属 R-09 用户主动例外语义，面板零遥测不变）；零规则台账不变（新增对象全为后端实况投影，无表无 DDL）；能力面新增六项（forward_port / masquerade / icmp_block / geo_block / outbound_rule / app_rule），按后端能力矩阵服务端权威下发。
 - **用户类型**：全部新增清单与状态两角色可看；全部新增写操作仅管理员。
 - **编码**：S-87~S-90（B4 新 S 模块号段自 S-87 起顺延，见 function-list.md 编码规则登记 v2.14）。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.3：只读 OHS `FirewallAllowanceGateway`（`PortAllowStatus` / `ListenPortComparison`；不新增/修改规则写入），见 api-firewall.md v1.4 增量 v1.4；本模块 BA/AA/FL 结构与口径无需变更。

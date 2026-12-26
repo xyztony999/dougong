@@ -454,3 +454,5 @@ DDD 归类结论（依据 d1 分册归类原则逐条判定）：
 
 - **模块编码**：子模块 S-54-04（S-54 内序号递增）；C-14 内子模块数不变（C-14-06 功能扩充）；S 族新模块编码零占用（B4 新 S 模块号段见 firewall 与 account-auth 增量：S-87~S-91）。
 - **用户类型**：包更新检测 / 依赖树 / 配置历史回看两角色可看；批量安装升级、pecl 变更、包清单导出仅管理员。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.5：进程内系统包通道 OHS `SystemPackageGateway`（`DetectSystemChannel` / `RefreshIndex` / `ListUpgradable` / `InstallSystemPackages` / `QueryInstalled`；不新增 env_type、不改环境台账），见 api-env-mgmt.md v1.15 增量 v1.15；本模块 BA/AA/FL 结构与口径无需变更。

@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.12 |
+| 版本 | v2.14 |
 | 状态 | 稳定（v2.12 增量 ⚠️A12 原为设计默认、待用户复核〔v0.8.1 B4〕——**用户 2026-12-21 已确认**〔ADR-044，原条目文字保留〕） |
-| 最后更新 | 2026-12-21（**Gate 1 订正，不升版本**：W-10 权限边界——证书导出（含私钥）新增保留权限键 `site.cert_export`（sensitive + reserved，权限目录 37→38 键、保留权限 6→7，仅内置 admin 持有、自定义角色不可获授），容器终端与主机终端统一按保留权限 `terminal.use`（仅 admin，行为不变），D-16 / D-19 / §C / §D（site-mgmt、docker-mgmt 行）与 docker.manage 权限描述同步；W-12 6.1 变更记录删空行并补 v2.8 / v2.9 两行；W-13 4.2.4 登录/当前会话响应 user 形状更新为 {id, username, role, roleName, permissions}（admin 38 键全集 / readonly 15 查看键 / 自定义角色权限集合），init/wizard 同口径；I-02 SQL#11 与 role/create 统一为「事务内先取序列生成 code 再 INSERT」；I-07 §D 跨模块落地义务写明 B4 代码阶段清单含 15 个模块（含 k8s-mgmt，按同一映射规则）；设计默认确认——用户 2026-12-21 已确认（ADR-044，原条目文字保留）；6.1 +Gate 1 订正行）；2026-12-21（v2.12 v0.8.1 B4 角色与权限管理增量轮（prd-account-auth.md v1.4 FR-27~30 / ⚠️A12；d0-clarification-v081-2026-12-20.md §1.1 第 11 项）：①interface_added×5——GET /auth/role/list、GET /auth/permission/list、POST /auth/role/create、POST /auth/role/update、POST /auth/role/delete（全部 admin；后三 CSRF）；接口 29→34；②interface_changed（additive）——登录/会话类响应 user +roleName +permissions（admin 38 键全集 / readonly 15 查看键 / 自定义角色权限集合）；user/list +roleName +roleId；user/create 角色参数支持自定义角色 code；③table_added——role（迁移 048 纯建表）+ panel_user +custom_role_id（迁移 048 ADD COLUMN 可空外键，无表重建）；④错误码 +AUTH_019~023（ROLE_NOT_FOUND / ROLE_BUILTIN_IMMUTABLE / ROLE_IN_USE / ROLE_NAME_TAKEN / ROLE_LIMIT_REACHED；本模块 18→23），AUTH_012 登记角色字段级校验；⑤审计 +3 动作码（role_created / role_updated / role_deleted）+ 跨模块字典 221→237（+16：env-mgmt 1 / firewall 12 / account-auth 3）；⑥rule_added D-15~D-20（角色模型与内置保护 / 权限目录 38 键与保留权限（含保留权限 site.cert_export） / 角色 CRUD 规则 / 权限逐请求解析与失败关闭 / 权限键守卫与跨模块机械挂接 / 用户角色指派）；⑦枚举 panel_role 备注修订（自定义角色 code 非枚举值）；详见文末「增量 v2.12」）；2026-12-21（**Gate 1 订正，不升版本**：W-06 增量 v2.11 场景说明 file_version_restored 的 object_type=file→file_entry（与 api-file-manager.md 3.4 业务常量一致，字典行与计数不变）；6.1 更新记录 +Gate 1 订正行）；2026-12-21（v2.11 rule_added：**3.4 审计动作码中文释义字典 212→221**——v0.8.1 B3 两模块 9 码（动作码原文逐条抄录自 api-file-manager.md v1.3 / api-site-mgmt.md v3.6 审计列——唯一来源）：file-manager 5 码（file_version_restored=恢复文件历史版本 / file_version_setting_updated=修改文件版本设置 / quota_created=新建磁盘配额 / quota_deleted=删除磁盘配额 / quota_updated=修改磁盘配额）、site-mgmt 4 码（cert_exported=导出站点证书〔security〕/ site_config_migrated=迁移站点配置到已加载目录 / site_ocsp_updated=修改 OCSP 装订设置 / site_tls_updated=修改站点 TLS 设置）；**前端 AUDIT_ACTION_TEXT 映射同步归 B3 前端代码阶段**（本文档只登记字典不改前端）；零接口/DDL/错误码/枚举变更；详见增量 v2.11）；2026-12-21（v2.10 rule_added：**3.4 审计动作码中文释义字典 199→212**——v0.8.1 B2 三模块 13 码（动作码原文逐条抄录自 api-env-mgmt.md v1.11 / api-site-mgmt.md v3.5 / api-app-mgmt.md v1.8 审计列——唯一来源）：env-mgmt 2 码（env_php_version_install_started=开始安装 PHP 版本 / env_php_version_uninstall_started=开始卸载 PHP 版本）、site-mgmt 4 码（php_pool_created=新建 PHP-FPM pool / php_pool_updated=修改 PHP-FPM pool / php_pool_deleted=删除 PHP-FPM pool / site_php_switched=切换站点 PHP 版本）、app-mgmt 7 码（deploy_template_created / deploy_template_updated / deploy_template_deleted=新建·修改·删除自定义部署模板、quick_deploy_app_updated=修改已部署应用配置、quick_deploy_app_upgraded=升级已部署应用、quick_deploy_app_backed_up=备份已部署应用、quick_deploy_app_backup_deleted=删除应用备份）；**前端 AUDIT_ACTION_TEXT 映射同步归 B2 前端代码阶段**（沿用 B1 交接口径，本文档只登记字典不改前端）；零接口/DDL/错误码/枚举变更；详见增量 v2.10）；2026-12-21（v2.9 rule_added：**3.4 审计动作码中文释义字典 180→199**——v0.8.1 B1 三模块 19 码（Gate 1 订正 W-03，用户裁定 2026-12-21 归 B1 文档登记本轮完成）：cron-backup 5 码（backup_restore_started / backup_restore_finished / backup_restore_rolled_back / backup_snapshot_removed / backup_snapshots_expired）、monitoring 10 码（v1.5 六码 process_priority_changed / monitoring_retention_changed / notify_channel_create / update / delete / test + 补登四码 process_signal / alert_rule_create / update / delete）、panel-core 4 码（panel_update_downloaded / installed / rolled_back / auto_rolled_back）；动作码原文逐条抄录自三份 API 文档审计列（唯一来源）——**计数按实际抄录数为准**：门控报告 W-03 核对值 201（monitoring 记「8+补登 4」）与其括号清单及 api-monitoring.md v1.5 审计列实数（10 码）不符，按用户指示以实抄 19 码定 199；**前端 AUDIT_ACTION_TEXT 映射同步归 B1 前端代码阶段**；零接口/DDL/错误码/枚举变更；详见增量 v2.9）；2026-12-19（v2.8 rule_added：3.4 审计动作码中文释义字典 177→180——app-mgmt 一键部署应用目录三码 quick_deploy_app_created=部署应用 / quick_deploy_app_operated=操作已部署应用 / quick_deploy_app_removed=移除已部署应用；零接口/DDL/错误码/枚举变更；详见增量 v2.8）；2026-12-19（v2.7 rule_added：3.4 新增「错误消息语言」——响应包络 message、fields[].message 与错误载荷中的用户说明字段按请求语言输出 zh-CN / en-US，错误码与结构不变；请求语言解析：已登录按当前账号偏好 user_pref panel.lang，未登录按面板全局 panel_config.lang，回落 zh-CN；不翻日志/审计 detail/外部命令原始输出）；2026-12-09（v2.6 环境包管理增量登记：3.4 审计动作码中文释义字典 173→**177**——env-mgmt 包与扩展管理四码（env_package_install_started=开始安装包 / env_package_upgrade_started=开始升级包 / env_package_uninstall_started=开始卸载包 / env_package_task_finished=结束包操作任务，动作码权威声明见 api-env-mgmt.md v1.9 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.5 面板证书生命周期三码 170→173、v2.4 见更新记录）；2026-12-21（**Gate 1 订正，不升版本，B5 文档同步**：W-02 3.4 审计动作码字典补登 9 行（计数 237→246）与说明行同步；前端 AUDIT_ACTION_TEXT 已同步；增量 v2.12 节补登 + 更新记录 +Gate 1 订正行） |
+| 最后更新 | 2026-12-26（**v2.14 server-security 跨模块契约登记（B.1，Gate 1 WARN 自动修复轮）**：权限目录 +security.view / security.manage（40→42 键：view 16→17、manage 15→16、sensitive 9 不变；内置 readonly 16→17 查看键）+ 审计动作码字典 259→282（server-security 23 码）；零新 HTTP 接口 / 零 DDL / 零错误码 / 零枚举；6.1 +v2.14 行；§C / §D / §3.4 主表同步；详见文末增量 v2.14）；2026-12-25（**v2.13 migration 跨模块契约登记（B.2-8，Gate 1 W-05 用户拍板 2026-12-25）**：权限目录 +migration.view / migration.manage（38→40 键；view 15→16、manage 14→15；readonly 15→16 查看键）+ 审计动作码字典 246→259（migration 13 码）；零新 HTTP 接口 / 零 DDL / 零错误码 / 零枚举变更；6.1 +v2.13 行；详见文末增量 v2.13）；2026-12-21（**Gate 1 订正，不升版本**：W-10 权限边界——证书导出（含私钥）新增保留权限键 `site.cert_export`（sensitive + reserved，权限目录 37→38 键、保留权限 6→7，仅内置 admin 持有、自定义角色不可获授），容器终端与主机终端统一按保留权限 `terminal.use`（仅 admin，行为不变），D-16 / D-19 / §C / §D（site-mgmt、docker-mgmt 行）与 docker.manage 权限描述同步；W-12 6.1 变更记录删空行并补 v2.8 / v2.9 两行；W-13 4.2.4 登录/当前会话响应 user 形状更新为 {id, username, role, roleName, permissions}（admin 40 键全集 / readonly 16 查看键 / 自定义角色权限集合），init/wizard 同口径；I-02 SQL#11 与 role/create 统一为「事务内先取序列生成 code 再 INSERT」；I-07 §D 跨模块落地义务写明 B4 代码阶段清单含 15 个模块（含 k8s-mgmt，按同一映射规则）；设计默认确认——用户 2026-12-21 已确认（ADR-044，原条目文字保留）；6.1 +Gate 1 订正行）；2026-12-21（v2.12 v0.8.1 B4 角色与权限管理增量轮（prd-account-auth.md v1.4 FR-27~30 / ⚠️A12；d0-clarification-v081-2026-12-20.md §1.1 第 11 项）：①interface_added×5——GET /auth/role/list、GET /auth/permission/list、POST /auth/role/create、POST /auth/role/update、POST /auth/role/delete（全部 admin；后三 CSRF）；接口 29→34；②interface_changed（additive）——登录/会话类响应 user +roleName +permissions（admin 38 键全集 / readonly 15 查看键 / 自定义角色权限集合）；user/list +roleName +roleId；user/create 角色参数支持自定义角色 code；③table_added——role（迁移 048 纯建表）+ panel_user +custom_role_id（迁移 048 ADD COLUMN 可空外键，无表重建）；④错误码 +AUTH_019~023（ROLE_NOT_FOUND / ROLE_BUILTIN_IMMUTABLE / ROLE_IN_USE / ROLE_NAME_TAKEN / ROLE_LIMIT_REACHED；本模块 18→23），AUTH_012 登记角色字段级校验；⑤审计 +3 动作码（role_created / role_updated / role_deleted）+ 跨模块字典 221→237（+16：env-mgmt 1 / firewall 12 / account-auth 3）；⑥rule_added D-15~D-20（角色模型与内置保护 / 权限目录 38 键与保留权限（含保留权限 site.cert_export） / 角色 CRUD 规则 / 权限逐请求解析与失败关闭 / 权限键守卫与跨模块机械挂接 / 用户角色指派）；⑦枚举 panel_role 备注修订（自定义角色 code 非枚举值）；详见文末「增量 v2.12」）；2026-12-21（**Gate 1 订正，不升版本**：W-06 增量 v2.11 场景说明 file_version_restored 的 object_type=file→file_entry（与 api-file-manager.md 3.4 业务常量一致，字典行与计数不变）；6.1 更新记录 +Gate 1 订正行）；2026-12-21（v2.11 rule_added：**3.4 审计动作码中文释义字典 212→221**——v0.8.1 B3 两模块 9 码（动作码原文逐条抄录自 api-file-manager.md v1.3 / api-site-mgmt.md v3.6 审计列——唯一来源）：file-manager 5 码（file_version_restored=恢复文件历史版本 / file_version_setting_updated=修改文件版本设置 / quota_created=新建磁盘配额 / quota_deleted=删除磁盘配额 / quota_updated=修改磁盘配额）、site-mgmt 4 码（cert_exported=导出站点证书〔security〕/ site_config_migrated=迁移站点配置到已加载目录 / site_ocsp_updated=修改 OCSP 装订设置 / site_tls_updated=修改站点 TLS 设置）；**前端 AUDIT_ACTION_TEXT 映射同步归 B3 前端代码阶段**（本文档只登记字典不改前端）；零接口/DDL/错误码/枚举变更；详见增量 v2.11）；2026-12-21（v2.10 rule_added：**3.4 审计动作码中文释义字典 199→212**——v0.8.1 B2 三模块 13 码（动作码原文逐条抄录自 api-env-mgmt.md v1.11 / api-site-mgmt.md v3.5 / api-app-mgmt.md v1.8 审计列——唯一来源）：env-mgmt 2 码（env_php_version_install_started=开始安装 PHP 版本 / env_php_version_uninstall_started=开始卸载 PHP 版本）、site-mgmt 4 码（php_pool_created=新建 PHP-FPM pool / php_pool_updated=修改 PHP-FPM pool / php_pool_deleted=删除 PHP-FPM pool / site_php_switched=切换站点 PHP 版本）、app-mgmt 7 码（deploy_template_created / deploy_template_updated / deploy_template_deleted=新建·修改·删除自定义部署模板、quick_deploy_app_updated=修改已部署应用配置、quick_deploy_app_upgraded=升级已部署应用、quick_deploy_app_backed_up=备份已部署应用、quick_deploy_app_backup_deleted=删除应用备份）；**前端 AUDIT_ACTION_TEXT 映射同步归 B2 前端代码阶段**（沿用 B1 交接口径，本文档只登记字典不改前端）；零接口/DDL/错误码/枚举变更；详见增量 v2.10）；2026-12-21（v2.9 rule_added：**3.4 审计动作码中文释义字典 180→199**——v0.8.1 B1 三模块 19 码（Gate 1 订正 W-03，用户裁定 2026-12-21 归 B1 文档登记本轮完成）：cron-backup 5 码（backup_restore_started / backup_restore_finished / backup_restore_rolled_back / backup_snapshot_removed / backup_snapshots_expired）、monitoring 10 码（v1.5 六码 process_priority_changed / monitoring_retention_changed / notify_channel_create / update / delete / test + 补登四码 process_signal / alert_rule_create / update / delete）、panel-core 4 码（panel_update_downloaded / installed / rolled_back / auto_rolled_back）；动作码原文逐条抄录自三份 API 文档审计列（唯一来源）——**计数按实际抄录数为准**：门控报告 W-03 核对值 201（monitoring 记「8+补登 4」）与其括号清单及 api-monitoring.md v1.5 审计列实数（10 码）不符，按用户指示以实抄 19 码定 199；**前端 AUDIT_ACTION_TEXT 映射同步归 B1 前端代码阶段**；零接口/DDL/错误码/枚举变更；详见增量 v2.9）；2026-12-19（v2.8 rule_added：3.4 审计动作码中文释义字典 177→180——app-mgmt 一键部署应用目录三码 quick_deploy_app_created=部署应用 / quick_deploy_app_operated=操作已部署应用 / quick_deploy_app_removed=移除已部署应用；零接口/DDL/错误码/枚举变更；详见增量 v2.8）；2026-12-19（v2.7 rule_added：3.4 新增「错误消息语言」——响应包络 message、fields[].message 与错误载荷中的用户说明字段按请求语言输出 zh-CN / en-US，错误码与结构不变；请求语言解析：已登录按当前账号偏好 user_pref panel.lang，未登录按面板全局 panel_config.lang，回落 zh-CN；不翻日志/审计 detail/外部命令原始输出）；2026-12-09（v2.6 环境包管理增量登记：3.4 审计动作码中文释义字典 173→**177**——env-mgmt 包与扩展管理四码（env_package_install_started=开始安装包 / env_package_upgrade_started=开始升级包 / env_package_uninstall_started=开始卸载包 / env_package_task_finished=结束包操作任务，动作码权威声明见 api-env-mgmt.md v1.9 3.4）；零接口/零 DDL/零错误码/零枚举变更；v2.5 面板证书生命周期三码 170→173、v2.4 见更新记录）；2026-12-21（**Gate 1 订正，不升版本，B5 文档同步**：W-02 3.4 审计动作码字典补登 9 行（计数 237→246）与说明行同步；前端 AUDIT_ACTION_TEXT 已同步；增量 v2.12 节补登 + 更新记录 +Gate 1 订正行） |
 | 输入 | **prd-account-auth.md v1.4（v2.12 增量输入：FR-27~30 / ⚠️A12 / 待对齐-2 关闭 / 待复核清单 6 项；完备性 G 5/5、T 适用 5/5、N 4/4）、d0-clarification-v081-2026-12-20.md §1.1 第 11 项 / §3 设计默认、domain-model.md v1.36（role 聚合根，迁移 048）、D1 三文档（BA/AA v1.3 / FL v1.4，⚠️A12）、ADR-044（设计默认，用户 2026-12-21 已确认）**；prd-account-auth.md v1.3（完备性检查通过：G 5/5、T 适用 5/5、N 4/4；FR-01~26，v1.3 +B5 三项小修 +FR-26 访问频次认证侧）、domain-model.md v1.0、d0-clarification-account-auth.md、d0-clarification-v0.7-iteration-2026-11-30.md（B5/E1）、api-panel-core.md v3.0/v3.2（D-P24/D-P25 限流与来源地址解析〔v3.2：可信代理键名与默认值〕；D-P23 会话时长设置） |
 | 接口规约 | 栈规约 backend-02-api-conventions.md（go-vue3；**2026-11-30 订正**——本格原写「无激活技术栈（ACTIVE_STACKS 为空）——按通用 REST/JSON 契约设计」，与 profile 已激活 go-vue3 的现状不符）；认证=HttpOnly Cookie 会话 + CSRF token（R-02/ADR-019）；鉴权=RBAC 两角色边界矩阵（ADR-018） |
 
@@ -18,7 +18,7 @@
 
 | 项 | 说明 |
 |----|------|
-| 本模块做 | 初始化引导（Web 向导 + CLI）、登录（密码+TOTP）、登录锁定、会话签发/续期/吊销/CSRF、RBAC 边界、审计记录/查询/导出/90 天清理；**v2.0：用户名可用性查询（只读，admin 专属）、会话清单/用户清单的展示字段补全（userAgent / totpConfirmedAt）**；**v2.12：角色与权限管理（角色列表与权限目录查看 / 自定义角色创建·编辑·删除 / 38 键权限目录（含 7 个保留权限）/ 细粒度权限判定与有效权限集下发；内置 admin/readonly 不可改删；仅自定义角色；仅 admin）** |
+| 本模块做 | 初始化引导（Web 向导 + CLI）、登录（密码+TOTP）、登录锁定、会话签发/续期/吊销/CSRF、RBAC 边界、审计记录/查询/导出/90 天清理；**v2.0：用户名可用性查询（只读，admin 专属）、会话清单/用户清单的展示字段补全（userAgent / totpConfirmedAt）**；**v2.12：角色与权限管理（角色列表与权限目录查看 / 自定义角色创建·编辑·删除 / 40 键权限目录（含 7 个保留权限；v2.13 +migration.view / migration.manage）/ 细粒度权限判定与有效权限集下发；内置 admin/readonly 不可改删；仅自定义角色；仅 admin）** |
 | 本模块不做（接口边界） | ① 各业务模块审计埋点实现——只暴露进程内 `AuditService.Record` 服务契约；② 面板 HTTPS/监听/安全入口——归 panel-core；③ Web 终端 WS 端点与连接限流——归 terminal（本模块仅提供 `SessionAuthService` 供其握手调用）；**④ 角色 CRUD——v2.12 翻转为已纳入（仅自定义角色；内置 admin/readonly 不可编辑删除；不做用户角色变更接口、角色继承/优先级/拒绝规则、保留权限授予自定义角色、外部身份源）；⑤ API 访问频次管控中间件与来源地址解析——归 panel-core（v2.0，api-panel-core.md v3.2 D-P24/D-P25；本模块认证接口为其更严阈值的作用面，超限响应 RATE_LIMITED 由其统一输出，本模块不定义限流码）；⑥ 会话时长的设置页写入口——归 panel-core（POST /panel/config/update-session 写配置文件，重启生效，D-P23；策略载体与业务规则仍归本域 D-10）；⑦ 各业务模块的权限挂接实现（接口守卫按权限键、菜单权限字段、前端按钮显隐）——归各模块与 panel-core（本模块提供权限目录与判定机制，跨模块挂接清单见增量 v2.12 §D）** |
 | 与存储的关系 | SQLite 单文件（ADR-011，modernc.org/sqlite 纯 Go），表 DDL 见 5.3 |
 
@@ -40,9 +40,9 @@
 | D-12 | **会话清单与用户清单展示字段补全（v2.0，B5②③）**：session/list 条目 +`userAgent: string\|null`（panel_session.user_agent 既有列——登录签发时记录的请求头原值；旧会话无值为 null）；user/list 条目 +`totpConfirmedAt: string\|null`（RFC3339；panel_user_totp.confirmed_at 既有列——首次动态码验证通过时间；未启用或无行为 null）。两字段均 additive，**零 DDL 零迁移**；user_agent 原值下发（浏览器/操作系统/设备标识），token 哈希与 csrf_token 仍不下发（脱敏规则不变） | v0.7 D0 B5②③：列早已存在仅接口未下发（PageSpec 4.2「UA 悬浮」/5.3「绑定时间」此前无数据源）；个人安全设置页的自身 TOTP 状态沿既有口径经 user/list 匹配自身 id（tasks.md 偏差 3），绑定时间同路取得 |
 | D-13 | **认证入口访问频次——认证侧契约（v2.0，E1）**：限流中间件归 panel-core（api-panel-core.md v3.2 D-P24），本模块不实现、不定义限流码。认证侧：①**作用面**——`AUTH_RATE_LIMIT_PATHS` 六接口（POST session/login、session/totp-verify、session/passkey-verify、webauthn/login-begin、webauthn/login-finish、session/recovery-login）受更严阈值（每来源地址每分钟 20 次，panel-core 配置文件项 ratelimit.auth_per_minute），且**同时消耗 global 与 auth 两个桶、任一耗尽即拒**（提供方 api-panel-core.md D-P24 同口径，v2.3 消费侧补记 I-12）；**本模块新增认证入口时须同步 panel-core 的 AUTH_RATE_LIMIT_PATHS 常量并在 5.1 登记（跨模块登记义务）**；②**拒绝位置**——全局中间件在 InitGuard 与全部 handler 之前输出 HTTP 429 + 包络 `RATE_LIMITED`（data.retryAfterSeconds、scope="auth"），**请求不到达登录业务**：不计 fail_count（R-01 锁定计数不受影响）、不写 login_failed 审计、不消耗恢复码、不签发/不消耗 login_ticket、不触发新设备识别——无任何副作用；③**与账户锁定的区别**——限流按来源地址、分钟级、自动恢复；锁定按账户、15 分钟；两者独立可叠加（被限流的来源换地址仍受锁定约束，被锁账户换地址仍受限流约束）；④登录相关但不在更严桶的接口（init/check、session/current、user/password-change、user/totp-disable 等会话后接口）仅受全部接口较宽阈值约束 | v0.7 D0 E1：登录、passkey、恢复码等认证接口设更严阈值；登录的慢哈希比对与 passkey 断言验证单次成本高，且口令/动态码/恢复码猜测不以「全部接口」频次为限；按来源地址计数与账户锁定形成「来源 + 账户」双维防暴破 |
 | D-15 | **角色模型与内置保护（v2.12，⚠️A12）**：角色 = 两个内置角色（编译期常量 admin / readonly，不占 role 表行）+ 自定义角色（role 表，id 自增、code 自动生成 `custom-<id>` 不可改、name 唯一大小写不敏感 2~32 字、description ≤128 字、permissions JSON、created_at / updated_at / created_by）；**内置角色不可编辑、不可删除**（AUTH_020 ROLE_BUILTIN_IMMUTABLE）；admin 始终全权（权限判定按通配，权限目录扩展自动包含）；readonly 固定持有 15 个查看类权限（行为与变更前完全一致）；自定义角色上限 50（AUTH_023）；panel_user +custom_role_id（INTEGER NULL，ADD COLUMN 可空外键→role.id，无表重建）；custom_role_id IS NULL → 内置角色由 panel_user.role（admin/readonly）决定；非 NULL → 自定义角色（role 列保留 readonly 占位——旧版本回退时安全降级为只读），API 角色标识为角色 code | 内置角色不可变保证 admin 永不失去全权、readonly 边界不漂移；custom_role_id 避免重建 panel_user（SQLite CHECK 不可 ALTER 且 panel_user 被多张子表外键级联引用——避免迁移期 FK 级联风险），旧版本回退安全降级；code 自动生成避免用户输入冲突与注入面 |
-| D-16 | **权限目录（v2.12，⚠️A12）**：编译期常量 38 键（服务端权威下发 GET /auth/permission/list），按模块分组、每项含 code / zh / en / description / category（view 查看 / manage 管理 / sensitive 敏感）/ reserved（保留给管理员）/ implies（隐含权限，当前仅各模块 manage 蕴含同模块 view）；15 个 view 键 + 14 个 manage 键 + 9 个 sensitive 键（其中 7 个保留 + 2 个可授予 file.download / backup.restore）= 38；**7 个保留权限仅内置 admin**（account.user.manage / account.role.manage / account.audit.export / panel.update / site.cert_export / terminal.use / dbtools.access），不可授予自定义角色（保存校验拒绝）；保存时服务端自动补齐蕴含关系并按目录顺序规范化去重；至少 1 个权限；未知权限键拒绝；目录随面板版本演进，读取角色时忽略已移除的旧权限键（向前兼容）。**逐模块清单见增量 v2.12 §C** | 模块级查看 / 管理 + 敏感操作已覆盖细粒度诉求且挂接成本可控；保留权限防止「用户/角色管理自提权」「终端绕过一切」等越权；白名单并集 + 蕴含补齐使权限求值简单可预测 |
+| D-16 | **权限目录（v2.12，⚠️A12）**：编译期常量 42 键（服务端权威下发 GET /auth/permission/list；v2.14：40→42，+security.view / security.manage；v2.13：38→40，+migration.view / migration.manage），按模块分组、每项含 code / zh / en / description / category（view 查看 / manage 管理 / sensitive 敏感）/ reserved（保留给管理员）/ implies（隐含权限，当前仅各模块 manage 蕴含同模块 view）；16 个 view 键 + 15 个 manage 键 + 9 个 sensitive 键（其中 7 个保留 + 2 个可授予 file.download / backup.restore）= 40（v2.13：+migration.view / migration.manage）；**7 个保留权限仅内置 admin**（account.user.manage / account.role.manage / account.audit.export / panel.update / site.cert_export / terminal.use / dbtools.access），不可授予自定义角色（保存校验拒绝）；保存时服务端自动补齐蕴含关系并按目录顺序规范化去重；至少 1 个权限；未知权限键拒绝；目录随面板版本演进，读取角色时忽略已移除的旧权限键（向前兼容）。**逐模块清单见增量 v2.12 §C** | 模块级查看 / 管理 + 敏感操作已覆盖细粒度诉求且挂接成本可控；保留权限防止「用户/角色管理自提权」「终端绕过一切」等越权；白名单并集 + 蕴含补齐使权限求值简单可预测 |
 | D-17 | **角色 CRUD 规则（v2.12，⚠️A12）**：仅 admin（`account.role.manage` 保留权限）；创建 / 编辑 / 删除均写审计（role_created / role_updated〔detail 含 permissionsAdded / permissionsRemoved 与 name 变更前后〕/ role_deleted〔detail 含 roleCode / name / userCount=0〕），与业务变更同事务（I-05）；**角色删除前置校验使用人数 >0 → 拒绝**（AUTH_021 ROLE_IN_USE，不强制改绑）；名称重复 ROLE_NAME_TAKEN（AUTH_022）；角色不存在 ROLE_NOT_FOUND（AUTH_019）；权限字段非法（空 / 未知 / 保留）→ AUTH_012 fields.permissions；创建与编辑响应返回规范化后的角色（含补齐后的权限集合与 userCount）；角色增删改后在线用户**不强制下线**——下一次请求按新权限判定（D-18） | 显式审计与用户引用保护避免悬空角色；权限变更即时生效且无会话碎片；错误码复用既有 AUTH_ 前缀（编号接力） |
-| D-18 | **权限逐请求解析与失败关闭（v2.12，⚠️A12）**：会话校验（VerifyToken）成功后按用户解析有效权限集——内置 admin → 通配（Has 恒真）；内置 readonly → 常量 15 查看键；自定义角色（custom_role_id 非空）→ 读取 role 表权限集合（保存时已规范化）；**角色记录缺失（异常数据）→ 失败关闭：有效权限集为空**（除自助凭证接口外一律 AUTH_008，记运行日志，不降级为只读或 admin）；有效权限集挂入 Identity（`Permissions []string` / `Has(perm)`）；Implement `Identity.Role` 为有效角色 code（内置 admin/readonly 或 custom-<id>）；`Identity.RoleName` 用于展示；菜单与登录响应使用同一解析结果；自助凭证接口（logout / password-change / totp-* / webauthn register/list/delete / recovery-codes generate/count / session/current 及公开登录入口）不要求模块权限 | 逐请求解析使权限变更下一次请求即生效、无需缓存失效；失败关闭避免角色误删造成越权；Identity 扩展保持既有鉴权链位置不变 |
+| D-18 | **权限逐请求解析与失败关闭（v2.12，⚠️A12）**：会话校验（VerifyToken）成功后按用户解析有效权限集——内置 admin → 通配（Has 恒真）；内置 readonly → 常量 17 查看键（v2.14：+security.view；v2.13：+migration.view）；自定义角色（custom_role_id 非空）→ 读取 role 表权限集合（保存时已规范化）；**角色记录缺失（异常数据）→ 失败关闭：有效权限集为空**（除自助凭证接口外一律 AUTH_008，记运行日志，不降级为只读或 admin）；有效权限集挂入 Identity（`Permissions []string` / `Has(perm)`）；Implement `Identity.Role` 为有效角色 code（内置 admin/readonly 或 custom-<id>）；`Identity.RoleName` 用于展示；菜单与登录响应使用同一解析结果；自助凭证接口（logout / password-change / totp-* / webauthn register/list/delete / recovery-codes generate/count / session/current 及公开登录入口）不要求模块权限 | 逐请求解析使权限变更下一次请求即生效、无需缓存失效；失败关闭避免角色误删造成越权；Identity 扩展保持既有鉴权链位置不变 |
 | D-19 | **权限键守卫与跨模块机械挂接（v2.12，⚠️A12）**：中间件新增 `RequirePerm(perm string)`（依据 Identity.Has，失败返回 AUTH_008 并在 data.missingPermission 附缺失权限键）；既有 `RequireRole(admin, readonly)` 读守卫 → `RequirePerm(<module>.view)`、`RequireRole(admin)` 写守卫 → `RequirePerm(<module>.manage)`（原 admin 专属只读 / 下载 / 导出类 → 对应敏感权限或保留权限，逐模块映射清单见增量 v2.12 §D——**其中证书导出（含私钥）→ 保留权限 `site.cert_export`（仅内置 admin，不随 site.manage 授予自定义角色）、容器内终端与主机终端统一按保留权限 `terminal.use`：用户 2026-12-21 裁定 W-10**）；panel-core 菜单注册项 MenuItem 增 `Permission string`、MenuRegistry.Tree 按有效权限过滤（内置 admin / readonly 菜单与现状逐项一致）；前端 authStore 增 `can(permission)`（admin 通配），各业务页面原有 `role==='admin'` 写入口判定机械替换为 `can('<module>.manage')`（只读用户与内置 admin 的界面差异零变化）；WS 鉴权按保留权限（terminal.use / dbtools.access，仅 admin，行为不变；**v2.12 Gate 1 订正：主机终端与容器内终端统一按 `terminal.use` 判定**）；`RequireRole` 常量保留用于兼容但业务路由不再以角色枚举写死 | 单点规则（模块读写 ↔ 查看 / 管理）使 15 个模块的挂接可机械验证；内置角色判定结果完全不变（零回归）；保守保留权限维持既有 admin 专属安全边界 |
 | D-20 | **用户角色指派与用户接口扩展（v2.12，⚠️A12）**：user/create 的 role 参数接受内置角色 code（admin / readonly）或自定义角色 code（custom-<id>）；须存在于角色表否则 AUTH_012 fields.role；user/list 条目 +roleName（内置「管理员 / 只读用户」本地化名、自定义角色名）+roleId（内置 null，自定义 role.id）；唯一管理员保护按内置 admin 计数（I-03 不变）；**不做用户角色变更接口**（改角色=删除重建，待复核）；现有用户管理无编辑接口故不新增；登录 / session/current / totp-verify / init-wizard / passkey / recovery-login 响应的 user 对象 +roleName +permissions（additive；前端据此渲染菜单外按钮与路由守卫） | 角色指派复用既有创建入口（最小接口面）；按内置 admin 计数保证系统始终保留至少一个全权内置管理员；响应 additive 不破坏既有客户端 |
 | D-14 | **来源地址口径同采 panel-core（v2.0，E1）**：会话 source_ip、登录审计 detail.sourceIp 与新设备识别记录中的来源地址均取 gin `Context.ClientIP()`（既有取法不变，auth/handler.go:403），其可信代理由 panel-core 统一装配（配置文件顶层键 `trusted_proxies`——v2.2 随 api-panel-core.md v3.2 更新键名，默认 ["127.0.0.1", "::1"] 信任本机回环地址；`engine.SetTrustedProxies(列表)`，仅认 X-Forwarded-For、自右向左取首个非可信地址——api-panel-core.md D-P25）；本模块不自行解析转发头。效果：面板经反向代理/CDN 访问且已登记可信代理时，在线会话页「来源」显示真实来访地址；未登记时显示连接对端地址（此前引擎默认信任全部代理，来源地址可被来访方伪造——随 panel-core v3.0 一并收口） | v0.7 D0 E1：不能盲信可伪造的 X-Forwarded-For；来源地址用于会话异常识别（在线会话页）与登录审计，须与限流分桶同源（同一解析口径，避免「审计显示 A、限流按 B 计数」） |
@@ -55,9 +55,9 @@
 | session（主数据类） | 会话有效期策略（域级配置） | — | 无 |
 | audit_log（台账报表类） | 变更内容快照（值对象）、审计保留策略（值对象） | 审计过期清理任务（每日） | 无 |
 | 初始化状态（单行资源） | — | — | 无 |
-| **role（自定义角色，v2.12 新增，配置型聚合）** | 权限集合（值对象，JSON 数组，38 键权限目录子集） | — | 无（被 panel_user.custom_role_id 引用） |
+| **role（自定义角色，v2.12 新增，配置型聚合）** | 权限集合（值对象，JSON 数组，42 键权限目录子集） | — | 无（被 panel_user.custom_role_id 引用） |
 
-> **v2.12 说明**：role 聚合（配置型，无状态机；内置 admin/readonly 为编译期常量不占表行）；权限目录 38 键（Gate 1 订正：37→38，+保留权限 site.cert_export）为编译期常量（服务端权威下发，非枚举池条目）；有效权限集为逐请求读时解析（非领域对象）；错误码 AUTH_019~023；审计 +3 动作码。
+> **v2.12 说明**：role 聚合（配置型，无状态机；内置 admin/readonly 为编译期常量不占表行）；权限目录 40 键（v2.13：38→40，+migration.view / migration.manage；v2.12 Gate 1 订正 37→38 保留历史）为编译期常量（服务端权威下发，非枚举池条目）；有效权限集为逐请求读时解析（非领域对象）；错误码 AUTH_019~023；审计 +3 动作码。
 
 ### 1.5 上下文映射
 
@@ -223,7 +223,7 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 
 **业务常量**（审计细粒度动作码，非枚举池条目）：`login_success / login_failed / account_locked / account_unlocked / logout / force_logout / user_created / user_deleted / password_reset / password_changed / totp_enabled / totp_disabled / init_completed / audit_exported / audit_purged / webauthn_registered / webauthn_deleted / username_changed（panel-core CLI 救援，source=cli） / second_factor_disabled（panel-core CLI disable-2fa 紧急关闭两步验证：清除动态码/passkey/恢复码，security，source=cli，v2.5 增量） / recovery_codes_generated（生成恢复码，security；v2.1 补记——service/auth/recovery.go 落码已有、此前文档漏列）`（action 列存此码，category 存 audit_action 枚举）。**v2.12 新增 3 码**：`role_created`（创建自定义角色，object_type=role，detail={roleCode, name, permissions}）/ `role_updated`（修改自定义角色，detail={roleCode, name, permissionsAdded, permissionsRemoved}）/ `role_deleted`（删除自定义角色，detail={roleCode, name, userCount}）；category 均为 change；内置角色被拒操作不记审计。
 
-**审计动作码中文释义（跨模块汇总字典，v2.1 新增、v2.4 收齐全量、v2.5 随 panel-core 面板证书生命周期增量续登三码、v2.6 随 env-mgmt 环境包管理增量续登四码、v2.8 随 app-mgmt 一键部署应用目录增量续登三码、v2.9 随 v0.8.1 B1 三模块增量续登十九码、v2.10 随 v0.8.1 B2 三模块增量续登十三码（env-mgmt 2 / site-mgmt 4 / app-mgmt 7）、v2.11 随 v0.8.1 B3 两模块增量续登九码（file-manager 5 / site-mgmt 4）、v2.12 随 v0.8.1 B4 三模块增量续登十六码（account-auth 3 / env-mgmt 1 / firewall 12）；审计日志页「动作」列 tooltip 与筛选项标签的唯一数据源）**：action 列下发各模块动作码原值，前端按本表映射为自然语言释义；**表外码原样显示动作码、不虚构释义**（已收齐——246 码：14 份 API 文档声明的全部动作码 + 1 个仅代码声明码〔backup_run_interrupted，归 cron-backup，其 API 侧声明由批4 补登〕+ v2.5 panel-core 面板证书生命周期三码 + v2.6 env-mgmt 包与扩展管理四码 + v2.8 app-mgmt 一键部署三码 + **v2.9 v0.8.1 B1 十九码〔cron-backup 5 / monitoring 10 / panel-core 4，动作码原文逐条抄录自 api-cron-backup.md v2.4 / api-monitoring.md v1.5 / api-panel-core.md v3.8 审计列，计数以实抄为准——Gate 1 订正 W-03〕** + **v2.10 v0.8.1 B2 十三码〔env-mgmt 2 / site-mgmt 4 / app-mgmt 7，逐条抄录自 api-env-mgmt.md v1.11 / api-site-mgmt.md v3.5 / api-app-mgmt.md v1.8 审计列〕** + **v2.11 v0.8.1 B3 九码〔file-manager 5 / site-mgmt 4，逐条抄录自 api-file-manager.md v1.3 / api-site-mgmt.md v3.6 审计列〕** + **v2.12（B5 文档同步 Gate 1 订正，不升版本）续登九码（237→246）：file-manager 1（trash_cleanup_updated）+ docker-mgmt 1（image_built）+ env-mgmt 2（env_major_upgrade_started / env_purge_uninstall_started）+ k8s-mgmt 5（k8s_config_save / k8s_config_clear / k8s_scale / k8s_restart / k8s_pod_delete），逐条抄录自 api-file-manager.md v1.4 / api-docker-mgmt.md v1.4 / api-env-mgmt.md v1.13 / api-k8s-mgmt.md v1.0 审计列**；后续新增动作码时同步本表；登记口径=码、释义、所属模块三列，所属模块为纯模块名）。**前端同步交接（Gate 1 订正 W-03）**：前端常量 AUDIT_ACTION_TEXT（PageSpec 术语 auditActionLabel，frontend/src/types/enums.ts）随本表增至 221 的映射同步**归 B3 前端代码阶段**（本文档只登记字典，不改前端）；**B5 Gate 1 订正（W-02）**：上述九码的 AUDIT_ACTION_TEXT 映射已随 B5 代码订正批同步（237→246）。
+**审计动作码中文释义（跨模块汇总字典，v2.1 新增、v2.4 收齐全量、v2.5 随 panel-core 面板证书生命周期增量续登三码、v2.6 随 env-mgmt 环境包管理增量续登四码、v2.8 随 app-mgmt 一键部署应用目录增量续登三码、v2.9 随 v0.8.1 B1 三模块增量续登十九码、v2.10 随 v0.8.1 B2 三模块增量续登十三码（env-mgmt 2 / site-mgmt 4 / app-mgmt 7）、v2.11 随 v0.8.1 B3 两模块增量续登九码（file-manager 5 / site-mgmt 4）、v2.12 随 v0.8.1 B4 三模块增量续登十六码（account-auth 3 / env-mgmt 1 / firewall 12）；审计日志页「动作」列 tooltip 与筛选项标签的唯一数据源）**：action 列下发各模块动作码原值，前端按本表映射为自然语言释义；**表外码原样显示动作码、不虚构释义**（已收齐——282 码（v2.14 起）：14 份 API 文档声明的全部动作码 + 1 个仅代码声明码〔backup_run_interrupted，归 cron-backup，其 API 侧声明由批4 补登〕+ v2.5 panel-core 面板证书生命周期三码 + v2.6 env-mgmt 包与扩展管理四码 + v2.8 app-mgmt 一键部署三码 + **v2.9 v0.8.1 B1 十九码〔cron-backup 5 / monitoring 10 / panel-core 4，动作码原文逐条抄录自 api-cron-backup.md v2.4 / api-monitoring.md v1.5 / api-panel-core.md v3.8 审计列，计数以实抄为准——Gate 1 订正 W-03〕** + **v2.10 v0.8.1 B2 十三码〔env-mgmt 2 / site-mgmt 4 / app-mgmt 7，逐条抄录自 api-env-mgmt.md v1.11 / api-site-mgmt.md v3.5 / api-app-mgmt.md v1.8 审计列〕** + **v2.11 v0.8.1 B3 九码〔file-manager 5 / site-mgmt 4，逐条抄录自 api-file-manager.md v1.3 / api-site-mgmt.md v3.6 审计列〕** + **v2.12（B5 文档同步 Gate 1 订正，不升版本）续登九码（237→246）：file-manager 1（trash_cleanup_updated）+ docker-mgmt 1（image_built）+ env-mgmt 2（env_major_upgrade_started / env_purge_uninstall_started）+ k8s-mgmt 5（k8s_config_save / k8s_config_clear / k8s_scale / k8s_restart / k8s_pod_delete），逐条抄录自 api-file-manager.md v1.4 / api-docker-mgmt.md v1.4 / api-env-mgmt.md v1.13 / api-k8s-mgmt.md v1.0 审计列**；**v2.13 随 migration 模块首次登记续登十三码（246→259：migration_apply_started / migration_apply_finished / migration_rollback_started / migration_rollback_finished / migration_switch_started / migration_switch_finished / migration_switch_rollback_started / migration_switch_rollback_finished / migration_cleanup_started / migration_cleanup_finished / migration_cleanup_restore_started / migration_cleanup_restore_finished / migration_snapshots_pruned，逐条抄录自 api-migration.md v1.0 §3.4 审计动作码表）**；**v2.14 随 server-security 模块首次登记续登二十三码（259→282：sshd_config_updated / ssh_key_added / ssh_key_deleted / ssh_key_permission_fixed / fail2ban_jail_updated / fail2ban_service_changed / fail2ban_ban_removed / system_user_created / system_user_deleted / system_user_locked / system_user_unlocked / system_user_password_reset / system_group_created / system_group_deleted / system_group_member_added / system_group_member_removed / sudo_grant_created / sudo_grant_updated / sudo_grant_deleted / security_check_fixed / security_update_index_refreshed / security_task_created / security_task_finished，逐条抄录自 server-security-api.md v1.0 §3.4 审计动作码表）**；后续新增动作码时同步本表；登记口径=码、释义、所属模块三列，所属模块为纯模块名）。**前端同步交接（Gate 1 订正 W-03）**：前端常量 AUDIT_ACTION_TEXT（PageSpec 术语 auditActionLabel，frontend/src/types/enums.ts）随本表增至 221 的映射同步**归 B3 前端代码阶段**（本文档只登记字典，不改前端）；**B5 Gate 1 订正（W-02）**：上述九码的 AUDIT_ACTION_TEXT 映射已随 B5 代码订正批同步（237→246）。
 
 | 所属模块 | 动作码 | 中文释义 |
 |---------|--------|---------|
@@ -473,6 +473,42 @@ audit_log * ─── 引用任意业务对象（object_type/object_id 弱引用
 | k8s-mgmt | k8s_pod_delete | 删除 Pod |
 | k8s-mgmt | k8s_restart | 重启工作负载 |
 | k8s-mgmt | k8s_scale | 调整副本数 |
+| migration | migration_apply_started | 开始迁移 |
+| migration | migration_apply_finished | 迁移任务结束 |
+| migration | migration_rollback_started | 开始迁移回滚 |
+| migration | migration_rollback_finished | 迁移回滚结束 |
+| migration | migration_switch_started | 开始标准版切换 |
+| migration | migration_switch_finished | 标准版切换结束 |
+| migration | migration_switch_rollback_started | 开始标准版切换回滚 |
+| migration | migration_switch_rollback_finished | 标准版切换回滚结束 |
+| migration | migration_cleanup_started | 开始清理宝塔残留 |
+| migration | migration_cleanup_finished | 清理宝塔残留结束 |
+| migration | migration_cleanup_restore_started | 开始恢复宝塔残留 |
+| migration | migration_cleanup_restore_finished | 恢复宝塔残留结束 |
+| migration | migration_snapshots_pruned | 清理旧迁移快照 |
+| server-security | sshd_config_updated | 保存 SSH 配置 |
+| server-security | ssh_key_added | 添加 SSH 公钥 |
+| server-security | ssh_key_deleted | 删除 SSH 公钥 |
+| server-security | ssh_key_permission_fixed | 修正 SSH 公钥权限 |
+| server-security | fail2ban_jail_updated | 保存 fail2ban sshd jail 参数 |
+| server-security | fail2ban_service_changed | fail2ban 服务操作 |
+| server-security | fail2ban_ban_removed | 解封 fail2ban 封禁 IP |
+| server-security | system_user_created | 创建系统用户 |
+| server-security | system_user_deleted | 删除系统用户 |
+| server-security | system_user_locked | 锁定系统用户 |
+| server-security | system_user_unlocked | 解锁系统用户 |
+| server-security | system_user_password_reset | 重置系统用户密码 |
+| server-security | system_group_created | 创建系统用户组 |
+| server-security | system_group_deleted | 删除系统用户组 |
+| server-security | system_group_member_added | 添加系统用户组成员 |
+| server-security | system_group_member_removed | 移除系统用户组成员 |
+| server-security | sudo_grant_created | 新建 sudo 授权 |
+| server-security | sudo_grant_updated | 更新 sudo 授权 |
+| server-security | sudo_grant_deleted | 删除 sudo 授权 |
+| server-security | security_check_fixed | 一键修复安全巡检项 |
+| server-security | security_update_index_refreshed | 刷新软件源索引 |
+| server-security | security_task_created | 创建安全变更任务 |
+| server-security | security_task_finished | 安全变更任务结束 |
 
 **配置项**（会话有效期策略，D-10 自持；载体=配置文件非表，Gate 1 W2 修正）：
 
@@ -757,12 +793,12 @@ AuthService.InitViaCLI(ctx, username, password, totpOpt) error
 | code | TEXT | NOT NULL UNIQUE | 角色标识：自定义角色自动生成 `custom-<id>`，创建后不可改；内置角色 code 为编译期常量 admin / readonly（不占表行） |
 | name | TEXT | NOT NULL UNIQUE COLLATE NOCASE | 角色名称（2~32 字符，大小写不敏感唯一，不得与内置角色名重名） |
 | description | TEXT | NOT NULL DEFAULT '' | 说明（≤128 字符） |
-| permissions | TEXT | NOT NULL DEFAULT '[]' | 权限集合 JSON 数组（38 键权限目录子集，保存时补齐蕴含并按目录序规范化） |
+| permissions | TEXT | NOT NULL DEFAULT '[]' | 权限集合 JSON 数组（42 键权限目录子集，保存时补齐蕴含并按目录序规范化） |
 | created_by | TEXT | NOT NULL | 创建者用户名（冗余快照） |
 | created_at / updated_at | DATETIME | NOT NULL | 创建 / 最近更新时间（角色名 / 说明 / 权限变更均推进） |
 
 - 不变量：I-17 名称唯一；I-18 内置不可改删；I-19 权限集合合法（非空 / ∈ 目录 / 无保留 / 补齐蕴含）且角色 ≤50；I-20 被引用不可删、记录缺失失败关闭。
-- 领域服务：RoleValidator（名称 / 说明 / 权限目录校验与蕴含补齐）、PermissionCatalog（编译期 38 键目录与有效权限集解析）、RoleUsageCounter（使用人数统计）。
+- 领域服务：RoleValidator（名称 / 说明 / 权限目录校验与蕴含补齐）、PermissionCatalog（编译期 42 键目录与有效权限集解析）、RoleUsageCounter（使用人数统计）。
 
 #### 4.5.2 状态模型
 
@@ -777,7 +813,7 @@ AuthService.InitViaCLI(ctx, username, password, totpOpt) error
 | 接口 | 方法 | 权限 | 说明 |
 |------|------|------|------|
 | /auth/role/list | GET | admin | 角色列表（内置 + 自定义 + 使用人数） |
-| /auth/permission/list | GET | admin | 权限目录（38 键，按模块分组） |
+| /auth/permission/list | GET | admin | 权限目录（42 键，按模块分组） |
 | /auth/role/create | POST | admin+CSRF | 创建自定义角色 |
 | /auth/role/update | POST | admin+CSRF | 编辑自定义角色（名称 / 说明 / 权限） |
 | /auth/role/delete | POST | admin+CSRF | 删除自定义角色（内置不可删、有用户引用拒绝） |
@@ -795,7 +831,7 @@ AuthService.InitViaCLI(ctx, username, password, totpOpt) error
 | 服务方法 | 消费方 | 契约要点 |
 |---------|--------|---------|
 | AuditService.Record(entry) | 全部业务模块 | R-03 四要素；同事务；见 4.3.4 |
-| 权限判定与有效权限集（v2.12 新增，进程内中间件/读契约） | 全部业务模块 + panel-core 菜单注册表 | 逐请求解析有效权限集（admin 通配 / readonly 15 查看键 / 自定义角色权限集合；角色缺失失败关闭）；`RequirePerm(perm)` 守卫按权限键判定（AUTH_008 附缺失权限键）；菜单按查看权限过滤；`Identity{UserID, Username, Role, RoleName, Permissions}`；跨模块挂接清单见增量 v2.12 §D |
+| 权限判定与有效权限集（v2.12 新增，进程内中间件/读契约） | 全部业务模块 + panel-core 菜单注册表 | 逐请求解析有效权限集（admin 通配 / readonly 17 查看键 / 自定义角色权限集合；角色缺失失败关闭）；`RequirePerm(perm)` 守卫按权限键判定（AUTH_008 附缺失权限键）；菜单按查看权限过滤；`Identity{UserID, Username, Role, RoleName, Permissions}`；跨模块挂接清单见增量 v2.12 §D |
 | SessionAuthService.VerifyWs(rawToken) | terminal 等 WS 域；**db-tools gating（v1.2 登记）** | 返回 (userId, role)；只读验证（R-18）；**db-tools 工具路径 auth_request 内部端点复用同判定（只读不续期，避免逐请求滑动续期写放大，api-db-tools.md D-11）；本模块不新增 HTTP 接口** |
 | AuthService.InitViaCLI(...) | CLI 子命令（cmd/dougong） | 与向导同仲裁；见 4.4.4 |
 | 中间件 InitGuard / AuthRequired / CsrfGuard / RoleRequired | api 路由层 | 顺序见 3.1（v2.0：全局前置 EntryPathGuard → HostGuard → RateLimit 归 panel-core，本域链在其后） |
@@ -986,6 +1022,8 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 | v2.12 | 2026-12-21 | interface_added×5 + interface_changed（additive）+ table_added / field_added + rule_added×6 | v0.8.1 B4 角色与权限管理增量轮（prd-account-auth.md v1.4 FR-27~30 / ⚠️A12；d0-clarification-v081-2026-12-20.md §1.1 第 11 项；**原设计默认待用户复核——用户 2026-12-21 已确认〔ADR-044，原条目文字保留〕**）：①interface_added×5——GET /auth/role/list、GET /auth/permission/list、POST /auth/role/create、POST /auth/role/update、POST /auth/role/delete（全部 admin；写 +CSRF）；接口 29→34；②interface_changed（additive）——登录/会话类 user 对象 +roleName +permissions；user/list +roleName +roleId；user/create 角色参数支持自定义角色 code；③table_added——role（迁移 048 纯建表；code UNIQUE、name UNIQUE COLLATE NOCASE、permissions JSON、created_by/at/updated_at）；④field_added——panel_user +custom_role_id（INTEGER NULL REFERENCES role(id)，迁移 048 ADD COLUMN，无表重建）；⑤错误码 +AUTH_019~023（ROLE_NOT_FOUND / ROLE_BUILTIN_IMMUTABLE / ROLE_IN_USE / ROLE_NAME_TAKEN / ROLE_LIMIT_REACHED；本模块 18→23）；AUTH_012 登记角色字段级校验；⑥审计 +3 动作码（role_created / role_updated / role_deleted）+ 跨模块字典 221→237（+16：account-auth 3 / env-mgmt 1 / firewall 12）；⑦rule_added D-15~D-20（角色模型与内置保护 / 权限目录 38 键与保留权限（含保留权限 site.cert_export） / 角色 CRUD 规则 / 权限逐请求解析与失败关闭 / 权限键守卫与跨模块机械挂接 / 用户角色指派）；⑧枚举 panel_role 备注修订（自定义角色 code 非枚举值）；§2.2 +I-17~I-20；§4.5 role 聚合；§5.1 +权限判定 OHS；§5.2 +SQL#11~15；§5.3 +DDL；§3.3 矩阵 +5 行；关闭 prd 待对齐-2（权限目录与挂接清单） | 1.2~1.5 / 2.2 / 3.1~3.4 / 4.1.1 / 4.1.4 / 4.5（新）/ 5.1~5.3 / 6.1 / 增量 v2.12 |
 | v2.12（Gate 1 订正，不升版本；B5 文档同步） | 2026-12-21 | rule_changed（审计动作码字典补登） | **Gate 1 订正（05-reports/gate1-v081-B5-2026-12-20.md，用户裁定 2026-12-21，W-02）**：3.4 审计动作码中文释义主表补登 9 行（计数 237→246）——file-manager `trash_cleanup_updated`（修改回收站清理设置）/ docker-mgmt `image_built`（构建镜像）/ env-mgmt `env_major_upgrade_started`（开始环境大版本升级）、`env_purge_uninstall_started`（开始卸载并删除环境数据）/ k8s-mgmt `k8s_config_save`（保存 Kubernetes 配置）、`k8s_config_clear`（清除 Kubernetes 配置）、`k8s_scale`（调整副本数）、`k8s_restart`（重启工作负载）、`k8s_pod_delete`（删除 Pod）；说明行计数与来源同步；前端 `frontend/src/types/enums.ts` AUDIT_ACTION_TEXT 已同步（B5 代码订正批）；零接口 / 零错误码 / 零 DDL / 零枚举变更 | 3.4 / 增量 v2.12 / 头部 |
 | v2.12（Gate 1 订正，不升版本） | 2026-12-21 | rule_changed（权限边界/目录计数/文档口径订正）+ 设计默认确认 | Gate 1 订正落实（05-reports/gate1-v081-B4-2026-12-20.md，用户裁定 2026-12-21）：**W-10（用户裁定：两项都保持仅管理员）**——证书导出（含私钥）新增保留权限键 `site.cert_export`（category=sensitive、reserved=true、implies=site.view；权限目录 37→38 键、保留权限 6→7），仅内置 admin 持有、自定义角色不可获授（§D site-mgmt 行由 site.manage 改 site.cert_export）；容器内终端与主机终端统一按保留权限 `terminal.use` 判定（§D docker-mgmt 行由 docker.manage 改 terminal.use，WS 鉴权同口径；docker.manage 权限描述去「含容器内终端」）；D-16 / D-19 / §C 目录表与计数 / §D 全表同步；**W-12**——6.1 变更记录删除空行并补 v2.8 / v2.9 两行；**W-13**——4.2.4 登录 / 当前会话响应 user 形状更新为 `{id, username, role, roleName, permissions}`（admin 38 键全集 / readonly 15 查看键 / 自定义角色权限集合），init/wizard 同口径；**I-02**——SQL#11 与 role/create 统一为「事务内先取序列生成 code 再 INSERT」；**I-07**——§D 跨模块落地义务写明 B4 代码阶段清单含 15 个模块（含 k8s-mgmt，按同一映射规则）；**设计默认确认**——状态行 / 最后更新 / 增量节注 / 变更记录同步为「用户 2026-12-21 已确认」（ADR-044）；接口 / 错误码 / 迁移语义零变更 | 1.2 / 1.3（D-16/D-19）/ 1.4 / 4.2.4 / 4.5 / 6.1 / 增量 v2.12 |
+| v2.13 | 2026-12-25 | rule_added（权限目录与审计字典登记） | migration 跨模块契约登记（B.2-8，Gate 1 W-05 用户拍板，api-migration.md v1.0 §3.3 / §3.4 / §4.5）：权限目录 38→40 键（+`migration.view`〔view，非保留〕 / `migration.manage`〔manage，蕴含 migration.view，非保留〕；view 15→16、manage 14→15；readonly 15→16 查看键）；审计动作码字典 246→259（+migration 13 码）；§C 表 / 计数 / §D 挂接清单 / §E 与 3.4 主表同步；零 HTTP / DDL / 错误码 / 枚举变更；详见增量 v2.13 | §C / §D / §E / 3.4 / 6.1 |
+| v2.14 | 2026-12-26 | rule_added（权限目录与审计字典登记） | server-security 跨模块契约登记（B.1，Gate 1 WARN 自动修复轮，server-security-api.md v1.0 §3.3 / §3.4 / §3.6）：权限目录 40→42 键（+`security.view`〔view，非保留〕/ `security.manage`〔manage，蕴含 security.view，非保留〕；view 16→17、manage 15→16、sensitive 9 不变；内置 readonly 16→17 查看键）；审计动作码字典 259→282（+server-security 23 码）；零新 HTTP 接口 / 零 DDL / 零错误码 / 零枚举；6.1 +v2.14 行；§C / §D / §3.4 主表同步；详见增量 v2.14 | 3.4 / 4.1（§C/§D/§E）/ 6.1 |
 
 ### 6.2 变更类型词汇表
 
@@ -1120,7 +1158,7 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 - **会话/登录响应扩展**：`UserBrief` 扩为 `{id, username, role, roleName, permissions}`；`session/current` 的 `user` 同；`permissions` 由 Identity 有效权限集输出（admin=38 键全量；readonly=15 查看键；自定义角色=角色权限集合）。前端据此渲染菜单外按钮与路由守卫（D-19）。
 - **user/create 扩展**：role 解析：内置 code（admin/readonly）→ custom_role_id=NULL 写入；自定义 code（`custom-<id>`）→ 查 role 表得 id，写入 custom_role_id=id 且 role 列='readonly'（占位）；不存在 → AUTH_012 fields.role；响应含 roleName。唯一管理员保护仍统计 `role='admin' AND custom_role_id IS NULL`。
 
-### C. 权限目录（38 键，编译期常量，服务端权威下发；Gate 1 订正：37→38，+保留权限 site.cert_export）
+### C. 权限目录（42 键，编译期常量，服务端权威下发；v2.14：40→42，+security.view / security.manage；v2.13：38→40，+migration.view / migration.manage；v2.12 订正 37→38 保留历史）
 
 | # | 权限键 | 分组 | 中文名 | 类别 | 保留给管理员 | 蕴含 |
 |---|--------|------|--------|------|-------------|------|
@@ -1162,15 +1200,19 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 | 36 | dbtools.access | 数据库工具 | 打开/访问数据库工具 | sensitive | ✓ | dbtools.view |
 | 37 | k8s.view | K8s 管理 | 查看集群、工作负载与资源 | view | — | — |
 | 38 | k8s.manage | K8s 管理 | 管理 K8s 资源 | manage | — | k8s.view |
+| 39 | migration.view | 迁移 | 查看迁移预览、任务、标准版切换计划与残留清理预览 | view | — | — |
+| 40 | migration.manage | 迁移 | 管理迁移：开始迁移 / 回滚 / 标准版切换 / 切换回滚 / 清理与恢复 | manage | — | migration.view |
+| 41 | security.view | 服务器安全 | 查看 SSH 配置、登录防护、系统用户与授权、安全巡检与安全更新 | view | — | — |
+| 42 | security.manage | 服务器安全 | 管理服务器安全：SSH 配置、公钥、fail2ban、系统用户与授权、巡检修复、安全更新 | manage | — | security.view |
 
-- 计数核对：view 15 键（#1/5/8/10/12/14/17/20/23/25/27/30/32/34/37）；manage 14 键（#2/3/11/13/15/18/21/24/26/28/31/33/35/38）；sensitive 9 键（其中 7 个保留：#4/6/7/9/19/22/36；2 个可授予：#16/29）；合计 38。
-- **内置角色权限**：admin = 全部 38 键（判定时通配，权限目录扩展自动包含）；readonly = 上述 15 个 view 键（与变更前 ADR-018 行为逐项一致）。
+- 计数核对：view 17 键（#1/5/8/10/12/14/17/20/23/25/27/30/32/34/37/39/41）；manage 16 键（#2/3/11/13/15/18/21/24/26/28/31/33/35/38/40/42）；sensitive 9 键（其中 7 个保留：#4/6/7/9/19/22/36；2 个可授予：#16/29）；合计 42（v2.14：+security.view / security.manage；v2.13：+migration.view / migration.manage，均非保留）。
+- **内置角色权限**：admin = 全部 42 键（判定时通配，权限目录扩展自动包含）；readonly = 上述 17 个 view 键（v2.14 起含 security.view；v2.13 起含 migration.view；与变更前 ADR-018 行为逐项一致）。
 - **保留权限（7）**：panel.update / account.user.manage / account.role.manage / account.audit.export / **site.cert_export（v2.12 Gate 1 订正 W-10：证书导出含私钥，用户 2026-12-21 裁定归保留能力，不随 site.manage 授予）** / terminal.use / dbtools.access——仅内置 admin 持有，自定义角色不可选（保存拒绝）。
 - **名称双语**：目录项中文名 / 英文名与说明均随目录下发（zh/en）；角色名称与说明为用户数据不做翻译。
 
 ### D. 跨模块挂接清单（接口守卫 / 菜单 / 前端，v2.12 机械替换口径）
 
-> 原则：每个业务模块的「读接口组 → `<module>.view`」「写接口组 → `<module>.manage`」；原 admin 专属只读/下载/导出/终端类映射到敏感或保留权限（见下表）。既有 `RequireRole(admin, readonly)` / `RequireRole(admin)` 调用点机械替换为 `middleware.RequirePerm(...)`；`RequireRole` 保留为兼容工具但业务路由不再以角色枚举写死。**内置 admin / readonly 判定结果与现状逐项一致**（只读持全部 15 view；admin 全通配）。
+> 原则：每个业务模块的「读接口组 → `<module>.view`」「写接口组 → `<module>.manage`」；原 admin 专属只读/下载/导出/终端类映射到敏感或保留权限（见下表）。既有 `RequireRole(admin, readonly)` / `RequireRole(admin)` 调用点机械替换为 `middleware.RequirePerm(...)`；`RequireRole` 保留为兼容工具但业务路由不再以角色枚举写死。**内置 admin / readonly 判定结果与现状逐项一致**（只读持全部 17 view；admin 全通配）。
 
 | 模块（路由前缀） | 读接口 guard | 写接口 guard | 特殊接口映射（admin 专属 / 下载类等） | 菜单项权限（panel-core MenuRegistry） |
 |------------------|--------------|--------------|----------------------------------------|---------------------------------------|
@@ -1189,9 +1231,11 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 | app-mgmt（/app） | app.view | app.manage | 备份下载 → app.manage（随管理权） | 应用管理 → app.view |
 | db-tools（/dbtool） | dbtools.view | dbtools.manage | 工具访问与 gating（/dbtool/gate/verify 等）→ dbtools.access（保留，仅 admin，行为不变） | 数据库工具 → dbtools.view |
 | k8s-mgmt（/k8s） | k8s.view | k8s.manage | — | K8s 管理 → k8s.view |
+| migration（/migration） | migration.view | migration.manage | —（6 个写接口均 migration.manage + CSRF；只读 7 GET；api-migration.md §3.3） | 迁移 → migration.view |
+| server-security（/security） | security.view | security.manage | —（26 个写接口均 security.manage + CSRF；只读 15 GET；server-security-api.md §3.3） | 服务器安全 → security.view |
 
 - **菜单注册**：panel-core `MenuItem` 增 `Permission string`（新增字段；旧 `Visibility` 保留兼容、新登记项声明 Permission）；`MenuRegistry.Tree(identity)` 按有效权限过滤（无 Permission 的旧项回退按 Visibility 判定，内置 readonly 持有全部 view 故与现状一致）。菜单对自定义角色只下发其拥有查看权限的模块。
-- **前端**：`authStore` 增 `can(permission: string): boolean`（`currentUser.role === 'admin' || currentUser.permissions.includes('*')` 通配或 `permissions.includes(permission)`；服务端 admin 下发 38 键全集，故简单 includes 即可）+ `isAdmin` 保留仅用于 admin 专属提示；各模块页面把 `role==='admin'` 的写按钮 / 操作列判定替换为 `can('<module>.manage')`（或专属权限如 `file.download` / `backup.restore`）；路由 meta `roles:['admin']` 替换为 `permission: '<perm>'`（守卫按 can 判定，403 页保留）；只读用户与内置 admin 的界面与现状逐项一致（回归基线：PageSpec readonly 负空间不变）。
+- **前端**：`authStore` 增 `can(permission: string): boolean`（`currentUser.role === 'admin' || currentUser.permissions.includes('*')` 通配或 `permissions.includes(permission)`；服务端 admin 下发 42 键全集，故简单 includes 即可）+ `isAdmin` 保留仅用于 admin 专属提示；各模块页面把 `role==='admin'` 的写按钮 / 操作列判定替换为 `can('<module>.manage')`（或专属权限如 `file.download` / `backup.restore`）；路由 meta `roles:['admin']` 替换为 `permission: '<perm>'`（守卫按 can 判定，403 页保留）；只读用户与内置 admin 的界面与现状逐项一致（回归基线：PageSpec readonly 负空间不变）。
 - **WS 鉴权**：`VerifyWs` 返回 `(userId, role, error)` 仍可用（内置终端与容器内终端统一按保留权限 `terminal.use` 仅 admin，行为不变）；db-tools gating 增加权限判定 `dbtools.access`（保留，仅 admin，语义不变）。`SessionAuthService` 可增 `VerifyWsPerm` 或由调用方依据 role/permissions 判定；契约保持向后兼容。
 - **跨模块落地义务**：**B4 代码阶段清单含 15 个模块**（panel-core / account-auth / monitoring / service-mgmt / file-manager / site-mgmt / database-mgmt / terminal / firewall / docker-mgmt / cron-backup / env-mgmt / app-mgmt / db-tools / k8s-mgmt——**含无工作区设计文档的 k8s-mgmt，按同一映射规则处理**，用户 2026-12-21 裁定）的 routes.go 的 RequireRole → RequirePerm 替换、菜单登记补 Permission、前端 isAdmin 判定替换，随 B4 代码阶段同批落码（各模块 API 文档的权限矩阵文字由 B5 文档同步或同批机械更新；内置角色行为零变化）。
 
@@ -1200,6 +1244,8 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 - 错误码 +5（本模块 18→23）：AUTH_019 ROLE_NOT_FOUND / AUTH_020 ROLE_BUILTIN_IMMUTABLE / AUTH_021 ROLE_IN_USE / AUTH_022 ROLE_NAME_TAKEN / AUTH_023 ROLE_LIMIT_REACHED（3.4 表已补）；AUTH_012 登记角色字段级校验（name / description / permissions / roleId / user.role）。
 - 审计 +3 动作码：role_created / role_updated / role_deleted（3.4 业务常量已补；object_type=role）；与业务变更同事务；内置角色被拒、无变化编辑不记。
 - 跨模块字典 221→237（+16）：account-auth 3（role_created / role_updated / role_deleted）、env-mgmt 1（env_package_exported）、firewall 12（forward_rule 2 / masquerade 2 / icmp_rule 2 / outbound_rule 2 / geo_rule 2 / app_rule 2）——已插入 3.4 主表并更新计数与引导语；前端 AUDIT_ACTION_TEXT 同步归 B4 前端代码阶段。
+- **v2.13（B.2-8 migration 跨模块契约登记，Gate 1 W-05）**：跨模块字典 246→259（+13）：migration 13 码（migration_apply_started / migration_apply_finished / migration_rollback_started / migration_rollback_finished / migration_switch_started / migration_switch_finished / migration_switch_rollback_started / migration_switch_rollback_finished / migration_cleanup_started / migration_cleanup_finished / migration_cleanup_restore_started / migration_cleanup_restore_finished / migration_snapshots_pruned）——已插入 3.4 主表并更新计数与引导语；object_type/detail 见 api-migration.md §3.4；前端 AUDIT_ACTION_TEXT 同步归对应前端代码阶段。
+- **v2.14（B.1 server-security 跨模块契约登记，Gate 1 WARN 自动修复轮）**：跨模块字典 259→282（+23）：server-security 23 码（sshd_config_updated / ssh_key_added / ssh_key_deleted / ssh_key_permission_fixed / fail2ban_jail_updated / fail2ban_service_changed / fail2ban_ban_removed / system_user_created / system_user_deleted / system_user_locked / system_user_unlocked / system_user_password_reset / system_group_created / system_group_deleted / system_group_member_added / system_group_member_removed / sudo_grant_created / sudo_grant_updated / sudo_grant_deleted / security_check_fixed / security_update_index_refreshed / security_task_created / security_task_finished）——已插入 3.4 主表并更新计数与引导语；object_type/detail 见 server-security-api.md §3.4；前端 AUDIT_ACTION_TEXT 同步归对应前端代码阶段。
 
 ### F. DDL（迁移 048_account_auth_roles.sql）
 
@@ -1229,7 +1275,7 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 | 编号 | 决策 | 理由 |
 |------|------|------|
 | D-15 | 内置角色编译期常量不可改删；自定义角色 role 表（code custom-<id>、name 唯一、上限 50）；panel_user +custom_role_id 可空外键（role 列保留占位支持回退降级） | 不可变内置角色保 admin 全权与 readonly 边界；避免 panel_user 表重建的外键级联风险 |
-| D-16 | 权限目录 38 键（15 view / 14 manage / 9 sensitive 中 7 保留含 site.cert_export + 2 可授予）；自动补齐蕴含；保留权限仅 admin | 模块级挂接成本可控；保留权限防越权 |
+| D-16 | 权限目录 40 键（16 view / 15 manage / 9 sensitive 中 7 保留含 site.cert_export + 2 可授予；v2.13 +migration.view / migration.manage）；自动补齐蕴含；保留权限仅 admin | 模块级挂接成本可控；保留权限防越权 |
 | D-17 | 角色 CRUD 仅 admin；名称唯一 / 使用人数保护 / 审计（含权限增减）/ 不强制下线 | 显式审计与引用保护；权限即时生效 |
 | D-18 | 逐请求解析有效权限集；角色缺失失败关闭；Identity 携带 permissions | 变更即生效；fail-closed |
 | D-19 | RequirePerm 守卫 + 菜单权限字段 + 前端 can(permission)；内置角色行为不变；跨模块机械映射（§D） | 统一规则可测试、零内置角色回归 |
@@ -1252,3 +1298,47 @@ CREATE INDEX IF NOT EXISTS idx_panel_user_custom_role ON panel_user(custom_role_
 - **来源核对**：9 码全部来自 v0.8.0 已发布代码与 B5 补登文档（api-file-manager.md v1.4 3.4、api-docker-mgmt.md v1.4 3.4、api-env-mgmt.md v1.13 3.4 / D-41、api-k8s-mgmt.md v1.0 3.4）。
 - **前端同步**：`frontend/src/types/enums.ts` AUDIT_ACTION_TEXT 已同步 9 码（B5 代码订正批）；PageSpec 术语 auditActionLabel 随 `AUDIT_ACTION_TEXT` 生效。
 - **零变更**：接口 / 错误码 / DDL / 枚举 / 权限目录均不变；文档版本头不升版本（B5 Gate 1 订正口径）。
+
+## 增量 v2.13（2026-12-25）：migration 跨模块契约登记（B.2-8：权限目录 38→40 键 + 审计动作码 13 码）
+
+> 依据 api-migration.md v1.0（D-15 / D-16 / §3.4 / §4.5 B.2-8）与 D1 AA 附录B.2；2026-12-25 用户拍板（Gate 1 W-05）同步登记。本节为权威增量；**零新 HTTP 接口 / 零 DDL / 零错误码 / 零枚举**。
+
+### A. 权限目录 38→40 键（§C）
+
+- 新增 2 键（非保留）：
+  - #39 `migration.view`：分组「迁移」，中文名「查看迁移预览、任务、标准版切换计划与残留清理预览」，类别 view，非保留，蕴含 —；
+  - #40 `migration.manage`：分组「迁移」，中文名「管理迁移：开始迁移 / 回滚 / 标准版切换 / 切换回滚 / 清理与恢复」，类别 manage，非保留，蕴含 migration.view。
+- 计数：view 15→16（+migration.view）；manage 14→15（+migration.manage）；sensitive 9 不变；合计 40；保留权限 7 不变。
+- 内置角色：admin = 40 键全集（通配）；readonly = 16 个 view 键（+migration.view；ADR-018 迁移预览/任务/切换预检/清理预览全可看）；自定义角色可授予两键（非保留）。§C 表、计数与 §D 挂接清单已同步。
+- 迁移接口守卫（api-migration.md §3.3）：7 个 GET → `migration.view`（admin+readonly）；6 个 POST → `migration.manage`（admin）+ CSRF（AUTH_008 兜底）。
+
+### B. 审计动作码字典 246→259（§3.4 主表）
+
+- migration 13 码入字典（category=change）：migration_apply_started / migration_apply_finished / migration_rollback_started / migration_rollback_finished / migration_switch_started / migration_switch_finished / migration_switch_rollback_started / migration_switch_rollback_finished / migration_cleanup_started / migration_cleanup_finished / migration_cleanup_restore_started / migration_cleanup_restore_finished / migration_snapshots_pruned；中文释义已入 3.4 主表；object_type/detail 见 api-migration.md §3.4。
+
+### C. 说明
+
+- 本增量之前各增量（v2.12 等）内「38 键 / 15 查看键」为对应时点文字（历史保留）；自 v2.13 起以本节 40 键 / 16 查看键为准。
+- 跨模块挂接清单 §D 新增 migration 行（读 `migration.view` / 写 `migration.manage` / 菜单权限 `migration.view`）。
+
+## 增量 v2.14（2026-12-26）：server-security 跨模块契约登记（B.1：权限目录 40→42 键 + 审计动作码 23 码）
+
+> 依据 server-security-api.md v1.0（D-17 / D-18 / §3.4 / §3.6 B.1）与 D1 AA 附录B.2；2026-12-26 Gate 1 WARN 自动修复轮同步登记。本节为权威增量；**零新 HTTP 接口 / 零 DDL / 零错误码 / 零枚举**。
+
+### A. 权限目录 40→42 键（§C）
+
+- 新增 2 键（非保留）：
+  - #41 `security.view`：分组「服务器安全」，中文名「查看 SSH 配置、登录防护、系统用户与授权、安全巡检与安全更新」，类别 view，非保留，蕴含 —；
+  - #42 `security.manage`：分组「服务器安全」，中文名「管理服务器安全：SSH 配置、公钥、fail2ban、系统用户与授权、巡检修复、安全更新」，类别 manage，非保留，蕴含 security.view。
+- 计数：view 16→17（+security.view）；manage 15→16（+security.manage）；sensitive 9 不变；合计 42；保留权限 7 不变。
+- 内置角色：admin = 42 键全集（通配）；readonly = 17 个 view 键（+security.view；ADR-018 服务器安全全部只读视图可看）；自定义角色可授予两键（非保留）。§C 表、计数与 §D 挂接清单已同步。
+- server-security 接口守卫（server-security-api.md §3.3）：15 个 GET → `security.view`（admin+readonly）；26 个 POST → `security.manage`（admin）+ CSRF（AUTH_008 兜底）。
+
+### B. 审计动作码字典 259→282（§3.4 主表）
+
+- server-security 23 码入字典（category=change）：sshd_config_updated / ssh_key_added / ssh_key_deleted / ssh_key_permission_fixed / fail2ban_jail_updated / fail2ban_service_changed / fail2ban_ban_removed / system_user_created / system_user_deleted / system_user_locked / system_user_unlocked / system_user_password_reset / system_group_created / system_group_deleted / system_group_member_added / system_group_member_removed / sudo_grant_created / sudo_grant_updated / sudo_grant_deleted / security_check_fixed / security_update_index_refreshed / security_task_created / security_task_finished；中文释义已入 3.4 主表；object_type/detail 见 server-security-api.md §3.4。
+
+### C. 说明
+
+- 本增量之前各增量内「40 键 / 16 查看键」为对应时点文字（历史保留）；自 v2.14 起以本节 42 键 / 17 查看键为准。
+- 跨模块挂接清单 §D 新增 server-security 行（读 `security.view` / 写 `security.manage` / 菜单权限 `security.view`）。

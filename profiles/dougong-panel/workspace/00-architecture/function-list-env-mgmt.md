@@ -388,3 +388,5 @@
 - **菜单行计数**：管理员 12→13（+配置文件历史）；只读用户 8→9（+配置文件历史（只读））。侧边菜单与路由零新增。
 - **页面归属**：全部归属「环境管理 › 环境设置页」（/env/:envType）。
 - **口径**：⚠️A25；pecl 仅 Debian/Ubuntu 首批；RHEL 系二期。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.5：进程内系统包通道 OHS `SystemPackageGateway`（`DetectSystemChannel` / `RefreshIndex` / `ListUpgradable` / `InstallSystemPackages` / `QueryInstalled`；不新增 env_type、不改环境台账），见 api-env-mgmt.md v1.15 增量 v1.15；本模块 BA/AA/FL 结构与口径无需变更。

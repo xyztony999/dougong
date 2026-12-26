@@ -561,3 +561,5 @@ DDD 归类结论（依据 d1 分册归类原则逐条判定）：
 - **能力按后端实现**：firewalld 具备 port_rule / address_rule / service_rule / zone / forward_port / masquerade / icmp_block / geo_block / outbound_rule；ufw 具备 port_rule / address_rule / app_rule / outbound_rule；none 零项。
 - **零规则台账不变**：六类新增对象均为后端实况投影（ipset/直规则/ufw 规则），无表无 DDL；国家地址段缓存文件为面板数据目录文件（非对象、非台账）。
 - **高风险动作**：端口转发新增/删除、地址伪装开关、地区封禁新增/删除一律服务端二次确认（FW_016）并写审计；面板端口保护（FW_005）同时命中时先报 FW_005（更具体），确认标记共用。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.3：只读 OHS `FirewallAllowanceGateway`（`PortAllowStatus` / `ListenPortComparison`；不新增/修改规则写入），见 api-firewall.md v1.4 增量 v1.4；本模块 BA/AA/FL 结构与口径无需变更。

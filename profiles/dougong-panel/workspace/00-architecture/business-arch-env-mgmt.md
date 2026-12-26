@@ -296,3 +296,5 @@
 - **数据与适配层提示（D2/D3 落点）**：零新任务动作枚举；`package_manager` 枚举 +pecl；env_package_task.manager CHECK 扩值（SQLite CHECK 不可 ALTER → 表重建迁移 046）；新增 `env_config_history` 表（迁移 047，纯建表）；错误码 +ENV_016~019（PECL_UNAVAILABLE / PACKAGE_TREE_FAILED / PACKAGE_UPDATE_CHECK_FAILED / CONFIG_HISTORY_NOT_FOUND）；依赖树/导出/更新检测/历史回看接口新增（D3 定稿）。
 - **模块编码**：L4 增量均在既有模块内（C-14-06 扩充、S-54 新增 S-54-04 子模块）；S 族模块编码零变化。
 - **用户类型**：包更新检测、依赖树、配置历史回看两角色可看；批量安装/升级、pecl 安装升级卸载、包清单导出仅管理员。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.5：进程内系统包通道 OHS `SystemPackageGateway`（`DetectSystemChannel` / `RefreshIndex` / `ListUpgradable` / `InstallSystemPackages` / `QueryInstalled`；不新增 env_type、不改环境台账），见 api-env-mgmt.md v1.15 增量 v1.15；本模块 BA/AA/FL 结构与口径无需变更。

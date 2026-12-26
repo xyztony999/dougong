@@ -646,3 +646,5 @@ DDD 归类结论（依据 d1 分册归类原则逐条判定）：
 - **零新状态机**：角色为配置型聚合（创建/编辑/删除，无生命周期流转状态）；权限变更写审计（role_created / role_updated / role_deleted）。
 - **数据与迁移（D2/D3 落点）**：新增 role 表（迁移 048，纯建表）；panel_user +custom_role_id（迁移 048，ADD COLUMN 可空外键，无表重建；自定义角色用户 role 列保留为 readonly 占位——旧版本回退时安全降级为只读）；错误码 AUTH_019~023；用户列表 +roleName / roleId；接口 +5（role/list·create·update·delete、permission/list）。
 - **用户类型**：角色管理菜单仅管理员（readonly 与自定义角色均不可见/不可达）；自定义角色对其他模块的可见范围为其权限集合的子集。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.1：权限目录 40→42 键（+security.view / security.manage；内置 readonly 16→17 查看键）与审计动作码字典 259→282（server-security 23 码），见 api-account-auth.md v2.14 增量 v2.14；本模块 BA/AA/FL 结构与口径无需变更。

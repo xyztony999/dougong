@@ -466,3 +466,5 @@
 - **菜单行计数**：管理员 23→24（+角色管理）；只读用户无新增（23 行口径中只读不变）；侧边菜单 +1（用户与安全分组下）。
 - **页面归属**：新路由 /roles（角色管理，admin 专属，路由 meta 权限 account.role.manage）。
 - **口径**：⚠️A12；权限目录共 38 键（15 查看 / 14 管理 / 9 敏感；7 个保留权限——含证书导出 site.cert_export、Web 终端 terminal.use〔主机与容器内终端统一〕）；用户角色变更接口不做。
+
+> 跨模块同步注记（2026-12-26，Gate 1 WARN 自动修复轮）：server-security 模块的 B.1：权限目录 40→42 键（+security.view / security.manage；内置 readonly 16→17 查看键）与审计动作码字典 259→282（server-security 23 码），见 api-account-auth.md v2.14 增量 v2.14；本模块 BA/AA/FL 结构与口径无需变更。
