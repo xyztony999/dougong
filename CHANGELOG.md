@@ -35,6 +35,7 @@
 - 三主题暗色配色按 Material 3 / Material UI 暗色体系重做：木构 / 靛蓝 / 明亮暗色改为带主题倾向的低彩度炭底（三档表面 + 清晰边线）、柔和非纯白文字、浅色低饱和主色与运行 / 警告 / 失败语义色；主按钮文字按主题取深色 `onPrimary`，对比度全部达标
 - 暗色侧栏当前项由高饱和实底胶囊改为 `accent-nav` 混入侧栏底的低彩度容器底 + 浅色文字（悬停略加深）；亮色保持实底胶囊 + 白字不变；焦点环使用 `accent-nav`；修正明亮暗色边线误用的偏橄榄色
 - 侧栏菜单图标唯一性：防火墙改用火焰图标、服务器安全保留盾牌、角色管理改用钥匙、一键部署改用火箭、Kubernetes 改用网络拓扑图标，互相不再撞图标；`menuIcons.test.ts` 校验后端菜单图标键与前端解析出的图标组件均唯一，规则写入 CONTRIBUTING
+- 安装脚本 `install.sh` 输出视觉改版：品牌横幅、分阶段标题、状态符号与层级排版；真终端按终端能力自动启用斗拱品牌色系 16/256 色，成功 / 警告 / 错误与访问地址分色展示；管道、日志、`NO_COLOR`、`TERM=dumb` 或非 UTF-8 环境自动退化为无 ANSI 纯文本，可用仅展示层开关 `DOUGONG_COLOR=auto|always|never`、`DOUGONG_ASCII=1` 调试；功能逻辑、安全校验流程、双语提示与退出码保持不变
 
 **构建与仓库**
 - Go 模块根从 `backend/` 移到仓库根目录（`go.mod` / `go.sum` 位于仓库根，module 路径仍为 `github.com/dougong/dougong`，包导入路径改为 `github.com/dougong/dougong/backend/...`）；CI / Release / 集成测试、README、CONTRIBUTING 与 `scripts/test-linux.sh` 同步更新；`make` 常用命令用法不变
