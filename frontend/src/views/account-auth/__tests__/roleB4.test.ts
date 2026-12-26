@@ -1,7 +1,7 @@
 /**
  * v0.8.1 B4 account-auth 角色与权限管理（PageSpec admin v1.10 / readonly v1.8；api-account-auth.md v2.12）测试：
  *   ① API 层 5 个新 Action（roleList / permissionList / roleCreate / roleUpdate / roleDelete）
- *   ② 类型层与纯函数：SessionUser/UserListItem 扩展、RoleItem/PermissionItem、权限目录 38 键同步、
+ *   ② 类型层与纯函数：SessionUser/UserListItem 扩展、RoleItem/PermissionItem、权限目录 42 键同步、
  *      implies 补齐与锁定、角色名称/说明校验、AUTH_019~023 文案、权限名回退表
  *   ③ authStore.can(permission)：内置 admin 全权 / readonly 仅查看键 / 自定义角色权限集合
  *   ④ 路由与菜单：/roles 路由 meta permission=account.role.manage + 守卫按 can 判定
@@ -198,9 +198,11 @@ describe('② 类型层与纯函数', () => {
     expect(permissionCategoryLabel('other')).toBe('other')
     expect(permissionDisplayName('account.role.manage')).toBe('管理角色与权限')
     expect(permissionDisplayName('no.such.perm')).toBe('no.such.perm')
-    expect(Object.keys(PERMISSION_NAME_FALLBACK).length).toBe(38)
+    expect(Object.keys(PERMISSION_NAME_FALLBACK).length).toBe(42)
     expect(PERMISSION_NAME_FALLBACK['site.cert_export']).toBeDefined()
     expect(PERMISSION_NAME_FALLBACK['terminal.use']).toBeDefined()
+    expect(PERMISSION_NAME_FALLBACK['security.view']).toBeDefined()
+    expect(PERMISSION_NAME_FALLBACK['security.manage']).toBeDefined()
   })
 
   it('AUTH_019~023 文案与 AUTH_021 userCount 收窄', () => {
@@ -427,9 +429,9 @@ describe('⑦ 用户管理：角色展示 roleName 与角色指派来自 roleLis
 })
 
 describe('⑧ 权限目录 / 字典 / 文案', () => {
-  it('权限目录回退表含 38 键，7 个保留权限与 api v2.12 目录一致（含 site.cert_export / terminal.use）', () => {
+  it('权限目录回退表含 42 键，7 个保留权限与 api v2.14 目录一致（含 site.cert_export / terminal.use）', () => {
     const names = Object.keys(PERMISSION_NAME_FALLBACK)
-    expect(names.length).toBe(38)
+    expect(names.length).toBe(42)
     for (const key of [
       'panel.update',
       'account.user.manage',
@@ -441,6 +443,17 @@ describe('⑧ 权限目录 / 字典 / 文案', () => {
     ]) {
       expect(names, key).toContain(key)
     }
+    // v2.14（B.1）：server-security 两键（非保留，manage 蕴含 view）
+    expect(names).toContain('security.view')
+    expect(names).toContain('security.manage')
+    expect(PERMISSION_NAME_FALLBACK['security.view']).toEqual({
+      zh: '查看 SSH 配置、登录防护、系统用户与授权、安全巡检与安全更新',
+      en: 'View SSH configuration, login protection, system users/grants, security checks and updates'
+    })
+    expect(PERMISSION_NAME_FALLBACK['security.manage']).toEqual({
+      zh: '管理服务器安全：SSH 配置、公钥、fail2ban、系统用户与授权、巡检修复、安全更新',
+      en: 'Manage server security: SSH configuration, keys, fail2ban, system users/grants, check fixes and updates'
+    })
   })
 
   it('新增源 t() 字面量键都在 EN_US_DICT 且英文不含中文；角色管理页文案无内部术语', () => {

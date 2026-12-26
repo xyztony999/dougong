@@ -715,6 +715,8 @@ export const DOCKER_LOG_END_REASON: Record<DockerLogEndReason, DictItem> = local
  * v2.12 增至 237——v0.8.1 B4 三模块 16 码（account-auth 角色 3 / env-mgmt 导出 1 / firewall 12））。
  * v2.12 Gate 1 订正（B5 文档同步 W-02）增至 246——补登 9 码（file-manager 回收站清理 1 /
  * docker-mgmt 构建镜像 1 / env-mgmt 大版本升级与卸载清理 2 / k8s-mgmt 5）。
+ * v2.13 增至 259——migration 首次登记 13 码（api-account-auth.md v2.13 §3.4，B.2-8 跨模块登记）。
+ * v2.14 增至 282——server-security 首次登记 23 码（api-account-auth.md v2.14 §3.4，B.1 跨模块登记，259→282）。
  * 按模块分组、码与释义逐字对齐字典表；审计日志页「动作」列 tooltip
  * 与筛选项标签都从这里取。表外码（后端新增而字典未跟上）原样显示动作码、不虚构释义。
  */
@@ -989,7 +991,45 @@ export const AUDIT_ACTION_TEXT: Readonly<Record<string, string>> = translatedRec
   k8s_config_save: '保存 Kubernetes 配置',
   k8s_pod_delete: '删除 Pod',
   k8s_restart: '重启工作负载',
-  k8s_scale: '调整副本数'
+  k8s_scale: '调整副本数',
+  // migration（13；api-account-auth.md v2.13 增量 v2.13，B.2-8 字典 246→259，逐条抄录 api-migration.md v1.0 §3.4）
+  migration_apply_started: '开始迁移',
+  migration_apply_finished: '迁移任务结束',
+  migration_rollback_started: '开始迁移回滚',
+  migration_rollback_finished: '迁移回滚结束',
+  migration_switch_started: '开始标准版切换',
+  migration_switch_finished: '标准版切换结束',
+  migration_switch_rollback_started: '开始标准版切换回滚',
+  migration_switch_rollback_finished: '标准版切换回滚结束',
+  migration_cleanup_started: '开始清理宝塔残留',
+  migration_cleanup_finished: '清理宝塔残留结束',
+  migration_cleanup_restore_started: '开始恢复宝塔残留',
+  migration_cleanup_restore_finished: '恢复宝塔残留结束',
+  migration_snapshots_pruned: '清理旧迁移快照',
+  // server-security（23；api-account-auth.md v2.14 增量 v2.14，B.1 字典 259→282，逐条抄录 server-security-api.md v1.0 §3.4）
+  sshd_config_updated: '保存 SSH 配置',
+  ssh_key_added: '添加 SSH 公钥',
+  ssh_key_deleted: '删除 SSH 公钥',
+  ssh_key_permission_fixed: '修正 SSH 公钥权限',
+  fail2ban_jail_updated: '保存 fail2ban sshd jail 参数',
+  fail2ban_service_changed: 'fail2ban 服务操作',
+  fail2ban_ban_removed: '解封 fail2ban 封禁 IP',
+  system_user_created: '创建系统用户',
+  system_user_deleted: '删除系统用户',
+  system_user_locked: '锁定系统用户',
+  system_user_unlocked: '解锁系统用户',
+  system_user_password_reset: '重置系统用户密码',
+  system_group_created: '创建系统用户组',
+  system_group_deleted: '删除系统用户组',
+  system_group_member_added: '添加系统用户组成员',
+  system_group_member_removed: '移除系统用户组成员',
+  sudo_grant_created: '新建 sudo 授权',
+  sudo_grant_updated: '更新 sudo 授权',
+  sudo_grant_deleted: '删除 sudo 授权',
+  security_check_fixed: '一键修复安全巡检项',
+  security_update_index_refreshed: '刷新软件源索引',
+  security_task_created: '创建安全变更任务',
+  security_task_finished: '安全变更任务结束'
 })
 
 export const AUDIT_ACTION_CODES: readonly string[] = Object.keys(AUDIT_ACTION_TEXT)
@@ -1210,4 +1250,200 @@ export const DOCKER_APP_STATE: Record<DockerAppState, DictItem> = localized({
   running: { label: '运行中', tag: 'success' },
   stopped: { label: '已停止', tag: 'default' },
   partial: { label: '部分运行', tag: 'warning' }
+})
+
+/** ---- migration 字典（api-migration.md v1.0 §3.4；取值 = 04-business-enum.md D2 定稿，PageSpec migration 第 3 节颜色方案） ---- */
+
+/** migration_item_category：site_cert / database / cron_firewall / env_container（8 项 migration 定稿枚举之一，S8 与池同值） */
+export type MigrationItemCategory = 'site_cert' | 'database' | 'cron_firewall' | 'env_container'
+export const MIGRATION_ITEM_CATEGORY: Record<MigrationItemCategory, DictItem> = localized({
+  site_cert: { label: '网站与证书', tag: 'default' },
+  database: { label: '数据库', tag: 'default' },
+  cron_firewall: { label: '计划任务与防火墙', tag: 'default' },
+  env_container: { label: '环境与容器', tag: 'default' }
+})
+
+/** migration_item_feasibility：migratable green / manual orange / unmigratable red（PageSpec 第 3 节） */
+export type MigrationItemFeasibility = 'migratable' | 'manual' | 'unmigratable'
+export const MIGRATION_ITEM_FEASIBILITY: Record<MigrationItemFeasibility, DictItem> = localized({
+  migratable: { label: '可迁移', tag: 'success' },
+  manual: { label: '需人工', tag: 'warning' },
+  unmigratable: { label: '不可迁移', tag: 'error' }
+})
+
+/** migration_source_state：present green / uninstalled orange / absent gray（PageSpec 第 3 节） */
+export type MigrationSourceState = 'present' | 'uninstalled' | 'absent'
+export const MIGRATION_SOURCE_STATE: Record<MigrationSourceState, DictItem> = localized({
+  present: { label: '检测到宝塔面板', tag: 'success' },
+  uninstalled: { label: '宝塔已卸载、仅余残留', tag: 'warning' },
+  absent: { label: '未发现宝塔残留', tag: 'default' }
+})
+
+/** migration_task_action：apply / rollback / switch_standard / switch_standard_rollback / cleanup / cleanup_restore（无语义色，中性 Tag） */
+export type MigrationTaskAction =
+  | 'apply'
+  | 'rollback'
+  | 'switch_standard'
+  | 'switch_standard_rollback'
+  | 'cleanup'
+  | 'cleanup_restore'
+export const MIGRATION_TASK_ACTION: Record<MigrationTaskAction, DictItem> = localized({
+  apply: { label: '迁移执行', tag: 'default' },
+  rollback: { label: '迁移回滚', tag: 'default' },
+  switch_standard: { label: '标准版切换', tag: 'default' },
+  switch_standard_rollback: { label: '标准版切换回滚', tag: 'default' },
+  cleanup: { label: '残留清理', tag: 'default' },
+  cleanup_restore: { label: '残留清理恢复', tag: 'default' }
+})
+
+/** migration_task_status：pending gray / running blue / succeeded green / partial orange / failed red（PageSpec 第 3 节） */
+export type MigrationTaskStatus = 'pending' | 'running' | 'succeeded' | 'partial' | 'failed'
+export const MIGRATION_TASK_STATUS: Record<MigrationTaskStatus, DictItem> = localized({
+  pending: { label: '等待执行', tag: 'default' },
+  running: { label: '执行中', tag: 'info' },
+  succeeded: { label: '成功', tag: 'success' },
+  partial: { label: '部分成功', tag: 'warning' },
+  failed: { label: '失败', tag: 'error' }
+})
+
+/** migration_item_result：succeeded green / failed red / skipped gray / manual orange（PageSpec 第 3 节） */
+export type MigrationItemResult = 'succeeded' | 'failed' | 'skipped' | 'manual'
+export const MIGRATION_ITEM_RESULT: Record<MigrationItemResult, DictItem> = localized({
+  succeeded: { label: '成功', tag: 'success' },
+  failed: { label: '失败', tag: 'error' },
+  skipped: { label: '跳过', tag: 'default' },
+  manual: { label: '需人工', tag: 'warning' }
+})
+
+/** migration_switch_conclusion：switchable green / manual orange / unsupported red（PageSpec 第 3 节） */
+export type MigrationSwitchConclusion = 'switchable' | 'manual' | 'unsupported'
+export const MIGRATION_SWITCH_CONCLUSION: Record<MigrationSwitchConclusion, DictItem> = localized({
+  switchable: { label: '可以切换', tag: 'success' },
+  manual: { label: '需要人工评估', tag: 'warning' },
+  unsupported: { label: '不支持自动切换', tag: 'error' }
+})
+
+/** migration_cleanup_kind：service / autostart / directory / cron（PageSpec 第 3 节：无状态色约定 → default） */
+export type MigrationCleanupKind = 'service' | 'autostart' | 'directory' | 'cron'
+export const MIGRATION_CLEANUP_KIND: Record<MigrationCleanupKind, DictItem> = localized({
+  service: { label: '面板服务', tag: 'default' },
+  autostart: { label: '开机自启', tag: 'default' },
+  directory: { label: '程序与数据目录', tag: 'default' },
+  cron: { label: '面板计划任务', tag: 'default' }
+})
+
+/** ---- help 字典（api-help.md v1.0 §3.4；取值 = 04-business-enum.md D2 定稿，S8 与池同值） ---- */
+
+/**
+ * help_doc_category：9 值固定顺序（help_doc_category，S8 与池同值）。
+ * 分类标题在页面一律取构建期 nav.<lang>.json 的 categories[].title——本字典标签供类型 / 测试对齐，页面不硬编码。
+ * 无状态语义色约定（PageSpec help 第 3 节）→ default。
+ */
+export type HelpDocCategory =
+  | 'quick_start'
+  | 'module_manual'
+  | 'reference'
+  | 'error_codes'
+  | 'faq'
+  | 'troubleshooting'
+  | 'security'
+  | 'changelog'
+  | 'migration'
+export const HELP_DOC_CATEGORY: Record<HelpDocCategory, DictItem> = localized({
+  quick_start: { label: '快速开始', tag: 'default' },
+  module_manual: { label: '功能手册', tag: 'default' },
+  reference: { label: 'CLI 与配置参考', tag: 'default' },
+  error_codes: { label: '错误码大全', tag: 'default' },
+  faq: { label: '常见问题', tag: 'default' },
+  troubleshooting: { label: '排障指南', tag: 'default' },
+  security: { label: '安全与权限', tag: 'default' },
+  changelog: { label: '更新日志', tag: 'default' },
+  migration: { label: '迁移指南', tag: 'default' }
+})
+
+/** help_doc_lang：zh-CN / en-US（面板帮助随既有 currentLang；官网由 URL 前缀决定） */
+export type HelpLang = 'zh-CN' | 'en-US'
+export const HELP_DOC_LANG: Record<HelpLang, DictItem> = localized({
+  'zh-CN': { label: '简体中文', tag: 'default' },
+  'en-US': { label: 'English', tag: 'default' }
+})
+
+/** help_site_theme：system / light / dark（官网主题三态，localStorage dougong-site-theme；面板帮助不适用） */
+export type HelpSiteTheme = 'system' | 'light' | 'dark'
+export const HELP_SITE_THEME: Record<HelpSiteTheme, DictItem> = localized({
+  system: { label: '跟随系统', tag: 'default' },
+  light: { label: '浅色', tag: 'default' },
+  dark: { label: '深色', tag: 'default' }
+})
+
+/** ---- server-security 字典（server-security-api.md v1.0 §3.4；取值 = 04-business-enum.md 定稿） ---- */
+
+/** ssh_permit_root_login：PermitRootLogin 取值域（表单下拉选项；生效值展示附 label） */
+export type SshPermitRootLogin = 'yes' | 'no' | 'prohibit-password' | 'forced-commands-only'
+export const SSH_PERMIT_ROOT_LOGIN: Record<SshPermitRootLogin, DictItem> = localized({
+  yes: { label: '允许 root 登录（yes）', tag: 'warning' },
+  no: { label: '禁止 root 登录（no）', tag: 'success' },
+  'prohibit-password': { label: '禁止密码登录（prohibit-password）', tag: 'success' },
+  'forced-commands-only': { label: '仅允许强制命令（forced-commands-only）', tag: 'info' }
+})
+
+/** ssh_key_type：authorized_keys 公钥类型白名单（7 值；列表 type 列与添加校验提示） */
+export type SshKeyType =
+  | 'ssh-ed25519'
+  | 'ssh-rsa'
+  | 'ecdsa-sha2-nistp256'
+  | 'ecdsa-sha2-nistp384'
+  | 'ecdsa-sha2-nistp521'
+  | 'sk-ssh-ed25519@openssh.com'
+  | 'sk-ecdsa-sha2-nistp256@openssh.com'
+export const SSH_KEY_TYPE: Record<SshKeyType, DictItem> = localized({
+  'ssh-ed25519': { label: 'ssh-ed25519', tag: 'default' },
+  'ssh-rsa': { label: 'ssh-rsa', tag: 'default' },
+  'ecdsa-sha2-nistp256': { label: 'ecdsa-sha2-nistp256', tag: 'default' },
+  'ecdsa-sha2-nistp384': { label: 'ecdsa-sha2-nistp384', tag: 'default' },
+  'ecdsa-sha2-nistp521': { label: 'ecdsa-sha2-nistp521', tag: 'default' },
+  'sk-ssh-ed25519@openssh.com': { label: 'sk-ssh-ed25519@openssh.com', tag: 'default' },
+  'sk-ecdsa-sha2-nistp256@openssh.com': { label: 'sk-ecdsa-sha2-nistp256@openssh.com', tag: 'default' }
+})
+
+/** security_check_status：巡检项逐项状态（pass green / info blue / risk red / unknown gray） */
+export type SecurityCheckStatus = 'pass' | 'info' | 'risk' | 'unknown'
+export const SECURITY_CHECK_STATUS: Record<SecurityCheckStatus, DictItem> = localized({
+  pass: { label: '通过', tag: 'success' },
+  info: { label: '提示', tag: 'info' },
+  risk: { label: '风险', tag: 'error' },
+  unknown: { label: '无法判定', tag: 'default' }
+})
+
+/** security_check_fix_result：巡检一键修复逐项结果（succeeded green / failed red / skipped gray / manual orange） */
+export type SecurityCheckFixResult = 'succeeded' | 'failed' | 'skipped' | 'manual'
+export const SECURITY_CHECK_FIX_RESULT: Record<SecurityCheckFixResult, DictItem> = localized({
+  succeeded: { label: '修复成功', tag: 'success' },
+  failed: { label: '修复失败', tag: 'error' },
+  skipped: { label: '无需修复', tag: 'default' },
+  manual: { label: '需人工处理', tag: 'warning' }
+})
+
+/** security_task_action：任务动作（列表/详情/筛选） */
+export type SecurityTaskAction = 'fail2ban_install' | 'security_update_install'
+export const SECURITY_TASK_ACTION: Record<SecurityTaskAction, DictItem> = localized({
+  fail2ban_install: { label: 'fail2ban 安装', tag: 'default' },
+  security_update_install: { label: '系统安全更新安装', tag: 'default' }
+})
+
+/** security_task_status：任务四态（pending gray / running blue / succeeded green / failed red） */
+export type SecurityTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed'
+export const SECURITY_TASK_STATUS: Record<SecurityTaskStatus, DictItem> = localized({
+  pending: { label: '等待执行', tag: 'default' },
+  running: { label: '执行中', tag: 'info' },
+  succeeded: { label: '成功', tag: 'success' },
+  failed: { label: '失败', tag: 'error' }
+})
+
+/** security_task_package_result：任务逐包结果（类型别名加 Value 后缀，避免与 DTO 接口 SecurityTaskPackageResult 重名） */
+export type SecurityTaskPackageResultValue = 'succeeded' | 'failed' | 'skipped'
+export const SECURITY_TASK_PACKAGE_RESULT: Record<SecurityTaskPackageResultValue, DictItem> = localized({
+  succeeded: { label: '成功', tag: 'success' },
+  failed: { label: '失败', tag: 'error' },
+  skipped: { label: '跳过', tag: 'default' }
 })

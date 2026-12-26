@@ -519,6 +519,9 @@ const dict: Record<string, string> = {
   '常用设置保存': 'Common settings save',
   '配置文件不存在或不可用': 'Config file does not exist or is unavailable',
   '本次保存的历史快照未留存（不影响已保存的配置）': 'The history snapshot for this save was not kept (the saved configuration is unaffected)',
+  '外部（宝塔装）': 'External (Baota-installed)',
+  '标准版': 'Standard version',
+  '环境来源': 'Environment source',
 }
 
 export default dict

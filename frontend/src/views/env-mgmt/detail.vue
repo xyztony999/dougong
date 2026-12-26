@@ -49,6 +49,7 @@ import { ENV_CONFIG_FILE_MAX_BYTES, contentByteLength } from '@/types/env'
 import {
   appliedToastText,
   applyFailedTitle,
+  envSourceLabel,
   isRuntimeEnv,
   shortEnvVersion,
   skippedToastText,
@@ -661,6 +662,9 @@ onUnmounted(() => {
               </template>
               <span v-else-if="item.installed === false" class="chip">{{ t('未安装') }}</span>
               <span v-else class="chip">{{ t('状态未知') }}</span>
+              <span v-if="item.source" class="chip" :title="t('环境来源')">
+                {{ envSourceLabel(item.source) }}
+              </span>
             </div>
           </div>
           <div v-if="versionSwitcherVisible" class="ver-switch ver-switch--head">

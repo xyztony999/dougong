@@ -23,6 +23,9 @@ import type {
 } from './enums'
 
 /** 通道状态（D-03 探测结论；family=null 呈现「探测不可用」） */
+/** 环境来源维度（api-env-mgmt v1.14 B.2-1） */
+export type EnvSource = 'external_bt' | 'standard'
+
 export interface EnvChannel {
   family: PackageManagerFamily | null
   available: boolean
@@ -39,6 +42,8 @@ export interface EnvItem {
   serviceEnabled: boolean | null
   unitName: string
   runningTaskId: number | null
+  /** v1.14 B.2-1 环境来源维度：external_bt=外部（宝塔装）/ standard=标准版；未装或探测不可用为 null */
+  source?: EnvSource | null
   /** v1.11 PHP 多版本（仅 php_fpm 条目；其余环境为 null/空数组）：已装版本升序 */
   phpVersions?: string[] | null
   /** v1.11 默认版本（已装最高；仅 php_fpm） */

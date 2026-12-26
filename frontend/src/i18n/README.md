@@ -108,6 +108,8 @@ src/i18n/
     file-cron.ts          # 空 stub
     docker-env.ts         # 空 stub
     firewall-app.ts       # 空 stub
+    migration.ts          # views/migration/**、types/migration.ts、types/enums.ts migration 字典
+    security.ts           # views/security/**、types/security.ts、types/enums.ts server-security 字典
     index.ts              # 合并全部 + 冲突检测 helper（detectDictionaryConflicts / mergeDictionaries）
 ```
 
@@ -123,7 +125,7 @@ src/i18n/
 
 | 分组 | 负责范围 |
 |------|----------|
-| `core.ts` | 共享层：`layouts/`、`router/`、`stores/`、`api/`、`types/enums.ts`、`composables/`、`utils/`、`components/`、`App.vue`、`main.ts`、`views/panel-core/settings/**`；全局术语、路由 `meta.title`、菜单标题（中文原文）、通用按钮/错误文案 |
+| `core.ts` | 共享层：`layouts/`、`router/`、`stores/`、`api/`、`types/enums.ts`、`composables/`、`utils/`、`components/`、`App.vue`、`main.ts`、`views/panel-core/settings/**`、`views/help/**`、`types/help.ts`、`utils/helpSearch.ts`（help 新增文案归入 core.ts，api-help.md §3.1）；全局术语、路由 `meta.title`、菜单标题（中文原文）、通用按钮/错误文案 |
 | `panel-auth.ts` | `views/account-auth/**`、`views/panel-core/**`（settings 除外）、`views/common/**`、`types/auth.ts`、`types/panel.ts`、`api/auth.ts`、`api/panel.ts` 中待翻译文案 |
 | `site-mgmt.ts` | `views/site-mgmt/**`、`types/site.ts` |
 | `database-mgmt.ts` | `views/database-mgmt/**`、`views/db-tools/**`、`types/database.ts`、`types/dbtool.ts` |
@@ -132,6 +134,8 @@ src/i18n/
 | `file-cron.ts` | `views/file-manager/**`、`views/cron-backup/**`、`types/file.ts`、`types/cron.ts` |
 | `docker-env.ts` | `views/docker/**`、`views/env-mgmt/**`、`types/docker.ts`、`types/env.ts` |
 | `firewall-app.ts` | `views/firewall/**`、`views/app-mgmt/**`、`types/firewall.ts`、`types/app.ts` |
+| `migration.ts` | `views/migration/**`、`types/migration.ts`、`types/enums.ts` migration 字典 |
+| `security.ts` | `views/security/**`、`types/security.ts`、`types/enums.ts` server-security 字典（菜单标题归 `core.ts`） |
 
 ### 如何加词条
 

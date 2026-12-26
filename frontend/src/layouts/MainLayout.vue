@@ -27,6 +27,7 @@ import {
   FlameOutline,
   FolderOutline,
   GlobeOutline,
+  HelpCircleOutline,
   InformationCircleOutline,
   LanguageOutline,
   LockClosedOutline,
@@ -41,6 +42,7 @@ import {
   SettingsOutline,
   ShieldCheckmarkOutline,
   SunnyOutline,
+  SwapHorizontalOutline,
   TerminalOutline,
   TimeOutline,
   TimerOutline,
@@ -144,7 +146,14 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   k8s: ServerOutline,
   // v0.8.1 B4 角色管理菜单项（/roles；icon 键 role/roles 兜底映射，未命中仍兜底 AppsOutline）
   role: ShieldCheckmarkOutline,
-  roles: ShieldCheckmarkOutline
+  roles: ShieldCheckmarkOutline,
+  // migration 菜单项（api-panel-core v3.9 B.2-9 菜单登记 icon=swap；两角色同项——ADR-018 观测全可看，
+  // 写入口 admin 专属：前端不渲染 + 后端 RequirePerm(migration.manage) 双保险）
+  swap: SwapHorizontalOutline,
+  // help 菜单项（api-help.md v1.0 §3.1 / §4.6 XM-1：icon=help / order=920 / 无 Permission /
+  // Visibility=[admin, readonly]；HelpCircleOutline 为 @vicons/ionicons5 既有真实导出；
+  // 未命中仍兜底 AppsOutline）
+  help: HelpCircleOutline
 }
 
 function resolveIcon(name: string): Component {

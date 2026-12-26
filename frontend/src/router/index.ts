@@ -316,6 +316,57 @@ const router = createRouter({
           component: () => import('@/views/k8s/index.vue'),
           meta: { title: 'Kubernetes' }
         },
+        // ---- migration（PageSpec migration v1.0 第 7 节：单路由 /migration hybrid 四页签；
+        // requiresAuth 继承布局路由；permission='migration.view'（两角色同路由，组件内按角色渲染子集：
+        // 写入口 admin 专属 migration.manage，readonly 负空间不渲染）；支持 ?tab=preview|tasks|switch|cleanup
+        // 直达（缺省 preview，非法值回落 preview）；菜单项「迁移」由后端 ModuleMenuRegistry 按角色下发
+        // （B.2-9：Key migration / Icon swap / Order 860 / 两角色同项）----
+        {
+          path: 'migration',
+          name: 'migration',
+          component: () => import('@/views/migration/index.vue'),
+          meta: { title: '迁移', permission: 'migration.view' }
+        },
+        // ---- server-security（PageSpec admin/readonly v1.0 第 7 节：单路由 /security hybrid 七页签；
+        // requiresAuth 继承布局路由；permission='security.view'（两角色同路由，组件内按角色渲染子集：
+        // 写入口 admin 专属 security.manage，readonly 负空间不渲染）；支持 ?tab=ssh|fail2ban|users|sudo|check|updates|tasks
+        // 直达（缺省 ssh，非法值回落 ssh）；菜单项「服务器安全」由后端 ModuleMenuRegistry 下发
+        // （B.2：Key security / Icon shield / Order 710 / 两角色同项；MainLayout 已有 shield 映射）----
+        {
+          path: 'security',
+          name: 'security',
+          component: () => import('@/views/security/index.vue'),
+          meta: { title: '服务器安全', permission: 'security.view' }
+        },
+        // ---- help（PageSpec help v1.0 第 7 节 / D4-1：4 条路由共用同一懒加载组件
+        // @/views/help/index.vue，帮助数据随该异步块加载、不进入首屏主包；requiresAuth 继承
+        // 布局路由；**无 permission / roles**——登录会话即可，admin / readonly / 自定义角色
+        // 同一界面同一数据（纯只读、无负空间、无写入口）；菜单项「帮助」由后端
+        // ModuleMenuRegistry 下发（XM-1：key=help / icon=help / order=920 / 无 Permission）----
+        {
+          path: 'help',
+          name: 'help',
+          component: () => import('@/views/help/index.vue'),
+          meta: { title: '帮助' }
+        },
+        {
+          path: 'help/docs/:slug(.*)',
+          name: 'help-doc',
+          component: () => import('@/views/help/index.vue'),
+          meta: { title: '帮助' }
+        },
+        {
+          path: 'help/search',
+          name: 'help-search',
+          component: () => import('@/views/help/index.vue'),
+          meta: { title: '帮助' }
+        },
+        {
+          path: 'help/error-codes',
+          name: 'help-error-codes',
+          component: () => import('@/views/help/index.vue'),
+          meta: { title: '帮助' }
+        },
         // ---- app-mgmt：独立页面已取消（ADR-033）——项目面板并入网站管理页的
         // 「Python 项目」「Node 项目」分栏。旧地址 /app 保留为重定向，书签不失效。----
         {

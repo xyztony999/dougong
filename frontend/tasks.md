@@ -1511,3 +1511,201 @@ W1/W2 维持报告原判（WARN 非本轮 FAIL 修复项）：views/monitoring �
 **7. CHANGELOG 素材**
 
 （与后端 R-V071 §7 合并成节，前端侧补充）「包与扩展」页签在 PHP-FPM、Python、Node.js 的环境设置页里；Node.js 检出多个包管理器时用页签切换；面板依赖的包卸载前会弹窗加重警示；全部变更在「包任务历史」里可查运行日志；只读账号可以查看但不能操作。
+
+
+# 新模块 · migration 迁移（2026-12-25，前端编排 F01~F07；PageSpec migration admin/readonly v1.0 + api-migration.md v1.0）
+
+## 状态
+
+- [x] F01 模块分析：页面类型 **hybrid**（单路由 `/migration`：页头在途横幅 + 四页签〔迁移预览 / 任务台账 / 标准版切换 / 宝塔残留清理〕+ 项详情 Drawer + 任务详情 Drawer + 6 个确认弹层）；13 Action（读 7 + 写 6）；14 字典 Key（8 项 migration 定稿 + 6 项既有复用）；readonly 7 读 + 6 负空间；0 独立表单/详情路由。
+- [x] F02 类型定义：`src/types/migration.ts`（DTO 逐字段对齐 api §3.5、可空显式 `| null`、13 接口请求/响应类型、`MIG_ERROR_TEXT` 26 码、data 收窄助手、非字典取值集合中文名、detail 按 kind 键值表 `itemDetailRows`、`latestSwitchRollbackTask` 派生、`sortBySuggestedOrder` 等呈现助手）；`src/types/enums.ts` +8 项 migration 字典（S8 池同值 + PageSpec 第 3 节颜色方案）+ `AUDIT_ACTION_TEXT` +13 码（api-account-auth v2.13，246→259）。
+- [x] F03 api 层：`src/api/migration.ts` 13 函数（函数名 = PageSpec Action 名 = api §3.5 逐字；写接口缺省字段不传：`pruneOldSnapshots` / `uninstallStandardPackage` / `itemIds`）。
+- [x] F04 页面组件：`src/views/migration/index.vue` + `components/` 12 个局部组件（PreviewPane / TasksPane / SwitchPane / CleanupPane / ItemDetailDrawer / TaskDetailDrawer / StartApplyModal / TaskRollbackModal / SwitchApplyModal / SwitchRollbackModal / CleanupApplyModal / CleanupRestoreModal）+ `migrationColumns.ts` + `migrationMeta.ts`。
+- [x] F05 状态：`src/stores/migration.ts`（Pinia setup；预览/项详情/任务列表/当前任务详情/标准版候选与预检/清理预览与清理记录；在途单一来源 `inFlightTaskId` + `migrationTaskDetail` 2s 轮询共用单句柄；终态即停；终态跃迁 `refreshEpoch++` + 重拉任务列表〔沿用上次筛选〕；`refreshAfterWrite`；`fetchTaskDetailOnce`）。
+- [x] F06 路由注册：`src/router/index.ts` 增 `/migration`（`meta: { title:'迁移', permission:'migration.view' }`）；`vite.config.ts` 增 `/migration` 代理（bypass 仅代理 `/migration/…`，直达页面 `/migration` 交回 Vite）；`MainLayout.vue` 增 `swap: SwapHorizontalOutline`。
+- [x] F07 合规检查（frontend-rules §6 + vue-tsc + vitest + build）：见下「门禁记录」。
+
+## 页面/组件清单
+
+| 页面/组件 | 说明 |
+|-----------|------|
+| `/migration`（index.vue） | 页头说明条 + 在途横幅（`inFlightTaskId`）；页级 MIG_023 NResult；四页签 `?tab=preview\|tasks\|switch\|cleanup` 直达（非法回落 preview，`display-directive="if"`）；任务详情 Drawer 宿主；卸载 `closeTask` + `stopPoll` |
+| PreviewPane.vue | 来源状态条三态 + metadataNote + 概览/快照统计（pruneNeeded tooltip）+ runningTaskId 提示；筛选 `category/feasibility/processed`；重新扫描（两角色，清勾选）；开始迁移…（admin only，只开弹层）；表格（admin 勾选列自定义 NCheckbox+NTooltip 禁用原因；MIG_003 高亮）；空态三分流；MIG_024 NAlert / 其他 NResult + 重试 |
+| ItemDetailDrawer.vue | 项详情 Drawer（宽 640）：头部 + 概要 + detail 按 kind 键值表；MIG_002 关 Drawer + 提示 + 重拉预览；无执行按钮 |
+| StartApplyModal.vue | 开始迁移确认弹层（宽 600）：类别汇总 + 选中项清单 + 风险行 + 失败说明 + pruneOldSnapshots（仅 pruneNeeded，默认不勾）+ MIG_003/004/001/023·024 分流 |
+| TasksPane.vue | 筛选 action/status + 分页（10/20/50/100，默认 20）+ 刷新 + total/generatedAt + 在途提示 + 任务表（任务号 fixed left / 操作列 fixed right：详情、admin+rollbackable 回滚…、后续任务 link、followUpDone Tag）+ 空态（admin 带「去迁移预览」/readonly 只读文案）+ 加载失败 NResult+重试；三确认弹层（admin only） |
+| TaskDetailDrawer.vue | 任务详情 Drawer（宽 720）：头部动作/状态 Tag + 刷新；pending/running 文案 + 2s 轮询（store）；概要 NDescriptions；失败信息（failedStage 映射）；逐项结果 8 列表；任务项折叠区；迁移前快照（仅 dir/createdAt/totalBytes/fileCount，W-01）；清理清单（entries 9 列含 sha256 摘要，P2）；输出尾部（pre-wrap，320px 内滚动）；后续操作区（admin only）；复用三确认弹层 |
+| TaskRollbackModal.vue | 迁移回滚确认（宽 560）：说明/不可逆/快照缺失；MIG_004/005/006（rollbackTaskId）/026（missingFiles）/001/023 |
+| SwitchPane.vue | 说明条 + 刷新；候选服务表（服务/版本/运行三态/安装目录/能否切换+unsupportedReason tooltip/查看切换计划 + admin 派生「回滚到宝塔版…」）；页内预检计划区（结论 Tag/reasons/版本与平台/计划步骤表/操作区 admin only：切换为标准版…+禁用 tooltip、回滚到宝塔版…）；MIG_010/011 预检错误；readonly 不调 `taskList(action=switch_standard)` |
+| SwitchApplyModal.vue | 切换确认（宽 620）：计划摘要 + 不做的事 + 失败自动回滚；MIG_004 / MIG_010·011 关闭并重拉预检 / MIG_001 / MIG_023 |
+| SwitchRollbackModal.vue | 切换回滚确认（宽 580）：`uninstallStandardPackage` 默认不勾（false 不传）；MIG_013（关闭并重拉）/ MIG_014 / MIG_006 / MIG_004 / MIG_001 / MIG_023 |
+| CleanupPane.vue | 说明条 + 刷新；横幅（依赖阻断 findings + 去迁移预览 / 隔离目录不可用 / 默认保留 / scannedAt / MIG_024·025）；可清理清单（admin 勾选列 + custom disabled tooltip + MIG_018 标红）+ 操作区（admin only「清理所选…」+ 已选 n 项 + disabled 条件）；受保护对象折叠区；清理记录（admin 查看/恢复宝塔残留…，readonly 仅查看） |
+| CleanupApplyModal.vue | 清理强确认（宽 580）：确认短语输入严格等于 `confirmPhrase`（服务端下发、不预填）；MIG_016/017（聚焦输入框、不暴露正确短语）/018/025/004/001/023 |
+| CleanupRestoreModal.vue | 恢复确认（宽 620）：打开前 `migrationTaskDetail` 读 cleanupManifest（null/失败 → MIG_020 + 刷新）；条目勾选默认全选；全选不传 `itemIds`、部分传数组；MIG_020/021（itemId 高亮）/006/004/001/023 |
+
+## 已声明的实现裁定与偏差
+
+- A-F90：6 个确认弹层与后续操作区按触发位置就近挂载；`TaskRollbackModal` / `SwitchRollbackModal` / `CleanupRestoreModal` 在 TasksPane、SwitchPane、CleanupPane 与 TaskDetailDrawer 复用同一组件；任务详情 Drawer 由 index.vue 持有并协调页签切换与「开始迁移/切换/清理成功 → 切到任务台账并打开新任务详情」。
+- A-F91：字节大小沿用全站既有 `formatBytes`（B/KiB/MiB/GiB，1024 进制 1 位小数，null→'—'）；PageSpec 写 B/KB/MB/GB，与既有模块口径一致，不另写格式化。
+- A-F92：Vite 代理键用 `/migration` + `bypass`（SPA 路由与 API 前缀同名）：非 `/migration/` 开头（直达页面 `/migration`、`/migration?tab=…`）交回 Vite，`/migration/…` 接口请求代理到后端；同时满足既有 devProxy 守卫（api 前缀全覆盖）。
+- A-F93：预览/清理勾选列用自定义 `NCheckbox` + `NTooltip`（Naive 内置 selection 列无法给禁用行挂原因 tooltip）；勾选集合为页面局部 `ref<string[]>`。
+- A-F94：MIG 码分流在组件/弹层内完成；store 保留各数据加载错误与 `platformUnsupported`（MIG_023 页级），并提供 `noteError(e)` 供弹层登记 MIG_023。
+- A-F95：终态跃迁与写后刷新统一经 `store.refreshEpoch`（页面各页签 watch 重拉当前页签数据）；任务列表由 `store.loadTasks(lastTaskQuery)` 自动重拉（保留上次筛选/分页），TasksPane 不再重复监听。
+- A-F96：字体子集已重跑 `python scripts/fonts/build-ui-fonts.py`（新文案与并行后端 migration 代码引入的「介/们/擅/赋」等字已入子集；`ui-corpus.txt` / `*.woff2` / `fonts.css` 更新）。若后端文案后续再增字，集成阶段需再跑一次脚本。
+- A-F97：`uninstallStandardPackage` / `pruneOldSnapshots` 为 false 时按 api §3.5 缺省口径不传字段（`migrationCleanupRestore` 全选不传 `itemIds`）。
+- INFO：`AUDIT_ACTION_TEXT` 随 api-account-auth v2.13（B.2-8）增 13 码 246→259，`enums.test.ts` 计数基线同步（259 + migration_ 前缀 13）。
+
+## 门禁记录（2026-12-25 实跑）
+
+- 类型检查：`pnpm run typecheck`（vue-tsc --noEmit）exit 0。
+- 单测：`pnpm test`（vitest run）→ 105 文件 1802 全部通过（migration 新增 4 文件 114 用例：types 40 / api 14 / store 22 / views 38；`enums.test.ts` 增 migration 13 码 1 用例；既有 101 文件测试全部通过含 fonts/devProxy/theme 守卫）。
+- 构建：`pnpm run build`（vue-tsc --noEmit + vite build）exit 0（43.13s；产物 `dist/assets/migration-*.js`）。
+- F-01：`grep -rLn "script setup" --include="*.vue" src/` → 0 命中。
+- F-02：`grep -rnE "(:\s*any|as any)" --include="*.ts" --include="*.vue" src/` → 0 命中（migration 范围；测试内以拼接构造关键词避免自命中）。
+- F-03：`grep -rnE "(axios|fetch)\(" --include="*.vue" src/views src/components` → 0 命中。
+- F-04：`grep -rnE "from '(antd|element-ui|element-plus|ant-design-vue)'" src/` → migration 范围 0 命中（唯一既有命中在 deploy 测试正则字面量，非本轮改动）。
+- F-05：`grep -rnE "(^|\W)(alert|confirm)\(" --include="*.vue" src/` → 0 命中。
+- F-07：migration 用户可见文案逐条人工核对：无 emoji/感叹号堆叠/空洞夸赞/系统腔；提示语含结果、原因与下一步。
+- 主题守卫：views/migration 无写死 hex/rgba（改用 `--dg-line` / `--dg-text-3` / `--dg-surface-2` / `--dg-warn` / `--dg-stop` 令牌）；字体守卫：等宽一律 `var(--dg-font-mono)`，子集覆盖通过。
+- Go 门禁：仓根 `go build ./...` → `pattern ./...: directory prefix . does not contain main module`（仓根无 go.mod，exit 1）；在 Go 模块根执行 `cd backend && go build ./... && go vet ./...` → exit 0（未改后端任何文件）。
+
+## 未完成项与交接 / 给 Gate 2
+
+- 未集成项：后端 migration 模块并行生成中（本会话只读核对：`backend/internal/api/migration/module.go` 已注册 13 条与前端逐字一致的路径；`service/migration/dto.go` 与 `store/migration/models.go` 关键 DTO 字段〔inFlightTaskId / fileCount / followUpTaskId / confirmPhrase / sha256 / uninstallStandardPackage〕与前端类型同形）；前端↔后端真实联调（登录会话 + CSRF + 2s 轮询）未跑。
+- 前端构建产物未同步 `backend/web/dist`（按约束不改后端代码根；集成阶段统一 `make web` / 复制 dist）。
+- 实机/Linux 冒烟（真实宝塔路径扫描、systemd、apt 切换、隔离目录移动/恢复）留给集成与目标环境验证。
+- 字体子集若因并行后端新增文案缺字，集成阶段重跑 `python frontend/scripts/fonts/build-ui-fonts.py`。
+
+---
+
+# 新模块 · help 帮助与文档（2026-12-26，前端编排 F01~F07；PageSpec help admin/readonly v1.0 + api-help.md v1.0 + help-frontend-contract.md v1.0）
+
+## 状态
+
+- [x] F01 模块分析：页面类型 **hybrid**（单路由前缀 `/help` 下 4 视图：帮助首页 `/help`、文档阅读 `/help/docs/:slug(.*)`、帮助搜索 `/help/search?q=`、错误码查询 `/help/error-codes` + 详情 NDrawer `?code=`）；0 新增 HTTP 接口 / 0 POST / 0 CSRF；既有复用 `GET /panel/system/version`（首页可选 `versionGet({ silent: true })`）与 `GET /panel/menu/list`（布局加载，帮助页不直接调用）；本地 5 个数据 Action（8 个生成文件）+ 3 个纯函数 + `copyText`；2 字典 Key（help_doc_category 9 值 / help_doc_lang 2 值）+ `help_site_theme` 字典入 enums（官网不适用声明）；admin / readonly / 自定义角色登录用户同一界面同一数据（无负空间、无写入口）。
+- [x] F02 类型定义：`src/types/help.ts`（api-help §3.5 / contract §5 共享 DTO 逐字段 + 可空显式 `| null`；`HELP_SEARCH_MAX_QUERY_LENGTH=128` / `HELP_SEARCH_RESULT_LIMIT=50` / `HELP_ERROR_FAMILY_ORDER` 19 / `HELP_ERROR_COMMON_ORDER` 3 / `HELP_ROUTE_NAME` / `HELP_PATH`；双语字段助手 `helpErrorMessage` / `helpErrorMeaning` / `helpErrorTrigger` / `helpErrorSuggestion` + `findHelpErrorCode` 大小写不敏感）；`src/types/enums.ts` +3 字典（`HELP_DOC_CATEGORY` / `HELP_DOC_LANG` / `HELP_SITE_THEME`，S8 与池同值）。
+- [x] F03 纯函数：`src/utils/helpSearch.ts`（`searchHelp` / `filterErrorCodes` / `groupErrorCodes` 与契约逐字一致；`HELP_SEARCH_SCORES` 12 项分值表；分词 / 匹配边界：空白切词多词 AND、中文子串 + 相邻二元组回退、英文/数字词边界、错误码大写全等 1000 / 前缀 800；同记录取最高分不累加；排序分值降序 → error 先于 doc → title/code 字典序；上限 50；`highlightPlainText` 先 `escapeHtml` 再包 `<mark>`；`normalizeHelpQuery` / `termMatchesField` 导出）。
+- [x] F04 页面组件：`src/views/help/index.vue`（路由懒加载壳，按 `route.name` 分派 4 视图；数据加载异常页级 `NResult` + 重试）+ `data.ts`（生成数据入口）+ `helpUtils.ts`（视图纯函数：query 解析/校验、`moduleOptions`、`errorCodesQuery`、`latestUpdated`、`categoryTitle`、`docTitleForSlug`、`relatedErrorTarget`、剪贴板 / 选中降级、`prefersReducedMotion`）+ `helpDocEnhance.ts`（正文 DOM 后处理）+ `components/` 8 个（HelpShell / HelpHome / HelpDocView / HelpDocSidebar / HelpDocToc / HelpSearchView / HelpErrorCodesView / ErrorCodeDrawer）。**不新增 Pinia store、不新增 `frontend/src/api/help.ts`、不直接 fetch/axios。**
+- [x] F05 状态：`[~]` 跳过（帮助数据静态只读、跨页无需共享状态；页面局部状态 `q` / `activeCategory` / `family` / `module` / `keyword` / `activeHeadingId` / `drawerShow` 等均由 setup 内 `ref/computed` 管理，无 localStorage / Cookie 写入）。
+- [x] F06 路由注册：`src/router/index.ts` 在 `/`（MainLayout，`requiresAuth` 继承）children 新增 4 条同懒加载组件路由：`/help`（name `help`）、`/help/docs/:slug(.*)`（`help-doc`）、`/help/search`（`help-search`）、`/help/error-codes`（`help-error-codes`），均 `meta: { title: '帮助' }`、**无 permission / roles**；`MainLayout.vue` `MENU_ICONS.help = HelpCircleOutline`；en-US 目录 `core.ts` 新增 `'帮助': 'Help'` 与帮助页全部英文词条；`package.json` 按 api-help §3.6.4 前置 `help:build`。
+- [x] F07 合规检查（frontend-rules §6 + vue-tsc + vitest + build）：见下「门禁记录」。
+
+## 页面 / 组件清单
+
+| 页面 / 组件 | 路由 / 位置 | 说明 |
+|-------------|-------------|------|
+| `/help`（HelpHome） | `/help` | Hero（标题 / 说明 / 大搜索框 / 空提交聚焦 + 提示 / 信息行含可选当前版本）+ 9 分类卡片（`nav.categories` 按 order，标题取 `nav` 不硬编码；单展开手风琴默认全折叠，0 篇禁用「暂无文档」）+ 展开文档行（标题 / 摘要 / 更新于）+ 错误码查询入口横幅（NAlert info）；不渲染任何错误码列表；空数据 NEmpty |
+| `HelpShell.vue` | 文档 / 错误码视图顶部 | 面包屑（`帮助` 链接 → `/help`）+ 紧凑搜索框（空提交聚焦 + 提示；非空 → `/help/search?q=`） |
+| `HelpDocView.vue` + `HelpDocSidebar.vue` + `HelpDocToc.vue` | `/help/docs/:slug(.*)` | 三栏（侧栏 240 / 正文 ≤820 / 页内目录 200，≥1280 显示；<1280 折叠「本页目录（n）」；≤960 侧栏 NDrawer 宽 300 +「文档目录」按钮）；文章头 + 分类 NTag + 更新于；相关错误码 chips（精确码 → `?code=`；码族去尾 `_` → `?family=`；否则 `?keyword=`）；`v-html="doc.html"` + `helpDocEnhance`（代码块工具栏 / 复制失败选中 + 提示 / 表格横向滚动 / 站内 `/help/docs/` 链接补基址 + SPA 委托）；目录滚动 + `history.replaceState` + IntersectionObserver 高亮（卸载断开）；上一篇 / 下一篇；未找到态「没有找到这篇帮助文档」；缺语言 NAlert warning + 中文回退；渲染异常 `onErrorCaptured` 错误边界 |
+| `HelpSearchView.vue` | `/help/search?q=` | 大搜索框（预填 q、空 q 自动聚焦；200ms 防抖 `router.replace`、Enter / 搜索立即）；结果摘要 + 50 条上限提示；错误码组在前、文档组在后；高亮仅对纯文本 escape + `<mark>`；空查询引导 / 无结果引导（查看错误码大全 / 浏览文档分类 / 清空关键词）；不写存储 |
+| `HelpErrorCodesView.vue` + `ErrorCodeDrawer.vue` | `/help/error-codes`（`?code=` 触达 Drawer） | 关键词 NInput（200ms 防抖）+ 码族 NSelect + 模块 NSelect + 清空筛选；摘要行；分组列表（`filterErrorCodes` + `groupErrorCodes`，码族 · 数量 / 模块 · 数量 / 行 code + 当前语言固定文案 +「详情」）；空态 / 目录空态；NDrawer（宽 560 / ≤640px 100%）：code + 当前语言文案 + family/module 标签、固定文案（`中文：{messageZh}` 与 `English：{messageEn}` 同时展示）、含义 / 触发原因 / 处理建议按 `currentLang`、相关接口（空显示「—」）、复制错误码（成功 1.5s「已复制」/ 失败选中 + 提示）、关闭（aria-label「关闭错误码详情」）、未找到错误码空态 |
+
+## 已声明的实现裁定与偏差
+
+- A-F98：生成数据入口（`views/help/data.ts`）用 `import.meta.glob('../../generated/help/*.json', { eager: true, import: 'default' })` + `buildHelpData` 运行时结构校验（8 文件缺一或结构不符抛 `HelpDataLoadError` → `index.vue` 页面级 `NResult` error「帮助内容加载失败」+「重试」`location.reload()`），替代逐行 static import 示例：生成目录不入库（由 `scripts/help/cli.mjs build --target frontend` 产出），glob eager 仍把 JSON 静态打进 `/help` 路由异步块（不进首屏主包；本轮实测产出独立 `assets/help-*.js` 41.31 kB + css 14.82 kB）；生成文件尚未落仓时不阻塞 typecheck / vitest / build（本会话已用临时 8 文件夹具验证 `loadHelpData()` 能加载 glob 结果，验证后删除夹具）。
+- A-F99：**官网静态站（guest PageSpec，`site/` 独立 Vue3+Vite+Material 3 工程、新依赖 `lucide-vue-next`）不在本仓 `frontend` 代码根与 go-vue3 栈前端编排范围内**——本轮只落面板内置帮助（admin / readonly 同一界面同一数据，无负空间）；不新建 `site/`（避免引入未安装依赖与 lockfile 变更），记入交接。
+- A-F100：帮助首页分类卡片用原生 `<button type="button">` + 令牌卡片样式（`aria-expanded` / `disabled` 直接可挂、键盘可达），不额外包 `NCard`；错误码入口横幅为 `NAlert type="info"` + 文本按钮；首页信息行 `latestUpdated` 由 `nav.categories[].docs[].updated` 最大值派生（无文档显示「—」），`versionGet({ silent: true })` 仅 `onMounted` 一次、失败静默隐藏。
+- A-F101：错误码详情 Drawer 头部关闭按钮自绘（`CloseOutline` + `aria-label="关闭错误码详情"`），不用 `NDrawerContent` 的 `closable` 默认按钮（默认 aria-label 不可定制）；Drawer 宽度 560px、≤640px 切 `100%`（`resize` 监听在 `onUnmounted` 移除）。
+- A-F102：`helpDocEnhance.ts` 每次增强前先还原上一次包裹（`.help-code-block` / `.help-table-scroll`）再重建，保证语言切换后复制按钮 / 状态文案跟随当前语言、无重复监听；`dispose` 清定时器与事件监听（文档视图 `onUnmounted` 调用）；站内 `/help/docs/` 链接 `href` 补应用基址（`withBase`）供新标签 / 中键打开，普通左键 `preventDefault()` + `router.push(path + hash)`；`parseDocHref` 支持安全入口基址前缀剥离。
+- A-F103：搜索 / 筛选 query 同步：`q` / `keyword` 输入 200ms 防抖 + `router.replace`；错误码查询筛选变化**保留 `code`**，关闭 Drawer 只移除 `code`，清空筛选只移除 `family` / `module` / `keyword`；非法 `family` / `module` 读取时忽略（不生效），写入时只传校验后的值（不写入非法 query）；点击条目 `router.push` 带当前有效筛选 + `code`。
+- A-F104：字体子集已重跑 `python frontend/scripts/fonts/build-ui-fonts.py`（帮助文案与并行后端 help 文案引入的字已入子集；`ui-corpus.txt` / `*.woff2` / `fonts.css` 已更新，字体守卫通过）。
+- A-F105：`frontend/package.json` 按 api-help §3.6.4 D-13 增 `help:build` 并在 `dev` / `build` / `typecheck` 前置 `node ../scripts/help/cli.mjs build --target frontend`；根 `.gitignore` 增 `frontend/src/generated/help/`、`site/node_modules/`、`site/dist/`、`site/src/generated/help/`。**当前 `scripts/help/cli.mjs` 尚未由并行侧落仓**：本轮门禁以直接 `npx vue-tsc --noEmit` / `npx vitest run` / `npx vite build` 实跑记录；`pnpm run typecheck` / `pnpm run build` / `pnpm run dev` 待 `scripts/help` 落仓后由集成阶段复跑（缺脚本时会在前置步骤退出非 0，非前端代码问题）。
+- A-F106：help 枚举字典进 `types/enums.ts`（`HELP_DOC_CATEGORY` 9 / `HELP_DOC_LANG` 2 / `HELP_SITE_THEME` 3，S8 与池同值）；分类标题展示一律取 `nav.categories[].title`（视图层无 9 个分类标题中文字面量，测试断言）；en-US 词条全部归入 `core.ts`（i18n README 分组表同步）。
+- INFO：契约 C-2 共享测试向量 `scripts/help/__tests__/search-vectors.json` 未落仓——前端 `src/utils/__tests__/helpSearch.test.ts` 以 22 条本地用例覆盖契约全部类别（中文子串 / 二元组、英文词边界 / 不匹配子串、错误码精确 / 前缀、多词 AND、无结果、特殊字符、超长截断 128、大小写、12 项分值表、上限 50、排序、摘要、筛选、分组、高亮）；待共享向量落仓后由集成阶段在两端测试接入同一文件断言。
+
+## 门禁记录（2026-12-26 实跑）
+
+- 类型检查：`npx vue-tsc --noEmit`（cwd=frontend）→ exit 0（`pnpm run typecheck` 当前因 `scripts/help/cli.mjs` 未落仓不可跑，见 A-F105）。
+- 单测：`npx vitest run`（cwd=frontend）→ **111 文件 1883 全部通过**（help 新增 4 文件 75 用例：`utils/__tests__/helpSearch.test.ts` 22 / `types/__tests__/help.test.ts` 10 / `views/help/__tests__/help.test.ts` 38 / `i18n/__tests__/help.test.ts` 5；既有 107 文件全部通过含 fonts / themeControlRoom / sitePaths / devProxy / menuIcons / i18n 守卫）。
+- 构建：`npx vite build`（cwd=frontend）→ exit 0（35.04s；产出独立 `dist/assets/help-QO0-IRAr.js` 41.31 kB + `help-D3e-DCvu.css` 14.82 kB，未进入首屏主包）。
+- F-01：`grep -rLn "script setup" --include="*.vue" src/` → 0 命中。
+- F-02：`grep -rnE "(:\s*any|as any)" --include="*.ts" --include="*.vue" src/` → 0 命中（全仓）。
+- F-03：`grep -rnE "(axios|fetch)\(" --include="*.vue" src/views src/components` → 0 命中。
+- F-04：`grep -rnE "from '(antd|element-ui|element-plus|ant-design-vue)'" src/` → 1 命中为既有 `src/views/deploy/__tests__/deploy.test.ts:936` 的禁用断言正则字面量（非本轮改动；help 范围 0）。
+- F-05：`grep -rnE "(^|\W)(alert|confirm)\(" --include="*.vue" src/` → 0 命中。
+- F-07：help 视图 / 类型 / 词条逐条人工核对——无 emoji、无感叹号堆叠、无空洞夸赞、无系统腔；文案均说清结果 / 原因 / 下一步（grep `！`/emoji 在 help 视图与新增 en-US 词条中 0 命中；`!` 命中均为 JS `!==` / `!tocExpanded` 代码）。
+- 主题守卫：`themeControlRoom.test.ts` 通过——views/help 无写死 hex/rgba，全部 `var(--dg-*)` 为已定义令牌；字体守卫 `fonts.test.ts` 通过（子集已重跑）。
+- Go 门禁：仓根 `go build ./... && go vet ./...` → exit 0（未改后端任何文件）。
+
+## 未完成项与交接 / 给 Gate 2
+
+- **未落仓依赖（并行侧）**：`scripts/help/cli.mjs`、`docs/help/**` 与 `frontend/src/generated/help/*.json` 尚未产出（本会话结束时检查不存在）→ `frontend/package.json` 的 `help:build` 前置步骤与 `pnpm run typecheck/build/dev` 待落仓后复跑；帮助页在生成数据缺失时按设计显示页面级错误态「帮助内容加载失败」+ 重试。
+- **官网静态站 `site/`**（guest PageSpec：首页 / 文档站 / 错误码大全 / 下载与版本 / 404 / 主题三态 / 中英双语 + `lucide-vue-next` 依赖）不在本仓 `frontend` 代码根，未实现（见 A-F99）；`help-frontend-contract.md` §4/§6/§7 的官网份额待独立排期或由集成阶段安排。
+- **后端菜单 XM-1**：前端已挂路由 + `MENU_ICONS.help` + `'帮助': 'Help'`；并行后端已出现 `backend/cmd/dougong/help_menu.go` 与 `backend/cmd/helpgen`（未改动）；菜单节点下发（key=help / path=/help / icon=help / order=920 / 无 Permission）需集成阶段实跑 `GET /panel/menu/list` 核对。
+- **共享搜索向量 C-2**：`scripts/help/__tests__/search-vectors.json` 未落仓（见 INFO）；落仓后接入两端测试同一文件。
+- **前后端 / 浏览器真实联调未跑**：登录会话 + 路由守卫 + `versionGet({ silent: true })` + 4 路由真实点击 / 语言切换 / 代码块复制 / IntersectionObserver / 响应式断点（1279/960）需真实浏览器验证。
+- **构建产物未同步 `backend/web/dist`**（按约束不改后端代码根；集成阶段统一 `make web` / 复制 dist，并重新执行 `node ../scripts/help/cli.mjs build --target frontend`）。
+- 字体子集：若并行后端后续新增中文文案导致字体守卫缺字，集成阶段重跑 `python frontend/scripts/fonts/build-ui-fonts.py`。
+
+## 模块：help 集成修复轮（2026-12-26，自动修复记录）
+
+- 触发：Gate 2 第 1 轮 FAIL/WARN（C-01 前置脚本缺失、C-02 脚本/测试缺失、C-04 官网静态站缺失、C-05 Makefile/CI 缺失、W-01 backend/web/dist 未同步、W-02 help.test.ts 未校验脚本存在、I-03 filterErrorCodes 双语口径）；按用户 2026-12-26 睡前临时规则（Gate 1/2 的 WARN 与 FAIL 一律自动修复并记录，不向用户确认）执行。
+- [x] C-01/C-02：落仓 `scripts/help/cli.mjs` 与 `scripts/help/lib/*`（Node ESM 仅标准库、零第三方依赖；`build --target frontend|site` / `verify`；退出码 0/1/2；frontmatter 解析/校验；受控 Markdown→安全 HTML（XSS 用例转义/拒绝）；双语配对/分类/覆盖/链接/relatedErrorCodes/合规/错误码目录/meta/i18n 校验；搜索索引；versions.json 固定 6 资产与 CHANGELOG/en 摘要一一校验；download-guide 校验含 `upgradeCommand === installCommand` 与 64 位 hex 禁止；确定性输出 + 原子写）+ `scripts/help/__tests__/`（43 个 `node --test` 用例，覆盖 10 项必测；`search-vectors.json` 11 组共享向量；`index.js` 兜底 Node 目录参数发现）；实跑 `node scripts/help/cli.mjs build --target frontend` 产出 `frontend/src/generated/help/` 8 个文件。
+- [x] C-04：落仓独立官网静态站 `site/`（Vue3 + Vite + TS + pnpm 工程，`site/pnpm-lock.yaml` 入库，`lucide-vue-next` 真实具名导入；`site/vite.config.ts` 支持 `SITE_BASE` 与 `404.html`；10 条中英路由 + `/en/` 镜像 + 404；主题三态无闪烁 + localStorage `dougong-site-theme` + `[data-theme]` 令牌 + 深色 logo 转浅色；中英 UI 字典键集/占位符一致；首页不含错误码列表；文档站分类导航/搜索/文档页/错误码大全（`#CODE` 直达、筛选保留 hash、无效 hash 提示不自动清 hash、点击不改 hash、复制链接生成 `#code`）/CLI 配置参考/FAQ/安全与权限/更新日志/迁移指南；下载版本页 `versions.json` 6 资产与校验说明；响应式 860/520、无障碍、`prefers-reduced-motion`）；`site/dist` 不入库。
+- [x] C-05：根 `Makefile` 新增 `help-data` / `help-check` / `web-site`（既有 `web`/`build-linux`/`build-dev`/`test`/`dev` 不变）；`.github/workflows/ci.yml` frontend job 追加 `node --test scripts/help/__tests__/` 步骤（working-directory 仓根），新增 `site` job（`pnpm install --frozen-lockfile` + `pnpm run build` + `pnpm exec vitest run` 必跑）。
+- [x] W-01：`pnpm run build` 后同步 `frontend/dist` → `backend/web/dist`（268 资产含 `help-*.js/css` + `.gitkeep`，文件清单与首页一致）。
+- [x] W-02：`frontend/src/views/help/__tests__/help.test.ts` 新增 `scripts/help/cli.mjs` 存在 + `node --check` 可解析 + package.json 前置脚本路径一致的断言；`frontend/src/utils/__tests__/helpSearch.test.ts` 接入共享 `scripts/help/__tests__/search-vectors.json`（11 组向量）。
+- [x] I-03：`api-help.md` §3.5 与 `help-frontend-contract.md` §3.5 明确 `filterErrorCodes` 文本字段双语同查（`message/meaning/trigger/suggestion` 同时匹配中英字段，不区分当前界面语言），与实现/测试一致，并追加变更记录行。
+- 自验：`cd frontend && pnpm run typecheck && pnpm run build` exit 0（产出独立 `assets/help-*.js` 异步块）；`pnpm exec vitest run` 111 文件 1896 用例通过；`site` `pnpm run build` exit 0 + `pnpm exec vitest run` 4 文件 32 用例通过；`make help-check`、`make web-site` exit 0；`go build ./... && go vet ./...` exit 0；`node --test scripts/help/__tests__/` 43 用例通过。
+- 复查轮 W-02 内容质量修复：`docs/help/en/changelog/v*.md` 45 篇英文摘要改为按 `CHANGELOG.md` 对应正式小节逐 tag 提炼的真实要点（如 v0.1.0 首个单二进制十一模块版本、v0.1.4 conffile 无人值守与 404 刷新、v0.8.1 备份还原/通知渠道/监控历史/在线更新/自定义角色等），替换原通用模板句；`node scripts/help/cli.mjs verify` ok（28 docs / 345 error codes / 45 releases）；site 重建并 vitest 32 通过。
+- 真实浏览器走查（复查轮 W-01）：使用 e2e 工程内 Playwright 1.65.1 + 本机 Chromium 1255 headless 对 `site/dist`（首页/文档站/搜索/错误码 #CODE 直达与保留 hash/无效 hash 提示/点击不改 hash/复制链接/下载页 5→45 版本与 6 产物/英文镜像与语言切换保持等价路由/更新日志 45 条/主题三态 localStorage 单键与 matchMedia/860·520 响应式与抽屉/404）与面板 `frontend/dist` `/help`（API 拦截桩：首页 9 分类与信息行、搜索、文档渲染与站内 SPA 链接、错误码 Drawer 双语、关闭 Drawer 只移除 code、480 响应式）执行 43 项断言全部通过，0 外链资源请求、0 页面/控制台错误；截图保存在本机临时目录（未入库）；真实人工视觉复查与用户确认待办。
+- 仍待验证：人工视觉复查/用户确认与 Gate 2 复查。
+
+# server-security 前端生成任务清单（F01~F07）
+
+> PageSpec：02-detailed/interaction/{admin,readonly}/server-security/server-security.md（admin v1.0 + readonly v1.0）
+> 类型对齐：02-detailed/api/server-security-api.md v1.0 + server-security-frontend-contract.md v1.0（唯一事实源）
+> 复用既有结构追加（http 拦截器 / enums 字典源 / 守卫 / 菜单下发不另起炉灶）。
+
+## 状态
+
+| 任务 | 状态 | 产物 | 备注 |
+|------|------|------|------|
+| F01 模块分析 | [x] | 本文件 | 页面类型 hybrid：单路由 `/security` + 7 页签（ssh / fail2ban / users / sudo / check / updates / tasks，缺省 ssh、非法值回落 ssh）+ 用户详情 Drawer + 任务详情 Drawer + 通用强确认弹层 DangerConfirmModal + 5 个表单弹窗；41 Action = 读 15 GET（admin+readonly `security.view`）+ 写 26 POST（admin `security.manage` + CSRF）；无独立表单/详情路由 |
+| F02 类型定义 | [x] | src/types/security.ts + src/types/enums.ts 追加 7 字典 | DTO 与 server-security-frontend-contract §4 逐字段对齐（可空显式 `| null`）；`SECURITY_ERROR_TEXT` SEC_001~044 + `securityErrorView` 错误载荷收窄（risks/fields/reason/detail/target/invalid/items/ip/taskId/fingerprint/scope/action/user/group/command）+ `isGloballyHandledCode` / `isSecurityTaskInFlight` / `isSecurityTaskTerminal`；7 字典（ssh_permit_root_login / ssh_key_type / security_check_status / security_check_fix_result / security_task_action / security_task_status / security_task_package_result）取值与池同值、Tag 颜色按 D4 方案 |
+| F03 api 层 | [x] | src/api/security.ts | 41 函数与 41 接口一一对应（S7：15 GET + 26 POST，paths 三段式 `/security/{resource}/{action}`）；全程 `request`（http.ts 注入 CSRF，无直接 fetch）；`securityTaskDetail(taskId, { silent })` 供 2s 轮询静默 |
+| F04 页面组件 | [x] | src/views/security/**（index.vue + 7 页签 + 13 局部组件 + securityMeta.ts + useSecurityAction.ts） | 见下方页面清单 |
+| F05 状态 | [x] | src/stores/security.ts + src/composables/useSecurityTaskPolling.ts | securityStore：各页签读数据 + loading/error、`inFlightTaskId` 单一来源、终态事件 `lastTerminal`/`terminalEpoch`、`pollFailed`、`dispose()`；轮询器 2000ms / 终态即停 / SEC_042 停止 / 连续 3 次失败暂停并可 `retryPoll()`；页头横幅、任务详情 Drawer、安装进度区共用同一句柄 |
+| F06 路由 | [x] | src/router/index.ts 追加 /security + vite.config.ts proxy /security + i18n | 懒加载 `views/security/index.vue`；`meta: { title: '服务器安全', permission: 'security.view' }`；vite proxy `/security` bypass 保留 SPA 路由 `/security`；en-US/security.ts 分组注册 + core.ts 菜单标题「服务器安全」→ Server Security；MainLayout 已有 `shield` 映射零新增；字体子集重建（新增 十/巡/松） |
+| F07 合规检查 | [x] | — | frontend-rules §6 F-01~F-07 扫描 0 命中（F-02/F-04 仅测试断言自身源码命中）；`vue-tsc --noEmit` exit 0 + `vite build` exit 0；vitest 全量通过（见门禁记录） |
+
+## 页面清单
+
+| 页签 / 区块 | 组件 | admin 能力（两步强确认） | readonly 负空间 |
+|-------------|------|--------------------------|-----------------|
+| 页面容器（/security） | index.vue + components/TaskDetailDrawer.vue | 页头说明 + 在途任务横幅（查看任务）+ ?tab= 直达 + 终态 toast | 同视图，无写入口 |
+| SSH 防护 | tabs/SshTab.vue + SshConfigViewer.vue + SshKeyPanel.vue | 12 项受管键编辑（diff 提交）、保存修改、添加/删除公钥、修正权限（单个/全部） | 不渲染编辑表单/保存、添加/删除/修正按钮与公钥操作列 |
+| 登录防护 | tabs/Fail2banTab.vue + JailForm.vue + BanTable.vue + Fail2banLogs.vue | 安装 fail2ban（异步任务进度轮询 + 失败重装）、启停/重启/自启、sshd jail 参数保存、解封 | 不渲染安装按钮/安装进度区/5 个服务操作按钮/解封列；jail 参数只读展示 |
+| 系统用户 | tabs/UsersTab.vue + UserDetailDrawer.vue + UserCreateModal.vue + UserResetPasswordModal.vue | 新建用户、删除用户（removeHome + confirmRemoveHome）、锁定/解锁、重置密码（密码仅弹窗本地变量，成功/关闭/卸载清空） | 无新建按钮、操作列仅「详情」、详情 Drawer 无底部操作区 |
+| 用户组与 sudo | tabs/SudoTab.vue + GroupPanel.vue + SudoGrantForm.vue | 新建/删除用户组、添加/移除成员（主组成员不可移除）、新建/编辑/删除 sudo 授权（仅面板管理文件） | 无新建/编辑/删除/成员按钮，操作列「—」；外部文件只读标记 |
+| 安全巡检 | tabs/CheckTab.vue + CheckItemTable.vue | 仅 fixable 项可选、一键修复所选（可带 acknowledgeNoKeys）+ 修复结果弹层（四态 + rolledBack）+ 复扫 scan 替换 | 无选择列、无一键修复按钮、无结果弹层；可重新扫描 |
+| 安全更新 | tabs/UpdatesTab.vue | 刷新软件源索引、安装所选（k）/安装全部（两步强确认 → 任务 → 切任务页签并打开详情轮询）；SEC_036/037/038/039/040/041 分流 | 无选择列、无刷新索引/安装按钮 |
+| 任务记录 | tabs/TasksTab.vue + TaskDetailDrawer.vue | 两角色同视图：筛选/分页/刷新、详情 Drawer（逐包结果/输出尾部/失败原因/重启提示）、2s 轮询、在途横幅 | 无写控件 |
+
+通用组件：`components/DangerConfirmModal.vue`（risks[].message 逐条展示 + needNoKeysAck / needRemoveHomeConfirm 必选勾选，未勾选禁用确认，取消不发请求）。
+辅助模块：`securityMeta.ts`（SSH 12 键标签/默认回显/解析/diff/校验、IP/CIDR 校验、jail 校验与 diff、用户名/组名/主体/sudo 命令/公钥/密码校验、状态 Tag 映射、字典下拉选项、reason 文案映射）；`useSecurityAction.ts`（runWrite 两步强确认 + §7 错误处理表统一入口）。
+
+## 已声明的实现决策（不虚构接口/字段）
+
+1. **错误处理统一入口**：`useSecurityAction.handleError` 实现 §7 表——SEC_004 走弹层；SEC_001 data.fields 行内映射；SEC_007/008/009 持久 dialog.error + 刷新；SEC_010 持久不可关闭/不可遮罩关闭提示人工介入 + 刷新；SEC_035 不可修复列表 + 复扫；SEC_040 invalid 列表 + 刷新；SEC_041 在途任务跳转；SEC_042 关闭 Drawer + 重拉；AUTH 系列/RATE_LIMITED/传输层由 http.ts 全局处理不重复 toast。
+2. **SSH 生效值回显**：`normalizeSshManagedItems` 按 12 键固定顺序补齐缺失键（默认值取 api §3.4 SECURITY_SSH_DEFAULTS），`parseSshForm` 解析编辑表单初值（枚举外值回退 `no`），`diffSshChanges` 仅提交改动键；保存成功后以 `securitySshStatus()` 重拉并重置表单基准。
+3. **更新页签安装成功后导航**：`securityUpdateInstall` 成功 → 清空选择 → `store.startPoll(taskId)` + `loadInFlight()` → 切「任务记录」页签并打开该任务详情（index.vue 统一持有 TaskDetailDrawer）。
+4. **任务详情轮询期间 SEC_042**：store 以 `taskNotFound` 信号通知 TaskDetailDrawer toast「安全任务不存在」并关闭 Drawer（列表已重拉）。
+5. **readonly 负空间**：写入口一律 `authStore.can('security.manage')` + DTO 布尔/状态门控（installed/isRegular/isSystem/managed/fixable 等）；后端 RequirePerm(security.manage) 返回 AUTH_008 由 http.ts 全局提示一次。
+6. **密码与公钥脱敏**：重置密码弹窗仅本地 ref（`type="password"` + show-password-on="click"），成功/关闭/afterLeave/onUnmounted 清空，不写任何存储/URL/console；公钥添加成功关闭弹窗并清空输入；列表仅展示类型/指纹/注释/行号。
+7. **字典冲突处理**：en-US/security.ts 收录 470+ 安全模块词条；与既有分组重复的公共词条（刷新/保存/取消/删除等）不重复登记；少量语境差异用 t(中文, undefined, ctx) 语境词条（`用户 [field]` / `用户组 [field]` / `正常 [user-status]`）。
+
+## 门禁记录
+
+- `pnpm exec vue-tsc --noEmit`：✅ exit 0
+- `pnpm exec vite build`：✅ exit 0（security 异步块 141.56 kB / gzip 40.74 kB）
+- `pnpm exec vitest run --no-file-parallelism`：✅ 116 文件 / 1981 用例全过（新增安全 5 文件 85 用例：types 14 + api 6 + securityMeta 22 + 结构 39 + 轮询 4）
+  - 说明：默认并行 `pnpm exec vitest run` 下既有 `src/stores/__tests__/migration.test.ts` 2 个用例因 5s 超时抖动偶发失败（串行与单文件运行均全过，非本模块改动触发）
+- 仓根构建门禁 `go build ./... && go vet ./...`：✅ exit 0
+- frontend-rules §6 扫描：F-01/F-03/F-05/F-07 0 命中；F-02/F-04 仅测试断言文本自身命中（生产代码 0）；security views 无 hex/rgba 硬编码、无 v-html 代码；fonts 守卫通过（重建子集新增 十/巡/松）
+
+## 未集成项（交集成阶段）
+
+1. 后端 server-security 已并行落码（INDEX backend complete）：只读核对 `backend/internal/api/serversecurity/module.go` 41 路由（15 GET + 26 POST 路径逐条一致）与 `backend/internal/service/serversecurity/dto.go` json 字段同形；前后端真实联调未跑（AUTH/CSRF/SEC_004 两步确认实机链路待目标 Linux+systemd 环境）。
+2. 未同步 `backend/web/dist`（不改后端代码根，由集成阶段统一构建前端产物）。
+3. 既有 `migration.test.ts` 并行超时抖动为既有问题（非本模块文件），留待集成/测试基础设施轮处理。

@@ -2,9 +2,10 @@
  * 审计动作码中文释义字典测试（v0.7 Gate 1 W-01 落实；v0.7.0 补发 Gate 1 W-06 同值钉死基线
  * 随 api-account-auth.md v2.5 字典 170→173；v0.7.1 随 api v2.6 包与扩展管理四码 173→177；
  * v0.8 一键部署应用目录随 api v2.8 三码 177→180；v0.8.1 B1 三模块 19 码随 api v2.9 180→199；
- * v2.10 B2 13 码 →212；v2.11 B3 9 码 →221；v2.12 B4 16 码 →237；v2.12 Gate 1 B5 补登 9 码 →246）：
- * 唯一数据源 = api-account-auth.md v2.12 §3.4「审计动作码中文释义」246 码全量——
- * 计数（246）、模块分组前缀计数、锚点释义逐字对齐字典、既有各轮登记码全部仍在（合并不丢失）、
+ * v2.10 B2 13 码 →212；v2.11 B3 9 码 →221；v2.12 B4 16 码 →237；v2.12 Gate 1 B5 补登 9 码 →246；
+ * v2.13 随 migration B.2-8 增量 13 码 →259；v2.14 随 server-security B.1 增量 23 码 →282）：
+ * 唯一数据源 = api-account-auth.md v2.14 §3.4「审计动作码中文释义」282 码全量——
+ * 计数（282）、模块分组前缀计数、锚点释义逐字对齐字典、既有各轮登记码全部仍在（合并不丢失）、
  * 释义文案卫生（非空、无错误码字样、无感叹号/emoji）。
  */
 import { describe, expect, it } from 'vitest'
@@ -23,7 +24,39 @@ const MODULE_TOTALS: ReadonlyArray<{ prefix: string; count: number; note: string
   { prefix: 'quick_deploy_', count: 7, note: 'app-mgmt 一键部署 7（v0.8 三码 + v0.8.1 B2 四码）' },
   { prefix: 'deploy_template_', count: 3, note: 'app-mgmt 自定义模板 3（v0.8.1 B2）' },
   { prefix: 'php_pool_', count: 3, note: 'site-mgmt PHP-FPM pool 3（v0.8.1 B2）' },
-  { prefix: 'monitoring_', count: 1, note: 'monitoring 前缀 1（monitoring_retention_changed，v0.8.1 B1）' }
+  { prefix: 'monitoring_', count: 1, note: 'monitoring 前缀 1（monitoring_retention_changed，v0.8.1 B1）' },
+  { prefix: 'migration_', count: 13, note: 'migration 13（api-account-auth.md v2.13 增量 v2.13，B.2-8 246→259）' },
+  { prefix: 'sshd_', count: 1, note: 'server-security sshd_config_updated 1（v2.14 B.1 259→282）' },
+  { prefix: 'ssh_key_', count: 3, note: 'server-security SSH 公钥 3（v2.14 B.1）' },
+  { prefix: 'fail2ban_', count: 3, note: 'server-security fail2ban 3（v2.14 B.1）' },
+  { prefix: 'system_user_', count: 5, note: 'server-security 系统用户 5（v2.14 B.1）' },
+  { prefix: 'system_group_', count: 4, note: 'server-security 系统用户组 4（v2.14 B.1）' },
+  { prefix: 'sudo_grant_', count: 3, note: 'server-security sudo 授权 3（v2.14 B.1）' },
+  { prefix: 'security_', count: 4, note: 'server-security 巡检修复/索引刷新/任务 4（v2.14 B.1）' }
+]
+
+/** v2.13 migration 13 码（api-account-auth.md v2.13 §3.4 主表，逐条抄录 api-migration.md v1.0 §3.4） */
+const MIGRATION_CODES: readonly string[] = [
+  'migration_apply_started', 'migration_apply_finished',
+  'migration_rollback_started', 'migration_rollback_finished',
+  'migration_switch_started', 'migration_switch_finished',
+  'migration_switch_rollback_started', 'migration_switch_rollback_finished',
+  'migration_cleanup_started', 'migration_cleanup_finished',
+  'migration_cleanup_restore_started', 'migration_cleanup_restore_finished',
+  'migration_snapshots_pruned'
+]
+
+/** v2.14 server-security 23 码（api-account-auth.md v2.14 §3.4 主表，逐条抄录 server-security-api.md v1.0 §3.4） */
+const SERVER_SECURITY_CODES: readonly string[] = [
+  'sshd_config_updated', 'ssh_key_added', 'ssh_key_deleted', 'ssh_key_permission_fixed',
+  'fail2ban_jail_updated', 'fail2ban_service_changed', 'fail2ban_ban_removed',
+  'system_user_created', 'system_user_deleted', 'system_user_locked',
+  'system_user_unlocked', 'system_user_password_reset',
+  'system_group_created', 'system_group_deleted',
+  'system_group_member_added', 'system_group_member_removed',
+  'sudo_grant_created', 'sudo_grant_updated', 'sudo_grant_deleted',
+  'security_check_fixed', 'security_update_index_refreshed',
+  'security_task_created', 'security_task_finished'
 ]
 
 /** v0.8.1 B2 新增 13 码（api-account-auth.md v2.10 §3.4：env 2 / site 4 / app 7） */
@@ -77,12 +110,62 @@ const ACCOUNT_AUTH_CODES: readonly string[] = [
   'webauthn_registered'
 ]
 
-describe('审计动作码字典（api-account-auth.md v2.12 §3.4，246 码）', () => {
-  it('全量 246 码：键数与 AUDIT_ACTION_CODES 一致且无重复', () => {
+describe('审计动作码字典（api-account-auth.md v2.14 §3.4，282 码）', () => {
+  it('全量 282 码：键数与 AUDIT_ACTION_CODES 一致且无重复', () => {
     const keys = Object.keys(AUDIT_ACTION_TEXT)
-    expect(keys.length).toBe(246)
+    expect(keys.length).toBe(282)
     expect(new Set(keys).size).toBe(keys.length)
-    expect(AUDIT_ACTION_CODES.length).toBe(246)
+    expect(AUDIT_ACTION_CODES.length).toBe(282)
+  })
+
+  it('migration 13 码全部在册且释义逐字对齐字典（v2.13）', () => {
+    for (const code of MIGRATION_CODES) {
+      expect(AUDIT_ACTION_TEXT[code], code).toBeDefined()
+    }
+    expect(AUDIT_ACTION_TEXT.migration_apply_started).toBe('开始迁移')
+    expect(AUDIT_ACTION_TEXT.migration_apply_finished).toBe('迁移任务结束')
+    expect(AUDIT_ACTION_TEXT.migration_rollback_started).toBe('开始迁移回滚')
+    expect(AUDIT_ACTION_TEXT.migration_rollback_finished).toBe('迁移回滚结束')
+    expect(AUDIT_ACTION_TEXT.migration_switch_started).toBe('开始标准版切换')
+    expect(AUDIT_ACTION_TEXT.migration_switch_finished).toBe('标准版切换结束')
+    expect(AUDIT_ACTION_TEXT.migration_switch_rollback_started).toBe('开始标准版切换回滚')
+    expect(AUDIT_ACTION_TEXT.migration_switch_rollback_finished).toBe('标准版切换回滚结束')
+    expect(AUDIT_ACTION_TEXT.migration_cleanup_started).toBe('开始清理宝塔残留')
+    expect(AUDIT_ACTION_TEXT.migration_cleanup_finished).toBe('清理宝塔残留结束')
+    expect(AUDIT_ACTION_TEXT.migration_cleanup_restore_started).toBe('开始恢复宝塔残留')
+    expect(AUDIT_ACTION_TEXT.migration_cleanup_restore_finished).toBe('恢复宝塔残留结束')
+    expect(AUDIT_ACTION_TEXT.migration_snapshots_pruned).toBe('清理旧迁移快照')
+  })
+
+  it('server-security 23 码全部在册且释义逐字对齐字典（v2.14，259→282）', () => {
+    expect(SERVER_SECURITY_CODES.length).toBe(23)
+    expect(new Set(SERVER_SECURITY_CODES).size).toBe(23)
+    for (const code of SERVER_SECURITY_CODES) {
+      expect(AUDIT_ACTION_TEXT[code], code).toBeDefined()
+    }
+    expect(AUDIT_ACTION_TEXT.sshd_config_updated).toBe('保存 SSH 配置')
+    expect(AUDIT_ACTION_TEXT.ssh_key_added).toBe('添加 SSH 公钥')
+    expect(AUDIT_ACTION_TEXT.ssh_key_deleted).toBe('删除 SSH 公钥')
+    expect(AUDIT_ACTION_TEXT.ssh_key_permission_fixed).toBe('修正 SSH 公钥权限')
+    expect(AUDIT_ACTION_TEXT.fail2ban_jail_updated).toBe('保存 fail2ban sshd jail 参数')
+    expect(AUDIT_ACTION_TEXT.fail2ban_service_changed).toBe('fail2ban 服务操作')
+    expect(AUDIT_ACTION_TEXT.fail2ban_ban_removed).toBe('解封 fail2ban 封禁 IP')
+    expect(AUDIT_ACTION_TEXT.system_user_created).toBe('创建系统用户')
+    expect(AUDIT_ACTION_TEXT.system_user_deleted).toBe('删除系统用户')
+    expect(AUDIT_ACTION_TEXT.system_user_locked).toBe('锁定系统用户')
+    expect(AUDIT_ACTION_TEXT.system_user_unlocked).toBe('解锁系统用户')
+    expect(AUDIT_ACTION_TEXT.system_user_password_reset).toBe('重置系统用户密码')
+    expect(AUDIT_ACTION_TEXT.system_group_created).toBe('创建系统用户组')
+    expect(AUDIT_ACTION_TEXT.system_group_deleted).toBe('删除系统用户组')
+    expect(AUDIT_ACTION_TEXT.system_group_member_added).toBe('添加系统用户组成员')
+    expect(AUDIT_ACTION_TEXT.system_group_member_removed).toBe('移除系统用户组成员')
+    expect(AUDIT_ACTION_TEXT.sudo_grant_created).toBe('新建 sudo 授权')
+    expect(AUDIT_ACTION_TEXT.sudo_grant_updated).toBe('更新 sudo 授权')
+    expect(AUDIT_ACTION_TEXT.sudo_grant_deleted).toBe('删除 sudo 授权')
+    expect(AUDIT_ACTION_TEXT.security_check_fixed).toBe('一键修复安全巡检项')
+    expect(AUDIT_ACTION_TEXT.security_update_index_refreshed).toBe('刷新软件源索引')
+    expect(AUDIT_ACTION_TEXT.security_task_created).toBe('创建安全变更任务')
+    expect(AUDIT_ACTION_TEXT.security_task_finished).toBe('安全变更任务结束')
   })
 
   it('模块分组前缀计数与字典表一致', () => {
@@ -169,8 +252,8 @@ describe('审计动作码字典（api-account-auth.md v2.12 §3.4，246 码）',
     for (const code of added) {
       expect(AUDIT_ACTION_TEXT[code], code).toBeDefined()
     }
-    // 既有 180 码不丢失：B1 19 码 + B2 13 码 + B3 9 码 + B4 16 码 + B5 补登 9 码 → 246
-    expect(Object.keys(AUDIT_ACTION_TEXT).length).toBe(180 + added.length + 13 + 9 + 16 + 9)
+    // 既有 180 码不丢失：B1 19 码 + B2 13 码 + B3 9 码 + B4 16 码 + B5 补登 9 码 + migration 13 码 + server-security 23 码 → 282
+    expect(Object.keys(AUDIT_ACTION_TEXT).length).toBe(180 + added.length + 13 + 9 + 16 + 9 + MIGRATION_CODES.length + SERVER_SECURITY_CODES.length)
   })
 
   it('v0.8.1 B2 新增 13 码全部在册（env 2 / site 4 / app 7），合计 199→212', () => {
@@ -193,7 +276,7 @@ describe('审计动作码字典（api-account-auth.md v2.12 §3.4，246 码）',
     expect(AUDIT_ACTION_TEXT.quick_deploy_app_upgraded).toBe('升级已部署应用')
     expect(AUDIT_ACTION_TEXT.quick_deploy_app_backed_up).toBe('备份已部署应用')
     expect(AUDIT_ACTION_TEXT.quick_deploy_app_backup_deleted).toBe('删除应用备份')
-    expect(Object.keys(AUDIT_ACTION_TEXT).length).toBe(199 + added.length + 9 + 16 + 9)
+    expect(Object.keys(AUDIT_ACTION_TEXT).length).toBe(199 + added.length + 9 + 16 + 9 + MIGRATION_CODES.length + SERVER_SECURITY_CODES.length)
   })
 
   it('v0.8.1 B3 新增 9 码全部在册（file-manager 5 / site-mgmt 4），合计 212→221', () => {
@@ -240,7 +323,7 @@ describe('审计动作码字典（api-account-auth.md v2.12 §3.4，246 码）',
     expect(AUDIT_ACTION_TEXT.firewall_geo_rule_deleted).toBe('删除地区封禁')
     expect(AUDIT_ACTION_TEXT.firewall_app_rule_created).toBe('添加应用配置规则')
     expect(AUDIT_ACTION_TEXT.firewall_app_rule_deleted).toBe('删除应用配置规则')
-    expect(Object.keys(AUDIT_ACTION_TEXT).length).toBe(221 + added.length + 9)
+    expect(Object.keys(AUDIT_ACTION_TEXT).length).toBe(221 + added.length + 9 + MIGRATION_CODES.length + SERVER_SECURITY_CODES.length)
   })
 
   it('v0.8.1 B5 补登 9 码全部在册（file-manager 1 / docker-mgmt 1 / env-mgmt 2 / k8s-mgmt 5），合计 237→246', () => {

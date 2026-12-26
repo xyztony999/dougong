@@ -12,6 +12,8 @@ import monitor from './monitor'
 import fileCron from './file-cron'
 import dockerEnv from './docker-env'
 import firewallApp from './firewall-app'
+import migration from './migration'
+import security from './security'
 
 /** 分组名 → 字典（合并/冲突检测时用来报告来源分组） */
 export const DICTIONARY_GROUPS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -23,7 +25,9 @@ export const DICTIONARY_GROUPS: Readonly<Record<string, Readonly<Record<string, 
   monitor,
   'file-cron': fileCron,
   'docker-env': dockerEnv,
-  'firewall-app': firewallApp
+  'firewall-app': firewallApp,
+  migration,
+  security
 }
 
 export interface DictionaryConflict {

@@ -245,7 +245,7 @@ export function roleList(): Promise<RoleListData> {
   return request<RoleListData>('/auth/role/list')
 }
 
-/** permissionList：权限目录（38 键，按模块分组，含类别 / 保留 / 蕴含；admin 专属） */
+/** permissionList：权限目录（42 键，按模块分组，含类别 / 保留 / 蕴含；admin 专属） */
 export function permissionList(): Promise<PermissionListData> {
   return request<PermissionListData>('/auth/permission/list')
 }

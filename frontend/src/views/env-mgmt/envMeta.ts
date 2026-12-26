@@ -10,6 +10,16 @@ export function isRuntimeEnv(envType: EnvType): boolean {
 }
 
 /**
+ * 环境来源维度中文/英文标签（api-env-mgmt v1.14 B.2-1）：
+ * external_bt=外部（宝塔装） / standard=标准版；null/undefined 不显示。
+ */
+export function envSourceLabel(source: 'external_bt' | 'standard' | null | undefined): string {
+  if (source === 'external_bt') return t('外部（宝塔装）')
+  if (source === 'standard') return t('标准版')
+  return ''
+}
+
+/**
  * 卡片上的短版本：只留开头的数字段，丢掉发行版后缀。
  * 29.1.3-0ubuntu3-24.04.2 → 29.1.3；1.30.6-1~noble → 1.30.6
  */

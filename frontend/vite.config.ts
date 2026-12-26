@@ -104,6 +104,30 @@ export default defineConfig({
       '/k8s': {
         target: backendAddr,
         changeOrigin: true
+      },
+      // migration（api-migration.md v1.0 D-01：/migration/{preview|task|switch|cleanup}/{action} 三段式，
+      // 读 GET + 写 POST 同前缀）。SPA 路由也是 /migration（与 API 前缀同名）：bypass 让直达页面
+      // /migration（含 ?tab= 查询串）交回 Vite 处理，只把 /migration/… 的接口请求代理到后端。
+      '/migration': {
+        target: backendAddr,
+        changeOrigin: true,
+        bypass(req) {
+          const url = req.url ?? ''
+          if (!url.startsWith('/migration/')) return url
+          return undefined
+        }
+      },
+      // server-security（api-server-security §3.1：/security/{resource}/{action} 三段式，读 GET + 写 POST 同前缀）。
+      // SPA 路由也是 /security（与 API 前缀同名）：bypass 让直达页面 /security（含 ?tab= 查询串）交回 Vite 处理，
+      // 只把 /security/... 的接口请求代理到后端。
+      '/security': {
+        target: backendAddr,
+        changeOrigin: true,
+        bypass(req) {
+          const url = req.url ?? ''
+          if (!url.startsWith('/security/')) return url
+          return undefined
+        }
       }
     }
   },

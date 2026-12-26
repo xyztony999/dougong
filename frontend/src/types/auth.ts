@@ -58,7 +58,7 @@ export interface SessionUser {
   role: PanelRole
   /** v2.12：角色展示名（内置角色按请求语言本地化；自定义角色名称） */
   roleName: string
-  /** v2.12：有效权限键数组（admin 全部 38 键 / readonly 15 查看键 / 自定义角色权限集合） */
+  /** v2.14：有效权限键数组（admin 全部 42 键 / readonly 17 查看键 / 自定义角色权限集合） */
   permissions: string[]
 }
 
@@ -317,7 +317,7 @@ export interface PermissionGroup {
   name: LocalizedText
 }
 
-/** GET /auth/permission/list 权限目录项（38 键；category: view / manage / sensitive） */
+/** GET /auth/permission/list 权限目录项（42 键；category: view / manage / sensitive） */
 export interface PermissionItem {
   code: string
   group: string
@@ -469,7 +469,7 @@ export function permissionCategoryLabel(category: string): string {
 }
 
 /**
- * 权限键 → 中文/英文名回退表（api-account-auth.md v2.12 权限目录 38 键）。
+ * 权限键 → 中文/英文名回退表（api-account-auth.md v2.14 权限目录 42 键）。
  * 角色管理页以服务端 permission/list 为准；本表仅用于全局错误提示（AUTH_008
  * data.missingPermission）与未加载目录时的可读展示 —— 不虚构表外码，未知码原样显示。
  */
@@ -559,7 +559,23 @@ export const PERMISSION_NAME_FALLBACK: Readonly<Record<string, LocalizedText>> =
   },
   'dbtools.access': { zh: '打开/访问数据库工具', en: 'Open/access database tools' },
   'k8s.view': { zh: '查看集群、工作负载与资源', en: 'View clusters, workloads, and resources' },
-  'k8s.manage': { zh: '管理 K8s 资源', en: 'Manage Kubernetes resources' }
+  'k8s.manage': { zh: '管理 K8s 资源', en: 'Manage Kubernetes resources' },
+  'migration.view': {
+    zh: '查看迁移预览、任务、标准版切换计划与残留清理预览',
+    en: 'View migration preview, tasks, standard-version switch plans and cleanup preview'
+  },
+  'migration.manage': {
+    zh: '管理迁移：开始迁移 / 回滚 / 标准版切换 / 切换回滚 / 清理与恢复',
+    en: 'Manage migration: apply / rollback / standard-version switch / switch rollback / cleanup and restore'
+  },
+  'security.view': {
+    zh: '查看 SSH 配置、登录防护、系统用户与授权、安全巡检与安全更新',
+    en: 'View SSH configuration, login protection, system users/grants, security checks and updates'
+  },
+  'security.manage': {
+    zh: '管理服务器安全：SSH 配置、公钥、fail2ban、系统用户与授权、巡检修复、安全更新',
+    en: 'Manage server security: SSH configuration, keys, fail2ban, system users/grants, check fixes and updates'
+  }
 }
 
 /** 权限键的可见名称（目录回退表优先；未知码原样显示） */

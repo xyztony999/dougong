@@ -5,9 +5,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
-    "typecheck": "vue-tsc --noEmit",
+    "help:build": "node ../scripts/help/cli.mjs build --target frontend",
+    "dev": "node ../scripts/help/cli.mjs build --target frontend && vite",
+    "build": "node ../scripts/help/cli.mjs build --target frontend && vue-tsc --noEmit && vite build",
+    "typecheck": "node ../scripts/help/cli.mjs build --target frontend && vue-tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview"
   },

@@ -31,7 +31,9 @@ const reads: ReadCheck[] = [
   { path: '/sites/cert/list', ok: (d) => (isList(d) ? null : '应为 {items}') },
   { path: '/db/instance/list', ok: (d) => (isList(d) ? null : '应为 {items}') },
   { path: '/env/env/list', ok: (d) => (isList(d) ? null : '应为 {items}') },
-  { path: '/cron/backup-job/list', ok: (d) => (isList(d) ? null : '应为 {items}') }
+  { path: '/cron/backup-job/list', ok: (d) => (isList(d) ? null : '应为 {items}') },
+  // server-security：task/list 不受平台守卫限制（非 Linux 也返回空台账），可作跨环境基础冒烟。
+  { path: '/security/task/list', ok: (d) => (isList(d) && typeof field(d, 'total') === 'number' ? null : '应为 {items,total}') }
 ]
 
 async function readOk (request: APIRequestContext, path: string): Promise<Record<string, unknown>> {

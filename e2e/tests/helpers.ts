@@ -13,7 +13,7 @@ export const credentials = {
 export const REQUIRED_MENU_KEYS = [
   'monitoring', 'monitoring-history', 'services', 'files', 'files-trash', 'files-quota', 'user-security', 'panel-settings',
   'panel-about', 'sites', 'certificates', 'database', 'db-tools', 'terminal', 'firewall', 'docker',
-  'cron', 'cron-backup', 'env'
+  'cron', 'cron-backup', 'env', 'security'
 ]
 
 /** 菜单路径 → 前端路由登记的页面标题（router/index.ts 的 meta.title），巡检时核对顶栏。 */
@@ -39,7 +39,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/docker': '容器管理',
   '/cron': '计划任务',
   '/cron/backup': '备份',
-  '/env': '环境管理'
+  '/env': '环境管理',
+  '/security': '服务器安全'
 }
 
 /**
@@ -54,7 +55,7 @@ const TOLERATED = (process.env.E2E_TOLERATE_CODES ?? '').split(',').map((s) => s
 export const FATAL_CODES = ['AUTH_001', 'AUTH_002', 'INTERNAL'].filter((c) => !TOLERATED.includes(c))
 
 /** 接口路径前缀（与后端模块挂载前缀一致）。 */
-const API_PREFIX = /^\/(auth|panel|monitoring|services|files|sites|db|dbtool|terminal|firewall|docker|cron|env|app)\//
+const API_PREFIX = /^\/(auth|panel|monitoring|services|files|sites|db|dbtool|terminal|firewall|docker|cron|env|app|security)\//
 
 export interface MenuNode {
   key: string

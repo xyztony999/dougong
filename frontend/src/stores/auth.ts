@@ -26,8 +26,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => currentUser.value?.role === 'admin')
 
   /**
-   * 权限判定（api-account-auth.md v2.12 D-19）：内置 admin 恒全权（通配）；
-   * 其余按服务端下发的有效权限键集合判定（内置 readonly = 15 个查看键，与既有行为一致）。
+   * 权限判定（api-account-auth.md v2.14 D-19）：内置 admin 恒全权（通配）；
+   * 其余按服务端下发的有效权限键集合判定（内置 readonly = 17 个查看键，与既有行为一致）。
    */
   function can(permission: string): boolean {
     const user = currentUser.value

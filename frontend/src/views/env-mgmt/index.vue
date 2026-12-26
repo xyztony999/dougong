@@ -20,7 +20,7 @@ import type { EnvItem } from '@/types/env'
 import { formatTime } from '@/utils/format'
 import { t } from '@/i18n'
 import EnvTaskDrawer from './components/EnvTaskDrawer.vue'
-import { installedLabel } from './envMeta'
+import { envSourceLabel, installedLabel } from './envMeta'
 import EnvLogo from './EnvLogo.vue'
 import { envTaskColumns, envTypeOptions, statusOptions } from './taskColumns'
 import { useRouter } from 'vue-router'
@@ -227,6 +227,14 @@ onUnmounted(() => {
             :title="installedText(item).title || undefined"
           >
             {{ installedText(item).text }}
+          </span>
+          <span
+            v-if="item.source"
+            class="chip"
+            :class="item.source === 'standard' ? 'run' : 'warn'"
+            :title="t('环境来源')"
+          >
+            {{ envSourceLabel(item.source) }}
           </span>
           <span
             v-if="upgradeMark(item) !== null"
