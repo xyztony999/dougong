@@ -2,6 +2,57 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.8.2 - 2026-12-26
+
+功能版本：新增「迁移」模块（宝塔面板 → 斗拱面板）、「服务器安全」模块（SSH 安全防护、fail2ban 登录防护、Linux 系统用户与权限、安全巡检与加固）以及帮助文档与官网（面板内置帮助 + 独立官网静态站）；同时把 Go 模块根移到仓库根目录。
+
+### 变更内容
+
+**迁移（宝塔 → 斗拱）**
+- 新增「迁移」页（`/migration`，四个页签：迁移预览 / 任务台账 / 标准版切换 / 宝塔残留清理）与 `dougong migrate-bt` 命令行（8 个动作：scan / preview / apply / rollback / status / standard-switch / cleanup / cleanup-restore）
+- 只读扫描宝塔 `/www/server` 遗留：网站与证书、数据库（MySQL / MariaDB / MongoDB / Redis / PostgreSQL 识别）、计划任务与防火墙、环境与容器（含宝塔 Node 项目与 Docker）；按可迁 / 需人工 / 不可迁给出预览清单
+- 勾选 + 强确认后执行接管登记（外部环境、nginx 配置根、数据库实例与凭据、计划任务、防火墙规则、Node 项目），支持整批回滚；执行前生成迁移前快照（默认保留最近 3 批次、不自动删除）
+- 标准版切换：预检计划 → 分步执行 → 失败自动回滚 → 可人工回滚（首批支持 Debian / Ubuntu apt 六类服务：nginx / mysql / mariadb / redis / php-fpm / mongodb / node）
+- 宝塔残留清理：默认保留；强确认后停用宝塔面板服务并移除自启，将面板程序与残留移动（而非删除）到隔离目录，可恢复；清理清单与 manifest 带 sha256 校验；隔离目录不自动删除
+- 全机同一时刻只允许一个迁移任务；任务台账、逐项结果与审计完整记录；新增错误码 `MIG_001~026`、权限键 `migration.view` / `migration.manage` 与菜单「迁移」
+
+**服务器安全**
+- 新增「服务器安全」页（`/security`，七个页签：SSH 安全防护 / 登录防护 / 系统用户 / 用户组与 sudo / 安全巡检 / 安全更新 / 任务记录），共 41 个接口
+- SSH 安全防护：结构化编辑常用安全项（端口、PermitRootLogin、PasswordAuthentication、PubkeyAuthentication、PermitEmptyPasswords、MaxAuthTries、AllowUsers/DenyUsers 等），优先写 drop-in 并兼容 Include；改前备份，`sshd -t` 校验或重载失败自动回滚，重载前检查防火墙放行与防锁死（不能同时关闭密码登录与公钥登录）；authorized_keys 公钥管理（查看指纹 / 注释、粘贴添加、删除、权限修正，不显示私钥）
+- fail2ban 登录防护：经环境管理包管理器通道安装 / 启停、sshd jail 参数（enabled / maxretry / findtime / bantime / ignoreip）、封禁列表查看与解封、状态与日志
+- Linux 系统用户与权限：系统用户与用户组查看 / 创建 / 删除、锁定 / 解锁、`sudoers.d` 授权项管理（`visudo -c` 校验、失败回滚）、重置密码（stdin 传入，不落日志不回显）；root 与系统账号受保护
+- 安全巡检与加固：12 项基线巡检（空口令、多余 UID 0、root SSH 登录、密码登录、SSH 端口、开放端口与防火墙对照、待更新安全补丁、SELinux/AppArmor、fail2ban 状态、authorized_keys 权限等）+ 5 项可一键修复 + 系统安全更新列表 / 刷新 / 安装（apt / dnf，强确认，不自动重启）
+- 新增迁移 050 `security_task` 任务台账（fail2ban 安装与安全更新安装异步任务）；错误码 `SEC_001~044`、23 个审计动作码、权限键 `security.view` / `security.manage` 与菜单「服务器安全」
+
+**帮助文档与官网**
+- 面板内置帮助 `/help`（帮助首页 / 文档阅读 / 搜索 / 错误码查询）与侧栏「帮助」菜单；登录即可查看，中英双语
+- 错误码大全全量收录 389 个错误码（20 个码族：含 `MIG_`、`SEC_` 与 K8s 等包外定义，排除测试码），每条含中英固定文案、含义、触发原因、处理建议与相关接口；`helpgen` 导出/校验工具与 CI 门禁保证注册表、目录、释义、API 文档一致
+- 帮助内容源 `docs/help`：中英成对 29 篇文档（快速开始、各模块手册含迁移与服务器安全、错误码说明、CLI 与配置参考、FAQ、排障、安全与权限、更新日志、迁移指南）与 45 个版本的英文发布摘要；`scripts/help/cli.mjs` 提供构建与校验（Node ESM 零第三方依赖）
+- 官网静态站 `site/`（独立 Vue3 + Vite 工程）：首页、文档站、错误码大全（`#CODE` 直达）、下载与版本页；Material 3 浅色 / 深色主题（跟随系统 + 本地记忆）、真实斗拱 logo、中英双语路由（`/` 与 `/en/`），纯静态产物、零遥测、零外链请求
+- 构建与 CI：`make help-data` / `make help-check` / `make web-site`；CI 新增帮助脚本测试与官网 job；`frontend` 构建 / 类型检查前自动生成帮助数据
+
+**构建与仓库**
+- Go 模块根从 `backend/` 移到仓库根目录（`go.mod` / `go.sum` 位于仓库根，module 路径仍为 `github.com/dougong/dougong`，包导入路径改为 `github.com/dougong/dougong/backend/...`）；CI / Release / 集成测试、README、CONTRIBUTING 与 `scripts/test-linux.sh` 同步更新；`make` 常用命令用法不变
+- 删除误跟踪的 `backend/cookies.txt` 并加入 `.gitignore`；忽略仓库根 `*.exe` 与帮助 / 官网构建产物
+
+### 安装与升级
+
+```bash
+# 新装 / 升级（升级=重跑，数据目录 /var/lib/dougong 不动）
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.8.2
+```
+
+国内服务器 GitHub RST：`DOUGONG_MIRROR=<镜像前缀> DOUGONG_VERSION=v0.8.2 ...`（见 README「国内服务器安装」）。
+
+### 升级注意
+
+- 首次启动自动执行迁移 049（`migration_task`）与 050（`security_task`），均为纯建表，无需手工操作。
+- 权限目录新增 `migration.view` / `migration.manage` / `security.view` / `security.manage`（共 42 键，内置 readonly 17 个查看键）；内置 admin 默认拥有，自定义角色需在「角色管理」中按需勾选。
+- 新增侧边菜单「服务器安全」（Order 710）、「迁移」（Order 860）、「帮助」（Order 920）。
+- 源码构建：Go 模块根已移到仓库根 `go.mod`（在仓库根执行 `go build ./...`）；`make build-linux` / `make web` / `make dev` 用法不变。帮助与官网新增 `make help-check`、`make web-site`；`frontend` 的 `pnpm run build` / `typecheck` / `dev` 会先生成帮助数据（需 Node 22）。
+- 迁移、SSH 安全与系统账号/安全更新的部分操作依赖 Linux + systemd 目标环境（如真实 sshd、fail2ban、apt/dnf、`useradd`、`visudo`、ufw/firewalld）；Windows 开发机上相关写接口会按契约返回「当前系统不支持」，建议先在 Linux 测试机完成验证与演练。
+
 ## v0.8.1 - 2026-12-21
 
 功能版本：新增备份自动还原、告警通知渠道、监控历史落库、面板在线更新、PHP 多版本与 PHP-FPM pool 管理、文件版本历史与磁盘配额、网站证书导出与 TLS / OCSP 设置、Apache / Caddy 支持、环境包管理增强、防火墙增强与自定义角色权限；同时补齐文档同步，并让安装脚本默认校验发布签名。
