@@ -21,6 +21,10 @@
 #   systemctl disable --now dougong && rm -f /usr/local/bin/dougong \
 #     /etc/systemd/system/dougong.service
 # ============================================================================
+#
+# 仅展示层开关（不影响功能/退出码）/ Presentation-only knobs (no functional effect):
+#   DOUGONG_COLOR=auto|always|never  颜色（默认 auto；always 仅调试预览，NO_COLOR 非空/TERM=dumb 仍禁用）
+#   DOUGONG_ASCII=1                  强制 ASCII 符号与分隔线 / force ASCII symbols & rule
 set -euo pipefail
 
 REPO="xyztony999/dougong"
@@ -60,6 +64,140 @@ SIGSTORE_ISSUER="https://token.actions.githubusercontent.com"
 PACKAGE="dougong-linux-amd64.tar.gz"
 BUNDLE="$PACKAGE.sigstore.json"
 
+# ── 终端输出样式（仅展示层；不改变功能、参数、退出码与校验逻辑）──────────────
+# 颜色（auto）：locale 为 UTF-8、stdout 为 TTY、未设非空 NO_COLOR、TERM 非 dumb/空 时启用。
+# DOUGONG_COLOR=auto|always|never（always 仅调试/预览，非 TTY 也输出；NO_COLOR 非空、
+# TERM=dumb 与非 UTF-8 始终禁用颜色）；DOUGONG_ASCII=1 强制 ASCII 符号与分隔线。
+STYLE_COLOR=0
+STYLE_UNICODE=0
+STYLE_256=0
+_loc="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}"
+_loc_utf8=0
+case "$_loc" in
+  *[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) _loc_utf8=1 ;;
+esac
+_term_dumb=0
+if [ "${TERM:-}" = "dumb" ]; then
+  _term_dumb=1
+fi
+if [ "$_loc_utf8" = 1 ] && [ "$_term_dumb" = 0 ] && [ -z "${NO_COLOR:-}" ]; then
+  case "${DOUGONG_COLOR:-auto}" in
+    never) ;;
+    always) STYLE_COLOR=1 ;;
+    *)
+      if [ -t 1 ] && [ -n "${TERM:-}" ]; then
+        STYLE_COLOR=1
+      fi
+      ;;
+  esac
+fi
+if [ "$STYLE_COLOR" = 1 ]; then
+  case "${TERM:-}" in *256color*) STYLE_256=1 ;; esac
+  case "${COLORTERM:-}" in truecolor | 24bit) STYLE_256=1 ;; esac
+fi
+if [ "$_loc_utf8" = 1 ] && [ -n "${TERM:-}" ] && [ "$_term_dumb" = 0 ] && [ "${DOUGONG_ASCII:-0}" != 1 ]; then
+  if [ -t 1 ] || [ "${DOUGONG_COLOR:-auto}" = always ]; then
+    STYLE_UNICODE=1
+  fi
+fi
+
+# 令牌：16 色默认；256 色在支持时自动启用；零背景色、零光标控制
+C_RESET=''; C_BRAND=''; C_OK=''; C_WARN=''; C_ERR=''; C_MUTED=''; C_BOLD=''; C_DONE=''
+if [ "$STYLE_COLOR" = 1 ]; then
+  C_BOLD=$'\033[1m'
+  C_RESET=$'\033[0m'
+  if [ "$STYLE_256" = 1 ]; then
+    C_BRAND=$'\033[1;38;5;166m'
+    C_OK=$'\033[38;5;35m'
+    C_WARN=$'\033[38;5;180m'
+    C_ERR=$'\033[1;38;5;160m'
+    C_MUTED=$'\033[38;5;245m'
+    C_DONE=$'\033[1;38;5;35m'
+  else
+    C_BRAND=$'\033[1;31m'
+    C_OK=$'\033[32m'
+    C_WARN=$'\033[33m'
+    C_ERR=$'\033[1;31m'
+    C_MUTED=$'\033[90m'
+    C_DONE=$'\033[1;32m'
+  fi
+fi
+if [ "$STYLE_UNICODE" = 1 ]; then
+  S_BRAND='✦'; S_STAGE='◆'; S_STEP='▸'; S_OK='✔'; S_WARN='⚠'; S_ERR='✘'; S_NOTE='◇'
+  S_RULE='────────────────────────────────────────────────────────'
+else
+  S_BRAND='*'; S_STAGE='=='; S_STEP='>>'; S_OK='[ok]'; S_WARN='[!]'; S_ERR='[x]'; S_NOTE='-'
+  S_RULE='--------------------------------------------------------'
+fi
+
+# pick <中文> <English> —— 复用 msg 的语言选择与缺参回退规则，只取文本（去掉换行）
+pick() { printf '%s' "$(msg "${1:-}" "${2:-}")"; }
+
+say_banner() {
+  printf '%s%s 斗拱 Dougong%s\n' "$C_BRAND" "$S_BRAND" "$C_RESET"
+  printf '%s  服务器面板安装与升级  /  Server panel install & upgrade%s\n' "$C_MUTED" "$C_RESET"
+  printf '%s%s%s\n' "$C_MUTED" "$S_RULE" "$C_RESET"
+}
+
+say_stage() { # <序号 如 1/3> <中文标题> <English title>
+  printf '\n%s%s%s %s%s%s %s%s%s\n' \
+    "$C_BRAND" "$S_STAGE" "$C_RESET" \
+    "$C_BRAND" "${1:-}" "$C_RESET" \
+    "$C_BOLD" "$(pick "${2:-}" "${3:-}")" "$C_RESET"
+}
+
+say_step() { # <中文> <English>：进行中动作（▸ / >>）
+  printf '  %s%s%s %s\n' "$C_BRAND" "$S_STEP" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+}
+
+say_step_val() { # <中文前缀> <English prefix> <重点值>
+  printf '  %s%s%s %s%s%s%s\n' "$C_BRAND" "$S_STEP" "$C_RESET" \
+    "$(pick "${1:-}" "${2:-}")" "$C_BOLD" "${3:-}" "$C_RESET"
+}
+
+say_ok() { # <中文> <English>：短成功结果整行青绿（含符号）
+  printf '  %s%s %s%s\n' "$C_OK" "$S_OK" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+}
+
+say_ok_val() { # <中文标签> <English label> <重点值>：符号青绿、标签默认、值粗体
+  printf '  %s%s%s %s%s%s%s\n' "$C_OK" "$S_OK" "$C_RESET" \
+    "$(pick "${1:-}" "${2:-}")" "$C_BOLD" "${3:-}" "$C_RESET"
+}
+
+say_done() { # <中文> <English>：完成徽标（唯一整行重色的小高潮）
+  printf '  %s%s %s%s\n' "$C_DONE" "$S_OK" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+}
+
+say_warn() { # <中文> <English>：琥珀符号，正文默认前景色
+  printf '  %s%s%s %s\n' "$C_WARN" "$S_WARN" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+}
+
+say_err() { # <中文> <English>：红符号，正文默认前景色
+  printf '  %s%s%s %s\n' "$C_ERR" "$S_ERR" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+}
+
+say_note() { # <中文> <English>：弱化提示符号，正文默认
+  printf '  %s%s%s %s\n' "$C_MUTED" "$S_NOTE" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+}
+
+say_url() { # <URL>：单行地址醒目展示，URL 文本不拆分
+  printf '  %s%s%s %s%s%s\n' "$C_BRAND" "$S_STEP" "$C_RESET" "$C_BOLD" "${1:-}" "$C_RESET"
+}
+
+say_visit() { # <visit-urls 原始多行文本>：去行首空白后统一对齐列 5；URL 行加 ▸ 与粗体
+  local line body
+  while IFS= read -r line; do
+    body="${line#"${line%%[![:space:]]*}"}"
+    case "$body" in
+      http://* | https://*) say_url "$body" ;;
+      "") ;;
+      *) printf '    %s\n' "$body" ;;
+    esac
+  done <<< "${1:-}"
+}
+
+say_banner
+
 # ── 0) 语言选择 / Language selection ────────────────────────────────────────
 # 优先级：DOUGONG_LANG 环境变量 > 交互询问（经 /dev/tty——curl|bash 的 stdin 是
 # 脚本管道，不能直接 read；无终端的非交互场景回退默认 zh）。
@@ -70,7 +208,7 @@ if [ -z "$LANG_SEL" ]; then
   # 探测放子壳、read 先置 stderr 抑制再打开 tty——重定向从左到右生效，
   # 顺序错了会把「无控制终端」报错泄漏到输出（Git Bash 实测坑）。
   if [ -e /dev/tty ] && (exec 3</dev/tty) 2>/dev/null; then
-    printf '选择语言 / Select language: 1) 中文  2) English [1]: '
+    printf '%s选择语言 / Select language:%s 1) 中文  2) English [1]: ' "$C_BRAND" "$C_RESET"
     sel=""
     IFS= read -r sel 2>/dev/null < /dev/tty || sel=1
     case "$sel" in
@@ -90,9 +228,9 @@ msg() {
 }
 
 # ── 1) 前置检查 / Preflight ─────────────────────────────────────────────────
-[ "$(id -u)" -eq 0 ] || { msg "错误：请以 root 运行（sudo bash install.sh）" "Error: run as root (sudo bash install.sh)"; exit 1; }
+[ "$(id -u)" -eq 0 ] || { say_err "错误：请以 root 运行（sudo bash install.sh）" "Error: run as root (sudo bash install.sh)"; exit 1; }
 command -v systemctl >/dev/null 2>&1 || {
-  msg "错误：需要 systemd（Debian 11+ / Ubuntu 20.04+ / RHEL 9 系）" "Error: systemd required (Debian 11+ / Ubuntu 20.04+ / RHEL 9 family)"
+  say_err "错误：需要 systemd（Debian 11+ / Ubuntu 20.04+ / RHEL 9 系）" "Error: systemd required (Debian 11+ / Ubuntu 20.04+ / RHEL 9 family)"
   exit 1
 }
 
@@ -116,17 +254,17 @@ ensure_cosign() {
     x86_64 | amd64) arch="amd64" ;;
     aarch64 | arm64) arch="arm64" ;;
     *)
-      msg "错误：未找到 cosign，且自动安装不支持当前架构（$arch_raw）。请手动安装 cosign（https://github.com/sigstore/cosign）后重试；如暂时无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+      say_err "错误：未找到 cosign，且自动安装不支持当前架构（$arch_raw）。请手动安装 cosign（https://github.com/sigstore/cosign）后重试；如暂时无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
           "Error: cosign not found and auto-install does not support this architecture ($arch_raw). Install cosign manually (https://github.com/sigstore/cosign) and retry; if that is not possible right now, set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
       return 1
       ;;
   esac
   dir="$TMP/cosign"
   mkdir -p "$dir"
-  msg ">> 未找到 cosign，自动从 cosign 官方 Release 下载安装（cosign-linux-$arch）…" \
-      ">> cosign not found — downloading the official release binary (cosign-linux-$arch)..."
+  say_step "未找到 cosign，自动从 cosign 官方 Release 下载安装（cosign-linux-$arch）…" \
+      "cosign not found — downloading the official release binary (cosign-linux-$arch)..."
   if ! curl -fsSL $CURL_OPTS -o "$dir/cosign-linux-$arch" "$GH_BASE/sigstore/cosign/releases/latest/download/cosign-linux-$arch"; then
-    msg "错误：cosign 自动下载失败（无法访问 GitHub，或镜像未同步 cosign）。请手动安装 cosign（https://github.com/sigstore/cosign）后重试；如暂时无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+    say_err "错误：cosign 自动下载失败（无法访问 GitHub，或镜像未同步 cosign）。请手动安装 cosign（https://github.com/sigstore/cosign）后重试；如暂时无法安装，可显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
         "Error: downloading cosign failed (GitHub unreachable, or the mirror lacks cosign). Install cosign manually (https://github.com/sigstore/cosign) and retry; if that is not possible right now, set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
     msg "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash" \
         "     curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo DOUGONG_SKIP_SIGSTORE=1 bash"
@@ -138,27 +276,27 @@ ensure_cosign() {
   # Official checksum manifest: verify when available; otherwise continue (binary is still smoke-run below).
   if curl -fsSL $CURL_OPTS -o "$dir/cosign_checksums.txt" "$GH_BASE/sigstore/cosign/releases/latest/download/cosign_checksums.txt"; then
     if ! (cd "$dir" && grep -E "[[:space:]]cosign-linux-$arch\$" cosign_checksums.txt | sha256sum -c - >/dev/null 2>&1); then
-      msg "错误：自动下载的 cosign 与官方校验清单 cosign_checksums.txt 不符，已中止安装。" \
+      say_err "错误：自动下载的 cosign 与官方校验清单 cosign_checksums.txt 不符，已中止安装。" \
           "Error: the downloaded cosign does not match the official cosign_checksums.txt — aborted."
       return 1
     fi
   else
-    msg "提示：未能获取 cosign_checksums.txt，跳过对 cosign 二进制的 sha256 核验。" \
+    say_note "提示：未能获取 cosign_checksums.txt，跳过对 cosign 二进制的 sha256 核验。" \
         "Note: cosign_checksums.txt unavailable — skipping the sha256 check of the cosign binary."
   fi
   chmod 0755 "$dir/cosign-linux-$arch"
   if ! "$dir/cosign-linux-$arch" version >/dev/null 2>&1; then
-    msg "错误：自动下载的 cosign 无法运行（架构不匹配或文件损坏）。请手动安装 cosign 后重试，或显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
+    say_err "错误：自动下载的 cosign 无法运行（架构不匹配或文件损坏）。请手动安装 cosign 后重试，或显式设置 DOUGONG_SKIP_SIGSTORE=1 跳过签名校验（sha256 仍会校验）。" \
         "Error: the downloaded cosign binary does not run (wrong architecture or corrupted). Install cosign manually and retry, or set DOUGONG_SKIP_SIGSTORE=1 explicitly to skip signature verification (sha256 is still checked)."
     return 1
   fi
   if install -m 0755 "$dir/cosign-linux-$arch" /usr/local/bin/cosign 2>/dev/null; then
     COSIGN_BIN="/usr/local/bin/cosign"
-    msg ">> 已自动安装 cosign 到 /usr/local/bin/cosign（后续升级直接复用）。" \
-        ">> cosign installed to /usr/local/bin/cosign (reused by later upgrades)."
+    say_ok "已自动安装 cosign 到 /usr/local/bin/cosign（后续升级直接复用）。" \
+        "cosign installed to /usr/local/bin/cosign (reused by later upgrades)."
   else
     COSIGN_BIN="$dir/cosign-linux-$arch"
-    msg "提示：无法写入 /usr/local/bin，本次用临时 cosign 完成验签（下次运行会再次自动下载）。" \
+    say_note "提示：无法写入 /usr/local/bin，本次用临时 cosign 完成验签（下次运行会再次自动下载）。" \
         "Note: /usr/local/bin is not writable — using the temporary cosign for this run (it will be downloaded again next time)."
   fi
   return 0
@@ -166,9 +304,10 @@ ensure_cosign() {
 
 # ── 2) 获取二进制 / Fetch the binary ────────────────────────────────────────
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+say_stage "1/3" "获取安装包" "Fetch package"
 if [ "${1:-}" != "" ]; then
-  msg ">> 使用本地二进制：$1" ">> Using local binary: $1"
-  msg "提示：本地二进制模式不做 sha256 / Sigstore 校验（文件由你提供，请自行确认来源）。" \
+  say_step_val "使用本地二进制：" "Using local binary: " "$1"
+  say_note "提示：本地二进制模式不做 sha256 / Sigstore 校验（文件由你提供，请自行确认来源）。" \
       "Note: local binary mode performs no sha256 / Sigstore verification (you supplied the file; trust it yourself)."
   cp "$1" "$TMP/dougong"
 else
@@ -177,14 +316,14 @@ else
   # Signature policy: verify by default; skipped only when DOUGONG_SKIP_SIGSTORE is exactly "1".
   # When cosign is missing, ensure_cosign downloads and installs the official binary.
   if [ "${DOUGONG_SKIP_SIGSTORE:-}" = "1" ]; then
-    msg "警告：已按 DOUGONG_SKIP_SIGSTORE=1 跳过 Sigstore 签名校验（仍会校验 sha256）。" \
+    say_warn "警告：已按 DOUGONG_SKIP_SIGSTORE=1 跳过 Sigstore 签名校验（仍会校验 sha256）。" \
         "Warning: DOUGONG_SKIP_SIGSTORE=1 set — skipping Sigstore signature verification (sha256 is still checked)."
   fi
   # 网络失败指引（直连 RST / 镜像不支持 API 等场景的统一出口）。
   # Unified guidance for network failures (direct RST, mirror without API).
   net_fail_hint() {
     msg "" ""
-    msg "无法访问 GitHub（国内服务器常见 RST）。三种解法：" \
+    say_err "无法访问 GitHub（国内服务器常见 RST）。三种解法：" \
         "Cannot reach GitHub (mainland servers often get RST). Three ways out:"
     msg "  1) 加镜像前缀重试 / Retry with a mirror prefix:" \
         "     1) Retry with a mirror prefix:"
@@ -201,71 +340,72 @@ else
   }
   if [ -n "${DOUGONG_VERSION:-}" ]; then
     VER="$DOUGONG_VERSION"
-    msg ">> 使用指定版本：$VER" ">> Pinned version: $VER"
+    say_step_val "使用指定版本：" "Pinned version: " "$VER"
   else
-    msg ">> 查询最新版本（GitHub Releases API）…" ">> Querying the latest release (GitHub Releases API)..."
+    say_step "查询最新版本（GitHub Releases API）…" "Querying the latest release (GitHub Releases API)..."
     VER="$(curl -fsSL $CURL_OPTS "$API_BASE/repos/$REPO/releases/latest" \
           | grep -oE '"tag_name": *"[^"]+"' | head -1 | cut -d'"' -f4)" || { net_fail_hint; exit 1; }
     [ -n "$VER" ] || { net_fail_hint; exit 1; }
-    msg ">> 最新版本：$VER" ">> Latest version: $VER"
+    say_step_val "最新版本：" "Latest version: " "$VER"
   fi
   # 版本格式校验：拒绝空格、斜杠、空串及非 v 开头，防止异常值进入 URL 与签名身份。
   # Validate the tag shape before it enters any URL or the signature identity.
   if ! printf '%s' "$VER" | grep -Eq '^v[0-9][0-9A-Za-z._+-]*$'; then
-    msg "错误：版本号格式无效：$VER（应为形如 v0.8.0 的 Release tag）。" \
+    say_err "错误：版本号格式无效：$VER（应为形如 v0.8.0 的 Release tag）。" \
         "Error: invalid version \"$VER\" (expected a release tag such as v0.8.0)."
     exit 1
   fi
-  msg ">> 下载 $PACKAGE 与 sha256sums.txt …" ">> Downloading $PACKAGE and sha256sums.txt..."
+  say_step "下载 $PACKAGE 与 sha256sums.txt …" "Downloading $PACKAGE and sha256sums.txt..."
   curl -fsSL $CURL_OPTS -o "$TMP/$PACKAGE" "$GH_BASE/$REPO/releases/download/$VER/$PACKAGE" || { net_fail_hint; exit 1; }
   curl -fsSL $CURL_OPTS -o "$TMP/sha256sums.txt" "$GH_BASE/$REPO/releases/download/$VER/sha256sums.txt" || { net_fail_hint; exit 1; }
-  msg ">> sha256 校验：" ">> sha256 verification:"
+  say_step "sha256 校验：" "sha256 verification:"
   # 包名与 sha256sums.txt 完全一致才能命中；--ignore-missing 跳过未下载的
   # arm64 条目（校验数必须 ≥1，否则说明文件名对不上——立即失败）。
   # The tarball is saved under its release name so the amd64 entry actually
   # verifies; --ignore-missing skips the (not downloaded) arm64 entry — at
   # least one file MUST verify or the install aborts.
   (cd "$TMP" && sha256sum -c sha256sums.txt --ignore-missing) || {
-    msg "错误：sha256 校验失败，已中止安装（二进制未替换）。请确认下载源/镜像完整。" \
+    say_err "错误：sha256 校验失败，已中止安装（二进制未替换）。请确认下载源/镜像完整。" \
         "Error: sha256 verification failed — install aborted (binary not replaced). Check the download source/mirror."
     exit 1
   }
   # Sigstore 签名校验（仅未显式跳过时；在解包与替换二进制之前，失败不落地）。
   # Sigstore verification (unless explicitly skipped) — runs before unpack/install.
   if [ "${DOUGONG_SKIP_SIGSTORE:-}" != "1" ]; then
-    msg ">> 下载签名包：$BUNDLE …" ">> Downloading signature bundle: $BUNDLE..."
+    say_step "下载签名包：$BUNDLE …" "Downloading signature bundle: $BUNDLE..."
     if ! curl -fsSL $CURL_OPTS -o "$TMP/$BUNDLE" "$GH_BASE/$REPO/releases/download/$VER/$BUNDLE"; then
-      msg "错误：下载签名包失败（$BUNDLE）。该版本可能早于签名引入（v0.7.0 起提供签名包），或镜像未同步签名包。请检查版本与镜像；若确需安装无签名旧版，请显式设置 DOUGONG_SKIP_SIGSTORE=1 重试（sha256 仍会校验）。" \
+      say_err "错误：下载签名包失败（$BUNDLE）。该版本可能早于签名引入（v0.7.0 起提供签名包），或镜像未同步签名包。请检查版本与镜像；若确需安装无签名旧版，请显式设置 DOUGONG_SKIP_SIGSTORE=1 重试（sha256 仍会校验）。" \
           "Error: failed to download signature bundle ($BUNDLE). This release may predate signing (bundles are provided from v0.7.0), or the mirror lacks the bundle. Check the version and mirror; to install an unsigned older release intentionally, set DOUGONG_SKIP_SIGSTORE=1 explicitly (sha256 is still checked)."
       exit 1
     fi
     SIGSTORE_IDENTITY="https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$VER"
     COSIGN_BIN=""
     if ! ensure_cosign; then
-      msg "已中止安装（二进制未替换）。" "Install aborted (binary not replaced)."
+      say_err "已中止安装（二进制未替换）。" "Install aborted (binary not replaced)."
       exit 1
     fi
-    msg ">> Sigstore 签名校验：" ">> Sigstore signature verification:"
+    say_step "Sigstore 签名校验：" "Sigstore signature verification:"
     if ! "$COSIGN_BIN" verify-blob "$TMP/$PACKAGE" \
         --bundle "$TMP/$BUNDLE" \
         --certificate-identity "$SIGSTORE_IDENTITY" \
         --certificate-oidc-issuer "$SIGSTORE_ISSUER"; then
-      msg "错误：Sigstore 签名校验失败，已中止安装（二进制未替换）。请确认版本号与下载源正确，并检查能否访问 Sigstore 信任根（首次校验需联网）；cosign 版本过旧时请升级后重试。" \
+      say_err "错误：Sigstore 签名校验失败，已中止安装（二进制未替换）。请确认版本号与下载源正确，并检查能否访问 Sigstore 信任根（首次校验需联网）；cosign 版本过旧时请升级后重试。" \
           "Error: Sigstore signature verification failed — install aborted (binary not replaced). Check the version and download source, and verify network access to the Sigstore trust root (needed on first verification); upgrade cosign if it is too old."
       exit 1
     fi
-    msg ">> Sigstore 签名校验通过。" ">> Sigstore signature verified."
+    say_ok "Sigstore 签名校验通过。" "Sigstore signature verified."
   fi
   tar -xzf "$TMP/$PACKAGE" -C "$TMP"
-  [ -f "$TMP/dougong-linux-amd64" ] || { msg "错误：包内无 dougong-linux-amd64" "Error: dougong-linux-amd64 missing from the archive"; exit 1; }
+  [ -f "$TMP/dougong-linux-amd64" ] || { say_err "错误：包内无 dougong-linux-amd64" "Error: dougong-linux-amd64 missing from the archive"; exit 1; }
   mv "$TMP/dougong-linux-amd64" "$TMP/dougong"
 fi
 
 # ── 3) 安装二进制（先写 .new 再原子替换，失败不留半成品）──────────────────────
 # Atomic binary replace via a .new staging file — no half-written state.
+say_stage "2/3" "安装二进制" "Install binary"
 install -m 0755 "$TMP/dougong" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
-msg ">> 二进制已安装：$BIN" ">> Binary installed: $BIN"
+say_ok_val "二进制已安装：" "Binary installed: " "$BIN"
 
 # ── 4) 数据目录（dougong.json 配置 / SQLite / 密钥；升级永不触碰）────────────
 # Data dir (config / SQLite / keys) — never touched on upgrades.
@@ -295,10 +435,11 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 EOF
-  msg ">> 已写入 systemd unit：$UNIT" ">> systemd unit written: $UNIT"
+  say_ok_val "已写入 systemd unit：" "systemd unit written: " "$UNIT"
 fi
 
 # ── 6) 启动 / 重启 ──────────────────────────────────────────────────────────
+say_stage "3/3" "启动与访问" "Start & access"
 systemctl daemon-reload
 systemctl enable dougong >/dev/null
 systemctl restart dougong
@@ -306,10 +447,10 @@ sleep 1
 # 访问地址话术经 CLI 读取面板配置（绑定域名仅列域名；已初始化不再说"完成初始化向导"）。
 # CLI 失败（旧版二进制等）回退到解析启动日志的旧行为。
 if VISIT="$(dougong visit-urls -config /var/lib/dougong/dougong.json 2>/dev/null)"; then
-  msg ">> 完成。" ">> Done."
-  echo "$VISIT" | sed 's/^/     /'
+  say_done "完成。" "Done."
+  say_visit "$VISIT"
 else
-  msg ">> 完成。浏览器访问以下地址完成初始化向导（默认随机高位端口）：" ">> Done. Open one of the addresses below to run the first-time wizard (random high port by default):"
+  say_ok "完成。浏览器访问以下地址完成初始化向导（默认随机高位端口）：" "Done. Open one of the addresses below to run the first-time wizard (random high port by default):"
   LISTEN="$(journalctl -u dougong -n 20 --no-pager 2>/dev/null | grep -oE 'addr=[0-9.]+:[0-9]+.*tls=(true|false)' | tail -1)"
   ADDR="$(echo "$LISTEN" | grep -oE 'addr=[0-9.]+:[0-9]+' | cut -d= -f2)"
   SCHEME="http"
@@ -317,12 +458,12 @@ else
   if [ -n "$ADDR" ]; then
     HOST_PART="${ADDR%%:*}"; PORT="${ADDR##*:}"
     if [ "$HOST_PART" = "0.0.0.0" ]; then
-      for ip in $(hostname -I 2>/dev/null); do echo "     ${SCHEME}://${ip}:${PORT}/"; done
+      for ip in $(hostname -I 2>/dev/null); do say_url "${SCHEME}://${ip}:${PORT}/"; done
     else
-      echo "     ${SCHEME}://${ADDR}/"
+      say_url "${SCHEME}://${ADDR}/"
     fi
   else
     journalctl -u dougong -n 10 --no-pager
   fi
 fi
-msg ">> 升级=重复执行本脚本；服务管理=systemctl status/restart dougong。" ">> Re-run this script to upgrade; manage with systemctl status/restart dougong."
+say_note "升级=重复执行本脚本；服务管理=systemctl status/restart dougong。" "Re-run this script to upgrade; manage with systemctl status/restart dougong."
