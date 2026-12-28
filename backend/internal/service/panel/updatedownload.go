@@ -107,6 +107,9 @@ func (s *Service) runUpdateDownload(actor *authsvc.Identity) {
 	}
 	arch := runtime.GOARCH
 	pkgName := fmt.Sprintf(updateReleaseAssetFmt, arch)
+	// tar.gz 根目录内的唯一文件名是二进制名 dougong-linux-{arch}（不带 .tar.gz 后缀；
+	// 与 .github/workflows/release.yml 的打包命令一致）。
+	binName := strings.TrimSuffix(pkgName, ".tar.gz")
 	bundleName := pkgName + updateBundleSuffix
 	assets := make(map[string]ReleaseAsset, len(rel.Assets))
 	for _, a := range rel.Assets {
@@ -188,7 +191,7 @@ func (s *Service) runUpdateDownload(actor *authsvc.Identity) {
 	// ⑤ 包结构：解包后只允许根目录一个常规文件 dougong-linux-{arch}（拒绝符号链接、
 	// 绝对路径、上跳路径与其他条目）。
 	binTmp := filepath.Join(tmpDir, "extracted")
-	if err := extractUpdatePackage(pkgPath, binTmp, pkgName, UpdateBinaryMaxBytes); err != nil {
+	if err := extractUpdatePackage(pkgPath, binTmp, binName, UpdateBinaryMaxBytes); err != nil {
 		fail(UpdateStagePackage, "PANEL_019", err.Error())
 		return
 	}

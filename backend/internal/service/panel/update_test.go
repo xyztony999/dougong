@@ -237,12 +237,16 @@ func makeTarGz(t *testing.T, items []tarItem) []byte {
 
 func updatePkgName() string { return fmt.Sprintf(updateReleaseAssetFmt, runtime.GOARCH) }
 
+// updateBinaryName 是发布包 tar.gz 根目录内的唯一文件名（与 release.yml 一致：
+// tar -czf dougong-linux-<arch>.tar.gz dougong-linux-<arch>）。
+func updateBinaryName() string { return strings.TrimSuffix(updatePkgName(), ".tar.gz") }
+
 // goodUpdateFixture 构造一套完整可用的发布物：安装包（单文件假二进制）、
 // sha256sums.txt 与（替身）签名包。
 func goodUpdateFixture(t *testing.T, tag, binContent string) (files map[string][]byte, digest string, identity string) {
 	t.Helper()
 	pkgName := updatePkgName()
-	pkg := makeTarGz(t, []tarItem{{name: pkgName, body: binContent}})
+	pkg := makeTarGz(t, []tarItem{{name: updateBinaryName(), body: binContent}})
 	digest = sha256Of(pkg)
 	files = map[string][]byte{
 		pkgName:                      pkg,
@@ -597,10 +601,23 @@ func TestUpdateDownloadFailures(t *testing.T) {
 			wantStage: UpdateStageSigstore, wantCode: "PANEL_019",
 		},
 		{
+			name: "package root entry uses asset filename instead of binary name",
+			build: func(t *testing.T) (map[string][]byte, string, []string, error) {
+				pkgName := updatePkgName()
+				pkg := makeTarGz(t, []tarItem{{name: pkgName, body: "FAKEBIN|0.9.0|"}})
+				digest := sha256Of(pkg)
+				return map[string][]byte{
+					pkgName: pkg, updateSHA256SumsName: []byte(fmt.Sprintf("%s  %s\n", digest, pkgName)),
+					pkgName + updateBundleSuffix: []byte("BUNDLE:" + digest),
+				}, "v0.9.0", nil, nil
+			},
+			wantStage: UpdateStagePackage, wantCode: "PANEL_019",
+		},
+		{
 			name: "package has extra entry",
 			build: func(t *testing.T) (map[string][]byte, string, []string, error) {
 				pkgName := updatePkgName()
-				pkg := makeTarGz(t, []tarItem{{name: pkgName, body: "FAKEBIN|0.9.0|"}, {name: "extra.txt", body: "x"}})
+				pkg := makeTarGz(t, []tarItem{{name: updateBinaryName(), body: "FAKEBIN|0.9.0|"}, {name: "extra.txt", body: "x"}})
 				digest := sha256Of(pkg)
 				return map[string][]byte{
 					pkgName: pkg, updateSHA256SumsName: []byte(fmt.Sprintf("%s  %s\n", digest, pkgName)),
@@ -613,7 +630,7 @@ func TestUpdateDownloadFailures(t *testing.T) {
 			name: "package contains symlink",
 			build: func(t *testing.T) (map[string][]byte, string, []string, error) {
 				pkgName := updatePkgName()
-				pkg := makeTarGz(t, []tarItem{{name: pkgName, typ: tar.TypeSymlink, link: "/etc/passwd"}})
+				pkg := makeTarGz(t, []tarItem{{name: updateBinaryName(), typ: tar.TypeSymlink, link: "/etc/passwd"}})
 				digest := sha256Of(pkg)
 				return map[string][]byte{
 					pkgName: pkg, updateSHA256SumsName: []byte(fmt.Sprintf("%s  %s\n", digest, pkgName)),
