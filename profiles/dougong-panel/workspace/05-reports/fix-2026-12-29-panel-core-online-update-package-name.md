@@ -53,3 +53,4 @@
 
 - 本次改动修改了后端 Go 代码，**会改变发布二进制**，按 RELEASING.md 需要发版（打 tag + GitHub Release），不能只 commit。
 - 因 `v0.8.3` 刚刚发布且用户服务器尚未升级，建议按既有「未部署前的小增量并入重发」惯例并入 `v0.8.3` 重发（删旧 Release/tag 后在新提交重打），或按语义化发 `v0.8.4` PATCH 修复版；由用户决定发版指令后执行（本次 /fix 未提交、未推送、未发版）。
+- **后续（2026-12-29）**：用户拍板并入 `v0.8.3` 重发——提交 `f0de98a`（修复+报告+INDEX）与 `c3c2f3a`（CHANGELOG 中英文补记）推送 main，CI `52348215183` 与 Integration `52348215157` 绿后删除旧 Release/tag，在新提交 `c3c2f3a` 重打 annotated `v0.8.3`（tag 对象 `3a8f48d`）；Release run `52351223552` 绿，`verify_release.py` 18/18 通过。
