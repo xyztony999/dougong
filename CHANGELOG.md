@@ -22,6 +22,9 @@
 - 后端 appearance 配色白名单扩展为 `wood / indigo / bright / forest / dusk / ink`，非法值 `AUTH_012` 提示文案同步更新；全部 6 主题 × 暗/亮令牌通过对比度守卫与真实浏览器截图核对
 - 更新视觉规格至 v2.4、面板枚举表与 API/PageSpec 配色取值域、README 说明；字体子集按新增界面文案重建
 
+**在线更新**
+- 修复面板内「在线更新 → 下载并校验」必然报「安装包结构不符：根目录只允许一个文件 dougong-linux-amd64.tar.gz（发现 "dougong-linux-amd64"）」（`PANEL_019`，`stage=package`）的问题：包结构校验误把发布资产名当作包内文件名，实际发布包根目录内是二进制 `dougong-linux-<arch>`；现按真实发布包结构校验，并补充旧错误结构被拒绝的回归测试
+
 ### 安装与升级
 
 ```bash
