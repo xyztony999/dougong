@@ -272,7 +272,7 @@ function onRefreshStatus(): void {
 </script>
 
 <template>
-  <n-card :title="t('更新', undefined, 'card')">
+  <n-card :title="t('更新与升级')" data-testid="update-check-card">
     <template #header-extra>
       <n-tag v-if="effectTag !== null" :type="effectTag.tag" size="small" :bordered="false">{{ effectTag.label }}</n-tag>
     </template>

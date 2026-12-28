@@ -313,6 +313,27 @@ export interface MenuListData {
   items: PanelMenuItem[]
 }
 
+/** ---- GET /panel/menu-prefs/get · POST /panel/menu-prefs/update（v3.11 新增，D-P35/D-P36） ---- */
+
+/** 永不可隐藏的菜单 Key（面板设置固定显示；api 3.4 MENU_PREFS_PROTECTED_KEY） */
+export const MENU_PREFS_PROTECTED_KEY = 'panel-settings'
+
+/** 账号侧栏菜单显示偏好视图（读取与保存响应同形） */
+export interface MenuPrefsData {
+  /** 隐藏的菜单 Key（去重、字典序；可能含当前账号暂不可见的已登记 Key——权限变化保留偏好） */
+  hidden: string[]
+  /** 是否存在合法账号偏好记录（false=未设置/损坏，按空数组「全部显示」回落） */
+  explicit: boolean
+}
+
+/** 保存请求：普通保存传 hidden（仅当前账号可见菜单 Key）；「显示全部」传 clearAll: true */
+export interface MenuPrefsUpdateReq {
+  /** 期望隐藏的菜单 Key 列表（普通保存必填；clearAll=true 时须缺省或为空数组） */
+  hidden?: string[]
+  /** true=清空本账号全部隐藏项（含暂不可见的已存项） */
+  clearAll?: boolean
+}
+
 /** ---- GET /panel/system/version（FR-03：构建 ldflags 注入） ---- */
 
 export interface PanelVersionData {

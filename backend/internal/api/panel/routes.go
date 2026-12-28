@@ -28,8 +28,9 @@ func NewModule(auth *authsvc.Service, svc *panelsvc.Service) *Module {
 // Prefix 挂载前缀 /panel。
 func (m *Module) Prefix() string { return "/panel" }
 
-// Register 注册 21 接口（api v3.8 §3.3 权限矩阵：GET 7 项两角色〔+update/status〕，
-// POST 2 项为两角色改自己偏好 +CSRF（v3.7 +appearance/update·language/update），
+// Register 注册 23 接口（api v3.11 §3.3 权限矩阵：GET 8 项两角色〔+update/status；
+// v3.11 +menu-prefs/get〕，POST 3 项为两角色 / 自定义角色改自己偏好 +CSRF
+// （v3.7 +appearance/update·language/update；v3.11 +menu-prefs/update），
 // POST 13 项 admin+CSRF——v0.7 +config/update-session；v3.4 +cert/deploy·cert/detach；
 // v3.8 +update/download·install·rollback；D-P11 全部要求会话、无公开端点）。
 func (m *Module) Register(rg *gin.RouterGroup) {
@@ -44,14 +45,19 @@ func (m *Module) Register(rg *gin.RouterGroup) {
 	sess.GET("/system/version", middleware.RequirePerm(authsvc.PermPanelView), m.h.Version)
 	sess.GET("/appearance/get", m.h.AppearanceGet) // v3.7（D-P28）：路径统一三段式
 	sess.GET("/language/get", m.h.LanguageGet)     // v3.7（D-P27）
+	// v3.11（D-P35/D-P36）：侧栏菜单显示偏好——登录会话即可，仅读写本人偏好，
+	// 不挂 RequirePerm（admin / readonly / 自定义角色均可访问）。
+	sess.GET("/menu-prefs/get", m.h.MenuPrefsGet)
 	// v3.8（D-P34）：更新状态视图两角色全可看（readonly 持 panel.view，v2.12
 	// 映射按 panel.view 保持只读行为不变）。
 	sess.GET("/update/status", middleware.RequirePerm(authsvc.PermPanelView), m.h.UpdateStatus)
 
-	// 外观与界面语言按账号保存，两角色都能改自己的（不进 admin 写组）。
+	// 外观、界面语言与菜单显示按账号保存，两角色与自定义角色都能改自己的
+	// （不进 admin 写组；v3.11 +menu-prefs/update）。
 	own := sess.Group("", middleware.CsrfGuard())
 	own.POST("/appearance/update", m.h.AppearanceUpdate)
 	own.POST("/language/update", m.h.LanguageUpdate)
+	own.POST("/menu-prefs/update", m.h.MenuPrefsUpdate)
 
 	// 变更组（CsrfGuard → RequirePerm(panel.settings / panel.cert / panel.update)，
 	// §3.1 链序；v2.12 按 §D 映射）。

@@ -234,7 +234,7 @@ func TestAppearanceHTTP(t *testing.T) {
 	env, _ = do(t, app.ts, "POST", "/panel/appearance/update", map[string]any{"palette": "neon"}, &admin, true)
 	wantCode(t, env, "AUTH_012")
 	fd = decodeData[fieldData](t, env.Data)
-	if len(fd.Fields) != 1 || fd.Fields[0].Field != "palette" || fd.Fields[0].Message != "只能选择木构、靛蓝或明亮主题" {
+	if len(fd.Fields) != 1 || fd.Fields[0].Field != "palette" || fd.Fields[0].Message != "只能选择木构、靛蓝、明亮、松林、暮色或墨纸主题" {
 		t.Fatalf("zh-CN palette field = %+v", fd.Fields)
 	}
 	env, _ = do(t, app.ts, "POST", "/panel/appearance/update", map[string]any{"theme": "blue", "palette": "neon"}, &admin, true)
@@ -259,7 +259,7 @@ func TestAppearanceHTTP(t *testing.T) {
 		t.Fatalf("en-US AUTH_012 message = %q", env.Message)
 	}
 	fd = decodeData[fieldData](t, env.Data)
-	if len(fd.Fields) != 1 || fd.Fields[0].Field != "palette" || fd.Fields[0].Message != "Must be wood, indigo or bright" {
+	if len(fd.Fields) != 1 || fd.Fields[0].Field != "palette" || fd.Fields[0].Message != "Must be wood, indigo, bright, forest, dusk or ink" {
 		t.Fatalf("en-US palette field = %+v", fd.Fields)
 	}
 

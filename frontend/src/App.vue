@@ -6,7 +6,7 @@ import type { GlobalTheme } from 'naive-ui'
 import AppNavFeedback from '@/components/AppNavFeedback.vue'
 import UpdateRestartMask from '@/components/UpdateRestartMask.vue'
 import { DEFAULT_PALETTE, paletteChoice, resolveDark, resolvedDark, systemDark } from '@/appearance'
-import { DG_CSS_VARS, DG_FONT_VARS, getThemeOverrides } from '@/theme'
+import { DG_CSS_VARS, DG_FONT_VARS, DG_HEADING_FONTS, getThemeOverrides } from '@/theme'
 import { currentLang, t } from '@/i18n'
 
 const route = useRoute()
@@ -24,7 +24,7 @@ const effectiveDark = computed(() =>
 // 用户锁定浅色或深色后，整页和编辑器都走锁定结果。
 const theme = computed<GlobalTheme | null>(() => (effectiveDark.value ? darkTheme : null))
 
-// 三主题（theme.ts，visual-theme-reskin v2.0）：令牌唯一事实源的两个出口——
+// 六主题（theme.ts，visual-theme-reskin v2.4）：令牌唯一事实源的两个出口——
 // Naive themeOverrides 按 (palette, 明暗) 取其一 + --dg-* CSS 变量写到 documentElement，
 // 视图层一律 var(--dg-*)。
 const themeOverrides = computed(() =>
@@ -39,9 +39,13 @@ watch(
   [effectiveDark, effectivePalette],
   ([dark, palette]) => {
     if (typeof document === 'undefined') return
-    // 颜色令牌按 (配色主题, 明暗) 选 6 套之一；字体令牌不分明暗，一并写到根元素
+    // 颜色令牌按 (配色主题, 明暗) 选 12 套之一；字体令牌不分明暗（等宽 + 标题字体按主题取），一并写到根元素
     const vars = DG_CSS_VARS[palette][dark ? 'dark' : 'light']
-    for (const [name, value] of Object.entries({ ...vars, ...DG_FONT_VARS })) {
+    for (const [name, value] of Object.entries({
+      ...vars,
+      ...DG_FONT_VARS,
+      '--dg-font-heading': DG_HEADING_FONTS[palette]
+    })) {
       document.documentElement.style.setProperty(name, value)
     }
     // 原生控件（滚动条/表单）随主题明暗
@@ -141,12 +145,22 @@ onUnmounted(() => {
 </template>
 
 <style>
-/* 键盘焦点环（控制室规格 §3）：2px accent-nav + offset 2px——朱红全界面只出现在
-   侧栏当前项胶囊（theme.ts Menu 令牌）与这里。仅 :focus-visible（键盘）触发，
+/* 键盘焦点环（规格 §3）：2px accent-nav + offset 2px——accent-nav 只出现在
+   侧栏当前项（theme.ts Menu 令牌）、设置页当前标签与这里。仅 :focus-visible（键盘）触发，
    鼠标点击不描环。 */
 :focus-visible {
   outline: 2px solid var(--dg-accent-nav);
   outline-offset: 2px;
+}
+
+/* 标题字体：木构 / 墨纸用系统衬线栈（--dg-font-heading 由 App.vue 按配色主题写入，其余主题
+   回落界面无衬线）；正文、表单、数字仍用 Roboto + Noto Sans SC。 */
+h1,
+h2,
+h3,
+.n-card-header__main,
+.header-title {
+  font-family: var(--dg-font-heading);
 }
 
 /* 全局质量底线：尊重系统减弱动效偏好（MD 运动令牌只服务正常偏好） */

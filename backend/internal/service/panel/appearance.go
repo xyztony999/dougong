@@ -18,6 +18,9 @@ const (
 	PaletteWood   = "wood"
 	PaletteIndigo = "indigo"
 	PaletteBright = "bright"
+	PaletteForest = "forest"
+	PaletteDusk   = "dusk"
+	PaletteInk    = "ink"
 	// DefaultPalette 配色主题预装默认（D-P28：indigo）。
 	DefaultPalette = PaletteIndigo
 	prefKeyPalette = "panel.palette"
@@ -61,7 +64,8 @@ func validTheme(theme string) bool {
 }
 
 func validPalette(palette string) bool {
-	return palette == PaletteWood || palette == PaletteIndigo || palette == PaletteBright
+	return palette == PaletteWood || palette == PaletteIndigo || palette == PaletteBright ||
+		palette == PaletteForest || palette == PaletteDusk || palette == PaletteInk
 }
 
 // Appearance 读取该账号的外观偏好：明暗模式无记录/损坏→system、explicit=false；
@@ -102,7 +106,7 @@ func (s *Service) UpdateAppearance(ctx context.Context, userID int64, req Update
 		fields = append(fields, errcode.Field("theme", "只能选择跟随系统、浅色或深色", "Must be system, light or dark"))
 	}
 	if req.Palette != nil && !validPalette(*req.Palette) {
-		fields = append(fields, errcode.Field("palette", "只能选择木构、靛蓝或明亮主题", "Must be wood, indigo or bright"))
+		fields = append(fields, errcode.Field("palette", "只能选择木构、靛蓝、明亮、松林、暮色或墨纸主题", "Must be wood, indigo, bright, forest, dusk or ink"))
 	}
 	if len(fields) > 0 {
 		return nil, invalid(fields...)

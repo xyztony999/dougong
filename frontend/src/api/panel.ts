@@ -1,5 +1,5 @@
 /**
- * panel-core api 层 —— 21 Action 与 api-panel-core.md v3.8 接口一一对应（S7，无虚构接口）。
+ * panel-core api 层 —— 23 Action 与 api-panel-core.md v3.11 接口一一对应（S7，无虚构接口）。
  * 命名遵循 Action 定义（PageSpec 第 2 节；v1.1 增量 +certStatus/certRequest/certRetryRenewal，
  * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口；
  * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23；
@@ -11,12 +11,16 @@
  * v3.8 增量（v0.8.1 B1 在线更新，D-P29~D-P34）：+updateStatus ↔ GET /panel/update/status、
  * +updateDownload ↔ POST /panel/update/download、+updateInstall ↔ POST /panel/update/install、
  * +updateRollback ↔ POST /panel/update/rollback；update-check 响应 +canDownload。
+ * v3.11 增量（v0.8.2 侧栏菜单显示偏好，D-P35/D-P36）：+menuPrefsGet ↔ GET /panel/menu-prefs/get、
+ * +menuPrefsUpdate ↔ POST /panel/menu-prefs/update（账号个人偏好，两角色与自定义角色改自己的）。
  */
 import type {
   CertUploadData,
   CertUploadReq,
   EntryPathRegeneratedData,
   MenuListData,
+  MenuPrefsData,
+  MenuPrefsUpdateReq,
   PanelCertActionResultData,
   PanelCertDeployData,
   PanelCertDeployReq,
@@ -114,6 +118,18 @@ export function menuList(): Promise<MenuListData> {
   return request<MenuListData>('/panel/menu/list')
 }
 
+/** ---- menu-prefs（v3.11 新增，D-P35/D-P36：账号级侧栏菜单显示偏好；两角色与自定义角色改自己的） ---- */
+
+/** 读取当前账号的隐藏菜单列表（布局挂载时与 menuList 并行调用；失败由调用方按空数组回落） */
+export function menuPrefsGet(): Promise<MenuPrefsData> {
+  return request<MenuPrefsData>('/panel/menu-prefs/get')
+}
+
+/** 保存当前账号的隐藏菜单列表（hidden 普通保存 / clearAll 显示全部；响应为合并保留项后的完整有效列表） */
+export function menuPrefsUpdate(req: MenuPrefsUpdateReq): Promise<MenuPrefsData> {
+  return request<MenuPrefsData>('/panel/menu-prefs/update', { method: 'POST', body: req })
+}
+
 /** ---- system ---- */
 
 /** 版本与构建信息（options.silent=true 供重启等待遮罩探测：面板重启中请求失败属预期，不弹全局提示） */
@@ -175,7 +191,7 @@ export function languageUpdate(lang: LanguageData['lang']): Promise<LanguageData
 /** ---- appearance（v0.8 引入；v3.7 路径统一三段式 + 配色主题，D-P28） ---- */
 
 export type AppearanceTheme = 'system' | 'light' | 'dark'
-export type AppearancePalette = 'wood' | 'indigo' | 'bright'
+export type AppearancePalette = 'wood' | 'indigo' | 'bright' | 'forest' | 'dusk' | 'ink'
 
 export interface AppearanceData {
   theme: AppearanceTheme

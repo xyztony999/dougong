@@ -1,25 +1,28 @@
 /**
- * 三主题设计令牌（visual-theme-reskin-2026-12-19.md v2.3 §2–§5）——唯一事实源。
- * 三套配色主题（Palette）× 暗/亮两套模式 = 6 套 TokenSet，逐值取自规格 §3–§5：
- *   - wood   木构 · 暖调（暗 #161412 暖炭底 / 亮暖纸底）
- *   - indigo 靛蓝 · 冷调（预装默认；暗 #121318 冷炭底 / 亮冷白底）
- *   - bright 明亮 · 青绿（暗 #121514 青炭底 / 亮 #F5F6F8 底）
+ * 六主题设计令牌（visual-theme-reskin-2026-12-19.md v2.4 §2–§5）——唯一事实源。
+ * 六套配色主题（Palette）× 暗/亮两套模式 = 12 套 TokenSet，逐值取自规格 §3–§5：
+ *   - wood   木构 · 暖调（参考 Kindle 日历：暖纸/墨色/砖红；暗色暖灯）
+ *   - indigo 靛蓝 · 冷调（预装默认；参考 DebateTimer：深海军蓝底 + 电光蓝强调）
+ *   - bright 明亮 · 青绿（暗青炭底 / 亮冷白底）
+ *   - forest 松林 · 苔绿（松绿 + 暖沙/蜂蜜；暗色松炭）
+ *   - dusk   暮色 · 梅紫（梅紫 + 杏色；暗色梅炭）
+ *   - ink    墨纸 · 朱砂（黑白水墨 + 朱砂点缀；暗色墨炭；衬线标题）
  * 同一份 TokenSet 驱动两个出口（程序化生成，永不漂移）：
  *   1. Naive UI themeOverrides（getThemeOverrides(palette, mode)）；
  *   2. DG_CSS_VARS[palette][mode]（同名 --dg-* CSS 变量表）——根组件按当前
  *      (palette, resolvedDark) 写到 documentElement，视图层一律 var(--dg-*)，禁止写死 hex/rgba 语义色。
  * 设计立场：状态优先（run/warn/stop 语义三族+idle）；单一重彩（亮色 accent-nav 是侧栏
- * 当前项实底胶囊+白字；暗色参考 Material 3/UI 暗色体系——近中性低彩度表面、柔化的浅色
- * 主色与语义色、深色 onPrimary，侧栏当前项用 accent-nav 20% 调的容器底 + 浅色字，
- * 不再用高饱和实底胶囊）；键盘焦点环用 accent-nav 实色；数字等宽；暗色一等公民、亮色为
- * 镜像；表面只允许表面令牌。
+ * 当前项实底胶囊+白字；暗色参考 Material 3/UI 暗色体系——低彩度表面、柔化的浅色主色与
+ * 语义色、深色 onPrimary，侧栏当前项用 accent-nav 20% 调的容器底 + 浅色字）；键盘焦点环用
+ * accent-nav 实色；数字等宽；暗色一等公民、亮色为镜像；表面只允许表面令牌。
+ * 木构 / 墨纸用系统衬线栈作为标题字体（--dg-font-heading），其余主题沿用界面无衬线。
  * 形状阶梯/运动曲线沿用 Material 借鉴轮（6/8px 圆角、MD 曲线）；字体见下方 FONT_FAMILY；
  * 卡片圆角 10px。
  */
 import type { GlobalThemeOverrides } from 'naive-ui'
 
 /** 品牌原色（favicon.svg 取样源，勿随手改——改了要与 favicon.svg 同步；
- *  导航强调色 accent-nav 以三主题令牌表为准，与此取样源独立） */
+ *  导航强调色 accent-nav 以六主题令牌表为准，与此取样源独立） */
 export const BRAND_INK = '#2E3742'
 export const BRAND_VERMILION = '#D9482B'
 
@@ -67,18 +70,50 @@ const METRICS = {
 /* 令牌表（visual-theme-reskin-2026-12-19.md v2.3 §3–§5 逐值落实）        */
 /* ------------------------------------------------------------------ */
 
-/** 三套配色主题（按账号偏好存 user_pref panel.palette；无记录 = indigo 预装默认） */
-export type Palette = 'wood' | 'indigo' | 'bright'
+/** 六套配色主题（按账号偏好存 user_pref panel.palette；无记录 = indigo 预装默认） */
+export type Palette = 'wood' | 'indigo' | 'bright' | 'forest' | 'dusk' | 'ink'
 export type ThemeMode = 'dark' | 'light'
 
-/** 预装默认配色主题（主题 B 靛蓝 · 冷调） */
+/** 预装默认配色主题（靛蓝 · 冷调） */
 export const DEFAULT_PALETTE: Palette = 'indigo'
 
-/** 全部配色主题（顺序即选择器顺序：木构 / 靛蓝 / 明亮） */
-export const PALETTE_VALUES: readonly Palette[] = ['wood', 'indigo', 'bright']
+/** 全部配色主题（顺序即 2×3 色板网格顺序：木构/靛蓝、明亮/松林、暮色/墨纸） */
+export const PALETTE_VALUES: readonly Palette[] = ['wood', 'indigo', 'bright', 'forest', 'dusk', 'ink']
 
 export function isPalette(value: unknown): value is Palette {
-  return value === 'wood' || value === 'indigo' || value === 'bright'
+  return (
+    value === 'wood' ||
+    value === 'indigo' ||
+    value === 'bright' ||
+    value === 'forest' ||
+    value === 'dusk' ||
+    value === 'ink'
+  )
+}
+
+/** 配色主题中文名（同时作为 i18n 键） */
+export const PALETTE_LABELS: Record<Palette, string> = {
+  wood: '木构 · 暖调',
+  indigo: '靛蓝 · 冷调',
+  bright: '明亮 · 青绿',
+  forest: '松林 · 苔绿',
+  dusk: '暮色 · 梅紫',
+  ink: '墨纸 · 朱砂'
+}
+
+/** 木构 / 墨纸的标题衬线栈：仅标题使用，正文/表单/数字仍用 Roboto + Noto Sans SC；
+ *  不打包字体，按平台回退（Windows Songti/SimSun、macOS Songti SC、Linux Noto Serif CJK） */
+const FONT_FAMILY_SERIF =
+  '"Palatino Linotype", "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif'
+
+/** 各配色主题的标题字体（写到 --dg-font-heading；其余主题与界面无衬线一致） */
+export const DG_HEADING_FONTS: Record<Palette, string> = {
+  wood: FONT_FAMILY_SERIF,
+  indigo: FONT_FAMILY,
+  bright: FONT_FAMILY,
+  forest: FONT_FAMILY,
+  dusk: FONT_FAMILY,
+  ink: FONT_FAMILY_SERIF
 }
 
 export interface TokenSet {
@@ -106,99 +141,99 @@ export interface TokenSet {
   shadowRgb: string
 }
 
-/** 3 主题 × 暗/亮 = 6 套令牌（规格 §3 / §4 / §5 逐值） */
+/** 6 主题 × 暗/亮 = 12 套令牌（规格 §3 / §4 / §5 逐值） */
 export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
-  // A 木构 · 暖调（暗：暖炭底 + 柔黄铜主色 + 陶土色导航容器；亮：暖纸底）
+  // A 木构 · 暖调（参考 Kindle 日历：暗暖灯纸感 + 砖红主色；亮暖纸底 + 墨色 + 砖红）
   wood: {
     dark: {
-      surface0: '#161412',
-      surface1: '#1E1B18',
-      surface2: '#292521',
-      surface3: 'rgba(233,228,219,0.08)',
-      line: '#3A342E',
-      text1: '#E9E4DB',
-      text2: '#B5AEA2',
-      text3: '#8A8378',
-      run: '#8FC7A6',
-      warn: '#D8B578',
-      stop: '#DC958A',
-      idle: '#8A8378',
-      primary: '#D4B58A',
-      primaryHover: '#E2C9A5',
-      primaryPressed: '#C2A078',
-      accentNav: '#C99173',
-      onPrimary: '#2C2115',
-      pressed: 'rgba(233,228,219,0.12)',
+      surface0: '#1C1915',
+      surface1: '#2A261F',
+      surface2: '#353029',
+      surface3: 'rgba(243,239,231,0.08)',
+      line: '#443C32',
+      text1: '#F3EFE7',
+      text2: '#C8BFB2',
+      text3: '#9A9186',
+      run: '#8FC79E',
+      warn: '#DDB36A',
+      stop: '#E5716B',
+      idle: '#9A9186',
+      primary: '#E29982',
+      primaryHover: '#EDB19C',
+      primaryPressed: '#CC816A',
+      accentNav: '#D98E75',
+      onPrimary: '#2B1410',
+      pressed: 'rgba(243,239,231,0.12)',
       shadowRgb: '0, 0, 0'
     },
     light: {
-      surface0: '#F5F1E9',
-      surface1: '#FFFFFF',
-      surface2: '#FAF6EF',
-      surface3: 'rgba(36,27,17,0.05)',
-      line: '#E3D9C9',
-      text1: '#241B11',
-      text2: '#675A48',
-      text3: '#938573',
-      run: '#1E8A5E',
-      warn: '#A96B22',
-      stop: '#BE4636',
-      idle: '#938573',
-      primary: '#7A4F22',
-      primaryHover: '#90602E',
-      primaryPressed: '#623E19',
-      accentNav: '#A94A36',
+      surface0: '#F3EFE7',
+      surface1: '#FFFDF9',
+      surface2: '#F8F3EB',
+      surface3: 'rgba(26,24,20,0.05)',
+      line: '#DDD6CB',
+      text1: '#1A1814',
+      text2: '#5E584F',
+      text3: '#8A8378',
+      run: '#2E7D54',
+      warn: '#9A6614',
+      stop: '#B33A2B',
+      idle: '#8A8378',
+      primary: '#8C3B2A',
+      primaryHover: '#A04A36',
+      primaryPressed: '#74301F',
+      accentNav: '#8C3B2A',
       onPrimary: '#FFFFFF',
-      pressed: 'rgba(36,27,17,0.09)',
+      pressed: 'rgba(26,24,20,0.09)',
       shadowRgb: '18, 26, 34'
     }
   },
-  // B 靛蓝 · 冷调（暗：冷炭底 + 柔长春花蓝主色 + 靛蓝导航容器；预装默认）
+  // B 靛蓝 · 冷调（参考 DebateTimer：暗深海军蓝底 + 电光蓝；亮冷蓝白底；预装默认）
   indigo: {
     dark: {
-      surface0: '#121318',
-      surface1: '#1A1C22',
-      surface2: '#24272F',
-      surface3: 'rgba(228,231,239,0.08)',
-      line: '#353A46',
-      text1: '#E4E7EF',
-      text2: '#A8AFBF',
-      text3: '#7D8595',
-      run: '#86C7AF',
-      warn: '#D9B77A',
-      stop: '#DE938D',
-      idle: '#7D8595',
-      primary: '#A9B8F3',
-      primaryHover: '#BECBFA',
-      primaryPressed: '#95A6E4',
-      accentNav: '#9BA9EC',
-      onPrimary: '#141C45',
-      pressed: 'rgba(228,231,239,0.12)',
+      surface0: '#0B1017',
+      surface1: '#141D29',
+      surface2: '#182234',
+      surface3: 'rgba(232,238,246,0.08)',
+      line: '#293A50',
+      text1: '#E8EEF6',
+      text2: '#93A3B8',
+      text3: '#7C8EA6',
+      run: '#81C784',
+      warn: '#E0B05A',
+      stop: '#F07570',
+      idle: '#7C8EA6',
+      primary: '#7DBBF5',
+      primaryHover: '#9BCDFA',
+      primaryPressed: '#64A6E6',
+      accentNav: '#6DB3F2',
+      onPrimary: '#081726',
+      pressed: 'rgba(232,238,246,0.12)',
       shadowRgb: '0, 0, 0'
     },
     light: {
-      surface0: '#EEF1FA',
+      surface0: '#EEF3FA',
       surface1: '#FFFFFF',
-      surface2: '#F5F7FD',
-      surface3: 'rgba(21,29,54,0.05)',
-      line: '#D5DDF0',
-      text1: '#151C33',
-      text2: '#566286',
-      text3: '#8390AE',
+      surface2: '#F4F8FE',
+      surface3: 'rgba(16,32,58,0.05)',
+      line: '#D3DEEE',
+      text1: '#10203A',
+      text2: '#4C6280',
+      text3: '#7C8EA8',
       run: '#1C8D62',
-      warn: '#AD7226',
-      stop: '#C2473A',
-      idle: '#8390AE',
-      primary: '#2F4396',
-      primaryHover: '#3B52AE',
-      primaryPressed: '#24347A',
-      accentNav: '#4F5FD6',
+      warn: '#9A5F14',
+      stop: '#C2453A',
+      idle: '#7C8EA8',
+      primary: '#1F5FBF',
+      primaryHover: '#2A70D6',
+      primaryPressed: '#174A99',
+      accentNav: '#1F5FBF',
       onPrimary: '#FFFFFF',
-      pressed: 'rgba(21,29,54,0.09)',
+      pressed: 'rgba(16,32,58,0.09)',
       shadowRgb: '18, 26, 34'
     }
   },
-  // C 明亮 · 青绿（暗：青炭底 + 柔青绿主色 + 珊瑚陶导航容器）
+  // C 明亮 · 青绿（暗青炭底 + 柔青绿主色 + 珊瑚陶导航容器；亮冷白底；v2.3 保持）
   bright: {
     dark: {
       surface0: '#121514',
@@ -242,12 +277,148 @@ export const TOKENS: Record<Palette, { dark: TokenSet; light: TokenSet }> = {
       pressed: 'rgba(16,22,29,0.09)',
       shadowRgb: '18, 26, 34'
     }
+  },
+  // D 松林 · 苔绿（暗松炭底 + 苔绿/蜂蜜；亮暖沙纸底 + 松绿）
+  forest: {
+    dark: {
+      surface0: '#101611',
+      surface1: '#17201A',
+      surface2: '#202B23',
+      surface3: 'rgba(227,234,226,0.08)',
+      line: '#354438',
+      text1: '#E3EAE2',
+      text2: '#B2C0B5',
+      text3: '#93A596',
+      run: '#84C69E',
+      warn: '#D9B77A',
+      stop: '#E08F85',
+      idle: '#93A596',
+      primary: '#8FBF9F',
+      primaryHover: '#A5D0B3',
+      primaryPressed: '#7AAD8B',
+      accentNav: '#7FB894',
+      onPrimary: '#0D2518',
+      pressed: 'rgba(227,234,226,0.12)',
+      shadowRgb: '0, 0, 0'
+    },
+    light: {
+      surface0: '#F2F1EA',
+      surface1: '#FCFBF7',
+      surface2: '#F6F4EE',
+      surface3: 'rgba(28,36,30,0.05)',
+      line: '#D9DDD2',
+      text1: '#1C241E',
+      text2: '#4F5E53',
+      text3: '#7E8C80',
+      run: '#1F7F55',
+      warn: '#9A6A1E',
+      stop: '#B5453A',
+      idle: '#7E8C80',
+      primary: '#2F6247',
+      primaryHover: '#3B7658',
+      primaryPressed: '#264F39',
+      accentNav: '#2F6247',
+      onPrimary: '#FFFFFF',
+      pressed: 'rgba(28,36,30,0.09)',
+      shadowRgb: '18, 26, 34'
+    }
+  },
+  // E 暮色 · 梅紫（暗梅炭底 + 玫瑰梅紫；亮淡梅纸底 + 莓紫/杏色）
+  dusk: {
+    dark: {
+      surface0: '#161216',
+      surface1: '#1E181E',
+      surface2: '#2A2029',
+      surface3: 'rgba(239,229,235,0.08)',
+      line: '#433542',
+      text1: '#EFE5EB',
+      text2: '#C4B3BF',
+      text3: '#9E8B99',
+      run: '#86C7AF',
+      warn: '#D9A76C',
+      stop: '#E08F99',
+      idle: '#9E8B99',
+      primary: '#D9A0B7',
+      primaryHover: '#E8B8CB',
+      primaryPressed: '#C68BA4',
+      accentNav: '#C0819A',
+      onPrimary: '#2E1420',
+      pressed: 'rgba(239,229,235,0.12)',
+      shadowRgb: '0, 0, 0'
+    },
+    light: {
+      surface0: '#F6F0F1',
+      surface1: '#FFFCFC',
+      surface2: '#FBF6F7',
+      surface3: 'rgba(42,28,36,0.05)',
+      line: '#E4D6DA',
+      text1: '#2A1C24',
+      text2: '#6A4F5D',
+      text3: '#937B88',
+      run: '#2E7D5E',
+      warn: '#A5662A',
+      stop: '#C1475B',
+      idle: '#937B88',
+      primary: '#8E3D5E',
+      primaryHover: '#A24B6E',
+      primaryPressed: '#78324E',
+      accentNav: '#8E3D5E',
+      onPrimary: '#FFFFFF',
+      pressed: 'rgba(42,28,36,0.09)',
+      shadowRgb: '18, 26, 34'
+    }
+  },
+  // F 墨纸 · 朱砂（暗墨炭底 + 宣纸主色 + 朱砂导航；亮纸底 + 墨色主色 + 朱砂导航）
+  ink: {
+    dark: {
+      surface0: '#141312',
+      surface1: '#1C1B19',
+      surface2: '#282623',
+      surface3: 'rgba(234,230,223,0.08)',
+      line: '#3B3733',
+      text1: '#EAE6DF',
+      text2: '#BDB7AD',
+      text3: '#908A80',
+      run: '#8FC7A6',
+      warn: '#D8B578',
+      stop: '#E08A7A',
+      idle: '#908A80',
+      primary: '#E7E1D5',
+      primaryHover: '#F5F0E6',
+      primaryPressed: '#D4CDC0',
+      accentNav: '#C46850',
+      onPrimary: '#171614',
+      pressed: 'rgba(234,230,223,0.12)',
+      shadowRgb: '0, 0, 0'
+    },
+    light: {
+      surface0: '#F4F1EA',
+      surface1: '#FFFDF8',
+      surface2: '#FAF7F1',
+      surface3: 'rgba(20,20,20,0.05)',
+      line: '#DDD5C8',
+      text1: '#141414',
+      text2: '#57514A',
+      text3: '#8A8277',
+      run: '#2E7D54',
+      warn: '#9A6614',
+      stop: '#B3402C',
+      idle: '#8A8277',
+      primary: '#1A1A1A',
+      primaryHover: '#333333',
+      primaryPressed: '#000000',
+      accentNav: '#B3402C',
+      onPrimary: '#FFFFFF',
+      pressed: 'rgba(20,20,20,0.09)',
+      shadowRgb: '18, 26, 34'
+    }
   }
 }
 
 /**
  * 同名 CSS 变量表（规格 §2 实现形态）：根组件（App.vue）按当前 (palette, 明暗) 把整套写到
- * document.documentElement，视图层只准 var(--dg-*)。键集 = 令牌表 16 项，6 套同键。
+ * document.documentElement，视图层只准 var(--dg-*)。键集 = 令牌表 16 项，12 套同键；
+ * 另有 --dg-font-heading（按配色主题取标题字体，见 DG_HEADING_FONTS）。
  */
 function toCssVars(t: TokenSet): Record<string, string> {
   return {
@@ -270,11 +441,24 @@ function toCssVars(t: TokenSet): Record<string, string> {
   }
 }
 
-/** DG_CSS_VARS[palette][mode]：3 主题 × 暗/亮 6 套 CSS 变量表 */
+/** 主题色板预览（外观卡 2×3 网格的 4 个色点：亮底/亮主色/暗底/暗导航强调色） */
+export const PALETTE_PREVIEW: Record<Palette, readonly [string, string, string, string]> = {
+  wood: [TOKENS.wood.light.surface1, TOKENS.wood.light.primary, TOKENS.wood.dark.surface1, TOKENS.wood.dark.accentNav],
+  indigo: [TOKENS.indigo.light.surface1, TOKENS.indigo.light.primary, TOKENS.indigo.dark.surface1, TOKENS.indigo.dark.accentNav],
+  bright: [TOKENS.bright.light.surface1, TOKENS.bright.light.primary, TOKENS.bright.dark.surface1, TOKENS.bright.dark.accentNav],
+  forest: [TOKENS.forest.light.surface1, TOKENS.forest.light.primary, TOKENS.forest.dark.surface1, TOKENS.forest.dark.accentNav],
+  dusk: [TOKENS.dusk.light.surface1, TOKENS.dusk.light.primary, TOKENS.dusk.dark.surface1, TOKENS.dusk.dark.accentNav],
+  ink: [TOKENS.ink.light.surface1, TOKENS.ink.light.primary, TOKENS.ink.dark.surface1, TOKENS.ink.dark.accentNav]
+}
+
+/** DG_CSS_VARS[palette][mode]：6 主题 × 暗/亮 12 套 CSS 变量表 */
 export const DG_CSS_VARS: Record<Palette, { light: Record<string, string>; dark: Record<string, string> }> = {
   wood: { light: toCssVars(TOKENS.wood.light), dark: toCssVars(TOKENS.wood.dark) },
   indigo: { light: toCssVars(TOKENS.indigo.light), dark: toCssVars(TOKENS.indigo.dark) },
-  bright: { light: toCssVars(TOKENS.bright.light), dark: toCssVars(TOKENS.bright.dark) }
+  bright: { light: toCssVars(TOKENS.bright.light), dark: toCssVars(TOKENS.bright.dark) },
+  forest: { light: toCssVars(TOKENS.forest.light), dark: toCssVars(TOKENS.forest.dark) },
+  dusk: { light: toCssVars(TOKENS.dusk.light), dark: toCssVars(TOKENS.dusk.dark) },
+  ink: { light: toCssVars(TOKENS.ink.light), dark: toCssVars(TOKENS.ink.dark) }
 }
 
 /* ------------------------------------------------------------------ */
@@ -593,7 +777,7 @@ function buildOverrides(t: TokenSet, mode: 'dark' | 'light'): GlobalThemeOverrid
   }
 }
 
-/** 全部 3 主题 × 暗/亮 Naive themeOverrides（与 DG_CSS_VARS 同源程序化生成） */
+/** 全部 6 主题 × 暗/亮 Naive themeOverrides（与 DG_CSS_VARS 同源程序化生成） */
 export const THEME_OVERRIDES: Record<Palette, { light: GlobalThemeOverrides; dark: GlobalThemeOverrides }> = {
   wood: {
     light: buildOverrides(TOKENS.wood.light, 'light'),
@@ -606,6 +790,18 @@ export const THEME_OVERRIDES: Record<Palette, { light: GlobalThemeOverrides; dar
   bright: {
     light: buildOverrides(TOKENS.bright.light, 'light'),
     dark: buildOverrides(TOKENS.bright.dark, 'dark')
+  },
+  forest: {
+    light: buildOverrides(TOKENS.forest.light, 'light'),
+    dark: buildOverrides(TOKENS.forest.dark, 'dark')
+  },
+  dusk: {
+    light: buildOverrides(TOKENS.dusk.light, 'light'),
+    dark: buildOverrides(TOKENS.dusk.dark, 'dark')
+  },
+  ink: {
+    light: buildOverrides(TOKENS.ink.light, 'light'),
+    dark: buildOverrides(TOKENS.ink.dark, 'dark')
   }
 }
 

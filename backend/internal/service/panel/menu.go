@@ -164,6 +164,39 @@ func sortMenu(nodes []MenuNode) {
 	}
 }
 
+// RegisteredKeys 返回登记表中全部已登记 Key 的集合（分组与子项均计入、
+// 不按可见性过滤；空 Key 忽略）。v3.11 菜单显示偏好读取清洗与保存合并
+// 使用（D-P35：丢弃未登记项，保留已登记但当前不可见项）。
+func (r *MenuRegistry) RegisteredKeys() map[string]struct{} {
+	r.mu.RLock()
+	items := make([]MenuItem, len(r.items))
+	copy(items, r.items)
+	r.mu.RUnlock()
+	out := make(map[string]struct{})
+	collectRegisteredKeys(items, out)
+	return out
+}
+
+func collectRegisteredKeys(items []MenuItem, out map[string]struct{}) {
+	for _, it := range items {
+		if it.Key != "" {
+			out[it.Key] = struct{}{}
+		}
+		collectRegisteredKeys(it.Children, out)
+	}
+}
+
+// flattenMenuKeys 拍平菜单树节点 Key（分组与子项均计入；v3.11 保存校验
+// 的「当前账号可见菜单集」与 /panel/menu/list 同源，D-P35）。
+func flattenMenuKeys(nodes []MenuNode, out map[string]struct{}) {
+	for _, n := range nodes {
+		if n.Key != "" {
+			out[n.Key] = struct{}{}
+		}
+		flattenMenuKeys(n.Children, out)
+	}
+}
+
 // MenuList GET /panel/menu/list 的数据组装（构建期登记派生，无 IO）。
 func (s *Service) MenuList(role string) []MenuNode {
 	return s.menus.Tree(role)

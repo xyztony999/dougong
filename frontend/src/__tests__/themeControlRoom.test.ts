@@ -1,17 +1,18 @@
 /**
- * 三主题视觉规格守卫（visual-theme-reskin-2026-12-19.md v2.3；取代控制室 v1.2 单主题令牌表）。
+ * 六主题视觉规格守卫（visual-theme-reskin-2026-12-19.md v2.4；v2.3 起三主题改版，v2.4 六主题）。
  * 源码断言 + 模块导入，沿全仓先例不引 DOM 库。
  *
  * 守住四件事：
- *   ① theme.ts 是设计唯一事实源：3 主题（wood / indigo〔预装默认〕/ bright）× 暗/亮 = 6 套
- *     DG_CSS_VARS 键齐全、逐值等于规格 §3–§5；Naive themeOverrides 与令牌同源
+ *   ① theme.ts 是设计唯一事实源：6 主题（wood / indigo〔预装默认〕/ bright / forest / dusk / ink）
+ *     × 暗/亮 = 12 套 DG_CSS_VARS 键齐全、逐值等于规格 §3–§5；Naive themeOverrides 与令牌同源
  *     （primary / 状态三族 / 表面四档 / accent-nav / 表格悬停不透明）；暗色走 Material 3
- *     体系——柔化主色/语义色、按主题取深色 onPrimary、侧栏当前项用 accent-nav 调的容器底 + 浅色字。
+ *     体系——柔化主色/语义色、按主题取深色 onPrimary、侧栏当前项用 accent-nav 调的容器底 + 浅色字；
+ *     木构/墨纸标题字体为系统衬线栈（DG_HEADING_FONTS）。
  *   ② App.vue 按当前 (palette, 明暗) 把 --dg-* 写到 documentElement，且 prefers-color-scheme
  *     跟随机制不破坏；Naive locale 随界面语言切换。
  *   ③ appearance.ts 同时管理明暗模式与配色主题（默认 indigo）。
  *   ④ 视图层硬编码色清扫归零：views/components/layouts 里 grep `#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgba?\(`
- *     只允许 EnvLogo.vue 的厂商字形配色表命中；`var(--dg-*)` 引用必须全部是已定义令牌。
+ *     只允许 EnvLogo.vue 的厂商字形配色表命中；`var(--dg-*)` 引用必须全部是已定义令牌（含 --dg-font-heading）。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -22,6 +23,9 @@ import {
   DEFAULT_PALETTE,
   DG_CSS_VARS,
   DG_FONT_VARS,
+  DG_HEADING_FONTS,
+  PALETTE_LABELS,
+  PALETTE_PREVIEW,
   PALETTE_VALUES,
   darkThemeOverrides,
   getThemeOverrides,
@@ -37,84 +41,84 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /* ---------------- ① 令牌表 ---------------- */
 
-/** 规格 §3–§5 令牌表逐值（数据从规格抄入；norm 去空格小写比较） */
+/** 规格 v2.4 令牌表逐值（数据从规格抄入；norm 去空格小写比较） */
 const SPEC: Record<Palette, { dark: Record<string, string>; light: Record<string, string> }> = {
-  // A 木构 · 暖调
+  // A 木构 · 暖调（Kindle 纸感/砖红）
   wood: {
     dark: {
-      '--dg-surface-0': '#161412',
-      '--dg-surface-1': '#1E1B18',
-      '--dg-surface-2': '#292521',
-      '--dg-surface-3': 'rgba(233,228,219,0.08)',
-      '--dg-line': '#3A342E',
-      '--dg-text-1': '#E9E4DB',
-      '--dg-text-2': '#B5AEA2',
-      '--dg-text-3': '#8A8378',
-      '--dg-run': '#8FC7A6',
-      '--dg-warn': '#D8B578',
-      '--dg-stop': '#DC958A',
-      '--dg-idle': '#8A8378',
-      '--dg-primary': '#D4B58A',
-      '--dg-primary-hover': '#E2C9A5',
-      '--dg-primary-pressed': '#C2A078',
-      '--dg-accent-nav': '#C99173'
+      '--dg-surface-0': '#1C1915',
+      '--dg-surface-1': '#2A261F',
+      '--dg-surface-2': '#353029',
+      '--dg-surface-3': 'rgba(243,239,231,0.08)',
+      '--dg-line': '#443C32',
+      '--dg-text-1': '#F3EFE7',
+      '--dg-text-2': '#C8BFB2',
+      '--dg-text-3': '#9A9186',
+      '--dg-run': '#8FC79E',
+      '--dg-warn': '#DDB36A',
+      '--dg-stop': '#E5716B',
+      '--dg-idle': '#9A9186',
+      '--dg-primary': '#E29982',
+      '--dg-primary-hover': '#EDB19C',
+      '--dg-primary-pressed': '#CC816A',
+      '--dg-accent-nav': '#D98E75'
     },
     light: {
-      '--dg-surface-0': '#F5F1E9',
-      '--dg-surface-1': '#FFFFFF',
-      '--dg-surface-2': '#FAF6EF',
-      '--dg-surface-3': 'rgba(36,27,17,0.05)',
-      '--dg-line': '#E3D9C9',
-      '--dg-text-1': '#241B11',
-      '--dg-text-2': '#675A48',
-      '--dg-text-3': '#938573',
-      '--dg-run': '#1E8A5E',
-      '--dg-warn': '#A96B22',
-      '--dg-stop': '#BE4636',
-      '--dg-idle': '#938573',
-      '--dg-primary': '#7A4F22',
-      '--dg-primary-hover': '#90602E',
-      '--dg-primary-pressed': '#623E19',
-      '--dg-accent-nav': '#A94A36'
+      '--dg-surface-0': '#F3EFE7',
+      '--dg-surface-1': '#FFFDF9',
+      '--dg-surface-2': '#F8F3EB',
+      '--dg-surface-3': 'rgba(26,24,20,0.05)',
+      '--dg-line': '#DDD6CB',
+      '--dg-text-1': '#1A1814',
+      '--dg-text-2': '#5E584F',
+      '--dg-text-3': '#8A8378',
+      '--dg-run': '#2E7D54',
+      '--dg-warn': '#9A6614',
+      '--dg-stop': '#B33A2B',
+      '--dg-idle': '#8A8378',
+      '--dg-primary': '#8C3B2A',
+      '--dg-primary-hover': '#A04A36',
+      '--dg-primary-pressed': '#74301F',
+      '--dg-accent-nav': '#8C3B2A'
     }
   },
-  // B 靛蓝 · 冷调（预装默认）
+  // B 靛蓝 · 冷调（DebateTimer 深海军蓝/电光蓝，预装默认）
   indigo: {
     dark: {
-      '--dg-surface-0': '#121318',
-      '--dg-surface-1': '#1A1C22',
-      '--dg-surface-2': '#24272F',
-      '--dg-surface-3': 'rgba(228,231,239,0.08)',
-      '--dg-line': '#353A46',
-      '--dg-text-1': '#E4E7EF',
-      '--dg-text-2': '#A8AFBF',
-      '--dg-text-3': '#7D8595',
-      '--dg-run': '#86C7AF',
-      '--dg-warn': '#D9B77A',
-      '--dg-stop': '#DE938D',
-      '--dg-idle': '#7D8595',
-      '--dg-primary': '#A9B8F3',
-      '--dg-primary-hover': '#BECBFA',
-      '--dg-primary-pressed': '#95A6E4',
-      '--dg-accent-nav': '#9BA9EC'
+      '--dg-surface-0': '#0B1017',
+      '--dg-surface-1': '#141D29',
+      '--dg-surface-2': '#182234',
+      '--dg-surface-3': 'rgba(232,238,246,0.08)',
+      '--dg-line': '#293A50',
+      '--dg-text-1': '#E8EEF6',
+      '--dg-text-2': '#93A3B8',
+      '--dg-text-3': '#7C8EA6',
+      '--dg-run': '#81C784',
+      '--dg-warn': '#E0B05A',
+      '--dg-stop': '#F07570',
+      '--dg-idle': '#7C8EA6',
+      '--dg-primary': '#7DBBF5',
+      '--dg-primary-hover': '#9BCDFA',
+      '--dg-primary-pressed': '#64A6E6',
+      '--dg-accent-nav': '#6DB3F2'
     },
     light: {
-      '--dg-surface-0': '#EEF1FA',
+      '--dg-surface-0': '#EEF3FA',
       '--dg-surface-1': '#FFFFFF',
-      '--dg-surface-2': '#F5F7FD',
-      '--dg-surface-3': 'rgba(21,29,54,0.05)',
-      '--dg-line': '#D5DDF0',
-      '--dg-text-1': '#151C33',
-      '--dg-text-2': '#566286',
-      '--dg-text-3': '#8390AE',
+      '--dg-surface-2': '#F4F8FE',
+      '--dg-surface-3': 'rgba(16,32,58,0.05)',
+      '--dg-line': '#D3DEEE',
+      '--dg-text-1': '#10203A',
+      '--dg-text-2': '#4C6280',
+      '--dg-text-3': '#7C8EA8',
       '--dg-run': '#1C8D62',
-      '--dg-warn': '#AD7226',
-      '--dg-stop': '#C2473A',
-      '--dg-idle': '#8390AE',
-      '--dg-primary': '#2F4396',
-      '--dg-primary-hover': '#3B52AE',
-      '--dg-primary-pressed': '#24347A',
-      '--dg-accent-nav': '#4F5FD6'
+      '--dg-warn': '#9A5F14',
+      '--dg-stop': '#C2453A',
+      '--dg-idle': '#7C8EA8',
+      '--dg-primary': '#1F5FBF',
+      '--dg-primary-hover': '#2A70D6',
+      '--dg-primary-pressed': '#174A99',
+      '--dg-accent-nav': '#1F5FBF'
     }
   },
   // C 明亮 · 青绿
@@ -155,10 +159,126 @@ const SPEC: Record<Palette, { dark: Record<string, string>; light: Record<string
       '--dg-primary-pressed': '#163A34',
       '--dg-accent-nav': '#C4553B'
     }
+  },
+  // D 松林 · 苔绿
+  forest: {
+    dark: {
+      '--dg-surface-0': '#101611',
+      '--dg-surface-1': '#17201A',
+      '--dg-surface-2': '#202B23',
+      '--dg-surface-3': 'rgba(227,234,226,0.08)',
+      '--dg-line': '#354438',
+      '--dg-text-1': '#E3EAE2',
+      '--dg-text-2': '#B2C0B5',
+      '--dg-text-3': '#93A596',
+      '--dg-run': '#84C69E',
+      '--dg-warn': '#D9B77A',
+      '--dg-stop': '#E08F85',
+      '--dg-idle': '#93A596',
+      '--dg-primary': '#8FBF9F',
+      '--dg-primary-hover': '#A5D0B3',
+      '--dg-primary-pressed': '#7AAD8B',
+      '--dg-accent-nav': '#7FB894'
+    },
+    light: {
+      '--dg-surface-0': '#F2F1EA',
+      '--dg-surface-1': '#FCFBF7',
+      '--dg-surface-2': '#F6F4EE',
+      '--dg-surface-3': 'rgba(28,36,30,0.05)',
+      '--dg-line': '#D9DDD2',
+      '--dg-text-1': '#1C241E',
+      '--dg-text-2': '#4F5E53',
+      '--dg-text-3': '#7E8C80',
+      '--dg-run': '#1F7F55',
+      '--dg-warn': '#9A6A1E',
+      '--dg-stop': '#B5453A',
+      '--dg-idle': '#7E8C80',
+      '--dg-primary': '#2F6247',
+      '--dg-primary-hover': '#3B7658',
+      '--dg-primary-pressed': '#264F39',
+      '--dg-accent-nav': '#2F6247'
+    }
+  },
+  // E 暮色 · 梅紫
+  dusk: {
+    dark: {
+      '--dg-surface-0': '#161216',
+      '--dg-surface-1': '#1E181E',
+      '--dg-surface-2': '#2A2029',
+      '--dg-surface-3': 'rgba(239,229,235,0.08)',
+      '--dg-line': '#433542',
+      '--dg-text-1': '#EFE5EB',
+      '--dg-text-2': '#C4B3BF',
+      '--dg-text-3': '#9E8B99',
+      '--dg-run': '#86C7AF',
+      '--dg-warn': '#D9A76C',
+      '--dg-stop': '#E08F99',
+      '--dg-idle': '#9E8B99',
+      '--dg-primary': '#D9A0B7',
+      '--dg-primary-hover': '#E8B8CB',
+      '--dg-primary-pressed': '#C68BA4',
+      '--dg-accent-nav': '#C0819A'
+    },
+    light: {
+      '--dg-surface-0': '#F6F0F1',
+      '--dg-surface-1': '#FFFCFC',
+      '--dg-surface-2': '#FBF6F7',
+      '--dg-surface-3': 'rgba(42,28,36,0.05)',
+      '--dg-line': '#E4D6DA',
+      '--dg-text-1': '#2A1C24',
+      '--dg-text-2': '#6A4F5D',
+      '--dg-text-3': '#937B88',
+      '--dg-run': '#2E7D5E',
+      '--dg-warn': '#A5662A',
+      '--dg-stop': '#C1475B',
+      '--dg-idle': '#937B88',
+      '--dg-primary': '#8E3D5E',
+      '--dg-primary-hover': '#A24B6E',
+      '--dg-primary-pressed': '#78324E',
+      '--dg-accent-nav': '#8E3D5E'
+    }
+  },
+  // F 墨纸 · 朱砂
+  ink: {
+    dark: {
+      '--dg-surface-0': '#141312',
+      '--dg-surface-1': '#1C1B19',
+      '--dg-surface-2': '#282623',
+      '--dg-surface-3': 'rgba(234,230,223,0.08)',
+      '--dg-line': '#3B3733',
+      '--dg-text-1': '#EAE6DF',
+      '--dg-text-2': '#BDB7AD',
+      '--dg-text-3': '#908A80',
+      '--dg-run': '#8FC7A6',
+      '--dg-warn': '#D8B578',
+      '--dg-stop': '#E08A7A',
+      '--dg-idle': '#908A80',
+      '--dg-primary': '#E7E1D5',
+      '--dg-primary-hover': '#F5F0E6',
+      '--dg-primary-pressed': '#D4CDC0',
+      '--dg-accent-nav': '#C46850'
+    },
+    light: {
+      '--dg-surface-0': '#F4F1EA',
+      '--dg-surface-1': '#FFFDF8',
+      '--dg-surface-2': '#FAF7F1',
+      '--dg-surface-3': 'rgba(20,20,20,0.05)',
+      '--dg-line': '#DDD5C8',
+      '--dg-text-1': '#141414',
+      '--dg-text-2': '#57514A',
+      '--dg-text-3': '#8A8277',
+      '--dg-run': '#2E7D54',
+      '--dg-warn': '#9A6614',
+      '--dg-stop': '#B3402C',
+      '--dg-idle': '#8A8277',
+      '--dg-primary': '#1A1A1A',
+      '--dg-primary-hover': '#333333',
+      '--dg-primary-pressed': '#000000',
+      '--dg-accent-nav': '#B3402C'
+    }
   }
 }
-
-const PALETTES: Palette[] = ['wood', 'indigo', 'bright']
+const PALETTES: Palette[] = ['wood', 'indigo', 'bright', 'forest', 'dusk', 'ink']
 const MODES: Array<'dark' | 'light'> = ['dark', 'light']
 
 const norm = (v: string): string => v.replace(/\s+/g, '').toLowerCase()
@@ -201,20 +321,33 @@ const contrast = (a: string, b: string): number => {
 
 /** 主按钮字色（规格 §3/§6）：暗色按主题取主色色相的深色 onPrimary，亮色白字 */
 const ON_PRIMARY: Record<Palette, { dark: string; light: string }> = {
-  wood: { dark: '#2C2115', light: '#FFFFFF' },
-  indigo: { dark: '#141C45', light: '#FFFFFF' },
-  bright: { dark: '#0D2B25', light: '#FFFFFF' }
+  wood: { dark: '#2B1410', light: '#FFFFFF' },
+  indigo: { dark: '#081726', light: '#FFFFFF' },
+  bright: { dark: '#0D2B25', light: '#FFFFFF' },
+  forest: { dark: '#0D2518', light: '#FFFFFF' },
+  dusk: { dark: '#2E1420', light: '#FFFFFF' },
+  ink: { dark: '#171614', light: '#FFFFFF' }
 }
 
-describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落实规格令牌表', () => {
-  it('三套主题均导出、预装默认 indigo、isPalette 校验', () => {
-    expect(PALETTES).toEqual(['wood', 'indigo', 'bright'])
+describe('① DG_CSS_VARS：6 主题 × 暗/亮 共 12 套键齐全、逐值落实规格令牌表', () => {
+  it('六套主题均导出、预装默认 indigo、isPalette 校验', () => {
+    expect(PALETTES).toEqual(['wood', 'indigo', 'bright', 'forest', 'dusk', 'ink'])
     expect(PALETTE_VALUES).toEqual(PALETTES)
     expect(DEFAULT_PALETTE).toBe('indigo')
     expect(isPalette('wood')).toBe(true)
     expect(isPalette('indigo')).toBe(true)
     expect(isPalette('bright')).toBe(true)
+    expect(isPalette('forest')).toBe(true)
+    expect(isPalette('dusk')).toBe(true)
+    expect(isPalette('ink')).toBe(true)
     expect(isPalette('dark')).toBe(false)
+    expect(isPalette('neon')).toBe(false)
+    expect(PALETTE_LABELS.indigo).toBe('靛蓝 · 冷调')
+    expect(PALETTE_LABELS.ink).toBe('墨纸 · 朱砂')
+    expect(PALETTE_PREVIEW.ink).toHaveLength(4)
+    expect(DG_HEADING_FONTS.wood).toContain('Palatino')
+    expect(DG_HEADING_FONTS.ink).toContain('Songti')
+    expect(DG_HEADING_FONTS.indigo).not.toContain('Palatino')
     expect(Object.keys(DG_CSS_VARS).sort()).toEqual([...PALETTES].sort())
   })
 
@@ -228,7 +361,7 @@ describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落�
     }
   })
 
-  it('6 套令牌逐值等于规格 §3–§5', () => {
+  it('12 套令牌逐值等于规格 v2.4 §3–§5', () => {
     for (const palette of PALETTES) {
       for (const mode of MODES) {
         for (const [k, v] of Object.entries(SPEC[palette][mode])) {
@@ -241,18 +374,17 @@ describe('① DG_CSS_VARS：3 主题 × 暗/亮 共 6 套键齐全、逐值落�
     }
   })
 
-  it('accent-nav：亮色沿用原值，暗色改为 Material 柔化色（暗/亮不再同值）', () => {
-    expect(DG_CSS_VARS.wood.light['--dg-accent-nav']).toBe('#A94A36')
-    expect(DG_CSS_VARS.indigo.light['--dg-accent-nav']).toBe('#4F5FD6')
-    expect(DG_CSS_VARS.bright.light['--dg-accent-nav']).toBe('#C4553B')
-    expect(DG_CSS_VARS.wood.dark['--dg-accent-nav']).toBe('#C99173')
-    expect(DG_CSS_VARS.indigo.dark['--dg-accent-nav']).toBe('#9BA9EC')
-    expect(DG_CSS_VARS.bright.dark['--dg-accent-nav']).toBe('#D08D7B')
+  it('accent-nav：六套主题亮/暗各自取值（亮=强调色，暗=柔化容器取色，暗/亮不同值）', () => {
+    const light: Record<Palette, string> = {
+      wood: '#8C3B2A', indigo: '#1F5FBF', bright: '#C4553B', forest: '#2F6247', dusk: '#8E3D5E', ink: '#B3402C'
+    }
+    const dark: Record<Palette, string> = {
+      wood: '#D98E75', indigo: '#6DB3F2', bright: '#D08D7B', forest: '#7FB894', dusk: '#C0819A', ink: '#C46850'
+    }
     for (const palette of PALETTES) {
-      expect(
-        DG_CSS_VARS[palette].dark['--dg-accent-nav'],
-        palette
-      ).not.toBe(DG_CSS_VARS[palette].light['--dg-accent-nav'])
+      expect(DG_CSS_VARS[palette].light['--dg-accent-nav'], palette).toBe(light[palette])
+      expect(DG_CSS_VARS[palette].dark['--dg-accent-nav'], palette).toBe(dark[palette])
+      expect(DG_CSS_VARS[palette].dark['--dg-accent-nav'], palette).not.toBe(light[palette])
     }
   })
 
@@ -294,7 +426,7 @@ describe('① Naive themeOverrides 与令牌同源（3 主题 × 暗/亮，规�
     }
   })
 
-  it('状态三族 hover/pressed=±8% 明度（hover 更亮、pressed 更暗；6 套）', () => {
+  it('状态三族 hover/pressed=±8% 明度（hover 更亮、pressed 更暗；12 套）', () => {
     for (const palette of PALETTES) {
       for (const mode of MODES) {
         const c = getThemeOverrides(palette, mode).common!
@@ -310,7 +442,7 @@ describe('① Naive themeOverrides 与令牌同源（3 主题 × 暗/亮，规�
     }
   })
 
-  it('侧栏当前项：亮色=accent-nav 实底+白字白图标；暗色=accent-nav 容器底+浅色字；卡片圆角 10px', () => {
+  it('侧栏当前项：亮色=accent-nav 实底+白字白图标；暗色=accent-nav 容器底+浅色字；卡片圆角 10px（12 套）', () => {
     for (const palette of PALETTES) {
       for (const mode of MODES) {
         const overrides = getThemeOverrides(palette, mode)
@@ -464,6 +596,8 @@ describe('① Naive themeOverrides 与令牌同源（3 主题 × 暗/亮，规�
 describe('② App.vue：按 (palette, 明暗) 写 --dg-* 到 documentElement，跟随机制不破坏', () => {
   it('导入 DG_CSS_VARS / getThemeOverrides / paletteChoice，并在 watch 里写 documentElement + colorScheme', () => {
     expect(appSource).toContain('DG_CSS_VARS')
+    expect(appSource).toContain('DG_HEADING_FONTS')
+    expect(appSource).toContain('--dg-font-heading')
     expect(appSource).toContain('paletteChoice')
     expect(appSource).toContain('getThemeOverrides')
     expect(appSource).toContain('document.documentElement.style.setProperty')
@@ -566,7 +700,7 @@ describe('③ 视图层清扫：grep #[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgba?( 归�
   })
 
   it('var(--dg-*) 引用必须全部是已定义令牌', () => {
-    const defined = new Set<string>(Object.keys(DG_FONT_VARS))
+    const defined = new Set<string>([...Object.keys(DG_FONT_VARS), '--dg-font-heading'])
     for (const palette of PALETTE_VALUES) {
       for (const mode of ['light', 'dark'] as const) {
         for (const key of Object.keys(DG_CSS_VARS[palette][mode])) defined.add(key)

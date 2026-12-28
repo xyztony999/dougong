@@ -186,8 +186,11 @@ describe('② 字体栈：Roboto → Noto 界面子集 → 常用字余量 → �
           })
       }
     }
-    // App.vue 把字体令牌与颜色令牌一起写到根元素
-    expect(readFileSync(path.join(SRC, 'App.vue'), 'utf8')).toMatch(/Object\.entries\(\{ \.\.\.vars, \.\.\.DG_FONT_VARS \}\)/)
+    // App.vue 把字体令牌（等宽 + 按主题的标题字体）与颜色令牌一起写到根元素
+    const appSource = readFileSync(path.join(SRC, 'App.vue'), 'utf8')
+    expect(appSource).toContain('...vars')
+    expect(appSource).toContain('...DG_FONT_VARS')
+    expect(appSource).toContain("'--dg-font-heading': DG_HEADING_FONTS[palette]")
   })
 })
 

@@ -13,6 +13,8 @@ vi.mock('@/api/panel', () => ({
   certStatus: vi.fn(),
   configDetail: vi.fn(),
   menuList: vi.fn(),
+  menuPrefsGet: vi.fn(),
+  menuPrefsUpdate: vi.fn(),
   updateStatus: vi.fn()
 }))
 

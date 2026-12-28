@@ -2162,3 +2162,21 @@
 - [x] W-03：删除仓库根 `helpgen.exe`；`.gitignore` Go 构建产物段增加 `/*.exe`（根级二进制不入库）。
 - 自验：`go build ./... && go vet ./...` 全绿；`go test -count=1 ./backend/cmd/helpgen/... ./backend/cmd/dougong/` 全 ok；`go run ./backend/cmd/helpgen check` ok；`make help-check` exit 0（含 `node scripts/help/cli.mjs verify` 与 `node --test scripts/help/__tests__/`）。
 
+
+
+## 模块：panel-core v0.8.2 侧栏菜单显示偏好增量后端代码阶段（2026-12-28）
+
+- 输入：api-panel-core.md v3.11（增量 §A~§G：D-P35/D-P36，`/panel/menu-prefs/get` · `/panel/menu-prefs/update`，HTTP 21→23）、prd-panel-core.md v1.14（FR-25 / FR-09 扩展）、panel-core-frontend-contract.md v1.0、枚举池 04-business-enum.md（零新增枚举）。
+- 范围：增量实现（复用既有 panel-core 三层与 user_pref 表/PrefStore，零新依赖、不改其他模块、不改前端代码根）。
+
+- [x] T01 · DDL 与迁移：零 DDL / 零迁移（复用迁移 028 `user_pref` 表与 `store/monitoring.PrefRepo`，不新增仓储方法）。
+- [x] T02 · store 层：零改动（读写复用 `PrefStore` 接口 / `store/monitoring.PrefRepo.GetPref|PutPref`，SQL #9/#10 既有语句）。
+- [x] T03 · service 层：新增 `backend/internal/service/panel/menuprefs.go`（常量 `MenuPrefsKey=panel.hiddenMenus` / `MenuPrefsProtectedKey=panel-settings` / `MenuPrefsValueMaxBytes=4096`；`MenuPrefsView{Hidden,Explicit}`、`UpdateMenuPrefsRequest{Hidden,ClearAll}`、`Service.MenuPrefs` 读取清洗（严格 JSON 字符串数组解析，损坏/非数组/null → `[]`+explicit=false；丢弃未登记与 panel-settings、保留已登记但当前不可见 Key，去重+字典序）与 `Service.UpdateMenuPrefs` 校验/合并/单键 UPSERT（可见集来自 `TreeFor` 拍平、重复去重、保留旧暂不可见项、clearAll 清空全部、>4096 字节拒绝、写失败 INTERNAL 原偏好保持、不写审计））；`backend/internal/service/panel/menu.go` 增 `MenuRegistry.RegisteredKeys` 与 `flattenMenuKeys` 辅助。
+- [x] T04 · api 层：新增 `backend/internal/api/panel/menuprefs_handler.go`（`MenuPrefsGet` / `MenuPrefsUpdate` 薄壳 + `bindMenuPrefsUpdate` 字段形态绑定：缺失/null/非数组/元素非字符串 → AUTH_012 field=hidden；clearAll 非布尔 → field=clearAll；clearAll=true 且 hidden 非空 → field=hidden；非法 JSON → field=body；JSON .stringify 大小校验归 service）；`backend/internal/api/panel/routes.go` 会话组 +`GET /panel/menu-prefs/get`（不挂 RequirePerm）、own CSRF 组 +`POST /panel/menu-prefs/update`（不挂 RequirePerm）；错误码 0 新增（复用 AUTH_001/002/003/012、INTERNAL）。
+- [x] T05 · middleware：零新增（复用 InitGuard / AuthRequired / CsrfGuard；两接口不挂 RequirePerm）。
+- [x] T06 · 单元测试：
+  - `backend/internal/service/panel/menuprefs_test.go`：8 个测试函数（30 个表驱动子用例）——读取默认/清洗/损坏回落（14 例）、prefs 不可用、读写失败保留原值、保存校验（16 例：admin/readonly/自定义角色可见性与保护项/未知/空 Key/重复/clearAll/nil 列表）、4096 字节上限拒绝、合并保留暂不可见项与账号隔离/clearAll、合法数组全清洗仍 explicit=true、错误文案锁定。
+  - `backend/internal/api/panel/v082_test.go`：2 个测试函数（9 个表驱动子用例）——未登录 AUTH_001、缺 CSRF AUTH_003、默认值与响应形状（hidden 恒 `[]`）、保存读取回环、重复去重、9 类字段形态 AUTH_012 逐字段、非法 JSON field=body、panel-settings/未知 Key 拒绝且原偏好不变、clearAll 两种形态、`/panel/menu/list` 快照零变化、审计 total 前后不变（无审计）；账号隔离（admin vs readonly）、只读/自定义角色权限边界与不挂 RequirePerm、隐藏 ≠ 禁用（menu/list 仍含隐藏项）、自定义角色 clearAll 不影响他人。
+- [x] T07 · Go 编码规则合规检查（backend-rules §8 / backend-04）：
+  - G-01 无 shell 拼接（新增文件无 exec.Command）✅ / G-02 无 SQL 拼接 ✅ / G-03 无硬编码凭据 ✅ / G-04 SQL 仅在 store 层（新增文件零 SQL）✅ / G-05 无 panic ✅ / G-06 无新增 goroutine ✅ / G-07 编译+vet+test ✅（仓根 `go build ./... && go vet ./...` 绿；`bash scripts/test-linux.sh` 全仓 78 个含测试包全过，含受影响 internal/service/panel 与 internal/api/panel）；G-08 用户可见文案无 emoji/感叹号、说清原因（字段文案锁定）✅；`gofmt -l` 0 未格式化；`cmd/noshellcheck` 扫描 530 文件阻断 0（唯一豁免为存量 cronx）。
+- 未完成/集成阶段注意：本次无新增依赖、无新增错误码/枚举/迁移/权限键/审计码；前端调用面（panel-core-frontend-contract.md v1.0）由前端并行生成，联调待集成阶段验证；`/panel/menu/list` 响应契约零变化。

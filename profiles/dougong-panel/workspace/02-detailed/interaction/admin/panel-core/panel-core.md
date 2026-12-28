@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.14 |
+| 版本 | v1.15 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-21（**Gate 1 订正，不升版本**：W-08⑤ 第 8 节检查 8「无 vue3-engine 栈 profile」旧口径订正为 go-vue3 现状（与头部组件体系 2026-11-30 订正对齐）；关联登记：Sigstore 校验实现改为编译期依赖 sigstore-go 离线校验〔api-panel-core.md v3.8 Gate 1 订正 W-07，界面与交互零变化〕、ADR-037 设计默认经用户 2026-12-21 确认）；2026-12-20（v1.14 v0.8.1 B1 增量——面板内在线更新：Action 17→21（+updateStatus / updateDownload / updateInstall / updateRollback）；Card 8 由「更新检查」扩展为「更新」卡（允许在线更新开关 + 检查更新 + 下载并校验 + 安装并重启〔输入目标版本号确认〕+ 回退到上一版〔输入上一版版本号确认〕+ 更新状态与最近一次结果）；关于页 +更新状态行（只读）；字典 +panel_update_state；错误处理 +PANEL_016~025；数据源 api-panel-core.md v3.8，ADR-037 设计默认待复核）；2026-12-19（v1.13 UI 反馈轮（用户 /frontend-design + /visualize）：①顶栏不再放下拉框，只保留明暗切换（日/月图标按钮）与语言切换（Language 图标按钮）两个图标按钮，配色主题只在设置页外观卡切换；②设置页去掉说明性/AI 味提示文案；③语言设置合并为单张「界面语言」卡（移除 Card 6 面板参数，面板级默认语言不再在页面编辑）；④木构/靛蓝两套主题配色微调（visual-theme-reskin v2.2）；Action/接口/字典零变化）；2026-12-19（v1.12 图标：外观（明暗模式 + 配色主题）卡补全并统一接口路径——三套配色主题 木构 · 暖调 / 靛蓝 · 冷调（默认/预装）/ 明亮 · 青绿，按账号偏好切换、与明暗模式独立（d0-clarification-v080-r2-2026-12-19.md §3、visual-theme-reskin-2026-12-19.md v2.0）；Action 表补 appearanceGet/appearanceUpdate 两行（路径 /panel/appearance/get，W-01/W-02 本轮一起修）；顶栏行补配色主题与明暗两个选择；第 8 节 +22）；2026-12-19（v1.11 v0.8.0 重发增量——界面语言按账号偏好：设置页「常规」与顶栏增加界面语言选择（简体中文 / English，与外观并排，两角色都能改自己的、立即生效）；Action 13→15（+languageGet / languageUpdate）；Card 6 面板参数改为面板级默认语言（zh-CN / en-US 两项，admin 可改）；第 7 节顶栏行补界面语言选择；第 8 节 +全站双语文案与切换自查；数据源 api-panel-core.md v3.7）；2026-12-16（v1.10 外观：顶栏与设置页可选跟随系统 / 浅色 / 深色，按账号保存）；2026-12-10（v1.9 fix 轮：5.2 关于页三卡布局；2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
+| 最后更新 | 2026-12-28（v1.15 v0.8.2 侧栏菜单显示偏好增量：Action 21→23（+menuPrefsGet ↔ GET /panel/menu-prefs/get、+menuPrefsUpdate ↔ POST /panel/menu-prefs/update，S7 23/23）；设置页「常规」组新增 Card 10 菜单显示（当前账号可见菜单树逐项开关、面板设置固定开启不可隐藏、显示全部、每次切换即保存、失败回滚并提示；两角色与自定义角色可改自己的）；第 7 节侧边菜单渲染行扩展为在服务端角色过滤结果上叠加当前账号隐藏集合（隐藏 ≠ 禁用、当前页不跳转、顶栏标题仍取未过滤菜单树）；第 1 节错误处理 +AUTH_012 fields〔field=hidden/clearAll〕/INTERNAL 处置；第 8 节 +检查 27~30；新增待复核小节；数据源 api-panel-core.md v3.11 / prd-panel-core.md v1.14 / 前端契约 panel-core-frontend-contract.md v1.0）；2026-12-21（**Gate 1 订正，不升版本**：W-08⑤ 第 8 节检查 8「无 vue3-engine 栈 profile」旧口径订正为 go-vue3 现状（与头部组件体系 2026-11-30 订正对齐）；关联登记：Sigstore 校验实现改为编译期依赖 sigstore-go 离线校验〔api-panel-core.md v3.8 Gate 1 订正 W-07，界面与交互零变化〕、ADR-037 设计默认经用户 2026-12-21 确认）；2026-12-20（v1.14 v0.8.1 B1 增量——面板内在线更新：Action 17→21（+updateStatus / updateDownload / updateInstall / updateRollback）；Card 8 由「更新检查」扩展为「更新」卡（允许在线更新开关 + 检查更新 + 下载并校验 + 安装并重启〔输入目标版本号确认〕+ 回退到上一版〔输入上一版版本号确认〕+ 更新状态与最近一次结果）；关于页 +更新状态行（只读）；字典 +panel_update_state；错误处理 +PANEL_016~025；数据源 api-panel-core.md v3.8，ADR-037 设计默认待复核）；2026-12-19（v1.13 UI 反馈轮（用户 /frontend-design + /visualize）：①顶栏不再放下拉框，只保留明暗切换（日/月图标按钮）与语言切换（Language 图标按钮）两个图标按钮，配色主题只在设置页外观卡切换；②设置页去掉说明性/AI 味提示文案；③语言设置合并为单张「界面语言」卡（移除 Card 6 面板参数，面板级默认语言不再在页面编辑）；④木构/靛蓝两套主题配色微调（visual-theme-reskin v2.2）；Action/接口/字典零变化）；2026-12-19（v1.12 图标：外观（明暗模式 + 配色主题）卡补全并统一接口路径——三套配色主题 木构 · 暖调 / 靛蓝 · 冷调（默认/预装）/ 明亮 · 青绿，按账号偏好切换、与明暗模式独立（d0-clarification-v080-r2-2026-12-19.md §3、visual-theme-reskin-2026-12-19.md v2.0）；Action 表补 appearanceGet/appearanceUpdate 两行（路径 /panel/appearance/get，W-01/W-02 本轮一起修）；顶栏行补配色主题与明暗两个选择；第 8 节 +22）；2026-12-19（v1.11 v0.8.0 重发增量——界面语言按账号偏好：设置页「常规」与顶栏增加界面语言选择（简体中文 / English，与外观并排，两角色都能改自己的、立即生效）；Action 13→15（+languageGet / languageUpdate）；Card 6 面板参数改为面板级默认语言（zh-CN / en-US 两项，admin 可改）；第 7 节顶栏行补界面语言选择；第 8 节 +全站双语文案与切换自查；数据源 api-panel-core.md v3.7）；2026-12-16（v1.10 外观：顶栏与设置页可选跟随系统 / 浅色 / 深色，按账号保存）；2026-12-10（v1.9 fix 轮：5.2 关于页三卡布局；2026-12-01（v1.8 面板证书生命周期增量（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel / certDetach）；Card 4 HTTPS 设置——域名不符警示、「为当前域名申请」（不符时可用）、「安装已有证书」与「解除面板证书」入口、待重启常驻提示；Card 5 面板证书——域名不符 tag 与「为当前域名申请」可用口径（PANEL_011 不再出现于不符场景）；页面级横幅 +「HTTPS 模式的修改在重启面板服务后生效」；Card 4 生效口径订正（to off=配置即时保存、监听随重启生效，A-P3）；错误处理 +PANEL_015） |
 | 用户类型 | admin（框架级行为：菜单渲染/首访 HTTPS 提示/页面切换的加载反馈与失败恢复/弹窗抽屉关闭期间的侧栏点击/安全入口前缀寻址/访问频次超限的全局提示在本节定义，readonly 文档引用本文） |
-| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.8 |
-| 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI；v1.14 +NProgress / NSpin） |
-| 确认方式 | headless run：7 项交互确认依据 D3 契约 + R-09/R-10 + ADR-018 + FL v1.9 + ADR-028/029/037 + v0.7 D0（A3/B6/E1）+ v0.8.1 D0（面板在线更新）推导，标注于各节 |
+| 唯一数据源 | 02-detailed/api/api-panel-core.md v3.11（v1.15 同步；前端调用契约 panel-core-frontend-contract.md v1.0） |
+| 组件体系 | Vue 3 + Naive UI（knowledge/architecture-choices 栈版本表；栈 profile 为 go-vue3〔**2026-11-30 订正**：原写「无激活栈 profile」，与 profile 已激活 go-vue3 的现状不符〕，该栈规范未定义 Scm* 组件体系，组件选型为 Naive UI；v1.14 +NProgress / NSpin；v1.15 Card 10 复用 NSwitch / NButton / NAlert / NSpin） |
+| 确认方式 | headless run：7 项交互确认依据 D3 契约 + R-09/R-10 + ADR-018 + FL v1.10 + ADR-028/029/037 + v0.7 D0（A3/B6/E1）+ v0.8.1 D0（面板在线更新）+ v0.8.2 D0（侧栏菜单显示偏好，d0-clarification-menu-visibility-2026-12-28.md）推导，标注于各节（待复核小节列明） |
 
 ## 第 1 节 模块元信息
 
@@ -18,8 +18,8 @@
 | 业务类型 | master_data（panel_config 配置单例：无 MQ、无状态机流转）+ 动作型（**v1.14 在线更新**：一次性异步任务与文件系统编排，任务状态 panel_update_state 为过程数据、读时派生，api D-P33；ADR-037） | 分册 2.1 判据；api 4.1.2 |
 | 页面类型 | 全部 config（无 Tab 切换/左树右表/拖拽画布场景；设置页多 Card 内联表单沿用 profile-self 惯例；v1.14 在线更新为 Card 内状态区 + 两步确认 Modal + 重启等待遮罩，不建独立路由） | 分册 2.2；api-account-auth 5.3 先例 |
 | UI 框架 | Naive UI（NForm/NSelect/NSwitch/NInputNumber/NAlert/NTag/NModal/NPopconfirm/NCode；v1.14 +NProgress / NSpin / NInput） | 栈版本表 |
-| 状态管理 | Pinia：panelStore（configDetail/pendingRestart/menuTree；v1.14 +updateStatus/updateStatusTimer/restartMask）；枚举常量 store（与 account-auth 共用 enums.ts） | 栈版本表 |
-| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（复用 account-auth 拦截器）、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）、AUTH_012→fields 逐字段提示、PANEL_001→custom 地址必填、PANEL_002→证书解析/配对失败、PANEL_003→需先导入/申请对应来源证书、PANEL_004→"更新检查未开启"、PANEL_005→"版本源不可达"（不自动重试，api D-P09）、PANEL_006→语言取值不支持、PANEL_007→"请先绑定域名再申请证书"、PANEL_008→"nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）"，另有 data.reason 时在固定文案后追加展示后端原因（v1.6：api v3.1 新增分支「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」）、PANEL_009→ACME 签发/续期失败原因展示（不自动重试，api D-P13）、PANEL_010→证书状态不允许该操作、PANEL_011→"已有有效 ACME 证书，续期请用重试"（v1.8：该码仅在证书域名与绑定域名相符时出现——域名不符时申请直接放行替换式，不再拦截）；**v1.5 新增**：PANEL_013→"会话时长由服务启动环境变量指定，无法在页面修改"（Card 7 页面级，api D-P23）、PANEL_014→"配置文件写入失败：{data.reason}"（Card 7 页面级）；**v1.8 新增；Gate 1 W-07 订正**：PANEL_015→固定两态文案（单句、不依赖 data 两值非空）——域名不符→「证书不适用于当前绑定的域名」（tooltip 可补「证书覆盖 {certDomains}；当前绑定 {bindDomain}」；bindDomain=null 时不会出现本态），证书不可用→「证书尚未签发成功或已失效」（Card 4「安装已有证书」弹窗内联）；**v1.14 新增（在线更新，api D-P29~D-P34）**：PANEL_016→「面板内在线更新未开启，请先在面板设置中开启」（Card 8 页面级，开关未开时下载 / 安装 / 回退被拒的兜底）、PANEL_017→「已有更新任务正在进行，请等待其结束」+ 重拉 updateStatus（data.state 为当前任务状态）、PANEL_018→「没有已校验通过的版本，请先下载并校验」、PANEL_021→安装确认框内逐项展示 data.items 中 ok=false 的环境条件（reason）、PANEL_022→确认输入框字段错误「输入的版本号不一致，请核对后重新输入」（data.expected 为应输入值）、PANEL_023→「没有可回退的版本」+ 刷新 Card、PANEL_024→「面板程序替换失败，已恢复原状，面板继续以当前版本运行：{data.reason}」、PANEL_025→「该版本的数据库变更不能在面板内回退，请在服务器终端执行安装脚本升级」并列出 data.migrations（经 update/status.error 与 install 同步拒绝两处呈现）；PANEL_019 / PANEL_020 为异步任务失败态，经 updateStatus.error.reason 呈现（不弹窗）；**跨模块公共码 RATE_LIMITED**→拦截器全局提示「请求过于频繁，请 {data.retryAfterSeconds} 秒后再试」（api D-P24；HTTP 状态为 429，包络仍按 code 解析——不触发 404 分支）；scope=auth 时登录页作页面级倒计时处理（PageSpec account-auth 第 5.2 节，本模块不重复提示） | api 3.4 |
+| 状态管理 | Pinia：panelStore（configDetail/pendingRestart/menuTree；v1.14 +updateStatus/updateStatusTimer/restartMask；**v1.15 +hiddenMenus/menuPrefsLoaded/menuPrefsError 与 loadMenuPrefs/saveMenuPrefs/clearHiddenMenus/resetMenuPrefs**）；枚举常量 store（与 account-auth 共用 enums.ts） | 栈版本表 |
+| 错误处理 | 统一拦截器按 api 3.4 code 分流：AUTH_001/002→跳登录（复用 account-auth 拦截器）、AUTH_003→提示刷新、AUTH_008→边界原因提示（ADR-018）、AUTH_012→fields 逐字段提示、PANEL_001→custom 地址必填、PANEL_002→证书解析/配对失败、PANEL_003→需先导入/申请对应来源证书、PANEL_004→"更新检查未开启"、PANEL_005→"版本源不可达"（不自动重试，api D-P09）、PANEL_006→语言取值不支持、PANEL_007→"请先绑定域名再申请证书"、PANEL_008→"nginx 不可用或 80 端口未监听（无法完成 HTTP-01 验证）"，另有 data.reason 时在固定文案后追加展示后端原因（v1.6：api v3.1 新增分支「未找到已被 nginx 加载的 80 端口站点配置，请检查 nginx 主配置的 include 设置」）、PANEL_009→ACME 签发/续期失败原因展示（不自动重试，api D-P13）、PANEL_010→证书状态不允许该操作、PANEL_011→"已有有效 ACME 证书，续期请用重试"（v1.8：该码仅在证书域名与绑定域名相符时出现——域名不符时申请直接放行替换式，不再拦截）；**v1.5 新增**：PANEL_013→"会话时长由服务启动环境变量指定，无法在页面修改"（Card 7 页面级，api D-P23）、PANEL_014→"配置文件写入失败：{data.reason}"（Card 7 页面级）；**v1.8 新增；Gate 1 W-07 订正**：PANEL_015→固定两态文案（单句、不依赖 data 两值非空）——域名不符→「证书不适用于当前绑定的域名」（tooltip 可补「证书覆盖 {certDomains}；当前绑定 {bindDomain}」；bindDomain=null 时不会出现本态），证书不可用→「证书尚未签发成功或已失效」（Card 4「安装已有证书」弹窗内联）；**v1.14 新增（在线更新，api D-P29~D-P34）**：PANEL_016→「面板内在线更新未开启，请先在面板设置中开启」（Card 8 页面级，开关未开时下载 / 安装 / 回退被拒的兜底）、PANEL_017→「已有更新任务正在进行，请等待其结束」+ 重拉 updateStatus（data.state 为当前任务状态）、PANEL_018→「没有已校验通过的版本，请先下载并校验」、PANEL_021→安装确认框内逐项展示 data.items 中 ok=false 的环境条件（reason）、PANEL_022→确认输入框字段错误「输入的版本号不一致，请核对后重新输入」（data.expected 为应输入值）、PANEL_023→「没有可回退的版本」+ 刷新 Card、PANEL_024→「面板程序替换失败，已恢复原状，面板继续以当前版本运行：{data.reason}」、PANEL_025→「该版本的数据库变更不能在面板内回退，请在服务器终端执行安装脚本升级」并列出 data.migrations（经 update/status.error 与 install 同步拒绝两处呈现）；PANEL_019 / PANEL_020 为异步任务失败态，经 updateStatus.error.reason 呈现（不弹窗）；**跨模块公共码 RATE_LIMITED**→拦截器全局提示「请求过于频繁，请 {data.retryAfterSeconds} 秒后再试」（api D-P24；HTTP 状态为 429，包络仍按 code 解析——不触发 404 分支）；scope=auth 时登录页作页面级倒计时处理（PageSpec account-auth 第 5.2 节，本模块不重复提示）；**v1.15 新增（菜单显示偏好，api v3.11 D-P35）**：AUTH_012（fields `field=hidden` / `field=clearAll` / `field=body`）→ Card 10 内不改变服务端偏好、回滚开关到上次成功状态，并提示「菜单显示没有保存到账号，请稍后重试」类文案（服务端 fields 可读消息可附后，不展示错误码与内部术语）；INTERNAL（user_pref 读写失败）→ 保存时同上回滚并提示；读取（menuPrefsGet）失败 → 按空数组「全部显示」回落（侧栏正常显示全部菜单，不弹全局错误），Card 10 展示行内错误与「重试」 | api 3.4 |
 
 ## 第 2 节 Action 定义（与 API 一一对应）
 
@@ -39,7 +39,9 @@
 | languageUpdate | POST | /panel/language/update | 顶栏与设置页「常规」·界面语言切换（v1.11 新增） | admin+readonly（改自己的偏好） | ✓ |
 | appearanceGet | GET | /panel/appearance/get | 顶栏与设置页「常规」·外观（明暗模式 + 配色主题，v1.10 引入；v1.12 路径统一三段式与补登） | admin+readonly | — |
 | appearanceUpdate | POST | /panel/appearance/update | 顶栏与设置页「常规」·外观切换（明暗/配色主题，v1.10 引入；v1.12 补登） | admin+readonly（改自己的偏好） | ✓ |
-| menuList | GET | /panel/menu/list | 框架侧边菜单（全局） | admin+readonly（服务端过滤） | — |
+| menuList | GET | /panel/menu/list | 框架侧边菜单（全局） | admin+readonly（服务端过滤；v1.15 响应结构不变，隐藏偏好由前端渲染层叠加过滤） | — |
+| menuPrefsGet | GET | /panel/menu-prefs/get | settings·常规·菜单显示 Card + 框架侧边菜单（v1.15 新增） | admin+readonly（含自定义角色；登录会话即可，仅读本人隐藏列表） | — |
+| menuPrefsUpdate | POST | /panel/menu-prefs/update | settings·常规·菜单显示 Card（逐项开关 / 显示全部；v1.15 新增） | admin+readonly（含自定义角色；改自己的隐藏列表，不写审计、不新增权限键） | ✓ |
 | versionGet | GET | /panel/system/version | about | admin+readonly | — |
 | updateCheckRun | POST | /panel/system/update-check | settings·更新 Card（v1.14：响应 +canDownload） | admin | ✓ |
 | updateStatus | GET | /panel/update/status | settings·更新 Card（进入拉取；downloading / verifying / installing 期间轮询）+ about·更新状态行（v1.14 新增） | admin+readonly | — |
@@ -47,7 +49,7 @@
 | updateInstall | POST | /panel/update/install | settings·更新 Card「安装并重启」确认框（输入目标版本号；v1.14 新增） | admin | ✓ |
 | updateRollback | POST | /panel/update/rollback | settings·更新 Card「回退到上一版」确认框（输入上一版版本号；v1.14 新增） | admin | ✓ |
 
-> S7 一致性：v1.14 起 21 Action 与 api-panel-core.md v3.8 一一对应（一接口一 Action，无未覆盖接口、无虚构接口；**v1.14：+updateStatus ↔ GET /panel/update/status、+updateDownload ↔ POST /panel/update/download、+updateInstall ↔ POST /panel/update/install、+updateRollback ↔ POST /panel/update/rollback，S7 21/21**；v1.12 起 17 Action（13 既有 + languageGet/languageUpdate + appearanceGet/appearanceUpdate）与 api-panel-core.md v3.7 一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session；v1.8：+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach；v1.11：+languageGet ↔ GET /panel/language/get、+languageUpdate ↔ POST /panel/language/update；v1.12：+appearanceGet ↔ GET /panel/appearance/get、+appearanceUpdate ↔ POST /panel/appearance/update，S7 17/17）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知、全站界面文案双语与菜单 key 翻译、三套配色主题令牌切换）无接口即无 Action，见第 7 节框架行为注记。
+> S7 一致性：v1.15 起 23 Action 与 api-panel-core.md v3.11 一一对应（一接口一 Action，无未覆盖接口、无虚构接口；**v1.15：+menuPrefsGet ↔ GET /panel/menu-prefs/get、+menuPrefsUpdate ↔ POST /panel/menu-prefs/update，S7 23/23**；v1.14 止 21 Action 与 api v3.8 一一对应〔+updateStatus / updateDownload / updateInstall / updateRollback〕；v1.12 起 17 Action（13 既有 + languageGet/languageUpdate + appearanceGet/appearanceUpdate）与 api-panel-core.md v3.7 一一对应（一接口一 Action，无未覆盖接口、无虚构接口；域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口故无独立 Action；v1.5：+sessionUpdate ↔ POST /panel/config/update-session；v1.8：+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach；v1.11：+languageGet ↔ GET /panel/language/get、+languageUpdate ↔ POST /panel/language/update；v1.12：+appearanceGet ↔ GET /panel/appearance/get、+appearanceUpdate ↔ POST /panel/appearance/update，S7 17/17）。机制型能力（FR-01~03 安装部署、FR-07 首访提示、FR-08 布局骨架、FR-11 认证承载、FR-20 访问频次管控〔全局中间件，经 detail.rateLimit 只读展示〕、监听重启 systemctl、HostGuard 拦截、配置变更通知、全站界面文案双语与菜单 key 翻译、三套配色主题令牌切换）无接口即无 Action，见第 7 节框架行为注记。
 
 ## 第 3 节 字典 Key 清单
 
@@ -60,8 +62,10 @@
 | config_effect_mode | immediate / restart_required | 生效方式标识（effectMode 渲染；v1.5：session 组恒为 restart_required，Card 7/9 角标复用） |
 | panel_update_state（v1.14） | idle / downloading / verifying / ready / installing / failed | 更新 Card 任务状态 tag + colorTag、按钮可用性与轮询判定依据（过程数据，读时由 update/status 派生，api D-P33；自动 / 手动回退结果经 lastResult.outcome 字段表达，不占本枚举） |
 | panel_role | admin / readonly | 菜单/按钮可见性判定（authStore 复用） |
+| panel_lang（v1.15 补列，来源 04-business-enum.md：zh-CN / en-US） | zh-CN / en-US | 界面语言（v0.8.0 定稿入池，api D-P27）：面板级默认 `panel_config.lang` 仅配置文件/初始化设定，账号偏好 `user_pref panel.lang` 由界面语言卡与顶栏切换（两角色可改自己的；未登录页与无账号偏好账号取面板默认；config/update.lang 非法值 PANEL_006，账号偏好接口非法值 AUTH_012 fields） |
+| panel_palette（v1.15 补列，来源 04-business-enum.md：wood / indigo / bright / forest / dusk / ink） | wood / indigo / bright / forest / dusk / ink | 外观配色主题（v0.8.0 定稿入池，api D-P28）：木构 · 暖调 / 靛蓝 · 冷调（默认、预装）/ 明亮 · 青绿；账号偏好 `user_pref panel.palette`（无记录=indigo），与明暗模式 `panel.theme`（system / light / dark）独立；外观卡切换、即时生效、保存失败提示并保持本地效果 |
 
-lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语言二期再登记 panel_lang）；布尔项 entry_path_enabled / update_check / online_update（v1.14）用 NSwitch（0/1，公共布尔约定）；面板证书挑战方式固定 http_01（api 3.4 常量，非请求参数无字典项）；**v1.14 局部常量**：最近一次更新结果 lastResult.outcome ∈ success / rolled_back / failed（字段级取值约定，非枚举池条目）。
+lang 为 `panel_lang` 枚举（zh-CN / en-US，v3.7 定稿入池，来源 04-business-enum.md；面板级默认 `panel_config.lang` 仅配置文件/初始化设定，页面不提供入口；账号偏好 `user_pref panel.lang` 由界面语言卡与顶栏切换，读取顺序：账号偏好 → 面板全局 → zh-CN，api D-P27 / I-P08）；palette 为 `panel_palette` 枚举（wood / indigo / bright / forest / dusk / ink，来源 04-business-enum.md；账号偏好 `user_pref panel.palette` 无记录=indigo 预装默认，与明暗模式独立，api D-P28）；布尔项 entry_path_enabled / update_check / online_update（v1.14）用 NSwitch（0/1，公共布尔约定）；面板证书挑战方式固定 http_01（api 3.4 常量，非请求参数无字典项）；**v1.14 局部常量**：最近一次更新结果 lastResult.outcome ∈ success / rolled_back / failed（字段级取值约定，非枚举池条目）。**v1.15**：菜单显示偏好 `hidden` 列表元素为菜单注册表 Key（如 `monitoring` / `user-security` / `users` / `roles` / `files-trash` 等，运行期字符串集合，非枚举池条目，无字典 Key）；`panel-settings` 为固定不可隐藏 Key（`MENU_PREFS_PROTECTED_KEY`，与 api 3.4 常量一致）；本增量零新增枚举 / 零扩值。
 
 **数据源规范偏差声明**（同 account-auth 先例）：不实现 `POST /{domain}/dict/batch`（分册 3.6）——面板单机、枚举全部固定值，字典由前端 TS 常量提供（enums.ts 单一事实源，与 account-auth 共用同一文件）。此偏差为设计决策，待 Gate 1 复核。
 
@@ -108,18 +112,18 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | location.protocol==='http:' 且 detail.https.mode==='off' | NAlert type=info「当前使用 HTTP 明文连接，建议启用 HTTPS（设置页下方可配置）」——FR-07「建议但不强制」口径；HTTPS 模式非 off 时不展示 |
 | detail.https.restartPending=true（v1.8 新增） | NAlert type=warning「HTTPS 模式的修改在重启面板服务后生效，当前仍在按启动时的{HTTPS / HTTP 明文}方式提供服务」——不可手动消除，重启后随 restartPending=false 自动消失（api v3.4 detail.https.bootMode/restartPending，A-P3；与监听横幅、会话时长横幅各自独立判定、可同时出现） |
 
-**页面分组与顺序（v1.2 重排，v0.1.2 用户反馈第 7 项；v1.5 +Card 9）**：9 Card 语义编号不变（Card 1~9），**呈现顺序按四分组重排**并加分组标题（NText depth=3 分组小节标题，视觉层级：分组标题—Card 两级）：
+**页面分组与顺序（v1.2 重排，v0.1.2 用户反馈第 7 项；v1.5 +Card 9；**v1.15 +Card 10 菜单显示**）**：10 Card 语义编号（Card 1~9 既有不变 + **Card 10 菜单显示**〔v1.15〕），**呈现顺序按四分组重排**并加分组标题（NText depth=3 分组小节标题，视觉层级：分组标题—Card 两级）：
 
 | 分组 | 顺序 | Card |
 |------|------|------|
-| 常规 | ① | 外观（v1.10 引入；v1.12 明暗模式 + 配色主题两个选择，个人偏好）→ 界面语言（v1.11，个人偏好；v1.13 起为唯一语言设置卡；原 Card 6 面板参数已合并移除） |
+| 常规 | ① | 外观（v1.10 引入；v1.12 明暗模式 + 配色主题两个选择，个人偏好）→ 界面语言（v1.11，个人偏好；v1.13 起为唯一语言设置卡；原 Card 6 面板参数已合并移除）→ **Card 10 菜单显示（v1.15，个人偏好；v1.15 起挂「常规」组末尾）** |
 | 网络与访问 | ② | Card 1 监听设置（listen）→ Card 2 安全入口（entryPath）→ Card 3 域名绑定（bindDomain）→ **Card 9 访问频次（rateLimit，v1.5 新增，只读展示）** |
 | 安全与证书 | ③ | Card 4 HTTPS 设置（https）→ Card 5 面板证书（cert ACME）→ Card 7 会话时长（session） |
 | 关于 | ④ | Card 8 更新（updateCheck + 在线更新；v1.14 由「更新检查」扩展） |
 
 （原 v1.1 顺序 Card 1→2→3→4→5→6→7→8 的「语言被挤至第 6、会话第 7」跳跃问题就此收敛；HTTPS Card 的 to acme 前置引导锚点仍指向 Card 5（同分组相邻）。）
 
-**提交粒度决策**（确认项 5）：9 个 Card 各自独立提交（同 account-auth profile-self 惯例：无跨 Card 草稿态），每个可写 Card 一个「保存」按钮，仅提交本 Card 字段（api configUpdate 为部分字段集语义；Card 7 经独立接口 sessionUpdate，Card 8 的两个开关经 configUpdate、更新动作经 update* 独立接口〔v1.14〕，Card 9 只读无保存）；成功后统一 re-fetch configDetail 刷新 effectMode/pendingRestart/session.pending（域名绑定 Card 生效无需刷新绑定值以外的状态；面板证书 Card 动作后另行 re-fetch certStatus）。
+**提交粒度决策**（确认项 5）：10 个 Card 各自独立提交（同 account-auth profile-self 惯例：无跨 Card 草稿态），每个可写 Card 一个「保存」按钮，仅提交本 Card 字段（api configUpdate 为部分字段集语义；Card 7 经独立接口 sessionUpdate，Card 8 的两个开关经 configUpdate、更新动作经 update* 独立接口〔v1.14〕，Card 9 只读无保存；**Card 10 菜单显示无保存按钮——按每次切换即保存（个人偏好先例同外观 / 界面语言：切换即提交），经 menuPrefsUpdate 独立接口，成功以响应 hidden 覆盖本地集合、不 re-fetch configDetail**）；其余可写 Card 成功后统一 re-fetch configDetail 刷新 effectMode/pendingRestart/session.pending（域名绑定 Card 生效无需刷新绑定值以外的状态；面板证书 Card 动作后另行 re-fetch certStatus）。
 
 #### Card 1 监听设置（listen）
 
@@ -281,6 +285,31 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 两个开关变更均即时生效；成功 toast「开关已保存，变更已记入审计」（panel_config_changed）；手动触发检查不落审计（api 3.4 口径）；下载 / 安装 / 回滚经 update* 接口各自落审计（panel_update_downloaded / panel_update_installed / panel_update_rolled_back，自动回滚 panel_update_auto_rolled_back 由守护写入，api 3.4）。
 
+#### Card 10 菜单显示（v1.15 新增，个人偏好，常规组）
+
+**数据源**：`panelStore.menuItems`（`menuList`，当前账号可见菜单树，**不过滤**——含被隐藏的分组 / 子项，供恢复；分组 → 子项两级）+ `panelStore.hiddenMenus`（`menuPrefsGet`，GET `/panel/menu-prefs/get` → `{hidden, explicit}`；`menuPrefsLoaded` / `menuPrefsError` 供加载与失败态）；`panel-settings` 固定项来自同一菜单树。进入 Card 时若 `!menuPrefsLoaded` 或上次失败，调用 `loadMenuPrefs()` 读取（与布局并行加载，通常已就绪）。
+
+| 字段 / 元素 | 组件 | 说明 |
+|-------------|------|------|
+| 菜单树 | 两级列表（分组 → 子项），每项右侧一个 `NSwitch` | 选项来自 `menuItems`（与侧栏同源、服务端按角色 / 有效权限过滤，含分组与子项 Key）；两级层级用缩进或分组标题呈现；标题显示沿用 `t(title)`（导航按菜单 key 翻译）；开关状态 = `!hiddenMenus.includes(item.key)`（默认全部开启）；**不按隐藏集合过滤列表本身**（被隐藏的项仍在 Card 内可见、可重新开启） |
+| 分组开关 | NSwitch（分组行） | 切换只增删**分组自身 key**（不自动改写子项 key）；侧栏按「分组隐藏 → 整组不显示；分组未隐藏但可见子项全部隐藏 → 分组不显示；取消隐藏分组后子项按各自偏好恢复」生效（api D-P35/D-P36） |
+| 面板设置（固定项） | NSwitch disabled 且恒为开 + NTooltip | 菜单树中 `key === 'panel-settings'` 的项：固定显示、不可关闭（`disabled`、值为开启）；tooltip「面板设置始终显示，不能隐藏」；绝不进入提交的 `hidden` |
+| 显示全部 | NButton（secondary） | 当 `hiddenMenus.length > 0`（含暂不可见的已存项）时可用，`hiddenMenus.length === 0` 时禁用；点击 → `clearHiddenMenus()`（`menuPrefsUpdate({clearAll:true})`）→ 成功 `hiddenMenus=[]`、全部开关恢复开启、侧栏恢复全部菜单、toast「已显示全部菜单」；失败保持原状态并提示「菜单显示没有保存到账号，请稍后重试」 |
+| 说明 | 内联文本（单句） | 平实提示：「隐藏只影响侧栏显示，不影响权限和直接访问。」（不写内部术语，不加 emoji / 感叹号；i18n 双语键） |
+| 加载态 | NSpin +「正在加载菜单显示设置…」 | `!menuPrefsLoaded` 期间渲染（或开关禁用），完成后渲染列表 |
+| 加载失败态 | NAlert error + NButton「重试」 | `menuPrefsError === true` 时在 Card 内展示「菜单显示设置没有加载出来。请检查网络后再试」+「重试」（调 `loadMenuPrefs()`）；侧栏此时按空数组全部显示回落，不阻断设置页其他 Card |
+| 保存失败态 | 内联 NAlert error / `message.warning` | 回滚被切换开关到上次成功状态（以 `hiddenMenus` 重算），提示「菜单显示没有保存到账号，请稍后重试」；服务端 `AUTH_012 fields` 可读消息可附后，不显示错误码与内部术语 |
+
+**交互流（确认项 5；每次切换即保存）**：
+
+1. **触发**：用户点击某菜单项（或分组行）开关（`panel-settings` 无可用开关）。
+2. **处理（乐观更新 + 单请求）**：立即切换开关显示；计算「当前可见菜单中的隐藏 Key 集合」= `hiddenMenus` ∩ 当前 `menuItems` 全部 Key（分组 + 子项）；按本次切换增删被切换的 Key（开启=从集合移除，关闭=加入集合；**不要**剔除本地 `hiddenMenus` 中不在当前菜单树的已存 Key——只提交当前可见菜单的隐藏项，服务端自动合并保留暂不可见项）；调用 `menuPrefsUpdate({ hidden: visibleHiddenKeys })`（同一时间只允许一个在途保存：请求中禁用本 Card 开关或排队最后一次变更）。
+3. **反馈**：成功 → 用响应 `hidden` 覆盖 `panelStore.hiddenMenus`（含服务端保留的暂不可见 Key）→ `menuOptions` 依赖 `hiddenMenus` 立即重算，侧栏即时更新（无需刷新页面）→ 轻提示 toast「已保存」；响应 `hidden` 含当前菜单树中不存在的 Key 时不报错（忽略显示，仅保存在本地集合供后续恢复权限时继续隐藏）。失败（`AUTH_012` / `INTERNAL` / 网络错误）→ 开关回滚到上次成功状态 + 警告提示「菜单显示没有保存到账号，请稍后重试」；不修改服务端偏好。
+4. **显示全部**：点击「显示全部」→（无需二次确认，非破坏性、可重新隐藏）→ `clearHiddenMenus()`（`POST {hidden:[], clearAll:true}`）→ 成功 `hiddenMenus=[]` + 全部开关恢复开启 + 侧栏恢复全部菜单 + toast「已显示全部菜单」；失败保持原状态并提示（同上）。
+5. **刷新 / 重新登录 / 切换账号**：布局挂载与 `loadMenu()` 并行调用 `loadMenuPrefs()`，侧栏与 Card 读取服务端偏好；退出登录调用 `resetMenuPrefs()`（不串用他人偏好；localStorage 仅可作加载期缓存、不作最终依据）。
+
+**生效与呈现约束**：保存即时生效、无需重启（无「待重启」角标；不 re-fetch configDetail）；两角色（admin / readonly）与自定义角色均可操作本 Card，仅影响本人侧栏（不写审计、不新增权限键；沿外观 / 界面语言个人偏好先例）；隐藏 ≠ 禁用——被隐藏页面直接输入地址或书签仍按权限可访问，当前页面被隐藏时不跳转（顶栏标题仍取未过滤菜单树）；视觉沿用 `var(--dg-*)` 设计令牌与 Naive 组件（不新增硬编码色值），兼容木构 / 靛蓝 / 明亮三主题 × 暗 / 亮模式；键盘可达（NSwitch 原生可聚焦、Tab 顺序与菜单树顺序一致）、焦点可见、移动端纵向堆叠不横向溢出；卡片挂在现有设置页「常规」分组末尾，不改设置页整体布局（保留后续双列卡片布局迁移性）。
+
 ### 5.2 关于（about）— 路由 /about
 
 **权限**：admin+readonly 一致（纯展示）。
@@ -314,10 +343,11 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 | 行为 | 数据源 | 说明 |
 |------|--------|------|
-| 侧边菜单渲染 | menuList → NMenu 树 | 进入框架后调用一次（D-P07 服务端按角色过滤下发，前端不硬编码菜单、不做二次过滤）；panel-core 自身菜单（面板设置/关于）亦经 ModuleMenuRegistry 构建期登记、由同一接口返回 |
+| 侧边菜单渲染 | menuList → NMenu 树；menuPrefsGet → hiddenMenus | 进入框架后调用 `loadMenu()`（D-P07 服务端按角色 / 有效权限过滤下发，前端不硬编码菜单）；panel-core 自身菜单（面板设置/关于）亦经 ModuleMenuRegistry 构建期登记、由同一接口返回。**v1.15**：与 `loadMenu()` 并行 `loadMenuPrefs()`，侧栏在服务端过滤结果上叠加当前账号隐藏集合（`filterMenuByHidden`：节点自身 key 在隐藏集合 → 该节点不显示〔分组则整组〕；分组未隐藏但可见子项全部隐藏 → 分组不显示；保留原顺序；隐藏集合中不在当前菜单树的 Key 忽略）；保存偏好后侧栏即时重算、无需刷新；偏好加载失败按空数组「全部显示」回落、不阻断侧栏；**隐藏 ≠ 禁用**——当前页被隐藏时不跳转、直接 URL 仍按权限可访问（路由守卫与页面加载不变）；`/panel/menu/list` 契约与响应结构不变（D-P35/D-P36；前端契约 v1.0） |
+| 侧栏菜单显示偏好（v1.15 新增） | menuPrefsGet / menuPrefsUpdate → panelStore.hiddenMenus | 按账号个人偏好（user_pref 键 `panel.hiddenMenus`）：两角色与自定义角色各自维护自己的侧栏、互不影响；面板设置（`panel-settings`）固定显示不可隐藏；「显示全部」调 `menuPrefsUpdate({clearAll:true})`；退出登录 / 切换账号调用 `resetMenuPrefs()` 并重新加载（localStorage 仅可作加载期缓存、不作最终依据）；不写审计、不新增权限键（api v3.11 D-P35/D-P36） |
 | 首访 HTTPS 建议 | configDetail.https.mode + location.protocol | 见 5.1 页面级横幅（FR-07，无独立接口） |
 | 安全入口前缀（v1.4 修订） | 服务端注入 `<base>` + 前端相对寻址 | 开启安全入口后，页面、脚本、图标、接口、WebSocket **全部位于 `/{entryPath}/` 之下**：①构建用相对地址（`base: './'`），入口 HTML 引用 `./assets/…`、`./favicon.svg`，按需分包相对入口脚本自身解析；②服务端下发入口 HTML 时注入 `<base href="/{entryPath}/">`（未开启时 `/`），深链接 `/{entryPath}/sites/12` 下的相对地址也解析到入口路径下（api D-P20）；③前端经统一「应用基址」辅助函数（读 `<base>`）给路由历史基址、接口请求、WebSocket 地址、图标、自动重新加载加前缀。未携带前缀的请求由 EntryPathGuard 返回标准 404（api D-P03，不进前端拦截器分流；书签丢失前缀 = 看到 404，属预期安全行为）。修复前实现从未做到本行意图（入口 HTML 与接口全是根路径写法），开启即白屏——取证与验收见 d0-clarification-panel-core-entry-path-2026-11-24.md |
-| 顶栏（v1.2） | 路由 meta.title + 菜单树 | 顶栏标题=当前页面标题（D-P18：路由 meta.title 优先、菜单 title 兜底——替换硬编码业务域显示名，内部术语不泄漏用户 UI）；用户名/角色/登出区不变（account-auth 复用）；非菜单页（403/编辑页等）以 meta.title 呈现；v1.11：界面语言切换（两角色可用，调 languageUpdate 立即切换全站文案；页面加载以 languageGet 有效语言为准）；v1.12：外观设置（明暗 + 配色主题，页面加载以 appearanceGet 有效值为准，palette 无记录=indigo 预装默认）；**v1.13：顶栏不再用下拉框——只保留明暗切换（日/月图标按钮，点击在浅色/深色间切换，调 appearanceUpdate {theme}）与语言切换（Language 图标按钮，点击在简体中文/English 间切换，调 languageUpdate）两个图标按钮，均带 tooltip；配色主题只在设置页「外观」卡切换，不在顶栏呈现** |
+| 顶栏（v1.2） | 路由 meta.title + 菜单树 | 顶栏标题=当前页面标题（D-P18：路由 meta.title 优先、菜单 title 兜底——替换硬编码业务域显示名，内部术语不泄漏用户 UI）；用户名/角色/登出区不变（account-auth 复用）；非菜单页（403/编辑页等）以 meta.title 呈现；v1.11：界面语言切换（两角色可用，调 languageUpdate 立即切换全站文案；页面加载以 languageGet 有效语言为准）；v1.12：外观设置（明暗 + 配色主题，页面加载以 appearanceGet 有效值为准，palette 无记录=indigo 预装默认）；**v1.13：顶栏不再用下拉框——只保留明暗切换（日/月图标按钮，点击在浅色/深色间切换，调 appearanceUpdate {theme}）与语言切换（Language 图标按钮，点击在简体中文/English 间切换，调 languageUpdate）两个图标按钮，均带 tooltip；配色主题只在设置页「外观」卡切换，不在顶栏呈现**；**v1.15：顶栏标题兜底仍取未过滤菜单树（当前页被隐藏时标题仍正确）；界面语言切换不改菜单显示偏好** |
 | 全站界面文案双语（v1.11） | languageGet / 前缀 account 语言 | 界面语言支持简体中文（zh-CN，默认）与 English（en-US）两种：①**全部界面文案**（页面、弹窗、提示、校验、空态、按钮、表格/图表标签、页面标题、路由 meta.title）按当前语言呈现，切换立即生效无需刷新；②导航按菜单 key 在前端翻译（菜单接口仍下发中文 title，不随语言变化）；③组件库（Naive UI）内置文案随语言切换；④后端错误信息的 message 与字段校验说明已按账号语言返回（api-account-auth.md v2.7 §3.4），前端直接呈现；前端自己的固定错误映射表（各模块 errors.ts）同步双语；⑤未登录页面（登录、初始化向导）用面板级默认语言（configDetail.lang.value / 登录前可用来源见 D3）；⑥设计文档不翻译；服务端日志、审计 detail 与外部命令原始输出不翻译；**v0.8.0 Gate 2 补记（W-03，不升版本）**：前端字典键=中文原文；同一中文原文在不同语境需要不同英文时（如按钮「关闭」=Close 与开关/模式状态「关闭」=Off），调用 t(中文原文, params, 语境) 取语义词条（字典键写作 中文原文 + 空格 + [语境]，缺项回落基础词条；zh-CN 始终返回中文原文） |
 | 页面切换的加载反馈（v1.3） | 路由守卫（beforeEach / afterEach / onError） | 点侧栏菜单项或页面内跳转后：①被点击的菜单项**立即高亮**（不等页面文件下载；目标不是菜单页时保持原高亮）；②切换超过 200ms 仍未完成时，顶栏标题右侧出现小转圈 +「正在加载页面…」；③切换完成或失败即消失。200ms 内完成的切换不出现（不闪烁）。快速连点以最后一次点击为准 |
 | 页面文件没下载下来——网络原因（v1.3） | router.onError / vite:preloadError | 界面留在原页面，提示「页面没加载出来。请检查网络后再点一次」；不自动重新加载；下一次点击自动重试，不需要刷新。入口脚本探测请求本身失败、或探测拿到 404 以外的其它状态码（反向代理的 5xx、不支持 HEAD 的 405 等）时同样按网络原因处理 |
@@ -333,17 +363,17 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 
 | # | 检查 | 结果 |
 |---|------|------|
-| 1 | Action ↔ api-panel-core.md 接口一一对应（S7） | ✅ 21/21 接口全映射，无虚构（v1.14：+updateStatus / updateDownload / updateInstall / updateRollback；v1.12 止 17〔v1.1：+certStatus/certRequest/certRetryRenewal；v1.5：+sessionUpdate；v1.8：+certDeployToPanel/certDetach；v1.11：+languageGet/languageUpdate；v1.12：+appearanceGet/appearanceUpdate〕；域名绑定/解绑并入 configUpdate、在线更新开关并入 configUpdate.onlineUpdate 均无独立接口） |
-| 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 6/6（https_mode/listen_scope/panel_cert_source/cert_status/config_effect_mode/panel_update_state〔v1.14〕）+ panel_role 复用；https_mode 与 panel_cert_source 取值随池扩展 acme；lang/布尔项/lastResult.outcome 非枚举已注明 |
+| 1 | Action ↔ api-panel-core.md 接口一一对应（S7） | ✅ 23/23 接口全映射，无虚构（v1.15：+menuPrefsGet ↔ GET /panel/menu-prefs/get、+menuPrefsUpdate ↔ POST /panel/menu-prefs/update；v1.14：+updateStatus / updateDownload / updateInstall / updateRollback；v1.12 止 17〔v1.1：+certStatus/certRequest/certRetryRenewal；v1.5：+sessionUpdate；v1.8：+certDeployToPanel/certDetach；v1.11：+languageGet/languageUpdate；v1.12：+appearanceGet/appearanceUpdate〕；域名绑定/解绑并入 configUpdate、在线更新开关并入 configUpdate.onlineUpdate 均无独立接口） |
+| 2 | 字典 Key ↔ 04-business-enum.md 定稿枚举一一对应（S8） | ✅ 8/8（https_mode/listen_scope/panel_cert_source/cert_status/config_effect_mode/panel_update_state〔v1.14〕/panel_lang/panel_palette〔v1.15 补列引用，来源 04-business-enum.md〕）+ panel_role 复用；https_mode 与 panel_cert_source 取值随池扩展 acme；lang/布尔项/lastResult.outcome 非枚举已注明；**v1.15：零新增枚举 / 零扩值——`hidden` 列表元素为菜单注册表 Key（运行期字符串集合，非枚举池条目，无字典 Key）** |
 | 3 | 所有 POST Action 均携带 X-CSRF-Token（拦截器统一注入） | ✅ |
 | 4 | key_pem/私钥材料不回显不持久化（api I-P06）；检查结果过程数据不落本地存储 | ✅ 5.1 Card 4/5 |
 | 5 | ADR-018 边界：readonly 禁用渲染 + 后端 AUTH_008/PANEL_* 双保险 | ✅（负空间明细见 readonly 文档第 2 节） |
-| 6 | PANEL_001~025 + AUTH_008/012 + CERT_001（复用）+ 跨模块公共码 RATE_LIMITED 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理行（v1.5：+PANEL_013/014、+RATE_LIMITED；v1.8：+PANEL_015 按域名不符 / 证书不可用区分文案、CERT_001→「证书不存在，请刷新后重试」；v1.14：+PANEL_016~025，其中 PANEL_019/020 经 update/status.error 异步呈现） |
+| 6 | PANEL_001~025 + AUTH_008/012 + CERT_001（复用）+ 跨模块公共码 RATE_LIMITED 错误文案与 api 3.4 一一对应 | ✅ 第 1 节错误处理行（v1.5：+PANEL_013/014、+RATE_LIMITED；v1.8：+PANEL_015 按域名不符 / 证书不可用区分文案、CERT_001→「证书不存在，请刷新后重试」；v1.14：+PANEL_016~025，其中 PANEL_019/020 经 update/status.error 异步呈现；**v1.15：菜单显示偏好 AUTH_012 fields〔field=hidden/clearAll/body〕/INTERNAL 的 Card 回滚与「菜单显示没有保存到账号，请稍后重试」提示、GET 失败按全部显示回落**） |
 | 7 | 字典数据源偏差（无 dict/batch，前端常量）已声明 | ✅ 第 3 节 |
 | 8 | 无 📎 Scm* 组件（**Gate 1 订正 W-08⑤**：go-vue3 栈规范未定义 Scm* 组件体系，Naive UI 等价映射——原「无 vue3-engine 栈 profile」为既有旧口径，头部「组件体系」已于 2026-11-30 订正为 go-vue3 现状，本检查行随改） | ✅ |
 | 9 | 无列表页/查询区/表格列的诚实性声明（单例配置无台账） | ✅ 第 4 节 |
 | 10 | 时间展示本地时区、提交 ISO UTC（公共约定） | ✅ 5.2 构建信息 |
-| 11 | 生效语义呈现完整：即时生效 toast / 需重启横幅+角标（监听项、会话时长）/ 只读展示无按钮（Card 9 访问频次，配置文件项；v1.5 订正原「只读透传无按钮」所指的会话参数 Card 已改为可编辑） | ✅ 5.1 各 Card |
+| 11 | 生效语义呈现完整：即时生效 toast / 需重启横幅+角标（监听项、会话时长）/ 只读展示无按钮（Card 9 访问频次，配置文件项；v1.5 订正原「只读透传无按钮」所指的会话参数 Card 已改为可编辑）；**v1.15：菜单显示偏好保存即时生效（切换即保存，无「待重启」角标；Card 10）** | ✅ 5.1 各 Card |
 | 12 | R-09 纪律：外呼仅经「开关开启 + 显式点击」双门控，无自动轮询/预取外呼 | ✅ 5.1 Card 8；面板证书 ACME 为用户显式点击申请/重试（R-09 例外语义，api D-P13），同样无自动触发；v1.14：下载外呼仅在「允许面板内在线更新」开启且管理员点击「下载并校验」时发生，无自动更新；updateStatus 轮询只读本机状态、不外呼 |
 | 13 | ADR-028 风险对策：域名绑定强确认 NModal + 解绑 NPopconfirm；绑定后 HostGuard 404 行为已向用户明示 | ✅ 5.1 Card 3 |
 | 14 | ACME 同步等待（≤120s）交互：loading 态 + 防重复点击 + 明示时长；失败原因如实展示不自动重试 | ✅ 5.1 Card 5 |
@@ -359,11 +389,16 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | 24（v1.14） | 校验结论与最近一次结果如实呈现：五项校验逐项可见、不可回退的数据库变更（PANEL_025）列出清单并引导安装脚本、自动回退与回退失败分别呈现（不把回退说成成功） | ✅ 5.1 Card 8 在线更新区 |
 | 25（v1.14） | readonly 视角：更新状态全可看（环境检查、已下载版本、上一版、最近一次结果），无开关、无下载 / 安装 / 回退入口；关于页更新状态行两角色同见（ADR-018） | ✅ readonly 文档 |
 | 26（v1.14） | 用户可见文案（ER-04 与 v1.13 去说明性文案口径）：在线更新区只保留功能性警示（重启会短暂中断、未能启动会自动回退、回退失败到终端处理），无说明性 / 夸赞文案、无感叹号堆叠、无内部术语（暂存 / 守护 / 原子替换 / 二进制 / 暂存目录） | ✅ 5.1 Card 8 / 5.2 |
+| 27（v1.15） | 侧栏菜单显示偏好完整链路：加载（menuPrefsGet）→ Card 10 切换 /「显示全部」（menuPrefsUpdate）→ 响应 `hidden` 覆盖本地集合 → 侧栏即时重算；失败回滚与提示「菜单显示没有保存到账号，请稍后重试」；`panel-settings` 固定开启不可隐藏；「显示全部」调 `clearAll:true`；隐藏 ≠ 禁用（直接 URL 可访问、当前页不跳转）；顶栏标题 / 面包屑仍取未过滤菜单树；`/panel/menu/list` 契约零变化 | ✅ 5.1 Card 10、第 7 节侧边菜单渲染行（api v3.11 D-P35/D-P36；前端契约 v1.0） |
+| 28（v1.15） | 菜单显示偏好按账号：两角色与自定义角色各自维护本人隐藏列表（接口仅读写当前会话账号，无他人账号参数）；切换账号 / 退出登录调用 resetMenuPrefs 并重新加载；localStorage 仅作加载期缓存、不作最终依据；不写审计、不新增权限键；零新增枚举 / 零字典 Key | ✅ 5.1 Card 10、第 7 节侧栏菜单显示偏好行（api v3.11 D-P35；prd v1.14 FR-25） |
+| 29（v1.15） | 分组与子项隐藏规则：分组自身隐藏 → 整组不显示（子项偏好保留）；分组未隐藏但可见子项全部隐藏 → 分组不显示；取消隐藏分组后子项按各自偏好恢复；被隐藏项仍在 Card 10 菜单树中可见可恢复；隐藏集合中不在当前菜单树的 Key 忽略不报错 | ✅ 5.1 Card 10、第 7 节侧边菜单渲染行（api v3.11 D-P35/D-P36） |
+| 30（v1.15） | 菜单显示 Card 挂现有设置页「常规」分组末尾（不改整体布局，保留双列卡片迁移性）；每次切换即保存（无保存按钮，沿外观 / 界面语言先例）；加载态 / 失败重试 / 保存失败回滚齐备；视觉沿用 `var(--dg-*)` / Naive 组件、三主题 × 暗 / 亮、键盘可达、移动端不横向溢出；说明仅一句平实提示；自定义角色共用本页定义（按有效权限渲染） | ✅ 5.1 Card 10、第 7 节 |
 
 ## 第 9 节 文档版本与变更记录
 
 | 版本 | 日期 | 变更类型 | 说明 |
 |------|------|---------|------|
+| v1.15 | 2026-12-28 | interface_added / rule_added | v0.8.2 侧栏菜单显示偏好增量 D4（数据源 api-panel-core.md v3.11 D-P35/D-P36、prd-panel-core.md v1.14 FR-25 / FR-09 扩展、D1 FL v1.10，输入 d0-clarification-menu-visibility-2026-12-28.md）：①**Action 21→23**（+menuPrefsGet ↔ GET /panel/menu-prefs/get、+menuPrefsUpdate ↔ POST /panel/menu-prefs/update，S7 23/23）；②**设置页「常规」组 +Card 10 菜单显示**（当前账号可见菜单树逐项开关〔含隐藏项可恢复〕、面板设置固定开启不可隐藏、分组开关只切分组自身 Key、显示全部调 clearAll、每次切换即保存 + toast「已保存」、失败回滚并提示「菜单显示没有保存到账号，请稍后重试」、加载态 / 失败重试、一句平实说明；两角色与自定义角色可改自己的；不写审计、不新增权限键）；③第 7 节「侧边菜单渲染」行扩展为并行加载偏好并在服务端角色过滤结果上叠加隐藏集合（隐藏 ≠ 禁用、当前页不跳转、顶栏标题取未过滤菜单树、保存后即时重算），+「侧栏菜单显示偏好（v1.15）」框架行为行；④第 1 节状态管理 / 错误处理（+AUTH_012 fields〔field=hidden/clearAll〕/INTERNAL 与 GET 失败回落）、第 3 节非枚举说明；⑤第 8 节检查 1 / 2 / 6 / 11 同步、+检查 27~30；⑥新增「待复核」小节（7 项交互确认无人值守默认 + D4 剩余默认，零阻塞项）；涉及节：1/2/3/5.1/7/8/9；readonly v1.13 同步；前端契约 panel-core-frontend-contract.md v1.0 |
 | v1.14（Gate 1 订正，不升版本） | 2026-12-21 | rule_changed | Gate 1 订正落实（05-reports/gate1-v081-B1-2026-12-20.md，用户裁定 2026-12-21）：**W-08⑤**——第 8 节检查 8「无 vue3-engine 栈 profile」为既有旧口径，订正为「go-vue3 栈规范未定义 Scm* 组件体系」（与头部组件体系 2026-11-30 订正一致）；**联动登记（本文档界面零变化）**——api-panel-core.md v3.8 Gate 1 订正 W-07：Sigstore 签名包校验由「标准库 crypto 自行验证」改为编译期依赖 sigstore-go 做离线校验（信任根快照随仓库内嵌、构建期打入二进制，不联网 TUF、不依赖 cosign 二进制）——Card 8 五项校验呈现与文案不变；ADR-037 设计默认（两个独立开关 / 守护时限 120 秒 / 无跳过校验选项 / 回滚安全门槛 / 发布源地址页面不可改）经用户 2026-12-21 确认。零 Action / 零字典 / 零交互变更（涉及节：8/9） |
 | v1.14 | 2026-12-20 | interface_added / rule_added | v0.8.1 B1 增量——面板内在线更新（d0-clarification-v081-2026-12-20.md §1.1 第 5 项 / §3，数据源 api-panel-core.md v3.8 D-P29~D-P34 / I-P11，ADR-037 设计默认待复核）：①Action 17→21（+updateStatus ↔ GET /panel/update/status、+updateDownload ↔ POST /panel/update/download、+updateInstall ↔ POST /panel/update/install、+updateRollback ↔ POST /panel/update/rollback；S7 21/21）；②Card 8 由「更新检查」扩展为「更新」卡——+「允许面板内在线更新」开关（configUpdate.onlineUpdate）、检查结果 +canDownload 驱动的「下载并校验」、+在线更新区（环境检查 / 当前版本与上一版 / 更新来源 / 任务状态与进度 / 已下载的版本 / 最近一次结果）、+三按钮交互流（下载异步 2s 轮询；安装与回退须在确认框输入版本号）、+重启等待遮罩（versionGet 探测、整页刷新、150 秒超时提示）；③5.2 关于页 +更新状态行（只读，链接到设置页）；④字典 +panel_update_state、颜色 +5 行、局部常量 lastResult.outcome；⑤第 1 节业务类型 / 页面类型 / UI 框架 / 状态管理 / 错误处理（+PANEL_016~025）同步；⑥第 7 节 +「在线更新重启等待」框架行为行；⑦第 8 节检查 1 / 2 / 6 / 12 计数与口径同步、+检查 23~26；涉及节：1/2/3/5.1/5.2/7/8/9；readonly v1.12 同步 |
 | v1.0 | 2026-11-12 | initial | 首次生成：2 页面（settings 6 Card + about）、7 Action、4 字典 Key、0 列表页/2 表单页/0 详情路由；框架级职责（菜单渲染/HTTPS 提示/入口前缀透明）并入第 7 节 **代码对齐订正（不升版本，2026-12-01）**：PANEL_008 呈现文案括注改为「无法完成 HTTP-01 验证」（随前端 c9312a3 文案净化）；流程与字段零变化|
@@ -380,4 +415,20 @@ lang 为字符串非枚举（MVP 固定 `zh-CN` 单选项，api I-P08；多语�
 | v1.13 | 2026-12-19 | rule_changed / structural / copy_revision | UI 反馈轮（用户 /frontend-design + /visualize 截图反馈；输入 visual-theme-reskin-2026-12-19.md v2.2）：**①顶栏去掉三个下拉框**——只保留明暗切换（日/月图标按钮）与语言切换（Language 图标按钮）两个图标按钮（带 tooltip，点击在浅/深与中/英间切换，调 appearanceUpdate {theme} / languageUpdate）；配色主题只在设置页「外观」卡切换；**②设置页去掉说明性/AI 味提示文案**（外观、语言、会话时长、访问频次、更新检查、监听设置、访问域名、安全入口的 hint 段移除，功能性警示保留）；**③语言设置合并为一种**——移除 Card 6 面板参数（面板卡仅含语言项，整卡不再呈现），只保留「界面语言」卡为唯一语言设置（两角色可改自己的偏好；面板级默认语言由配置文件/初始化设定，configUpdate.lang 接口保留）；**④木构/靛蓝两套主题配色微调**（木构换深胡桃暖底 + 琥珀铜主色，靛蓝换深靛蓝底 + 靛紫蓝主色 + 靛蓝侧栏胶囊 #4F5FD6，对比度复核全过）。Action/接口/字典/负空间零变化；视觉令牌守卫与切换接线测试同步更新 |
 | v1.8 | 2026-12-01 | interface_added / rule_changed / copy_revision | 面板证书生命周期增量 D4（数据源 api-panel-core.md v3.4 D-P26，输入 d0-clarification-v070-panel-cert-lifecycle-2026-12-01.md F1/F4/F6/F9）：**Action 11→13**（+certDeployToPanel ↔ POST /panel/cert/deploy、+certDetach ↔ POST /panel/cert/detach，S7 13/13）；**Card 4 HTTPS 设置**——+域名不符警示（certStatus.cert.domainMismatch 驱动，文案「证书属于旧域名，需要为新域名单独申请」）、+「为当前域名申请」（不符时可用，与 Card 5 申请同一动作与 loading 语义）、+「安装已有证书」弹窗（跨模块消费 GET /sites/cert/list 选证书 → certDeployToPanel；CERT_001/PANEL_015 分流）、+「解除面板证书」（NPopconfirm 强确认，解除后 HTTPS 关闭不降自签）；生效口径订正（A-P3）——「to off 直接生效」改「配置即时保存、监听随重启生效」，页面级横幅 +restartPending 行、Card 4 顶部警示与「监听待重启」角标、bootMode 内联展示；**Card 5 面板证书**——证书摘要 +域名不符 red tag（readonly 同样可见）、申请按钮不符时可用（hint 注明替换式）、PANEL_011 仅相符场景出现、自动续期 hint 注明不符证书不自动续期（F7）；第 1 节错误处理 +PANEL_015（按 data 区分文案）/CERT_001；第 8 节自查 19→20 项；字典/路由零变化；readonly v1.8 同步（负空间 7→9）；**Gate 1 订正（不升版本，2026-12-01，W-07）**：PANEL_015 文案模板改为固定两态单句（「证书不适用于当前绑定的域名」/「证书尚未签发成功或已失效」，不依赖 data 两值非空，bindDomain=null 不会出现不符态）；「安装已有证书」弹窗补行级禁用规则（已安装/域名不覆盖→禁用+tooltip；面板未绑定域名→不按域名禁用，服务端校验为权威） |
 
-> FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（本次 find 复核：payload 下无 design/front-spec checklist，frontend-specs 仅存在于未激活的栈 profile vue3-engine/react-vite 下），本节按分册 9 节结构逐节落实，并以第 8 节 26 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。
+## 待复核（无人值守默认，2026-12-28，v1.15 增量）
+
+> 本次 D4 无用户在场，按 design skill d4-interaction.md Step 4 七项交互确认逐项取默认（依据 api-panel-core.md v3.11、prd-panel-core.md v1.14、D1 BA/AA/FL v1.9/v1.10、D0 v0.8.2 用户拍板与「无前端栈规约」现状）；均不阻塞，下游 Gate 1 / 用户复核可改：
+
+| # | 交互确认项 | 本增量默认（落位） | 说明 / 待复核点 |
+|---|-----------|-------------------|-----------------|
+| 1 | 模块元信息 | 模块编码 panel-core；业务类型 master_data + 个人偏好型（无 MQ / 无状态机）；页面类型全部 config（不启用 hybrid/code）；组件体系 Naive UI；状态管理 pinia panelStore | 页面类型仍 config：Card 10 为设置页内联卡片，不新增路由 / 页签；如后续双列布局改版由另轮处理 |
+| 2 | 查询条件 | N/A（本模块无列表页 / 台账；menuPrefsGet 单值读取，无筛选 / 分页 / 排序参数） | 与第 4 节声明一致 |
+| 3 | 表格列 | N/A（无列表表格；Card 10 为两级菜单树开关列表，非数据表格） | 菜单树来源 `/panel/menu/list`（分组 → 子项两级，含被隐藏项） |
+| 4 | operList / 操作按钮 | 无列表 operList；Card 10 操作 = 各菜单项 NSwitch（切换即保存）+「显示全部」按钮（`clearAll:true`）；面板设置固定 NSwitch disabled；Action 表 +menuPrefsGet / menuPrefsUpdate（两角色与自定义角色可调，不在负空间） | 按钮可见性 / 禁用由 `hiddenMenus` 与在途保存状态驱动；不需要后端 operList 字段 |
+| 5 | 表单分组 | Card 10 菜单显示挂在现有设置页「常规」分组末尾（外观 → 界面语言 → 菜单显示），不改设置页整体布局与既有 Card；Card 10 无保存按钮（每次切换即保存）；按钮组合 = 切换开关 /「显示全部」/ 失败「重试」 | 保存方式默认取「每次切换即保存」（沿外观 / 界面语言先例，D3 契约同时支持显式保存按钮，若后续改显式保存只需前端交互调整、接口不变）；卡片组件命名 `MenuVisibilityCard.vue` 为建议 |
+| 6 | 详情 Card | N/A（本模块无独立详情页 / 详情 Card；配置即详情由 settings 多 Card 承载） | 与第 6 节声明一致 |
+| 7 | 页面类型覆盖 | 不启用 hybrid / code 覆盖：全部为 config 页面 + Card 内状态区；侧栏过滤为全局渲染规则（第 7 节框架行为行） | 隐藏偏好不做路由拦截 / 不改变页面可达性 |
+
+**D4 剩余默认（可调、不改接口）**：文案与英文对照（Card 标题「菜单显示」、说明「隐藏只影响侧栏显示，不影响权限和直接访问」、成功 toast「已保存」/「已显示全部菜单」、失败提示「菜单显示没有保存到账号，请稍后重试」、加载失败「菜单显示设置没有加载出来。请检查网络后再试」——中文键 + i18n 英文由实现阶段补齐；用户可见文案按 ER-04 人话、无 emoji / 感叹号堆叠）；分组开关与面板设置固定项的视觉细节（置灰开关 + tooltip 为默认）；移动端卡片高度与滚动（150+ 菜单项时列表可在 Card 内滚动，不撑破页面）；「显示全部」不设二次确认（非破坏性、可重新隐藏）；实机暗 / 亮 × 三主题与键盘导航 / 屏幕阅读器实测留待前端验收与 Gate 2。
+
+> FX 质量清单说明：FX-001~FX-141 逐条清单文件未随引擎 0.5.2 payload 发布（本次 find 复核：payload 下无 design/front-spec checklist，frontend-specs 仅存在于未激活的栈 profile vue3-engine/react-vite 下），本节按分册 9 节结构逐节落实，并以第 8 节 30 项全局一致性自查替代可机械执行部分；全量 141 项留待 Gate 1 validation 执行。

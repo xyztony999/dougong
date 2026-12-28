@@ -87,6 +87,18 @@ func TestAppearanceDefaultsAndSave(t *testing.T) {
 	if err != nil || other.Theme != ThemeSystem || other.Explicit || other.Palette != PaletteIndigo || other.PaletteExplicit {
 		t.Fatalf("other user = %+v err=%v", other, err)
 	}
+
+	// v2.4 新增主题（松林/暮色/墨纸）与既有木构均可保存并回读。
+	for _, p := range []string{PaletteWood, PaletteForest, PaletteDusk, PaletteInk} {
+		want := p
+		got, err := svc.UpdateAppearance(ctx, 1, UpdateAppearanceRequest{Palette: &want})
+		if err != nil {
+			t.Fatalf("save palette %s: %v", p, err)
+		}
+		if got.Palette != want || !got.PaletteExplicit {
+			t.Fatalf("save palette %s = %+v", p, got)
+		}
+	}
 }
 
 func TestAppearanceValidation(t *testing.T) {
@@ -105,8 +117,8 @@ func TestAppearanceValidation(t *testing.T) {
 	badPalette := "neon"
 	_, err = svc.UpdateAppearance(ctx, 1, UpdateAppearanceRequest{Palette: &badPalette})
 	fields = validationFields(t, err)
-	if len(fields) != 1 || fields[0].Field != "palette" || fields[0].Message != "只能选择木构、靛蓝或明亮主题" ||
-		fields[0].MessageEn != "Must be wood, indigo or bright" {
+	if len(fields) != 1 || fields[0].Field != "palette" || fields[0].Message != "只能选择木构、靛蓝、明亮、松林、暮色或墨纸主题" ||
+		fields[0].MessageEn != "Must be wood, indigo, bright, forest, dusk or ink" {
 		t.Fatalf("palette fields = %+v", fields)
 	}
 

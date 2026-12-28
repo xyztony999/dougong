@@ -1,8 +1,8 @@
 /**
  * 外观偏好（v0.8 D0 第 1 节；v0.8.0 重发增配色主题，visual-theme-reskin v2.0 §2）：
  * - 明暗模式（themeChoice）：跟随系统默认；浅色 / 深色锁定后不再读 prefers-color-scheme；
- * - 配色主题（paletteChoice）：wood / indigo / bright，默认 indigo（预装 B）；
- *   与明暗模式相互独立，可任意组合（3 主题 × 3 模式）。
+ * - 配色主题（paletteChoice）：wood / indigo / bright / forest / dusk / ink，默认 indigo（预装默认）；
+ *   与明暗模式相互独立，可任意组合（6 主题 × 3 模式）。
  * 这台浏览器立刻记住（localStorage 兜底）；登录后的账号同步由调用方负责。
  */
 import { computed, ref } from 'vue'

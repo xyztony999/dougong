@@ -62,6 +62,7 @@ import { useNavigationStore } from '@/stores/navigation'
 import { NAV_TEXT } from '@/router/navFailure'
 import { useDelayedTrue } from '@/composables/useDelayedTrue'
 import { collectMenuPaths, resolveMenuValue } from './menuHighlight'
+import { filterMenuByHidden } from './menuVisibility'
 import { useClosingOverlayForwarder } from './closingOverlayClick'
 import { PANEL_ROLE, dictItem } from '@/types/enums'
 import type { PanelMenuItem } from '@/types/panel'
@@ -87,7 +88,9 @@ function renderIcon(icon: Component): () => ReturnType<typeof h> {
 
 /**
  * 侧边菜单 = menuList 服务端下发（panel-core PageSpec 第 7 节 / api D-P07）：
- * 服务端按角色过滤（admin 全量 / readonly 查看类），前端不硬编码菜单、不做二次过滤。
+ * 服务端按角色 / 有效权限过滤（admin 全量 / readonly 查看类），前端不硬编码菜单。
+ * v1.15（v3.11 D-P35/D-P36）：渲染层再叠加当前账号隐藏集合（filterMenuByHidden），
+ * 隐藏 ≠ 禁用——顶栏标题 / 面包屑 / 路由仍取未过滤的 menuItems。
  * 图标名为 ModuleMenuRegistry 登记字符串，前端维护映射（未知名兜底，tasks 偏差 2）。
  */
 const MENU_ICONS: Readonly<Record<string, Component>> = {
@@ -187,7 +190,9 @@ function toMenuOptions(items: PanelMenuItem[]): MenuOption[] {
     })
 }
 
-const menuOptions = computed<MenuOption[]>(() => toMenuOptions(panelStore.menuItems))
+const menuOptions = computed<MenuOption[]>(() =>
+  toMenuOptions(filterMenuByHidden(panelStore.menuItems, panelStore.hiddenMenus))
+)
 
 /** 侧栏折叠态（品牌区折叠时仅留 logo）。 */
 const siderCollapsed = ref(false)
@@ -254,9 +259,10 @@ async function onLangToggle(): Promise<void> {
   }
 }
 
-/** 布局每次挂载重新拉取（登出换角色登录后不残留上一角色菜单） */
+/** 布局每次挂载重新拉取（登出换角色登录后不残留上一角色菜单）；菜单显示偏好与 loadMenu 并行加载 */
 onMounted(() => {
   void panelStore.loadMenu()
+  void panelStore.loadMenuPrefs()
   // 外观偏好（明暗模式 + 配色主题）：有效值生效；无记录时把本地兜底选择补存到账号
   void (async () => {
     try {

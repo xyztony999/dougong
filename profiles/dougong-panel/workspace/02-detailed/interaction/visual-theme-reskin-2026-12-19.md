@@ -1,10 +1,10 @@
-# 整站视觉规格 · 三主题（木构 / 靛蓝 / 明亮）· 预装靛蓝（v0.8.0 重发，2026-12-19）
+# 整站视觉规格 · 六主题（木构 / 靛蓝 / 明亮 / 松林 / 暮色 / 墨纸）· 预装靛蓝（v0.8.0 重发，2026-12-19；v2.4 2026-12-29）
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v2.3（定稿） |
+| 版本 | v2.4（定稿；v2.4 为六主题与设置页改版增量，令牌以本文件 §9 为准） |
 | 状态 | 稳定 |
-| 输入 | d0-clarification-v080-r2-2026-12-19.md §3；用户 2026-12-19 补充：A/B/C 三套主题全部开放给用户切换，预装（默认）B；2026-12-26 用户反馈：dark mode 下三个主题刺眼/不舒服，参考 Material UI 重新设计暗色 |
+| 输入 | d0-clarification-v080-r2-2026-12-19.md §3；用户 2026-12-19 补充：A/B/C 三套主题全部开放给用户切换，预装（默认）B；2026-12-26 用户反馈：dark mode 下三个主题刺眼/不舒服，参考 Material UI 重新设计暗色；2026-12-28/29 用户反馈：靛蓝参考 DebateTimer 配色、木构参考 Kindle 日历布局；设置页拆为顶部胶囊导航 + 双列卡片；新增松林/暮色/墨纸三主题与 2×3 色板选择器 |
 | 取代 | `visual-theme-control-room-2026-12-09.md` v1.2（控制室单主题规格；本文件 v2.0 定稿后旧规格仅存档） |
 
 ## 1. 范围与主题集
@@ -25,13 +25,13 @@
 
 | 项 | 口径 |
 |----|------|
-| 主题偏好 | 按账号存 `user_pref` 键 `panel.palette` ∈ `wood` / `indigo` / `bright`；无记录或取值非法 → **默认 `indigo`（预装 B）** 且 paletteExplicit=false |
+| 主题偏好 | 按账号存 `user_pref` 键 `panel.palette` ∈ `wood` / `indigo` / `bright` / `forest` / `dusk` / `ink`；无记录或取值非法 → **默认 `indigo`（预装）** 且 paletteExplicit=false |
 | 明暗模式 | 既有 `user_pref` 键 `panel.theme` ∈ `system` / `light` / `dark`（默认 system 跟随系统）；与配色主题**相互独立**，可任意组合（3 主题 × 3 模式；system 按系统深浅解析为暗/亮镜像） |
 | 切换入口 | 设置页「常规」→「外观」卡（明暗模式 + 配色主题两个 NSelect）；顶栏只保留「明暗切换（日/月图标按钮）」与「语言切换（Language 图标按钮）」两个图标按钮（不再放下拉框，也不放配色主题）；两角色可改自己的，立即生效，不写审计（个人偏好，沿 v1.10 外观先例） |
 | 未登录页面 | 用默认主题（indigo）与跟随系统模式（登录页 / 初始化向导） |
 | 生效与保存 | 先在本地生效再保存到账号；保存成功 toast「已保存」；失败提示「外观没有保存到账号，这台浏览器上仍然有效」 |
 | 接口 | GET /panel/appearance/get → `{theme, explicit, palette, paletteExplicit}`；POST /panel/appearance/update `{theme?, palette?}`（至少一项；见 api-panel-core.md v3.7 D-P28，路径统一三段式） |
-| 实现形态 | `theme.ts` 为唯一事实源：按（palette × 明暗）产出 6 套 `DG_CSS_VARS` 与 Naive `themeOverrides`；`appearance.ts` 同时管理明暗模式与配色主题；`App.vue` 按有效组合把令牌写到 `document.documentElement`。视图层一律 `var(--dg-*)`，禁止写死 hex/rgba 语义色 |
+| 实现形态 | `theme.ts` 为唯一事实源：按（palette × 明暗）产出 12 套 `DG_CSS_VARS` 与 Naive `themeOverrides`，并导出 `PALETTE_LABELS` / `PALETTE_PREVIEW` / `DG_HEADING_FONTS`；`appearance.ts` 同时管理明暗模式与配色主题；`App.vue` 按有效组合把令牌（含 `--dg-font-heading`）写到 `document.documentElement`。视图层一律 `var(--dg-*)`，禁止写死 hex/rgba 语义色 |
 
 ## 3. 主题 A · 木构 · 暖调（wood）
 
@@ -134,3 +134,198 @@
 | v2.2 | 2026-12-19 | 暗色二轮微调（用户截图反馈「靛蓝和木构 dark mode 还是很怪」）：木构/靛蓝暗色不再整屏铺同色系深底，改为中性炭底（木构暖炭 #151413 / 靛蓝冷炭 #12141A）+ 清晰的三档表面层次与边线；木构主色改沉稳黄铜 #C18D57、侧栏胶囊改暗漆红 #A94A36（暗/亮同值，亮色同步）；靛蓝主色改更实的靛紫蓝 #7A8FE8 并统一语义色；对比度复核全过（木构暗主按钮最小 4.90、靛蓝暗 4.74）。 |
 | v2.1 | 2026-12-19 | UI 反馈微调（用户 /frontend-design + /visualize 反馈）：①木构/靛蓝配色微调——木构换深胡桃暖底 + 琥珀铜主色，靛蓝换深靛蓝底 + 靛紫蓝主色 + 靛蓝侧栏胶囊（#4F5FD6），对比度复核全过；②顶栏不再放下拉框，只保留明暗切换与语言切换两个图标按钮（配色主题只在设置页外观卡切换）；③设置页去掉说明性/AI 味提示文案，语言设置合并为单张「界面语言」卡（移除面板参数里的重复语言项）。 |
 | v2.3 | 2026-12-26 | 暗色重做（用户反馈「dark mode 下三个主题还是很奇怪——刺眼或不舒服」，参考 Material UI / Material 3）：三主题暗色改为带主题倾向的低彩度炭底（木构 #161412 / 靛蓝 #121318 / 明亮 #121514）+ 柔化浅色主色与语义色 + 柔和非纯白文字；主按钮字色改按主题取深色 onPrimary（#2C2115 / #141C45 / #0D2B25）；侧栏当前项由高饱和实底胶囊改为 accent-nav 20% 容器底 + 浅色字（悬停 28%），键盘/输入焦点环改用 accent-nav 实色（输入透明环暗 45%）；修正明亮暗色 `--dg-line` 误写的偏橄榄色（#303823 → #303836）；亮色令牌全部保持不变。对比度复核全过（暗色主按钮文字最小 6.43、当前项文字最小 9.42）。 |
+
+## 9. v2.4 六主题与设置页改版（2026-12-29）
+
+### 9.1 参考与方向
+
+- **靛蓝（DebateTimer 气质收敛）**：深海军蓝近黑底（#0B1017 / #141D29 / #182234）+ 电光蓝强调（#6DB3F2 / #7DBBF5），亮色冷蓝白；保留柔和文字与对比度门槛，不照搬整屏霓虹/渐变。
+- **木构（Kindle 日历气质收敛）**：暖纸底（#F3EFE7）、纸白卡片（#FFFDF9）、墨色文字（#1A1814 / #5E584F）、砖红强调（#8C3B2A）；暗色暖灯（#1C1915 / #2A261F / #E29982）；标题使用系统衬线栈（Palatino Linotype / Songti SC / STSong / SimSun / Noto Serif CJK SC）。
+- **新增三套主题**：松林 · 苔绿（forest）、暮色 · 梅紫（dusk）、墨纸 · 朱砂（ink；黑白水墨 + 朱砂导航 + 衬线标题）。
+- **标题字体**：`--dg-font-heading` 由 App.vue 按主题写入；wood/ink 为系统衬线栈，其余与界面无衬线一致；正文、表单、数字仍 Roboto + Noto Sans SC，不新增打包字体。
+
+### 9.2 六主题令牌表（暗/亮）
+
+> 本表为 v2.4 最终值；上文 §3–§5 的 v2.3 木构/靛蓝表为历史记录。所有令牌逐值落实在 `frontend/src/theme.ts` 与 `themeControlRoom.test.ts`。
+
+#### A 木构 · 暖调（wood）
+
+参考 Kindle 日历：暖纸/墨色/砖红 + 纸感卡片；暗色走暖灯纸感；标题系统衬线栈
+
+| 令牌 | 暗（主） | 亮（镜像） |
+|------|---------|-----------|
+| --dg-surface-0 | #1C1915 | #F3EFE7 |
+| --dg-surface-1 | #2A261F | #FFFDF9 |
+| --dg-surface-2 | #353029 | #F8F3EB |
+| --dg-surface-3 | rgba(243,239,231,0.08) | rgba(26,24,20,0.05) |
+| --dg-line | #443C32 | #DDD6CB |
+| --dg-text-1 | #F3EFE7 | #1A1814 |
+| --dg-text-2 | #C8BFB2 | #5E584F |
+| --dg-text-3 | #9A9186 | #8A8378 |
+| --dg-run | #8FC79E | #2E7D54 |
+| --dg-warn | #DDB36A | #9A6614 |
+| --dg-stop | #E5716B | #B33A2B |
+| --dg-idle | #9A9186 | #8A8378 |
+| --dg-primary | #E29982 | #8C3B2A |
+| --dg-primary-hover | #EDB19C | #A04A36 |
+| --dg-primary-pressed | #CC816A | #74301F |
+| --dg-accent-nav | #D98E75 | #8C3B2A |
+| onPrimary（非 CSS 变量） | #2B1410 | #FFFFFF |
+
+#### B 靛蓝 · 冷调（indigo，预装默认）
+
+参考 DebateTimer：深海军蓝底 + 电光蓝强调 + 深色 onPrimary；亮色冷蓝白
+
+| 令牌 | 暗（主） | 亮（镜像） |
+|------|---------|-----------|
+| --dg-surface-0 | #0B1017 | #EEF3FA |
+| --dg-surface-1 | #141D29 | #FFFFFF |
+| --dg-surface-2 | #182234 | #F4F8FE |
+| --dg-surface-3 | rgba(232,238,246,0.08) | rgba(16,32,58,0.05) |
+| --dg-line | #293A50 | #D3DEEE |
+| --dg-text-1 | #E8EEF6 | #10203A |
+| --dg-text-2 | #93A3B8 | #4C6280 |
+| --dg-text-3 | #7C8EA6 | #7C8EA8 |
+| --dg-run | #81C784 | #1C8D62 |
+| --dg-warn | #E0B05A | #9A5F14 |
+| --dg-stop | #F07570 | #C2453A |
+| --dg-idle | #7C8EA6 | #7C8EA8 |
+| --dg-primary | #7DBBF5 | #1F5FBF |
+| --dg-primary-hover | #9BCDFA | #2A70D6 |
+| --dg-primary-pressed | #64A6E6 | #174A99 |
+| --dg-accent-nav | #6DB3F2 | #1F5FBF |
+| onPrimary（非 CSS 变量） | #081726 | #FFFFFF |
+
+#### C 明亮 · 青绿（bright）
+
+沿用 v2.3：暗青炭底 / 亮冷白底 + 柔青绿主色 + 珊瑚陶导航容器
+
+| 令牌 | 暗（主） | 亮（镜像） |
+|------|---------|-----------|
+| --dg-surface-0 | #121514 | #F5F6F8 |
+| --dg-surface-1 | #191D1C | #FFFFFF |
+| --dg-surface-2 | #222726 | #EEF1F5 |
+| --dg-surface-3 | rgba(228,233,231,0.08) | rgba(16,22,29,0.05) |
+| --dg-line | #303836 | #D6DCE4 |
+| --dg-text-1 | #E4E9E7 | #10161D |
+| --dg-text-2 | #A5AFAC | #4A5663 |
+| --dg-text-3 | #7B8683 | #7F8B99 |
+| --dg-run | #81C6AB | #0F875B |
+| --dg-warn | #D7B275 | #A6691B |
+| --dg-stop | #DE9389 | #BF3E32 |
+| --dg-idle | #7B8683 | #7F8B99 |
+| --dg-primary | #9BC8B9 | #1E4B43 |
+| --dg-primary-hover | #B0D6C8 | #296157 |
+| --dg-primary-pressed | #88B7A8 | #163A34 |
+| --dg-accent-nav | #D08D7B | #C4553B |
+| onPrimary（非 CSS 变量） | #0D2B25 | #FFFFFF |
+
+#### D 松林 · 苔绿（forest）
+
+松炭/暖沙底 + 苔绿主色 + 蜂蜜语义；安静自然
+
+| 令牌 | 暗（主） | 亮（镜像） |
+|------|---------|-----------|
+| --dg-surface-0 | #101611 | #F2F1EA |
+| --dg-surface-1 | #17201A | #FCFBF7 |
+| --dg-surface-2 | #202B23 | #F6F4EE |
+| --dg-surface-3 | rgba(227,234,226,0.08) | rgba(28,36,30,0.05) |
+| --dg-line | #354438 | #D9DDD2 |
+| --dg-text-1 | #E3EAE2 | #1C241E |
+| --dg-text-2 | #B2C0B5 | #4F5E53 |
+| --dg-text-3 | #93A596 | #7E8C80 |
+| --dg-run | #84C69E | #1F7F55 |
+| --dg-warn | #D9B77A | #9A6A1E |
+| --dg-stop | #E08F85 | #B5453A |
+| --dg-idle | #93A596 | #7E8C80 |
+| --dg-primary | #8FBF9F | #2F6247 |
+| --dg-primary-hover | #A5D0B3 | #3B7658 |
+| --dg-primary-pressed | #7AAD8B | #264F39 |
+| --dg-accent-nav | #7FB894 | #2F6247 |
+| onPrimary（非 CSS 变量） | #0D2518 | #FFFFFF |
+
+#### E 暮色 · 梅紫（dusk）
+
+梅炭/淡梅纸底 + 莓紫主色 + 杏色警告；夜色感
+
+| 令牌 | 暗（主） | 亮（镜像） |
+|------|---------|-----------|
+| --dg-surface-0 | #161216 | #F6F0F1 |
+| --dg-surface-1 | #1E181E | #FFFCFC |
+| --dg-surface-2 | #2A2029 | #FBF6F7 |
+| --dg-surface-3 | rgba(239,229,235,0.08) | rgba(42,28,36,0.05) |
+| --dg-line | #433542 | #E4D6DA |
+| --dg-text-1 | #EFE5EB | #2A1C24 |
+| --dg-text-2 | #C4B3BF | #6A4F5D |
+| --dg-text-3 | #9E8B99 | #937B88 |
+| --dg-run | #86C7AF | #2E7D5E |
+| --dg-warn | #D9A76C | #A5662A |
+| --dg-stop | #E08F99 | #C1475B |
+| --dg-idle | #9E8B99 | #937B88 |
+| --dg-primary | #D9A0B7 | #8E3D5E |
+| --dg-primary-hover | #E8B8CB | #A24B6E |
+| --dg-primary-pressed | #C68BA4 | #78324E |
+| --dg-accent-nav | #C0819A | #8E3D5E |
+| onPrimary（非 CSS 变量） | #2E1420 | #FFFFFF |
+
+#### F 墨纸 · 朱砂（ink）
+
+墨炭/纸白底 + 黑白水墨主色（暗宣纸/亮墨色）+ 朱砂导航强调 + 标题系统衬线栈
+
+| 令牌 | 暗（主） | 亮（镜像） |
+|------|---------|-----------|
+| --dg-surface-0 | #141312 | #F4F1EA |
+| --dg-surface-1 | #1C1B19 | #FFFDF8 |
+| --dg-surface-2 | #282623 | #FAF7F1 |
+| --dg-surface-3 | rgba(234,230,223,0.08) | rgba(20,20,20,0.05) |
+| --dg-line | #3B3733 | #DDD5C8 |
+| --dg-text-1 | #EAE6DF | #141414 |
+| --dg-text-2 | #BDB7AD | #57514A |
+| --dg-text-3 | #908A80 | #8A8277 |
+| --dg-run | #8FC7A6 | #2E7D54 |
+| --dg-warn | #D8B578 | #9A6614 |
+| --dg-stop | #E08A7A | #B3402C |
+| --dg-idle | #908A80 | #8A8277 |
+| --dg-primary | #E7E1D5 | #1A1A1A |
+| --dg-primary-hover | #F5F0E6 | #333333 |
+| --dg-primary-pressed | #D4CDC0 | #000000 |
+| --dg-accent-nav | #C46850 | #B3402C |
+| onPrimary（非 CSS 变量） | #171614 | #FFFFFF |
+
+### 9.3 对比度核对（v2.4，WCAG 2.1）
+
+| 主题 | 模式 | 主文字/s1 | 次文字/s1 | 弱化/s1 | run/warn/stop 最小 | primary/s0 | 主按钮文字最小 | 导航当前项文字最小 |
+|------|------|-----------|-----------|---------|-------------------|------------|----------------|--------------------|
+| wood dark | 13.12 | 8.28 | 4.85 | 4.95 | 7.6 | 5.71 | 9.02 |
+| wood light | 17.45 | 6.93 | 3.69 | 4.82 | 6.6 | 5.95 | — |
+| indigo dark | 14.54 | 6.6 | 5.07 | 6.05 | 9.36 | 7.01 | 9.65 |
+| indigo light | 16.28 | 6.24 | 3.34 | 4.17 | 5.46 | 4.79 | — |
+| bright dark | 13.87 | 7.56 | 4.52 | 7.0 | 9.93 | 6.76 | 9.62 |
+| bright light | 18.19 | 7.49 | 3.47 | 4.51 | 9.06 | 7.14 | — |
+| forest dark | 13.62 | 8.82 | 6.41 | 6.71 | 8.84 | 6.32 | 9.28 |
+| forest light | 15.36 | 6.63 | 3.41 | 4.55 | 6.27 | 5.36 | — |
+| dusk dark | 14.18 | 8.76 | 5.48 | 7.1 | 8.53 | 6.17 | 9.99 |
+| dusk light | 15.95 | 7.12 | 3.79 | 4.54 | 6.26 | 5.57 | — |
+| ink dark | 13.84 | 8.64 | 5.03 | 6.63 | 14.25 | 11.45 | 10.49 |
+| ink light | 18.12 | 7.7 | 3.73 | 4.82 | 15.43 | 12.63 | — |
+
+暗色各行满足主文字 ≥ 12、次文字 ≥ 6、弱化 ≥ 4.5、语义 ≥ 4.5、主按钮文字 ≥ 4.5、导航当前项文字 ≥ 7；亮色各值供参考（`indigo light` 语义最小 4.17 略低于 4.5，符合 v2.3 亮色语义 ≥ 3.5 门槛）。
+
+### 9.4 设置页布局（顶部胶囊 + 双列卡片）
+
+- **顶部胶囊 4 标签**：`常规`（外观、界面语言、菜单显示） / `网络与访问`（监听设置、访问频次、安全入口、访问域名） / `安全与证书`（HTTPS、会话时长） / `更新与升级`（更新检查）；标签切换写入 URL `?tab=`，刷新/前进后退保持；当前标签用 accent-nav 16% 混 surface-1 的轻底 + accent 55% 描边，不再用重实底。
+- **双列规则**：桌面（>900px）两列等宽（max-width 1040px，gap 16px）；短卡并排（常规：外观+界面语言；网络与访问：监听设置+访问频次、安全入口+访问域名），长卡整行跨两列（菜单显示、HTTPS、会话时长、更新检查）。≤900px 单列。
+- **全局横幅**：待重启/HTTPS 提示等 4 类页面横幅保持在标签上方，不随标签切换隐藏。
+- **外观卡**：明暗模式 NSelect + 6 主题 2×3 色板卡片网格（主题名 + 4 个色点：亮底/亮主色/暗底/暗导航强调色；`role="radiogroup"`，选中态主色描边）；每张卡片 `data-testid="palette-option-<key>"`；字母键不变，仅扩展取值域。
+- **兼容**：菜单显示卡片继续挂在「常规」分类面板中（后续可迁入新布局）；三主题/六主题暗亮均通过对比度守卫；视图层零硬编码色值。
+
+### 9.5 v2.4 验收
+- `theme.ts` 六主题 × 暗/亮 12 套令牌逐值等于 §9.2；`DG_CSS_VARS` / `THEME_OVERRIDES` / `PALETTE_LABELS` / `PALETTE_PREVIEW` / `DG_HEADING_FONTS` 同源；单测 `themeControlRoom.test.ts` 过。
+- 设置页 4 标签可切换（`?tab=network|security|update` 可直达）；横幅置顶；双列短卡并排/长卡跨列；木构与墨纸标题为系统衬线栈，其余无衬线。
+- 外观卡 6 主题色板网格可点选保存，后端 appearance 接受 forest/dusk/ink（校验文案更新），切换后侧栏/卡片主题即时生效。
+- 浏览器截图复核：木构浅色/深色（常规、网络与访问、安全与证书、更新与升级）、靛蓝浅/深、松林深/浅、暮色深/浅、墨纸浅/深；`E:\Temp\dg-v083\design-shots`（临时）。
+
+### 9.6 v2.4 更新记录
+| 版本 | 日期 | 说明 |
+|------|------|------|
+| v2.4 | 2026-12-29 | 用户 $frontend-design 反馈：靛蓝参考 DebateTimer 配色、木构参考 Kindle 日历布局；设置页拆为顶部胶囊 4 分类 + 双列卡片（短卡并排/长卡跨列）；新增松林·苔绿 / 暮色·梅紫 / 墨纸·朱砂三主题（共六套），外观卡改 2×3 色板网格；木构/墨纸标题使用系统衬线栈；亮/暗令牌与对比度全部复核；后端 appearance 白名单扩展为六主题 |

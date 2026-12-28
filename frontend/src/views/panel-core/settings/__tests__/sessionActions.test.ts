@@ -147,22 +147,34 @@ describe('② 访问频次 Card 9 只读展示（api D-P24/D-P25，prd OUT-9）'
   })
 })
 
-describe('③ 设置页接线（9 Card 分组与页面级横幅）', () => {
+describe('③ 设置页接线（顶部胶囊 4 分类 + 双列布局与页面级横幅）', () => {
   it('页面级横幅：session.pending 派生（与监听横幅独立、可同时出现）', () => {
     expect(settingsSource).toMatch(/configDetail\?\.session\.pending != null/)
     expect(settingsSource).toContain('会话时长已修改，重启服务后生效（systemctl restart dougong）')
     expect(settingsSource).toMatch(/v-if="panelStore\.pendingRestart"[\s\S]*v-if="showSessionPending"/)
   })
 
-  it('Card 9 挂在「网络与访问」组末尾（Card 3 域名绑定之后、安全与证书组之前）', () => {
+  it('Card 9 挂在「网络与访问」分类面板（监听之后、安全与证书面板之前）；分类标签与面板齐全', () => {
     expect(settingsSource).toContain('<rate-limit-card :detail="panelStore.configDetail" />')
-    const bindIdx = settingsSource.indexOf('<bind-domain-card')
+    const networkPanelIdx = settingsSource.indexOf('id="settings-panel-network"')
+    const listenIdx = settingsSource.indexOf('<listen-card')
     const rateIdx = settingsSource.indexOf('<rate-limit-card')
-    const certIdx = settingsSource.indexOf('<https-card')
-    expect(rateIdx).toBeGreaterThan(bindIdx)
-    expect(rateIdx).toBeLessThan(certIdx)
+    const entryIdx = settingsSource.indexOf('<entry-path-card')
+    const bindIdx = settingsSource.indexOf('<bind-domain-card')
+    const securityPanelIdx = settingsSource.indexOf('id="settings-panel-security"')
+    expect(networkPanelIdx).toBeGreaterThan(-1)
+    expect(listenIdx).toBeGreaterThan(networkPanelIdx)
+    expect(rateIdx).toBeGreaterThan(listenIdx)
+    expect(entryIdx).toBeGreaterThan(rateIdx)
+    expect(bindIdx).toBeGreaterThan(entryIdx)
+    expect(securityPanelIdx).toBeGreaterThan(bindIdx)
     expect(settingsSource).toContain('import RateLimitCard from')
     expect(settingsSource).toContain('import SessionCard from')
+    expect(settingsSource).toContain('role="tablist"')
+    expect(settingsSource).toContain("id: 'general'")
+    expect(settingsSource).toContain("id: 'network'")
+    expect(settingsSource).toContain("id: 'security'")
+    expect(settingsSource).toContain("id: 'update'")
   })
 })
 

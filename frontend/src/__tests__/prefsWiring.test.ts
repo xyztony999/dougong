@@ -51,12 +51,16 @@ describe('设置页：外观卡 → 界面语言卡（唯一语言设置）', ()
 })
 
 describe('外观卡与顶栏：明暗模式 + 配色主题', () => {
-  it('外观卡有两个 NSelect（明暗模式 / 配色主题）、三主题选项、只传变更项', () => {
+  it('外观卡：明暗模式 NSelect + 6 主题 2×3 色板网格（PALETTE_LABELS/PALETTE_PREVIEW）、只传变更项', () => {
     expect(appearanceCardSource).toContain("t('明暗模式')")
     expect(appearanceCardSource).toContain("t('配色主题')")
-    expect(appearanceCardSource).toContain("t('木构 · 暖调')")
-    expect(appearanceCardSource).toContain("t('靛蓝 · 冷调')")
-    expect(appearanceCardSource).toContain("t('明亮 · 青绿')")
+    expect(appearanceCardSource).toContain('PALETTE_LABELS')
+    expect(appearanceCardSource).toContain('PALETTE_PREVIEW')
+    expect(appearanceCardSource).toContain('PALETTE_VALUES')
+    expect(appearanceCardSource).toContain('t(PALETTE_LABELS[value])')
+    expect(appearanceCardSource).toContain('role="radiogroup"')
+    expect(appearanceCardSource).toContain('palette-option-')
+    expect(appearanceCardSource).toContain(':aria-checked="paletteChoice === palette.value"')
     expect(appearanceCardSource).toContain('appearanceUpdate({ theme: value })')
     expect(appearanceCardSource).toContain('appearanceUpdate({ palette: value })')
     expect(appearanceCardSource).toContain("t('外观没有保存到账号，这台浏览器上仍然有效')")

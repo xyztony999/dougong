@@ -8,6 +8,7 @@ import { defineStore } from 'pinia'
 import { initCheck, sessionCurrent } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import { isLang, setLang, type Lang } from '@/i18n'
+import { usePanelStore } from '@/stores/panel'
 import type { LoginResultData, SessionUser } from '@/types/auth'
 
 /** sessionCurrent 探测结果：ok=已登录；unauthenticated=AUTH_001；expired=AUTH_002；error=其他失败 */
@@ -43,11 +44,13 @@ export const useAuthStore = defineStore('auth', () => {
     csrfToken.value = data.csrfToken
   }
 
-  /** 登出/会话失效：仅清内存态（Cookie 由服务端过期），语言回到面板默认（D-P27） */
+  /** 登出/会话失效：仅清内存态（Cookie 由服务端过期），语言回到面板默认（D-P27）；
+   *  同时清空面板菜单显示偏好（v3.11：退出登录 / 切换账号不串用上一账号的隐藏菜单） */
   function reset(): void {
     currentUser.value = null
     csrfToken.value = null
     setLang(panelDefaultLang.value)
+    usePanelStore().resetMenuPrefs()
   }
 
   /** 路由守卫首跳：initCheck（api I-01/InitGuard），结果缓存；未登录页按 data.lang 渲染 */

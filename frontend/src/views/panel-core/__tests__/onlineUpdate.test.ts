@@ -33,7 +33,7 @@ describe('① api 层', () => {
     expect(apiSource).toContain("'/panel/update/install', { method: 'POST', body: req }")
     expect(apiSource).toContain("'/panel/update/rollback', { method: 'POST', body: req }")
     expect(apiSource).toContain("request<PanelVersionData>('/panel/system/version', { silent: options.silent })")
-    expect(apiSource).toContain('21 Action 与 api-panel-core.md v3.8')
+    expect(apiSource).toContain('23 Action 与 api-panel-core.md v3.11')
   })
 
   it('http：新增 silent 选项——任何错误不触发全局提示与跳转（重启等待期探测用）', () => {
@@ -65,8 +65,8 @@ describe('① api 层', () => {
 describe('② 更新 Card（Card 8）', () => {
   const t = templateOf(cardSource)
 
-  it('标题「更新」；两个相互独立的开关（NPopconfirm 文案逐字）→ configUpdate', () => {
-    expect(t).toContain(`t('更新', undefined, 'card')`)
+  it('标题「更新与升级」；两个相互独立的开关（NPopconfirm 文案逐字）→ configUpdate', () => {
+    expect(t).toContain(`t('更新与升级')`)
     expect(cardSource).toContain('configUpdate({ updateCheck: !enabled.value })')
     expect(cardSource).toContain('configUpdate({ onlineUpdate: !onlineEnabled.value })')
     expect(cardSource).toContain(`t('开启后可手动检查新版本，面板不会自动外呼')`)

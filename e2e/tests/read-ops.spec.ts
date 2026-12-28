@@ -22,6 +22,13 @@ const reads: ReadCheck[] = [
   { path: '/auth/user/list', ok: (d) => (isList(d) ? null : '应为 {items}') },
   { path: '/auth/audit-log/list?page=1&pageSize=5', ok: (d) => (isList(d) && typeof field(d, 'total') === 'number' ? null : '应为 {items,total}') },
   { path: '/panel/menu/list', ok: (d) => (isList(d) && d.items.length > 0 ? null : '菜单应为非空列表') },
+  {
+    path: '/panel/menu-prefs/get',
+    ok: (d) =>
+      Array.isArray(field(d, 'hidden')) && typeof field(d, 'explicit') === 'boolean'
+        ? null
+        : '应为 {hidden:数组,explicit:布尔}'
+  },
   { path: '/panel/config/detail', ok: (d) => (isObject(field(d, 'listen')) ? null : '应包含 listen 配置') },
   { path: '/panel/system/version', ok: (d) => (isText(field(d, 'version')) ? null : '应有版本号') },
   { path: '/monitoring/metrics/snapshot', ok: (d) => (isObject(field(d, 'cpu')) && isObject(field(d, 'memory')) ? null : '应包含 cpu 与 memory') },

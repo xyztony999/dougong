@@ -6,6 +6,9 @@
  * v3.8（在线更新，PageSpec panel-core 第 1 节状态管理行）：+updateStatus（更新 Card / 关于页共享）、
  * +restartMask（安装 / 回退提交成功后置位——全局遮罩 UpdateRestartMask 据此渲染并探测版本；
  * 遮罩文案与「超过 150 秒」计时由遮罩组件自持，store 只记目标版本与任务种类）。
+ * v3.11（侧栏菜单显示偏好，PageSpec panel-core v1.15 第 1 节状态管理行 / 前端契约 v1.0 §5）：
+ * +hiddenMenus / menuPrefsLoaded / menuPrefsError 与 loadMenuPrefs / saveMenuPrefs /
+ * clearHiddenMenus / resetMenuPrefs（隐藏只影响侧栏渲染；偏好按账号，退出登录清空）。
  */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
@@ -13,9 +16,13 @@ import {
   certStatus as fetchCertStatus,
   configDetail as fetchConfigDetail,
   menuList as fetchMenuList,
+  menuPrefsGet as fetchMenuPrefsGet,
+  menuPrefsUpdate as fetchMenuPrefsUpdate,
   updateStatus as fetchUpdateStatus
 } from '@/api/panel'
 import type {
+  MenuPrefsData,
+  MenuPrefsUpdateReq,
   PanelCertStatusData,
   PanelConfigDetail,
   PanelMenuItem,
@@ -57,6 +64,13 @@ export const usePanelStore = defineStore('panel', () => {
   const menuItems = ref<PanelMenuItem[]>([])
   const menuLoading = ref(false)
   const menuError = ref(false)
+
+  /** 侧栏菜单显示偏好（v3.11：当前账号隐藏菜单 Key；初始 []，加载完成前与读取失败时按「全部显示」回落） */
+  const hiddenMenus = ref<string[]>([])
+  /** 是否已完成读取（成功或按回落读取过偏好，避免设置页 Card 加载态误导） */
+  const menuPrefsLoaded = ref(false)
+  /** 读取失败标记（失败按空数组回落，不阻断侧栏；供设置页 Card 展示行内错误与重试） */
+  const menuPrefsError = ref(false)
 
   /** 监听配置待重启（D-P02 派生标识；settings 页警示横幅，重启后随 false 自动消失） */
   const pendingRestart = computed(() => configDetail.value?.pendingRestart === true)
@@ -103,6 +117,47 @@ export const usePanelStore = defineStore('panel', () => {
     } finally {
       menuLoading.value = false
     }
+  }
+
+  /**
+   * 拉取当前账号的菜单显示偏好（v3.11 D-P35/D-P36；MainLayout 挂载时与 loadMenu 并行）。
+   * 失败按空数组「全部显示」回落、不阻断侧栏；menuPrefsError 供设置页 Card 显示行内错误与重试。
+   */
+  async function loadMenuPrefs(): Promise<void> {
+    try {
+      const data = await fetchMenuPrefsGet()
+      hiddenMenus.value = Array.isArray(data.hidden) ? [...data.hidden] : []
+      menuPrefsError.value = false
+    } catch {
+      hiddenMenus.value = []
+      menuPrefsError.value = true
+    } finally {
+      menuPrefsLoaded.value = true
+    }
+  }
+
+  /**
+   * 保存隐藏菜单列表（成功用响应 hidden 覆盖本地集合——响应为服务端合并保留项后的
+   * 完整有效列表，可能含当前菜单树中看不到的 Key；失败抛出由调用方回滚并提示）。
+   */
+  async function saveMenuPrefs(req: MenuPrefsUpdateReq): Promise<MenuPrefsData> {
+    const data = await fetchMenuPrefsUpdate(req)
+    hiddenMenus.value = Array.isArray(data.hidden) ? [...data.hidden] : []
+    menuPrefsLoaded.value = true
+    menuPrefsError.value = false
+    return data
+  }
+
+  /** 「显示全部」：清空本账号全部隐藏项（含暂不可见已存项；POST {hidden:[], clearAll:true}） */
+  async function clearHiddenMenus(): Promise<MenuPrefsData> {
+    return saveMenuPrefs({ hidden: [], clearAll: true })
+  }
+
+  /** 退出登录 / 切换账号：清空本账号偏好状态，防止串用上一账号的隐藏列表 */
+  function resetMenuPrefs(): void {
+    hiddenMenus.value = []
+    menuPrefsLoaded.value = false
+    menuPrefsError.value = false
   }
 
   /**
@@ -154,10 +209,17 @@ export const usePanelStore = defineStore('panel', () => {
     menuItems,
     menuLoading,
     menuError,
+    hiddenMenus,
+    menuPrefsLoaded,
+    menuPrefsError,
     pendingRestart,
     loadConfig,
     loadCertStatus,
     loadMenu,
+    loadMenuPrefs,
+    saveMenuPrefs,
+    clearHiddenMenus,
+    resetMenuPrefs,
     updateStatus,
     updateStatusLoading,
     updateStatusError,

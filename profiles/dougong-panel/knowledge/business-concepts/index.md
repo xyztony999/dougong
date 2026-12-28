@@ -53,6 +53,8 @@
 
 > 服务器安全（server-security，2026-12-26 D2 补充）：**1 聚合根** `security_task`（迁移 050 纯建表，四态状态机 `security_task_status`）+ 1 域内对象-实体 安全任务包结果（内嵌 result JSON）+ 9 投影实体（SSH 安全项 / SSH 公钥条目 / fail2ban jail / fail2ban 封禁条目 / 系统用户 / 系统用户组 / sudo 授权项 / 安全基线巡检项 / 安全更新包条目）；无子流程、无关联领域对象、除 `security_task` 外零持久化（系统账号/配置文件/包管理器实况为事实源；备份落 `{面板数据目录}/security-backup/` 文件事实源；巡检不落库、不定时、无历史）；权限键 `security.view` / `security.manage`（权限目录 40→42、readonly 16→17）与菜单 `/security` 为待同步项；枚举 `ssh_permit_root_login` / `ssh_key_type` / `security_check_status` / `security_task_action` / `security_task_status` 已入池定稿；敏感数据零回显（口令哈希/私钥/公钥原文/密码）；错误码族 `SEC_` 预留（D3 定编号）。
 
+> 面板基座（panel-core）账号偏好补充（2026-12-28 D2 补充，侧栏菜单显示偏好增量 prd-panel-core.md v1.14 FR-25）：账号级界面偏好统一存既有 `user_pref` 表（user_id + pref_key + value，迁移 028 既有；`store/monitoring.PrefRepo` 读写），**非聚合根、零新增表迁移**——既有键 `panel.theme`（明暗模式）/ `panel.palette`（配色主题）/ `panel.lang`（界面语言），新增键 `panel.hiddenMenus`（侧栏菜单隐藏 Key 列表：JSON 字符串数组，元素为菜单注册表 Key，去重；无记录 / 损坏 / 非法值按空数组「全部显示」回落）；隐藏仅影响侧栏显示（隐藏 ≠ 禁用：权限、接口拦截与直接 URL 访问不变），除「面板设置」外全部菜单（含分组与子菜单）可隐藏，分组自身隐藏或可见子项全隐藏时分组不显示，「显示全部」=清空隐藏列表；不写审计、不新增权限键；**状态机：无**（账号级单值配置，分组 / 菜单可见性为读时派生展示态）。
+
 ## 状态机表
 
 | 对象 | 状态 | 流转 | 触发 |
