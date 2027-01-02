@@ -184,5 +184,6 @@
   "footer.downloadPage": "下载与版本",
   "footer.github": "GitHub 仓库",
   "footer.license": "许可证 GPL-3.0",
+  "footer.author": "作者：张心一",
   "footer.note": "斗拱面板以 GPL-3.0 许可证开源。"
 }

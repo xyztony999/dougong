@@ -184,5 +184,6 @@
   "footer.downloadPage": "Download and versions",
   "footer.github": "GitHub repository",
   "footer.license": "License GPL-3.0",
+  "footer.author": "Author: Xinyi Zhang",
   "footer.note": "Dougong Panel is open source under the GPL-3.0 license."
 }

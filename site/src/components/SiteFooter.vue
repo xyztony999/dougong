@@ -14,6 +14,8 @@ const downloadName = computed(() => (isEn.value ? 'download-en' : 'download'))
 
 const repoUrl = 'https://github.com/xyztony999/dougong'
 const licenseUrl = 'https://github.com/xyztony999/dougong/blob/main/LICENSE'
+// 作者的网站：中文版指向 tonyxyz.cn，英文版指向 www.tonyxyz.com
+const authorUrl = computed(() => (isEn.value ? 'https://www.tonyxyz.com' : 'https://tonyxyz.cn'))
 </script>
 
 <template>
@@ -52,6 +54,13 @@ const licenseUrl = 'https://github.com/xyztony999/dougong/blob/main/LICENSE'
             <li>
               <a :href="licenseUrl" target="_blank" rel="noopener noreferrer">
                 {{ t('footer.license') }}
+                <span class="footer-external-hint">{{ t('a11y.external') }}</span>
+                <ExternalLink :size="12" aria-hidden="true" />
+              </a>
+            </li>
+            <li>
+              <a :href="authorUrl" target="_blank" rel="noopener noreferrer">
+                {{ t('footer.author') }}
                 <span class="footer-external-hint">{{ t('a11y.external') }}</span>
                 <ExternalLink :size="12" aria-hidden="true" />
               </a>
