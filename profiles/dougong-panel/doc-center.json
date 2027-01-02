@@ -1,8 +1,8 @@
 {
   "_generated": {
-    "version": 3,
+    "version": 4,
     "note": "本文件由 engine-gui 文档中心根据项目架构自动生成，可手工编辑（编辑后原样生效）；删除本文件后下次访问将按最新架构重新生成。",
-    "generatedAt": "2026-12-25T20:21:25.785Z",
+    "generatedAt": "2027-01-02T08:35:52.427Z",
     "generator": "engine-gui doc-center 生成器（/dc/api/domains · /api/projects/:id/funcview）"
   },
   "names-map": {},
@@ -382,13 +382,13 @@
       "帮助与文档（help）（v1.39 追加）": {
         "name": "帮助与文档（help）（v1.39 追加）",
         "layer": "支撑域",
-        "related": "account-auth（遵奉会话鉴权/前端路由守卫；不新增权限键与审计码）；panel-core（菜单/路由挂载：新增菜单项 help，无 Permission、Visibility [admin, readonly]、Order 920、Icon help；跨模块待同步项 XM-1）；各业务模块文档与仓库文档（只读消费 BA/FL/PRD/PageSpec、README/CHANGELOG/SECURITY/CONTRIBUTING/docs/RELEASING 与 CLI 契约）；errcode 注册表（含包外 K8S_ 等定义）与各 api-*.md §3.4（构建/测试期只读）；migration（迁移指南与 MIG_001~026 内容源）；发布流程（release.yml/install.sh/SECURITY.md 只读）与真实斗拱 logo/字体资产（同源复用）；根 Makefile/CI（新增目标，设计默认）",
+        "related": "account-auth（遵奉会话鉴权/前端路由守卫；不新增权限键与审计码）；panel-core（菜单/路由挂载：新增菜单项 help，无 Permission、Visibility [admin, readonly]、Order 920、Icon help；跨模块待同步项 XM-1）；各业务模块文档与仓库文档（只读消费 BA/FL/PRD/PageSpec、README/CHANGELOG/SECURITY/CONTRIBUTING/docs/RELEASING 与 CLI 契约；2027-01-02 增量例外：`README.md` 仅追加官网入口链接 `https://dougong.tonyxyz.com`）；errcode 注册表（含包外 K8S_ 等定义）与各 api-*.md §3.4（构建/测试期只读）；migration（迁移指南与 MIG_001~026 内容源）；发布流程（release.yml/install.sh/SECURITY.md 只读）与真实斗拱 logo/字体资产（同源复用）；根 Makefile/CI（新增目标，设计默认）；**Cloudflare Pages（外部平台：项目 `dougong`、域名/HTTPS 自动证书）、Cloudflare Pages Git 集成（push main 自动构建部署；无 GitHub Actions/Secrets）、`README.md` / `site/README.md` / `docs/help` / `.gitignore`（官网入口、部署文档与 `.wrangler/` 忽略；不改 `docs/RELEASING.md`）**",
         "fishbone": {
           "spine": [
             {
               "code": "D17",
               "name": "帮助与文档（help）（v1.39 追加）",
-              "desc": "帮助文档体系与官网静态站：帮助内容组织（四类内容、9 个分类、frontmatter 与双语成对规范、功能手册模块×页面覆盖、迁移指南）→ 构建期生成/校验（面板内置帮助数据 + 官网静态数据 + 搜索索引 + 错误码目录 + 版本与下载清单；内容覆盖/双语/合规/错误码完整性校验失败即阻断，零外呼、无第三方文档平台运行时）→ 两处交付：面板内置帮助 `/help`（登录会话即可、无 Permission 菜单项、纯前端内嵌路由懒加载、不新增权限键/审计码/后端接口，离线可用）与官网静态站 `site/`（Vue3 + Vite、Material 3 浅/深主题、真实斗拱 logo、响应式 860/520、中英双语、首页 + 文档站 + 下载/版本页、首页不展示错误码列表、公开只读）"
+              "desc": "帮助文档体系与官网静态站：帮助内容组织（四类内容、9 个分类、frontmatter 与双语成对规范、功能手册模块×页面覆盖、迁移指南）→ 构建期生成/校验（面板内置帮助数据 + 官网静态数据 + 搜索索引 + 错误码目录 + 版本与下载清单；内容覆盖/双语/合规/错误码完整性校验失败即阻断，零外呼、无第三方文档平台运行时）→ 两处交付：面板内置帮助 `/help`（登录会话即可、无 Permission 菜单项、纯前端内嵌路由懒加载、不新增权限键/审计码/后端接口，离线可用）与官网静态站 `site/`（Vue3 + Vite、「青墨 / Ink & Slate」浅/深主题、真实斗拱 logo、响应式 1100/960/860/640/520、中英双语、首页 + 文档站 + 下载/版本页、首页不展示错误码列表、公开只读；2027-01-02 增量（v1.43）：官网发布上线 Cloudflare Pages（项目 `dougong`、自定义域名 `dougong.tonyxyz.com`、默认域名 `dougong.pages.dev`）+ Cloudflare Pages Git 集成自动部署（无 GitHub Actions/Secrets） + 上线配套与部署文档）"
             }
           ],
           "upperRibs": [],
@@ -502,7 +502,7 @@
         ]
       },
       "面板基座（panel-core）": {
-        "description": "可审计安装交付（ADR-009/D9）、入口面治理（监听/安全入口/域名绑定 Host 强校验 ADR-028/HTTPS，R-10）、面板证书 ACME 签发与续期（HTTP-01 经已有 nginx，ADR-029）、全模块外壳挂载与菜单可见性、panel_config 配置单例治理与生效分类、版本可观测与更新检查克制治理（R-09）、访问频次管控与来源地址解析口径（v1.30：按来源地址限流、认证入口更严，可信代理默认信任本机回环地址）、会话时长设置入口（配置文件项，重启生效）、面板证书生命周期闭环（与绑定域名的相符性识别 / 证书表已有证书安装到面板 / 面板证书解除，v1.31）、面板内在线更新（v1.33：默认关闭的独立开关、管理员手动下载并校验〔sha256 + Sigstore〕、原子替换、重启、保留上一版回滚与启动自检自动回滚，不做自动更新，ADR-037）",
+        "description": "可审计安装交付（ADR-009/D9）、入口面治理（监听/安全入口/域名绑定 Host 强校验 ADR-028/HTTPS，R-10）、面板证书 ACME 签发与续期（HTTP-01 经已有 nginx，ADR-029）、全模块外壳挂载与菜单可见性、panel_config 配置单例治理与生效分类、版本可观测与更新检查克制治理（R-09）、访问频次管控与来源地址解析口径（v1.30：按来源地址限流、认证入口更严，可信代理默认信任本机回环地址）、会话时长设置入口（配置文件项，重启生效）、面板证书生命周期闭环（与绑定域名的相符性识别 / 证书表已有证书安装到面板 / 面板证书解除，v1.31）、面板内在线更新（v1.33：默认关闭的独立开关、管理员手动下载并校验〔sha256 + Sigstore〕、原子替换、重启、保留上一版回滚与启动自检自动回滚，不做自动更新，ADR-037）、侧栏菜单显示偏好（v1.41：按账号个人偏好隐藏 / 显示侧栏菜单项，默认全部显示、隐藏 ≠ 禁用、不写审计、不新增权限键，复用既有 user_pref 表）、登录后新版本提醒（v1.42：更新检查开启时管理员每次登录成功自动检查一次并在有新版本时弹窗〔新版本号 / 发布说明 / 发布链接〕，「开始更新」跳转设置页自动下载并校验或「稍后」关闭本次；仅管理员、失败静默、不持久化）",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "panel_config",
@@ -1198,7 +1198,7 @@
         ]
       },
       "帮助与文档（help）（v1.39 追加）": {
-        "description": "帮助文档体系与官网静态站：帮助内容组织（四类内容、9 个分类、frontmatter 与双语成对规范、功能手册模块×页面覆盖、迁移指南）→ 构建期生成/校验（面板内置帮助数据 + 官网静态数据 + 搜索索引 + 错误码目录 + 版本与下载清单；内容覆盖/双语/合规/错误码完整性校验失败即阻断，零外呼、无第三方文档平台运行时）→ 两处交付：面板内置帮助 `/help`（登录会话即可、无 Permission 菜单项、纯前端内嵌路由懒加载、不新增权限键/审计码/后端接口，离线可用）与官网静态站 `site/`（Vue3 + Vite、Material 3 浅/深主题、真实斗拱 logo、响应式 860/520、中英双语、首页 + 文档站 + 下载/版本页、首页不展示错误码列表、公开只读）",
+        "description": "帮助文档体系与官网静态站：帮助内容组织（四类内容、9 个分类、frontmatter 与双语成对规范、功能手册模块×页面覆盖、迁移指南）→ 构建期生成/校验（面板内置帮助数据 + 官网静态数据 + 搜索索引 + 错误码目录 + 版本与下载清单；内容覆盖/双语/合规/错误码完整性校验失败即阻断，零外呼、无第三方文档平台运行时）→ 两处交付：面板内置帮助 `/help`（登录会话即可、无 Permission 菜单项、纯前端内嵌路由懒加载、不新增权限键/审计码/后端接口，离线可用）与官网静态站 `site/`（Vue3 + Vite、「青墨 / Ink & Slate」浅/深主题、真实斗拱 logo、响应式 1100/960/860/640/520、中英双语、首页 + 文档站 + 下载/版本页、首页不展示错误码列表、公开只读；2027-01-02 增量（v1.43）：官网发布上线 Cloudflare Pages（项目 `dougong`、自定义域名 `dougong.tonyxyz.com`、默认域名 `dougong.pages.dev`）+ Cloudflare Pages Git 集成自动部署（无 GitHub Actions/Secrets） + 上线配套与部署文档）",
         "tablePrefix": "",
         "tableCount": 6,
         "aggregateRoot": "",
