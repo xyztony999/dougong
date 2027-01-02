@@ -102,7 +102,7 @@ if [ "$_loc_utf8" = 1 ] && [ -n "${TERM:-}" ] && [ "$_term_dumb" = 0 ] && [ "${D
 fi
 
 # 令牌：16 色默认；256 色在支持时自动启用；零背景色、零光标控制
-C_RESET=''; C_BRAND=''; C_OK=''; C_WARN=''; C_ERR=''; C_MUTED=''; C_BOLD=''; C_DONE=''
+C_RESET=''; C_BRAND=''; C_OK=''; C_WARN=''; C_ERR=''; C_MUTED=''; C_BOLD=''
 if [ "$STYLE_COLOR" = 1 ]; then
   C_BOLD=$'\033[1m'
   C_RESET=$'\033[0m'
@@ -112,88 +112,107 @@ if [ "$STYLE_COLOR" = 1 ]; then
     C_WARN=$'\033[38;5;180m'
     C_ERR=$'\033[1;38;5;160m'
     C_MUTED=$'\033[38;5;245m'
-    C_DONE=$'\033[1;38;5;35m'
   else
     C_BRAND=$'\033[1;31m'
     C_OK=$'\033[32m'
     C_WARN=$'\033[33m'
     C_ERR=$'\033[1;31m'
     C_MUTED=$'\033[90m'
-    C_DONE=$'\033[1;32m'
   fi
 fi
 if [ "$STYLE_UNICODE" = 1 ]; then
-  S_BRAND='✦'; S_STAGE='◆'; S_STEP='▸'; S_OK='✔'; S_WARN='⚠'; S_ERR='✘'; S_NOTE='◇'
-  S_RULE='────────────────────────────────────────────────────────'
+  S_BRAND='✦'; S_TOP='┌'; S_RAIL='│'; S_BOT='└'; S_STAGE='◆'; S_STEP='◇'; S_URL='▸'; S_OK='✔'; S_WARN='⚠'; S_ERR='✘'; S_NOTE='·'
 else
-  S_BRAND='*'; S_STAGE='=='; S_STEP='>>'; S_OK='[ok]'; S_WARN='[!]'; S_ERR='[x]'; S_NOTE='-'
-  S_RULE='--------------------------------------------------------'
+  S_BRAND='*'; S_TOP='+'; S_RAIL='|'; S_BOT='+'; S_STAGE='*'; S_STEP='>'; S_URL='->'; S_OK='[ok]'; S_WARN='[!]'; S_ERR='[x]'; S_NOTE='-'
 fi
 
 # pick <中文> <English> —— 复用 msg 的语言选择与缺参回退规则，只取文本（去掉换行）
 pick() { printf '%s' "$(msg "${1:-}" "${2:-}")"; }
 
+# 轨道式版式：所有内容从第 4 列起排；│ 贯穿全流程，┌ 起始、└ 收尾。
+# Rail layout: every content line starts at column 4; │ carries the flow from ┌ to └.
+say_rail() { printf '%s%s%s\n' "$C_MUTED" "$S_RAIL" "$C_RESET"; }
+
 say_banner() {
-  printf '%s%s 斗拱 Dougong%s\n' "$C_BRAND" "$S_BRAND" "$C_RESET"
-  printf '%s  服务器面板安装与升级  /  Server panel install & upgrade%s\n' "$C_MUTED" "$C_RESET"
-  printf '%s%s%s\n' "$C_MUTED" "$S_RULE" "$C_RESET"
+  printf '%s%s%s  %s%s 斗拱 Dougong%s\n' \
+    "$C_MUTED" "$S_TOP" "$C_RESET" \
+    "$C_BRAND" "$S_BRAND" "$C_RESET"
+  printf '%s%s%s  %s服务器面板安装与升级  /  Server panel install & upgrade%s\n' \
+    "$C_MUTED" "$S_RAIL" "$C_RESET" \
+    "$C_MUTED" "$C_RESET"
 }
 
 say_stage() { # <序号 如 1/3> <中文标题> <English title>
-  printf '\n%s%s%s %s%s%s %s%s%s\n' \
+  say_rail
+  printf '%s%s%s  %s%s%s  %s%s%s\n' \
     "$C_BRAND" "$S_STAGE" "$C_RESET" \
     "$C_BRAND" "${1:-}" "$C_RESET" \
     "$C_BOLD" "$(pick "${2:-}" "${3:-}")" "$C_RESET"
+  say_rail
 }
 
-say_step() { # <中文> <English>：进行中动作（▸ / >>）
-  printf '  %s%s%s %s\n' "$C_BRAND" "$S_STEP" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+say_step() { # <中文> <English>：进行中动作（◇ / >）
+  printf '%s%s%s  %s\n' "$C_BRAND" "$S_STEP" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
 say_step_val() { # <中文前缀> <English prefix> <重点值>
-  printf '  %s%s%s %s%s%s%s\n' "$C_BRAND" "$S_STEP" "$C_RESET" \
+  printf '%s%s%s  %s%s%s%s\n' "$C_BRAND" "$S_STEP" "$C_RESET" \
     "$(pick "${1:-}" "${2:-}")" "$C_BOLD" "${3:-}" "$C_RESET"
 }
 
-say_ok() { # <中文> <English>：短成功结果整行青绿（含符号）
-  printf '  %s%s %s%s\n' "$C_OK" "$S_OK" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+say_ok() { # <中文> <English>：成功结果（绿勾 + 正文）
+  printf '%s%s%s  %s\n' "$C_OK" "$S_OK" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
-say_ok_val() { # <中文标签> <English label> <重点值>：符号青绿、标签默认、值粗体
-  printf '  %s%s%s %s%s%s%s\n' "$C_OK" "$S_OK" "$C_RESET" \
+say_ok_val() { # <中文标签> <English label> <重点值>：绿勾、标签默认、值粗体
+  printf '%s%s%s  %s%s%s%s\n' "$C_OK" "$S_OK" "$C_RESET" \
     "$(pick "${1:-}" "${2:-}")" "$C_BOLD" "${3:-}" "$C_RESET"
 }
 
-say_done() { # <中文> <English>：完成徽标（唯一整行重色的小高潮）
-  printf '  %s%s %s%s\n' "$C_DONE" "$S_OK" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+say_done() { # <中文> <English>：收尾行（└ 绿，整行粗体；直接承接阶段尾的轨道线）
+  printf '%s%s%s  %s%s%s\n' "$C_OK" "$S_BOT" "$C_RESET" "$C_BOLD" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
 }
 
 say_warn() { # <中文> <English>：琥珀符号，正文默认前景色
-  printf '  %s%s%s %s\n' "$C_WARN" "$S_WARN" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+  printf '%s%s%s  %s\n' "$C_WARN" "$S_WARN" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
 say_err() { # <中文> <English>：红符号，正文默认前景色
-  printf '  %s%s%s %s\n' "$C_ERR" "$S_ERR" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+  printf '%s%s%s  %s\n' "$C_ERR" "$S_ERR" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
-say_note() { # <中文> <English>：弱化提示符号，正文默认
-  printf '  %s%s%s %s\n' "$C_MUTED" "$S_NOTE" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+say_note() { # <中文> <English>：弱化提示（· / -），正文弱化
+  printf '%s%s%s  %s%s%s\n' "$C_MUTED" "$S_NOTE" "$C_RESET" "$C_MUTED" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
 }
 
 say_url() { # <URL>：单行地址醒目展示，URL 文本不拆分
-  printf '  %s%s%s %s%s%s\n' "$C_BRAND" "$S_STEP" "$C_RESET" "$C_BOLD" "${1:-}" "$C_RESET"
+  printf '   %s%s%s %s%s%s\n' "$C_BRAND" "$S_URL" "$C_RESET" "$C_BOLD" "${1:-}" "$C_RESET"
 }
 
-say_visit() { # <visit-urls 原始多行文本>：去行首空白后统一对齐列 5；URL 行加 ▸ 与粗体
-  local line body
+say_visit() { # <visit-urls 原始多行文本>：正文缩进 3 列，URL 行加 ▸ 与粗体，备注弱化缩进 5 列
+  local line body seen_url=0
   while IFS= read -r line; do
     body="${line#"${line%%[![:space:]]*}"}"
     case "$body" in
-      http://* | https://*) say_url "$body" ;;
-      "") ;;
-      *) printf '    %s\n' "$body" ;;
+      http://* | https://*)
+        say_url "$body"
+        seen_url=1
+        ;;
+      "")
+        ;;
+      *)
+        if [ "$seen_url" = 1 ]; then
+          printf '   %s  %s%s\n' "$C_MUTED" "$body" "$C_RESET"
+        else
+          printf '   %s\n' "$body"
+        fi
+        ;;
     esac
   done <<< "${1:-}"
+}
+
+say_footer() { # <中文> <English>：轨道收束后的脚注
+  printf '\n   %s%s%s\n' "$C_MUTED" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
 }
 
 say_banner
@@ -208,9 +227,15 @@ if [ -z "$LANG_SEL" ]; then
   # 探测放子壳、read 先置 stderr 抑制再打开 tty——重定向从左到右生效，
   # 顺序错了会把「无控制终端」报错泄漏到输出（Git Bash 实测坑）。
   if [ -e /dev/tty ] && (exec 3</dev/tty) 2>/dev/null; then
-    printf '%s选择语言 / Select language:%s 1) 中文  2) English [1]: ' "$C_BRAND" "$C_RESET"
+    say_rail
+    printf '%s%s%s  %s选择语言 / Select language%s  1) 中文  2) English  %s[1]%s: ' \
+      "$C_BRAND" "$S_STEP" "$C_RESET" "$C_BOLD" "$C_RESET" "$C_MUTED" "$C_RESET"
     sel=""
     IFS= read -r sel 2>/dev/null < /dev/tty || sel=1
+    # stdout 非 TTY 时终端回显不在输出流里，补一个换行保持轨道线从行首开始。
+    # When stdout is not a TTY the terminal echo is not in the output stream;
+    # add a newline so the following rail line starts at column 1.
+    if [ ! -t 1 ]; then printf '\n'; fi
     case "$sel" in
       2 | en | EN | english | English) LANG_SEL="en" ;;
       *) LANG_SEL="zh" ;; # 回车/EOF/其他输入 → 默认中文
@@ -358,21 +383,25 @@ else
   say_step "下载 $PACKAGE 与 sha256sums.txt …" "Downloading $PACKAGE and sha256sums.txt..."
   curl -fsSL $CURL_OPTS -o "$TMP/$PACKAGE" "$GH_BASE/$REPO/releases/download/$VER/$PACKAGE" || { net_fail_hint; exit 1; }
   curl -fsSL $CURL_OPTS -o "$TMP/sha256sums.txt" "$GH_BASE/$REPO/releases/download/$VER/sha256sums.txt" || { net_fail_hint; exit 1; }
-  say_step "sha256 校验：" "sha256 verification:"
   # 包名与 sha256sums.txt 完全一致才能命中；--ignore-missing 跳过未下载的
   # arm64 条目（校验数必须 ≥1，否则说明文件名对不上——立即失败）。
   # The tarball is saved under its release name so the amd64 entry actually
   # verifies; --ignore-missing skips the (not downloaded) arm64 entry — at
   # least one file MUST verify or the install aborts.
-  (cd "$TMP" && sha256sum -c sha256sums.txt --ignore-missing) || {
+  # sha256sum 的逐行输出收进结果行（失败时原样缩进展示，便于定位）。
+  if ! SHA_OUT="$(cd "$TMP" && sha256sum -c sha256sums.txt --ignore-missing 2>&1)"; then
+    while IFS= read -r sha_line; do
+      if [ -n "$sha_line" ]; then printf '   %s\n' "$sha_line"; fi
+    done <<< "$SHA_OUT"
     say_err "错误：sha256 校验失败，已中止安装（二进制未替换）。请确认下载源/镜像完整。" \
         "Error: sha256 verification failed — install aborted (binary not replaced). Check the download source/mirror."
     exit 1
-  }
+  fi
+  say_ok_val "sha256 校验通过：" "sha256 verified: " "$PACKAGE"
   # Sigstore 签名校验（仅未显式跳过时；在解包与替换二进制之前，失败不落地）。
   # Sigstore verification (unless explicitly skipped) — runs before unpack/install.
   if [ "${DOUGONG_SKIP_SIGSTORE:-}" != "1" ]; then
-    say_step "下载签名包：$BUNDLE …" "Downloading signature bundle: $BUNDLE..."
+    say_step_val "下载签名包：" "Downloading signature bundle: " "$BUNDLE"
     if ! curl -fsSL $CURL_OPTS -o "$TMP/$BUNDLE" "$GH_BASE/$REPO/releases/download/$VER/$BUNDLE"; then
       say_err "错误：下载签名包失败（$BUNDLE）。该版本可能早于签名引入（v0.7.0 起提供签名包），或镜像未同步签名包。请检查版本与镜像；若确需安装无签名旧版，请显式设置 DOUGONG_SKIP_SIGSTORE=1 重试（sha256 仍会校验）。" \
           "Error: failed to download signature bundle ($BUNDLE). This release may predate signing (bundles are provided from v0.7.0), or the mirror lacks the bundle. Check the version and mirror; to install an unsigned older release intentionally, set DOUGONG_SKIP_SIGSTORE=1 explicitly (sha256 is still checked)."
@@ -384,11 +413,14 @@ else
       say_err "已中止安装（二进制未替换）。" "Install aborted (binary not replaced)."
       exit 1
     fi
-    say_step "Sigstore 签名校验：" "Sigstore signature verification:"
-    if ! "$COSIGN_BIN" verify-blob "$TMP/$PACKAGE" \
+    # cosign 成功时只输出干净的 ✔ 结果行；失败时保留原始输出缩进展示。
+    if ! VERIFY_OUT="$("$COSIGN_BIN" verify-blob "$TMP/$PACKAGE" \
         --bundle "$TMP/$BUNDLE" \
         --certificate-identity "$SIGSTORE_IDENTITY" \
-        --certificate-oidc-issuer "$SIGSTORE_ISSUER"; then
+        --certificate-oidc-issuer "$SIGSTORE_ISSUER" 2>&1)"; then
+      while IFS= read -r verify_line; do
+        if [ -n "$verify_line" ]; then printf '   %s\n' "$verify_line"; fi
+      done <<< "$VERIFY_OUT"
       say_err "错误：Sigstore 签名校验失败，已中止安装（二进制未替换）。请确认版本号与下载源正确，并检查能否访问 Sigstore 信任根（首次校验需联网）；cosign 版本过旧时请升级后重试。" \
           "Error: Sigstore signature verification failed — install aborted (binary not replaced). Check the version and download source, and verify network access to the Sigstore trust root (needed on first verification); upgrade cosign if it is too old."
       exit 1
@@ -450,7 +482,7 @@ if VISIT="$(dougong visit-urls -config /var/lib/dougong/dougong.json 2>/dev/null
   say_done "完成。" "Done."
   say_visit "$VISIT"
 else
-  say_ok "完成。浏览器访问以下地址完成初始化向导（默认随机高位端口）：" "Done. Open one of the addresses below to run the first-time wizard (random high port by default):"
+  say_done "完成。浏览器访问以下地址完成初始化向导（默认随机高位端口）：" "Done. Open one of the addresses below to run the first-time wizard (random high port by default):"
   LISTEN="$(journalctl -u dougong -n 20 --no-pager 2>/dev/null | grep -oE 'addr=[0-9.]+:[0-9]+.*tls=(true|false)' | tail -1)"
   ADDR="$(echo "$LISTEN" | grep -oE 'addr=[0-9.]+:[0-9]+' | cut -d= -f2)"
   SCHEME="http"
@@ -466,4 +498,4 @@ else
     journalctl -u dougong -n 10 --no-pager
   fi
 fi
-say_note "升级=重复执行本脚本；服务管理=systemctl status/restart dougong。" "Re-run this script to upgrade; manage with systemctl status/restart dougong."
+say_footer "升级=重复执行本脚本；服务管理=systemctl status/restart dougong。" "Re-run this script to upgrade; manage with systemctl status/restart dougong."
