@@ -26,3 +26,7 @@ workspace:
     enum_pool: workspace/01-solution/04-business-enum.md
     common_enums: workspace/01-solution/03-common-enums.md
     select_pool: workspace/01-solution/05-select-service-pool.md
+
+website:
+  root: site
+  url: https://dougong.tonyxyz.com
