@@ -465,7 +465,7 @@
 | 托管平台 / 项目 | Cloudflare Pages 项目 `dougong`（生产分支 `main`、纯静态托管 `site/dist`、无 Functions / Workers / 后端服务） |
 | 自定义域名（正式公开地址） | `https://dougong.tonyxyz.com/`（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS 证书） |
 | 默认域名 | `https://dougong.pages.dev/` 并存 |
-| 自动部署 | **Cloudflare Pages Git 集成**（Cloudflare 侧自动构建部署）：仓库 `xyztony999/dougong`、生产分支 `main`；每次 push main 自动构建部署；构建配置 Root directory 仓库根、Build command `cd site && pnpm install --frozen-lockfile && pnpm run build`、Build output directory `site/dist`、环境变量 `NODE_VERSION=22` / `PNPM_VERSION=12.30.1`；预览部署关闭；无 GitHub Actions 工作流、无 Secrets；页面行为不变；既有 `ci.yml` site job（build + vitest）不变 |
+| 自动部署 | **Cloudflare Pages Git 集成**（Cloudflare 侧自动构建部署）：仓库 `xyztony999/dougong`、生产分支 `main`；每次 push main 自动构建部署；构建配置 Root directory `site`、Build command `pnpm install --frozen-lockfile && pnpm run build`、Build output directory `dist`、环境变量 `NODE_VERSION=22` / `PNPM_VERSION=12.30.1`；预览部署关闭；无 GitHub Actions 工作流、无 Secrets；页面行为不变；既有 `ci.yml` site job（build + vitest）不变 |
 | 首次上线（2027-01-02 已完成） | 主会话已完成 Cloudflare Pages 项目 `dougong` 创建、首次部署 `site/dist`、自定义域名绑定与 Cloudflare Pages Git 集成连接，并按 §4.7.5 V-01~V-12 完成线上核验（记录见 `gate2-2027-01-02-help.md §10`）；后续 push main 由 Git 集成自动构建部署；账号/凭据不入库、不入文档/报告 |
 | 构建基址 | 正式上线 `SITE_BASE=/`（根域名，不设子路径）；`SITE_BASE` 子路径仅保留为构建期可选能力 |
 

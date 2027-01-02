@@ -58,9 +58,9 @@ pnpm exec vite preview           # 本地预览已构建的 site/dist
 - 仓库连接：GitHub `xyztony999/dougong`，生产分支 `main`。
 - 触发：每次 `push` 到 `main` 由 Cloudflare Pages 自动拉取仓库、构建并部署（预览部署关闭，仅在 Cloudflare 侧做生产部署）。
 - 构建配置（Cloudflare Pages 项目 `dougong` → Settings → Build）：
-  - Root directory：仓库根（留空 / `/`）
-  - Build command：`cd site && pnpm install --frozen-lockfile && pnpm run build`
-  - Build output directory：`site/dist`
+  - Root directory：`site`（Cloudflare Pages v2 root directory 策略在 `site/` 识别 `package.json` 并准备 pnpm；仓库根没有 `package.json`，根目录必须设为 `site`，仓库其余路径仍在构建容器内可读，构建脚本的 `../scripts/help` 与 `../docs/help` 可正常访问）
+  - Build command：`pnpm install --frozen-lockfile && pnpm run build`
+  - Build output directory：`dist`（相对 root directory `site`）
   - 环境变量：`NODE_VERSION=22`、`PNPM_VERSION=12.30.1`（与 `site/package.json` 的 `packageManager` 一致；均为明文构建变量，不是凭据）
 - 首次连接：在 Cloudflare Pages 项目 `dougong` 的 Settings → Build 中安装并授权 Cloudflare GitHub App 访问 `xyztony999/dougong`，保存 Git 集成与上述构建配置即可；不需要在 GitHub 仓库或流水线里保存 Cloudflare 账号 ID / API Token。
 - 质量门禁：`.github/workflows/ci.yml` 的 `site` job 仍在每次 push / PR 运行 `pnpm run build` 与 `pnpm exec vitest run`；Cloudflare 构建失败时可在 Pages 部署日志中查看并修复后重新推送。
