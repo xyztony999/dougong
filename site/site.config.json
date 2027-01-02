@@ -1,7 +1,14 @@
 {
   "product": "斗拱面板（Dougong）",
   "siteUrl": "https://dougong.tonyxyz.com",
-  "versionSources": [],
+  "versionSources": [
+    {
+      "name": "app",
+      "label": "最新版本",
+      "source": "CHANGELOG.md",
+      "regex": "## v([0-9]+\\.[0-9]+\\.[0-9]+)"
+    }
+  ],
   "docs": [],
   "assets": [],
   "requiredPages": ["index.html"]

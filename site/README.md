@@ -66,6 +66,19 @@ pnpm exec vite preview           # 本地预览已构建的 site/dist
 - 质量门禁：`.github/workflows/ci.yml` 的 `site` job 仍在每次 push / PR 运行 `pnpm run build` 与 `pnpm exec vitest run`；Cloudflare 构建失败时可在 Pages 部署日志中查看并修复后重新推送。
 - 应急：若 Cloudflare 构建不可用，可在本地构建后用已登录的 wrangler 手动部署（仅在确认 Git 集成未接管时使用；本项目的 Git 集成建立后不应回退为 Direct Upload）。本机调试/检查账号时请把 wrangler 放在仓库外临时目录执行，避免在仓库内生成含账号信息的 `.wrangler/` 状态。
 
+## 官网模板骨架（DR-05）
+
+站点按引擎规则 DR-05 对齐 `engine/templates/website/` 骨架，保留现有 Vue 3 + Vite 站点与 Cloudflare Pages Git 集成部署链路：
+
+| 文件 | 作用 |
+|------|------|
+| `site.config.json` | 站点配置与版本源唯一声明（`product` / `siteUrl` / `versionSources` / `docs` / `assets` / `requiredPages`；版本源为仓库根 `CHANGELOG.md` 最新版本小节） |
+| `scripts/sync-docs.mjs` | 模板的配置驱动同步脚本（零依赖） |
+| `scripts/check-site.mjs` | 站点检查：无残留占位符、版本源可提取、必需页面存在 |
+| `.vitepress/config.mts` | 模板 VitePress 配置骨架（本站当前不使用 VitePress 构建） |
+
+模板检查（在 `site/` 下）：`node scripts/sync-docs.mjs && node scripts/check-site.mjs`。`site.config.json` 的 `siteUrl` 必须与 `profiles/dougong-panel/profile.yaml` 的 `website.url` 一致。
+
 ## 安全纪律
 
 - Cloudflare 账号 ID、API Token、OAuth 凭证、wrangler 配置与本机 `.wrangler/` 状态绝不写入仓库、文档、报告或 Git；`.wrangler/` 已加入 `.gitignore`。
