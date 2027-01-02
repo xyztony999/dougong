@@ -101,118 +101,271 @@ if [ "$_loc_utf8" = 1 ] && [ -n "${TERM:-}" ] && [ "$_term_dumb" = 0 ] && [ "${D
   fi
 fi
 
-# 令牌：16 色默认；256 色在支持时自动启用；零背景色、零光标控制
-C_RESET=''; C_BRAND=''; C_OK=''; C_WARN=''; C_ERR=''; C_MUTED=''; C_BOLD=''
+# 令牌：16 色默认；256 色在支持时自动启用。朱砂红（品牌/印记）、墨青石（结构/步骤）、
+# 石绿（通过）、琥珀（警告）、墨灰（分隔/次要）。背景色只用于标志与阶段序号胶囊。
+C_RESET=''; C_BOLD=''; C_BRAND=''; C_OK=''; C_WARN=''; C_ERR=''; C_MUTED=''
+C_RED=''; C_SLATE=''; C_DIM=''; C_WHITE=''; C_PILL=''; C_RED_BG=''; C_SLATE_BG=''
 if [ "$STYLE_COLOR" = 1 ]; then
-  C_BOLD=$'\033[1m'
   C_RESET=$'\033[0m'
+  C_BOLD=$'\033[1m'
   if [ "$STYLE_256" = 1 ]; then
     C_BRAND=$'\033[1;38;5;166m'
-    C_OK=$'\033[38;5;35m'
-    C_WARN=$'\033[38;5;180m'
+    C_RED=$'\033[38;5;166m'
+    C_SLATE=$'\033[38;5;109m'
+    C_OK=$'\033[38;5;72m'
+    C_WARN=$'\033[38;5;179m'
     C_ERR=$'\033[1;38;5;160m'
     C_MUTED=$'\033[38;5;245m'
+    C_DIM=$'\033[38;5;240m'
+    C_WHITE=$'\033[1m'
+    C_PILL=$'\033[1;38;5;231;48;5;166m'
+    C_RED_BG=$'\033[48;5;166m'
+    C_SLATE_BG=$'\033[48;5;109m'
   else
     C_BRAND=$'\033[1;31m'
+    C_RED=$'\033[31m'
+    C_SLATE=$'\033[36m'
     C_OK=$'\033[32m'
     C_WARN=$'\033[33m'
     C_ERR=$'\033[1;31m'
     C_MUTED=$'\033[90m'
+    C_DIM=$'\033[90m'
+    C_WHITE=$'\033[1m'
+    C_PILL=$'\033[1;37;41m'
+    C_RED_BG=$'\033[41m'
+    C_SLATE_BG=$'\033[46m'
   fi
 fi
 if [ "$STYLE_UNICODE" = 1 ]; then
-  S_BRAND='✦'; S_TOP='┌'; S_RAIL='│'; S_BOT='└'; S_STAGE='◆'; S_STEP='◇'; S_URL='▸'; S_OK='✔'; S_WARN='⚠'; S_ERR='✘'; S_NOTE='·'
+  S_BRAND='✦'; S_STEP='▸'; S_OK='✓'; S_WARN='⚠'; S_ERR='✘'; S_NOTE='·'; S_RULE_RED='━━━━━━━━'; S_RULE='─'
+  S_CARD_TL='╭'; S_CARD_TR='╮'; S_CARD_BL='╰'; S_CARD_BR='╯'; S_CARD_H='─'; S_CARD_V='│'
 else
-  S_BRAND='*'; S_TOP='+'; S_RAIL='|'; S_BOT='+'; S_STAGE='*'; S_STEP='>'; S_URL='->'; S_OK='[ok]'; S_WARN='[!]'; S_ERR='[x]'; S_NOTE='-'
+  S_BRAND='*'; S_STEP='>'; S_OK='[ok]'; S_WARN='[!]'; S_ERR='[x]'; S_NOTE='-'; S_RULE_RED='========'; S_RULE='-'
+  S_CARD_TL='+'; S_CARD_TR='+'; S_CARD_BL='+'; S_CARD_BR='+'; S_CARD_H='-'; S_CARD_V='|'
 fi
 
 # pick <中文> <English> —— 复用 msg 的语言选择与缺参回退规则，只取文本（去掉换行）
 pick() { printf '%s' "$(msg "${1:-}" "${2:-}")"; }
+CARD_INNER=59
 
-# 轨道式版式：所有内容从第 4 列起排；│ 贯穿全流程，┌ 起始、└ 收尾。
-# Rail layout: every content line starts at column 4; │ carries the flow from ┌ to └.
-say_rail() { printf '%s%s%s\n' "$C_MUTED" "$S_RAIL" "$C_RESET"; }
+# ui_width <文本> —— 终端显示宽度（ASCII 1 列，非 ASCII 2 列），用于卡片边框与分隔线对齐。
+ui_width() {
+  local LC_ALL=C s="${1:-}" w=0 i=0 n b
+  n=${#s}
+  for ((i = 0; i < n; i++)); do
+    b="${s:i:1}"
+    case "$b" in
+      [$'\x01'-$'\x7f']) w=$((w + 1)) ;;
+      [$'\xc0'-$'\xff']) w=$((w + 2)) ;;
+    esac
+  done
+  printf '%s' "$w"
+}
+
+ui_repeat() { # <字符> <次数>
+  local ch="${1:-}" n="${2:-0}" out
+  printf -v out '%*s' "$n" ''
+  printf '%s' "${out// /$ch}"
+}
+
+# 「墨印斗拱」版式：左侧像素斗拱图版（源自 docs/assets/logo.svg）+ 右侧品牌字样；
+# 阶段用朱砂胶囊序号与细分隔线；结束时以带边框的完成卡片呈现访问地址。
+say_logo_header() {
+  local rows=(
+    " RRRRRRRRRRRRRRRRRR " " RRRRRRRRRRRRRRRRRR "
+    "  SSS   SSS   SSS   " "  SSS   SSS   SSS   "
+    "  RRRRRRRRRRRRRRRR  " "  RRRRRRRRRRRRRRRR  "
+    "     SSS    SSS     " "     SSS    SSS     "
+    "    RRRRRRRRRRRR    " "    RRRRRRRRRRRR    "
+    "       SSSSSS       " "       SSSSSS       "
+    "        SSSS        " "        SRRS        "
+  )
+  local line x a b fg bg out right
+  for ((line = 0; line < 7; line++)); do
+    out=""
+    for ((x = 0; x < 20; x++)); do
+      a="${rows[line * 2]:x:1}"
+      b="${rows[line * 2 + 1]:x:1}"
+      fg=""; bg=""
+      case "$a" in
+        R) fg="$C_RED"; bg="$C_RED_BG" ;;
+        S) fg="$C_SLATE"; bg="$C_SLATE_BG" ;;
+      esac
+      if [ "$a" = " " ] && [ "$b" = " " ]; then
+        out+=" "
+      elif [ "$a" = "$b" ]; then
+        out+="${fg}█${C_RESET}"
+      elif [ "$a" = " " ]; then
+        case "$b" in
+          R) fg="$C_RED" ;;
+          S) fg="$C_SLATE" ;;
+        esac
+        out+="${fg}▄${C_RESET}"
+      elif [ "$b" = " " ]; then
+        out+="${fg}▀${C_RESET}"
+      else
+        case "$b" in
+          R) bg="$C_RED_BG" ;;
+          S) bg="$C_SLATE_BG" ;;
+        esac
+        out+="${fg}${bg}▀${C_RESET}"
+      fi
+    done
+    right=""
+    case "$line" in
+      2) right="  ${C_BRAND}斗拱${C_RESET}  ${C_WHITE}D O U G O N G${C_RESET}" ;;
+      3) right="  ${C_MUTED}服务器面板安装与升级${C_RESET}" ;;
+      4) right="  ${C_MUTED}Server panel install & upgrade${C_RESET}" ;;
+    esac
+    if [ -n "$right" ]; then
+      printf '  %s  %s\n' "$out" "$right"
+    else
+      printf '  %s\n' "$out"
+    fi
+  done
+}
+
+say_text_header() {
+  printf '  %s%s%s  %s斗拱 Dougong%s\n' \
+    "$C_BRAND" "$S_BRAND" "$C_RESET" "$C_BRAND" "$C_RESET"
+  printf '  %s服务器面板安装与升级  /  Server panel install & upgrade%s\n' "$C_MUTED" "$C_RESET"
+}
 
 say_banner() {
-  printf '%s%s%s  %s%s 斗拱 Dougong%s\n' \
-    "$C_MUTED" "$S_TOP" "$C_RESET" \
-    "$C_BRAND" "$S_BRAND" "$C_RESET"
-  printf '%s%s%s  %s服务器面板安装与升级  /  Server panel install & upgrade%s\n' \
-    "$C_MUTED" "$S_RAIL" "$C_RESET" \
-    "$C_MUTED" "$C_RESET"
+  if [ "$STYLE_COLOR" = 1 ] && [ "$STYLE_UNICODE" = 1 ]; then
+    say_logo_header
+  else
+    say_text_header
+  fi
+  printf '  %s%s%s%s%s%s\n' \
+    "$C_RED" "$S_RULE_RED" "$C_RESET" "$C_DIM" "$(ui_repeat "$S_RULE" 53)" "$C_RESET"
 }
 
 say_stage() { # <序号 如 1/3> <中文标题> <English title>
-  say_rail
-  printf '%s%s%s  %s%s%s  %s%s%s\n' \
-    "$C_BRAND" "$S_STAGE" "$C_RESET" \
-    "$C_BRAND" "${1:-}" "$C_RESET" \
-    "$C_BOLD" "$(pick "${2:-}" "${3:-}")" "$C_RESET"
-  say_rail
+  local idx="${1:-}" title tw fill
+  title="$(pick "${2:-}" "${3:-}")"
+  tw=$(ui_width "$title")
+  fill=$((63 - 2 - 5 - 2 - tw - 2))
+  [ "$fill" -lt 0 ] && fill=0
+  printf '\n'
+  if [ "$STYLE_COLOR" = 1 ] && [ "$STYLE_UNICODE" = 1 ]; then
+    printf '  %s %s %s  %s%s%s  %s%s%s\n' \
+      "$C_PILL" "$idx" "$C_RESET" \
+      "$C_WHITE" "$title" "$C_RESET" \
+      "$C_DIM" "$(ui_repeat "$S_RULE" "$fill")" "$C_RESET"
+  else
+    printf '  %s[%s]%s  %s%s%s  %s%s%s\n' \
+      "$C_BRAND" "$idx" "$C_RESET" \
+      "$C_WHITE" "$title" "$C_RESET" \
+      "$C_DIM" "$(ui_repeat "$S_RULE" "$fill")" "$C_RESET"
+  fi
+  printf '\n'
 }
 
-say_step() { # <中文> <English>：进行中动作（◇ / >）
-  printf '%s%s%s  %s\n' "$C_BRAND" "$S_STEP" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+say_step() { # <中文> <English>：进行中动作（▸ / >）
+  printf '    %s%s%s  %s\n' "$C_SLATE" "$S_STEP" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
 say_step_val() { # <中文前缀> <English prefix> <重点值>
-  printf '%s%s%s  %s%s%s%s\n' "$C_BRAND" "$S_STEP" "$C_RESET" \
-    "$(pick "${1:-}" "${2:-}")" "$C_BOLD" "${3:-}" "$C_RESET"
+  local label
+  label="$(pick "${1:-}" "${2:-}")"
+  label="${label% }"
+  printf '    %s%s%s  %s %s%s%s\n' "$C_SLATE" "$S_STEP" "$C_RESET" \
+    "$label" "$C_WHITE" "${3:-}" "$C_RESET"
 }
 
-say_ok() { # <中文> <English>：成功结果（绿勾 + 正文）
-  printf '%s%s%s  %s\n' "$C_OK" "$S_OK" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+say_ok() { # <中文> <English>：成功结果（石绿勾 + 正文）
+  printf '    %s%s%s  %s\n' "$C_OK" "$S_OK" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
-say_ok_val() { # <中文标签> <English label> <重点值>：绿勾、标签默认、值粗体
-  printf '%s%s%s  %s%s%s%s\n' "$C_OK" "$S_OK" "$C_RESET" \
-    "$(pick "${1:-}" "${2:-}")" "$C_BOLD" "${3:-}" "$C_RESET"
-}
-
-say_done() { # <中文> <English>：收尾行（└ 绿，整行粗体；直接承接阶段尾的轨道线）
-  printf '%s%s%s  %s%s%s\n' "$C_OK" "$S_BOT" "$C_RESET" "$C_BOLD" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+say_ok_val() { # <中文标签> <English label> <重点值>：石绿勾、标签默认、值粗体高亮
+  local label
+  label="$(pick "${1:-}" "${2:-}")"
+  label="${label% }"
+  printf '    %s%s%s  %s %s%s%s\n' "$C_OK" "$S_OK" "$C_RESET" \
+    "$label" "$C_WHITE" "${3:-}" "$C_RESET"
 }
 
 say_warn() { # <中文> <English>：琥珀符号，正文默认前景色
-  printf '%s%s%s  %s\n' "$C_WARN" "$S_WARN" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+  printf '    %s%s%s  %s\n' "$C_WARN" "$S_WARN" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
 say_err() { # <中文> <English>：红符号，正文默认前景色
-  printf '%s%s%s  %s\n' "$C_ERR" "$S_ERR" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
+  printf '    %s%s%s  %s\n' "$C_ERR" "$S_ERR" "$C_RESET" "$(pick "${1:-}" "${2:-}")"
 }
 
-say_note() { # <中文> <English>：弱化提示（· / -），正文弱化
-  printf '%s%s%s  %s%s%s\n' "$C_MUTED" "$S_NOTE" "$C_RESET" "$C_MUTED" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+say_note() { # <中文> <English>：弱化提示（· / -）
+  printf '    %s%s%s  %s%s%s\n' "$C_MUTED" "$S_NOTE" "$C_RESET" "$C_MUTED" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
 }
 
-say_url() { # <URL>：单行地址醒目展示，URL 文本不拆分
-  printf '   %s%s%s %s%s%s\n' "$C_BRAND" "$S_URL" "$C_RESET" "$C_BOLD" "${1:-}" "$C_RESET"
-}
-
-say_visit() { # <visit-urls 原始多行文本>：正文缩进 3 列，URL 行加 ▸ 与粗体，备注弱化缩进 5 列
-  local line body seen_url=0
+# 完成卡片：按显示宽度对齐右边框；正文 / 地址 / 备注三级层次。
+ui_card_inner() { # <visit-urls 原始文本> -> 输出卡片内宽
+  local text="${1:-}" line body w need inner=59 seen_url=0
   while IFS= read -r line; do
     body="${line#"${line%%[![:space:]]*}"}"
+    [ -z "$body" ] && continue
+    w=$(ui_width "$body")
     case "$body" in
       http://* | https://*)
-        say_url "$body"
+        w=$((w + 4))
         seen_url=1
         ;;
-      "")
+      *)
+        if [ "$seen_url" = 1 ]; then w=$((w + 4)); else w=$((w + 2)); fi
+        ;;
+    esac
+    need=$((w + 2))
+    [ "$need" -gt "$inner" ] && inner="$need"
+  done <<< "$text"
+  printf '%s' "$inner"
+}
+
+say_card_row() { # <缩进列数> <无样式等宽文本> <带色内容>
+  local lead="${1:-0}" plain="${2:-}" styled="${3:-}" pw pad
+  pw=$(ui_width "$plain")
+  pad=$((CARD_INNER - lead - pw))
+  [ "$pad" -lt 0 ] && pad=0
+  printf '  %s%s%s%*s%s%*s%s%s%s\n' \
+    "$C_DIM" "$S_CARD_V" "$C_RESET" "$lead" "" "$styled" "$pad" "" "$C_DIM" "$S_CARD_V" "$C_RESET"
+}
+
+say_finish_card() { # <访问说明原始多行文本 / 回退地址块>
+  local text="${1:-}" line body seen_url=0 title th fill
+  CARD_INNER=$(ui_card_inner "$text")
+  title="$(pick "完成" "Done")"
+  th=$(ui_width "$title")
+  fill=$((CARD_INNER - 3 - th))
+  [ "$fill" -lt 0 ] && fill=0
+  printf '  %s%s%s%s %s%s%s %s%s%s%s\n' \
+    "$C_DIM" "$S_CARD_TL" "$S_CARD_H" "$C_RESET" \
+    "$C_OK" "$title" "$C_RESET" \
+    "$C_DIM" "$(ui_repeat "$S_CARD_H" "$fill")" "$S_CARD_TR" "$C_RESET"
+  while IFS= read -r line; do
+    body="${line#"${line%%[![:space:]]*}"}"
+    if [ -z "$body" ]; then
+      printf '  %s%s%s%*s%s%s%s\n' "$C_DIM" "$S_CARD_V" "$C_RESET" "$CARD_INNER" "" "$C_DIM" "$S_CARD_V" "$C_RESET"
+      continue
+    fi
+    case "$body" in
+      http://* | https://*)
+        say_card_row 2 "  $body" "$C_RED$S_STEP$C_RESET $C_WHITE$body$C_RESET"
+        seen_url=1
         ;;
       *)
         if [ "$seen_url" = 1 ]; then
-          printf '   %s  %s%s\n' "$C_MUTED" "$body" "$C_RESET"
+          say_card_row 4 "$body" "$C_MUTED$body$C_RESET"
         else
-          printf '   %s\n' "$body"
+          say_card_row 2 "$body" "$body"
         fi
         ;;
     esac
-  done <<< "${1:-}"
+  done <<< "$text"
+  printf '  %s%s%s%s%s\n' \
+    "$C_DIM" "$S_CARD_BL" "$(ui_repeat "$S_CARD_H" "$CARD_INNER")" "$S_CARD_BR" "$C_RESET"
 }
 
-say_footer() { # <中文> <English>：轨道收束后的脚注
-  printf '\n   %s%s%s\n' "$C_MUTED" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
+say_footer() { # <中文> <English>：收尾脚注
+  printf '\n  %s%s%s\n' "$C_MUTED" "$(pick "${1:-}" "${2:-}")" "$C_RESET"
 }
 
 say_banner
@@ -227,14 +380,13 @@ if [ -z "$LANG_SEL" ]; then
   # 探测放子壳、read 先置 stderr 抑制再打开 tty——重定向从左到右生效，
   # 顺序错了会把「无控制终端」报错泄漏到输出（Git Bash 实测坑）。
   if [ -e /dev/tty ] && (exec 3</dev/tty) 2>/dev/null; then
-    say_rail
-    printf '%s%s%s  %s选择语言 / Select language%s  1) 中文  2) English  %s[1]%s: ' \
-      "$C_BRAND" "$S_STEP" "$C_RESET" "$C_BOLD" "$C_RESET" "$C_MUTED" "$C_RESET"
+    printf '\n  %s%s%s  %s选择语言 / Select language%s  1) 中文  2) English  %s[1]%s: ' \
+      "$C_BRAND" "$S_STEP" "$C_RESET" "$C_WHITE" "$C_RESET" "$C_MUTED" "$C_RESET"
     sel=""
     IFS= read -r sel 2>/dev/null < /dev/tty || sel=1
-    # stdout 非 TTY 时终端回显不在输出流里，补一个换行保持轨道线从行首开始。
+    # stdout 非 TTY 时终端回显不在输出流里，补一个换行避免后续输出黏在提示行尾。
     # When stdout is not a TTY the terminal echo is not in the output stream;
-    # add a newline so the following rail line starts at column 1.
+    # add a newline so the next line starts cleanly.
     if [ ! -t 1 ]; then printf '\n'; fi
     case "$sel" in
       2 | en | EN | english | English) LANG_SEL="en" ;;
@@ -391,7 +543,7 @@ else
   # sha256sum 的逐行输出收进结果行（失败时原样缩进展示，便于定位）。
   if ! SHA_OUT="$(cd "$TMP" && sha256sum -c sha256sums.txt --ignore-missing 2>&1)"; then
     while IFS= read -r sha_line; do
-      if [ -n "$sha_line" ]; then printf '   %s\n' "$sha_line"; fi
+      if [ -n "$sha_line" ]; then printf '       %s\n' "$sha_line"; fi
     done <<< "$SHA_OUT"
     say_err "错误：sha256 校验失败，已中止安装（二进制未替换）。请确认下载源/镜像完整。" \
         "Error: sha256 verification failed — install aborted (binary not replaced). Check the download source/mirror."
@@ -419,7 +571,7 @@ else
         --certificate-identity "$SIGSTORE_IDENTITY" \
         --certificate-oidc-issuer "$SIGSTORE_ISSUER" 2>&1)"; then
       while IFS= read -r verify_line; do
-        if [ -n "$verify_line" ]; then printf '   %s\n' "$verify_line"; fi
+        if [ -n "$verify_line" ]; then printf '       %s\n' "$verify_line"; fi
       done <<< "$VERIFY_OUT"
       say_err "错误：Sigstore 签名校验失败，已中止安装（二进制未替换）。请确认版本号与下载源正确，并检查能否访问 Sigstore 信任根（首次校验需联网）；cosign 版本过旧时请升级后重试。" \
           "Error: Sigstore signature verification failed — install aborted (binary not replaced). Check the version and download source, and verify network access to the Sigstore trust root (needed on first verification); upgrade cosign if it is too old."
@@ -479,10 +631,9 @@ sleep 1
 # 访问地址话术经 CLI 读取面板配置（绑定域名仅列域名；已初始化不再说"完成初始化向导"）。
 # CLI 失败（旧版二进制等）回退到解析启动日志的旧行为。
 if VISIT="$(dougong visit-urls -config /var/lib/dougong/dougong.json 2>/dev/null)"; then
-  say_done "完成。" "Done."
-  say_visit "$VISIT"
+  say_finish_card "$VISIT"
 else
-  say_done "完成。浏览器访问以下地址完成初始化向导（默认随机高位端口）：" "Done. Open one of the addresses below to run the first-time wizard (random high port by default):"
+  VISIT="$(pick "浏览器访问以下地址完成初始化向导（默认随机高位端口）：" "Open one of the addresses below to run the first-time wizard (random high port by default):")"
   LISTEN="$(journalctl -u dougong -n 20 --no-pager 2>/dev/null | grep -oE 'addr=[0-9.]+:[0-9]+.*tls=(true|false)' | tail -1)"
   ADDR="$(echo "$LISTEN" | grep -oE 'addr=[0-9.]+:[0-9]+' | cut -d= -f2)"
   SCHEME="http"
@@ -490,11 +641,13 @@ else
   if [ -n "$ADDR" ]; then
     HOST_PART="${ADDR%%:*}"; PORT="${ADDR##*:}"
     if [ "$HOST_PART" = "0.0.0.0" ]; then
-      for ip in $(hostname -I 2>/dev/null); do say_url "${SCHEME}://${ip}:${PORT}/"; done
+      for ip in $(hostname -I 2>/dev/null); do VISIT="$VISIT"$'\n'"${SCHEME}://${ip}:${PORT}/"; done
     else
-      say_url "${SCHEME}://${ADDR}/"
+      VISIT="$VISIT"$'\n'"${SCHEME}://${ADDR}/"
     fi
+    say_finish_card "$VISIT"
   else
+    say_finish_card "$VISIT"
     journalctl -u dougong -n 10 --no-pager
   fi
 fi
