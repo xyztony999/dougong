@@ -2,6 +2,48 @@
 
 发布说明按版本倒序排列；每个版本的完整说明也会作为 GitHub Release 正文发布。
 
+## v0.8.4 - 2027-01-02
+
+功能版本：管理员登录后新版本弹窗提醒；官网正式上线 Cloudflare Pages 并改版为「青墨」视觉系统；更新检查响应补充发布说明与发布链接；官网自动部署改用 Cloudflare Pages Git 集成（无需 GitHub Actions 与仓库 Secrets）。
+
+### 变更内容
+
+**登录后新版本提醒（面板基座）**
+- 管理员登录成功后，若设置页「更新与升级」已开启「更新检查」，自动检查一次新版本：每次登录成功触发一次，刷新/切换页面不重复；`update_check=0` 时零外呼不弹窗；只读与自定义角色不自动检查、不弹窗；检查失败静默不重试；仍无后台定时检查、无自动下载、无自动安装
+- 检测到新版本时弹出窗口：显示新版本号与当前版本对照、本次更新内容（来自 GitHub Releases 最新发布的正文，按纯文本安全渲染、可滚动；过长截断并提示、空说明有兜底）、在 GitHub 查看发布页链接（仅 https）
+- 「开始更新」：仅在已开启「允许面板内在线更新」时可用——关闭弹窗并跳到设置页「更新与升级」标签，自动发起下载并校验；安装仍走原有输入目标版本号强确认与进度/回滚流程；未开启在线更新时按钮禁用并提示，可前往设置页。关闭方式「稍后」/ ESC / 遮罩仅关闭本次，不写入偏好存储
+- `POST /panel/system/update-check` 响应向后兼容扩展 `releaseNotes`（最多 8000 字符，超出截断）、`releaseNotesTruncated` 布尔、`releaseUrl`（仅 https 且不超过 2048 字符）；与版本号同一次 GitHub Releases 请求读取发布正文与链接，不新增外呼；响应体上限 1 MiB；HTTP 接口数 23 不变，错误码/枚举/数据库迁移/权限键/审计码零新增
+- 设置页更新检查开关提示文案同步更新；补齐后端 service/api 测试、前端组件/store/API 测试与浏览器 e2e（管理员弹窗/稍后关闭/刷新不重弹/开始更新自动下载、未开启在线更新禁用提示、只读账号不弹窗不请求）
+
+**官网正式上线与自动部署**
+- 官网正式上线：自定义域名 **https://dougong.tonyxyz.com**（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS）与默认域名 **https://dougong.pages.dev**（Cloudflare Pages 项目 `dougong`，生产分支 `main`）
+- 自动部署改用 **Cloudflare Pages Git 集成**：每次 push 到 `main` 由 Cloudflare Pages 自动拉取、构建并发布（构建命令 `cd site && pnpm install --frozen-lockfile && pnpm run build`，输出 `site/dist`，环境变量 `NODE_VERSION=22`、`PNPM_VERSION=12.30.1`），不再需要 GitHub Actions 部署工作流或配置任何 GitHub Secrets
+- 站点深链支持：`site/public/_redirects` 将已知 SPA 路由（`/docs`、`/docs/*`、`/download`、`/en`、`/en/docs`、`/en/docs/*`、`/en/download` 及尾斜杠）内部改写为首页壳（HTTP 200），未知路径仍返回 HTTP 404 并渲染 NotFound；`site/public/_headers` 提供安全响应头与静态资源/入口缓存策略
+- 保持零外链与零遥测：在 Cloudflare 区域配置仅匹配 `dougong.tonyxyz.com` 的主机级 `disable_rum` 规则，排除区域 Web Analytics / RUM 自动注入的外部脚本
+- 新增 `site/README.md`（站点结构、视觉系统、本地构建预览、Cloudflare Pages 托管与 Git 集成自动部署配置、安全纪律）；项目 `README.md` 增加官网入口；`docs/help` 中英文帮助与 FAQ 同步官网地址；帮助构建脚本白名单加入官方站点主机并补测试
+
+**官网视觉改版「青墨」**
+- 官网整体配色与版式重做：冷灰青纸面 + 墨青主色 + 朱砂印章点缀（源自项目真实 logo 的朱砂与墨青），取代原暖米色与陶土色卡片风格；标题采用系统衬线栈、正文与控件采用系统无衬线栈，代码块统一为深色终端样式
+- 首页新增纯内联 SVG 斗拱立面图纸（装饰，无外部图片），以标题/图版双栏布局呈现；功能与文档索引改为细分隔线图录式布局，去掉千篇一律的圆角卡片堆叠；文档站、下载页、错误码大全同步重排
+- 保持跟随系统/浅色/深色三主题、中英双语、真实斗拱 logo、响应式与无障碍（对比度、键盘焦点、减弱动效）、零外部字体与零外链请求；既有站点测试保持通过
+
+### 安装与升级
+
+```bash
+# 新装 / 升级（升级=重跑，数据目录 /var/lib/dougong 不动）
+curl -fsSL https://raw.githubusercontent.com/xyztony999/dougong/main/install.sh | sudo bash
+dougong version   # 应为 v0.8.4
+```
+
+国内服务器 GitHub RST：`DOUGONG_MIRROR=<镜像前缀> DOUGONG_VERSION=v0.8.4 ...`（见 README「国内服务器安装」）。
+
+### 升级注意
+
+- 本版无数据库迁移；升级后重启面板即可。
+- 登录后新版本弹窗默认不会触发：需由管理员在设置页「更新与升级」开启「更新检查」；如需在面板内直接下载安装，还需开启「允许面板内在线更新」。只读与自定义角色不自动检查、不弹窗。
+- 同步更新检查仍是手动检查 + 管理员登录后一次检查，不做后台定时轮询，不自动下载、不自动安装。
+- 官网已正式上线并由 Cloudflare Pages Git 集成自动部署；服务器升级面板仍使用同一条 `install.sh` 命令，不在仓库保存任何 Cloudflare 凭据。
+
 ## v0.8.3 - 2026-12-29
 
 功能版本：新增侧栏菜单显示/隐藏偏好（按账号保存）；设置页改为顶部胶囊分类导航 + 双列卡片；新增三套配色主题（共六套），刷新木构与靛蓝配色并重做外观主题选择器。
