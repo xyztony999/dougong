@@ -23,6 +23,8 @@ vi.mock('@/api/panel', () => ({
   // v3.11 菜单显示偏好（本文件不覆盖其流程，见 panelMenuPrefs.test.ts；补齐 mock 导出以免 store 导入缺项）
   menuPrefsGet: vi.fn(),
   menuPrefsUpdate: vi.fn(),
+  // v3.12 登录后自动检查（本文件不覆盖其流程，见 panelLoginUpdate.test.ts；补齐 mock 导出以免 store 导入缺项）
+  updateCheckRun: vi.fn(),
   // v3.8 在线更新状态（本文件不覆盖其流程，见 panelUpdate.test.ts；补齐 mock 导出以免 store 导入缺项）
   updateStatus: vi.fn()
 }))

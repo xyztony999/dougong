@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Activity,
-  ArrowRight,
   Box,
   CalendarClock,
   Database,
@@ -20,6 +19,7 @@ import type { HelpDocCategory, HelpNavCategory } from '@/types/help'
 import { normalizeKeywordParam } from '@/utils/site'
 import SearchBar from '@/components/SearchBar.vue'
 import CopyButton from '@/components/CopyButton.vue'
+import DougongPlate from '@/components/DougongPlate.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -73,7 +73,8 @@ function docCardCount(category: HelpNavCategory): { key: string; n: number } {
   if (category.category === 'error_codes') {
     return { key: 'home.docs.errorCount', n: helpMeta.errorCount }
   }
-  return { key: 'home.docs.count', n: category.docs.length }
+  const n = category.docs.length
+  return { key: n === 1 ? 'home.docs.countOne' : 'home.docs.count', n }
 }
 
 function categoryDescKey(category: HelpDocCategory): string {
@@ -87,16 +88,22 @@ void homeName
 <template>
   <div class="page-container">
     <section class="home-hero">
-      <h1 class="hero-title">{{ t('home.hero.title') }}</h1>
-      <p class="hero-lead">{{ t('home.hero.lead') }}</p>
-      <div class="hero-actions">
-        <RouterLink class="filled-button" :to="{ name: docsName }">
-          {{ t('home.hero.primaryCta') }}
-          <ArrowRight :size="16" aria-hidden="true" />
-        </RouterLink>
-        <RouterLink class="outlined-button" :to="{ name: downloadName }">
-          {{ t('home.hero.secondaryCta') }}
-        </RouterLink>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title">{{ t('home.hero.title') }}</h1>
+          <p class="hero-lead">{{ t('home.hero.lead') }}</p>
+          <div class="hero-actions">
+            <RouterLink class="filled-button" :to="{ name: docsName }">
+              {{ t('home.hero.primaryCta') }}
+            </RouterLink>
+            <RouterLink class="outlined-button" :to="{ name: downloadName }">
+              {{ t('home.hero.secondaryCta') }}
+            </RouterLink>
+          </div>
+        </div>
+        <div class="hero-plate" aria-hidden="true">
+          <DougongPlate />
+        </div>
       </div>
 
       <div class="install-card">

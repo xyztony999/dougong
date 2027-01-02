@@ -225,8 +225,10 @@ func (h *Handler) Version(c *gin.Context) {
 	response.OK(c, panelsvc.GetVersionInfo())
 }
 
-// UpdateCheck POST /panel/system/update-check（admin）：手动触发一次版本
-// 检查（双重门控，I-P05；失败不自动重试，D-P09）。
+// UpdateCheck POST /panel/system/update-check（admin）：触发一次版本检查
+// （双重门控，I-P05；v3.12 D-P37/D-P38：亦由管理员登录后自动检查一次复用，
+// 响应 additive 扩展 releaseNotes / releaseNotesTruncated / releaseUrl；失败
+// 不自动重试，D-P09）。
 func (h *Handler) UpdateCheck(c *gin.Context) {
 	res, err := h.svc.UpdateCheck(c.Request.Context())
 	if err != nil {

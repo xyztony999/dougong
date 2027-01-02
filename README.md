@@ -101,6 +101,7 @@ sudo bash install.sh release/dougong-linux-amd64   # 本地二进制安装
 
 ## 文档 / Docs
 
+- 官网文档站：[https://dougong.tonyxyz.com](https://dougong.tonyxyz.com)（默认域名 `https://dougong.pages.dev`）
 - [SECURITY.md](SECURITY.md)：漏洞报告渠道、支持版本、发布签名校验
 - [CONTRIBUTING.md](CONTRIBUTING.md)：开发环境、目录结构、分支与提交规范、测试与门控
 - [CHANGELOG.md](CHANGELOG.md)：各版本变更（也是每个 GitHub Release 的正文）

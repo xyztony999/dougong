@@ -38,19 +38,26 @@ export const useAuthStore = defineStore('auth', () => {
     return perms.includes('*') || perms.includes(permission)
   }
 
-  /** login / totpVerify / initWizard 成功后写入登录态 */
+  /**
+   * login / totpVerify / passkey / 恢复码 / initWizard 成功后写入登录态；
+   * v3.12（v1.16）：同时置一次性内存标记，供 MainLayout 登录后自动检查一次新版本
+   * （probeCurrent 刷新探测不调用本函数 → 刷新不重复触发，前端契约 v1.1 §11.5 / §11.6）。
+   */
   function applySession(data: LoginResultData): void {
     currentUser.value = data.user
     csrfToken.value = data.csrfToken
+    usePanelStore().markLoginUpdatePending()
   }
 
   /** 登出/会话失效：仅清内存态（Cookie 由服务端过期），语言回到面板默认（D-P27）；
-   *  同时清空面板菜单显示偏好（v3.11：退出登录 / 切换账号不串用上一账号的隐藏菜单） */
+   *  同时清空面板菜单显示偏好（v3.11：退出登录 / 切换账号不串用上一账号的隐藏菜单）
+   *  与登录后新版本提醒瞬态状态（v3.12：不串用上一账号的弹窗 / 自动下载标记） */
   function reset(): void {
     currentUser.value = null
     csrfToken.value = null
     setLang(panelDefaultLang.value)
     usePanelStore().resetMenuPrefs()
+    usePanelStore().resetLoginUpdatePrompt()
   }
 
   /** 路由守卫首跳：initCheck（api I-01/InitGuard），结果缓存；未登录页按 data.lang 渲染 */

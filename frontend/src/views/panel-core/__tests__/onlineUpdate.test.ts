@@ -33,13 +33,15 @@ describe('① api 层', () => {
     expect(apiSource).toContain("'/panel/update/install', { method: 'POST', body: req }")
     expect(apiSource).toContain("'/panel/update/rollback', { method: 'POST', body: req }")
     expect(apiSource).toContain("request<PanelVersionData>('/panel/system/version', { silent: options.silent })")
-    expect(apiSource).toContain('23 Action 与 api-panel-core.md v3.11')
+    expect(apiSource).toContain('23 Action 与 api-panel-core.md v3.12')
   })
 
-  it('http：新增 silent 选项——任何错误不触发全局提示与跳转（重启等待期探测用）', () => {
+  it('http：silent 选项——业务错误不触发全局提示（重启等待期探测 / 登录后自动检查用；AUTH_001/002 跳登录沿用既有行为）', () => {
     expect(httpSource).toContain('silent?: boolean')
-    expect(httpSource).toContain('handleGlobalError(err, options.silentAuth === true || options.silent === true)')
-    expect(httpSource).toContain('unwrapEnvelope<T>(res, options.silentAuth === true || options.silent === true)')
+    expect(httpSource).toContain('handleGlobalError(err, options.silentAuth === true, options.silent === true)')
+    expect(httpSource).toContain('unwrapEnvelope<T>(res, options.silentAuth === true, options.silent === true)')
+    expect(httpSource).toContain('async function unwrapEnvelope<T>(res: Response, silentAuth: boolean, silent = false)')
+    expect(httpSource).toContain('if (silent) return')
   })
 
   it('types：onlineUpdate 开关组、canDownload additive、PANEL_016~025 与页面级文案表（不入拦截器）', () => {
@@ -69,7 +71,7 @@ describe('② 更新 Card（Card 8）', () => {
     expect(t).toContain(`t('更新与升级')`)
     expect(cardSource).toContain('configUpdate({ updateCheck: !enabled.value })')
     expect(cardSource).toContain('configUpdate({ onlineUpdate: !onlineEnabled.value })')
-    expect(cardSource).toContain(`t('开启后可手动检查新版本，面板不会自动外呼')`)
+    expect(cardSource).toContain(`t('开启后管理员登录时会自动检查一次，也可手动检查')`)
     expect(cardSource).toContain(`t('关闭后完全禁止外呼')`)
     expect(cardSource).toContain(`t('开启后可在面板内下载并安装更新，每次更新都需你手动发起并确认')`)
     expect(cardSource).toContain(`t('关闭后不能在面板内下载、安装或回退更新')`)

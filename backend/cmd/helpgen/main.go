@@ -1,5 +1,5 @@
 // Command helpgen 是帮助与文档（help）模块的错误码目录导出/校验工具
-// （api-help.md v1.0 §3.6.1 / §4.2）。
+// （api-help.md v1.1 §3.6.1 / §4.2）。
 //
 // 它只读扫描 backend 下非测试 Go 源码中的业务错误码定义（package errcode 内
 // 未限定的 New("CODE", "中文", "English") 与包外 errcode.New(...)，排除
@@ -110,7 +110,7 @@ func runWithRegistry(argv []string, stdout, stderr io.Writer, registry func() []
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "helpgen —— help 模块错误码目录导出/校验工具（api-help.md v1.0 §3.6.1）")
+	fmt.Fprintln(w, "helpgen —— help 模块错误码目录导出/校验工具（api-help.md v1.1 §3.6.1）")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "用法（从仓库根执行）：")
 	fmt.Fprintln(w, "  helpgen export [-out 文件] [-meta 文件] [-exempt 文件] [-api-dir 目录] [-backend-dir 目录]")

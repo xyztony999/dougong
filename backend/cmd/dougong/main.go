@@ -278,7 +278,7 @@ func run(args []string) error {
 			Icon: "info", Order: 910, Visibility: []string{storeauth.RoleAdmin, storeauth.RoleReadonly}},
 	)
 
-	// 帮助（api-help.md v1.0 §4.6 XM-1）：无 Permission、登录会话即可，
+	// 帮助（api-help.md v1.1 §4.6 XM-1）：无 Permission、登录会话即可，
 	// Visibility 含 admin/readonly（含自定义角色登录用户），位于关于页之后。
 	panelSvc.Menus().Register(helpMenuItem())
 

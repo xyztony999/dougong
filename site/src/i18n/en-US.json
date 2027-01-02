@@ -66,6 +66,7 @@
   "home.docs.title": "Documentation",
   "home.docs.lead": "Browse documentation by topic or search directly.",
   "home.docs.count": "{n} documents",
+  "home.docs.countOne": "{n} document",
   "home.docs.errorCount": "{n} error codes",
   "home.docCards.quick_start.desc": "First install, setup, and basic settings.",
   "home.docCards.module_manual.desc": "How each panel feature works, organized by module and page.",

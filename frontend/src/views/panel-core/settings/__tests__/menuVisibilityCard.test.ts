@@ -150,7 +150,7 @@ describe('④ 契约与类型面', () => {
   it('api/panel.ts：menuPrefsGet GET /panel/menu-prefs/get、menuPrefsUpdate POST /panel/menu-prefs/update', () => {
     expect(apiSource).toContain("request<MenuPrefsData>('/panel/menu-prefs/get')")
     expect(apiSource).toContain("request<MenuPrefsData>('/panel/menu-prefs/update', { method: 'POST', body: req })")
-    expect(apiSource).toContain('23 Action 与 api-panel-core.md v3.11')
+    expect(apiSource).toContain('23 Action 与 api-panel-core.md v3.12')
   })
 
   it('types/panel.ts：MenuPrefsData / MenuPrefsUpdateReq / MENU_PREFS_PROTECTED_KEY', () => {

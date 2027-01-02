@@ -1,0 +1,14 @@
+# Cloudflare Pages SPA 深链回退：已知站内路由内部改写为站点首页（HTTP 200），
+# 未知路径不匹配这些规则，仍落到 404.html（HTTP 404 + 站点 NotFound）。
+/docs / 200
+/docs/ / 200
+/docs/* / 200
+/download / 200
+/download/ / 200
+/en / 200
+/en/ / 200
+/en/docs / 200
+/en/docs/ / 200
+/en/docs/* / 200
+/en/download / 200
+/en/download/ / 200

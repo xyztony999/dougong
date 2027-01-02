@@ -330,7 +330,7 @@ const dict: Record<string, string> = {
   '开关已保存，变更已记入审计': 'Switch saved (recorded in the audit log)',
   '开启': 'Turn on',
   '开启动态码验证': 'Enabled TOTP',
-  '开启后可手动检查新版本，面板不会自动外呼': 'When on, you can check for updates manually; the panel never calls out automatically',
+  '开启后管理员登录时会自动检查一次，也可手动检查': 'When on, an update check runs once when an administrator signs in; you can also check manually',
   '开启后，没带这段路径的访问会返回 404。先把路径存好。': 'Once on, requests without this path return 404. Save the path first.',
   '开启后，没带这段路径的访问会返回 404。改完立即生效。': 'Once on, requests without this path return 404. Takes effect immediately.',
   '开启安全入口': 'Enable secret entry path',
@@ -947,7 +947,19 @@ const dict: Record<string, string> = {
   '关闭错误码详情': 'Close error code details',
   '没有找到错误码「{code}」': 'Error code "{code}" was not found',
   '请检查错误码是否完整，或者关闭后在列表里按关键词查找。':
-    'Check that the error code is complete, or close this panel and search the list by keyword.'
+    'Check that the error code is complete, or close this panel and search the list by keyword.',
+
+  // ---- v1.16 登录后新版本提醒（PageSpec panel-core admin v1.16 / 前端契约 v1.1 §11：NewVersionDialog + UpdateCheckCard） ----
+  '发现新版本': 'New version available',
+  '新版本': 'New version',
+  '更新说明': 'Release notes',
+  '本次发布未提供更新说明': 'No release notes were provided for this release.',
+  '内容过长，已截断': 'The content is too long and has been truncated.',
+  '在 GitHub 查看': 'View on GitHub',
+  '开始更新': 'Start update',
+  '稍后': 'Later',
+  '前往设置页': 'Go to settings',
+  '需先在设置页开启在线更新': 'Turn on online updates in settings first.'
 }
 
 export default dict

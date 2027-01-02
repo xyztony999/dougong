@@ -183,6 +183,17 @@ type UpdateCheckResult struct {
 	// CanDownload v3.8 additive：=updateAvailable 且 panel_config.online_update=1
 	// （页面据此决定是否出现「下载并校验」入口，D-P29/D-P34）。
 	CanDownload bool `json:"canDownload"`
+	// ReleaseNotes v3.12 additive（D-P37，恒下发）：发布说明（GitHub Releases
+	// latest 同一响应 body，去首尾空白；空 / 缺失 / 无新版本 → null；非空时按
+	// Unicode 码点截断至 UpdateCheckReleaseNotesMaxChars）；不落库。
+	ReleaseNotes *string `json:"releaseNotes"`
+	// ReleaseNotesTruncated v3.12 additive（恒下发）：releaseNotes 是否因超长被
+	// 截断至上限（未截断 / releaseNotes=null / 无新版本恒 false）。
+	ReleaseNotesTruncated bool `json:"releaseNotesTruncated"`
+	// ReleaseURL v3.12 additive（恒下发）：发布链接（同一响应 html_url，仅接受
+	// https:// 绝对 URL 且 ≤ UpdateCheckReleaseURLMaxLen 字符，否则 null；
+	// 无新版本 → null）。
+	ReleaseURL *string `json:"releaseUrl"`
 }
 
 // ---- v2.0 面板证书（ADR-029）----

@@ -164,12 +164,22 @@ export const HELP_GENERATED_BASE_FILES = [
 
 export const HELP_SITE_EXTRA_FILES = ['versions.json', 'download-guide.json']
 
+/** 官网默认域名（Cloudflare Pages 项目 dougong 的默认域名，api-help §3.4 / §3.7.1） */
+export const HELP_SITE_DEFAULT_DOMAIN = 'dougong.pages.dev'
+
+/** 官网自定义域名（CNAME → dougong.pages.dev，api-help §3.4 / §3.7.1） */
+export const HELP_SITE_CUSTOM_DOMAIN = 'dougong.tonyxyz.com'
+
+/** 官方站点主机白名单（仅 https + 主机精确匹配放行，api-help §3.4 / §3.6.2） */
+export const HELP_SITE_OFFICIAL_HOSTS = [HELP_SITE_CUSTOM_DOMAIN, HELP_SITE_DEFAULT_DOMAIN]
+
 /**
  * 外链白名单匹配（api-help §3.4）：
  * - 仅 https；
  * - github.com/xyztony999/dougong：仓库根及仓库内公开路径（前缀必须带 /，防 -evil 伪装）；
  * - raw.githubusercontent.com/xyztony999/dougong/：仓库 raw 文件；
- * - token.actions.githubusercontent.com：精确主机。
+ * - token.actions.githubusercontent.com：精确主机；
+ * - 官方站点主机（dougong.tonyxyz.com / dougong.pages.dev）：主机精确匹配、无 URL 凭据。
  */
 export function isAllowedExternalUrl(rawUrl) {
   let url
@@ -190,6 +200,9 @@ export function isAllowedExternalUrl(rawUrl) {
   if (host === 'token.actions.githubusercontent.com') {
     return true
   }
+  if (HELP_SITE_OFFICIAL_HOSTS.includes(host)) {
+    return url.username === '' && url.password === ''
+  }
   return false
 }
 
@@ -200,6 +213,9 @@ export function isAllowedHostForText(host) {
     return true
   }
   if (h === 'github.com' || h === 'raw.githubusercontent.com' || h === 'token.actions.githubusercontent.com') {
+    return true
+  }
+  if (HELP_SITE_OFFICIAL_HOSTS.includes(h)) {
     return true
   }
   return false

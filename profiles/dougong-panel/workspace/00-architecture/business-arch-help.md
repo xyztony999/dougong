@@ -2,9 +2,9 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0 |
-| 状态 | 草稿（v1.0 初始生成；⚠️A1~A16 为设计默认；**2026-12-26 用户复核：全部按默认口径确认（不改判）**，见附录C） |
-| 最后更新 | 2026-12-26（**2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认**；Gate 1 修复轮同步附录C 注记与更新记录，不升版本；2026-12-25 v1.0 初始生成：依据 D0 需求澄清报告 d0-clarification-help-2026-12-25.md（Q1~Q10 用户结论）建立帮助与文档业务域 L1-L4 业务架构——3 业务阶段 / 9 关键业务 / 28 业务活动；新增 ⚠️A1~A16 口径；边界声明、附录A L3 依赖、附录B 术语表、附录C 待复核清单） |
+| 版本 | v1.1 |
+| 状态 | 草稿（v1.1 官网发布上线增量：新增 L2 官网发布上线阶段、3 个 L3、8 个 L4；⚠️A17~A22 为设计默认待复核；⚠️A1~A16 已由用户 2026-12-26 复核确认，见附录C） |
+| 最后更新 | 2027-01-02（v1.1 官网发布上线增量：依据 D0 需求澄清报告 d0-clarification-site-deploy-2027-01-02.md（用户拍板 Cloudflare Pages 项目 `dougong`、自定义域名 `dougong.tonyxyz.com`、直接上线、范围=部署为主+必要同步）新增 L2「官网发布上线阶段」（3 个 L3 / 8 个 L4）——官网托管与域名上线 / 官网自动部署流水线 / 官网上线配套与文档；修订 ⚠️A7 / ⚠️A14 中「不自动发布公网」边界与 1.4 IN/OUT 边界；新增 ⚠️A17~A22 设计默认；业务架构树、附录A/B/C 同步；2027-01-02 Gate 1 修复轮（不升版本）：F-01 paths 8→9（含 `.github/workflows/release.yml`）与 W-02 `_headers`/canonical 定稿表述同步）；2026-12-26（**2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认**；Gate 1 修复轮同步附录C 注记与更新记录，不升版本；2026-12-25 v1.0 初始生成：依据 D0 需求澄清报告 d0-clarification-help-2026-12-25.md（Q1~Q10 用户结论）建立帮助与文档业务域 L1-L4 业务架构——3 业务阶段 / 9 关键业务 / 28 业务活动；新增 ⚠️A1~A16 口径；边界声明、附录A L3 依赖、附录B 术语表、附录C 待复核清单） |
 
 ## 第一部分：文档概述
 
@@ -20,16 +20,24 @@
 - **Q9 首页边界**：首页不直接展示错误码列表，只保留文档入口卡片与搜索框（用户用搜索查错误码）；错误码大全放在文档站与面板内置帮助内；
 - **Q10 错误码硬要求**：以 `backend/internal/errcode` 注册表与各 `api-*.md §3.4` 为准**全量收录**（当前 17 个编号码族 + `RATE_LIMITED` / `NOT_FOUND` 等通用码 + migration 新增的 `MIG_001~026` 及后续新增），每条含错误码、中英固定文案、含义、触发原因、处理建议、相关接口，可按错误码直接搜索，**加完整性校验（遗漏或多余即失败，纳入测试/CI）**，不能只放示例码、不能写错含义或用旧名。
 
-本模块定位为新增的第 17 个业务模块 `help`，负责「帮助内容体系 + 面板内置帮助 + 官网静态站」三块：不改变面板既有 16 个模块的职责与接口；帮助内容保持**单一事实源**（仓库内 Markdown + 错误码目录 + 版本清单，同一份源内容经共享构建产出两处形态）；新增迁移号自 050 起（本模块零持久化、当前无需迁移）、新模块功能模块编码自 S-96 起顺延、错误码前缀 `HELP_` 预留（本模块纯静态只读、当前不新增运行时错误码）；不新增敏感权限与权限键；零遥测、零外呼、无第三方文档平台运行时、不自动发布公网。
+本模块定位为新增的第 17 个业务模块 `help`，负责「帮助内容体系 + 面板内置帮助 + 官网静态站」三块：不改变面板既有 16 个模块的职责与接口；帮助内容保持**单一事实源**（仓库内 Markdown + 错误码目录 + 版本清单，同一份源内容经共享构建产出两处形态）；新增迁移号自 050 起（本模块零持久化、当前无需迁移）、新模块功能模块编码自 S-96 起顺延、错误码前缀 `HELP_` 预留（本模块纯静态只读、当前不新增运行时错误码）；不新增敏感权限与权限键；零遥测、零外呼、无第三方文档平台运行时；2027-01-02 增量起官网正式上线 Cloudflare Pages 并由 GitHub Actions 自动部署（见 2.4，不再保留「不自动发布公网」旧边界）。
+
+2027-01-02 增量（官网正式上线）：官网静态站 `site/` 此前已随 help 模块交付，但未配域名/托管与自动部署（原 OUT 边界）。本轮依据 D0 需求澄清报告 `d0-clarification-site-deploy-2027-01-02.md` 用户拍板，把官网正式上线到 Cloudflare Pages 并在 GitHub Actions 增加自动部署流水线：
+
+- **托管与域名**：Cloudflare Pages 项目名 `dougong`（生产分支 `main`），托管 `site/dist` 纯静态产物；默认域名 `dougong.pages.dev`，自定义域名 `dougong.tonyxyz.com`（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS）；本次交付由主会话用本机已登录 wrangler 完成项目创建/确认、首次部署、绑定域名与线上核验；
+- **自动部署流水线**：新增 `.github/workflows/deploy-site.yml`（`deploy-site`），push main 仅站点/文档源路径变化 + `workflow_dispatch` 触发，`permissions: contents: read`、`concurrency: deploy-site`（cancel-in-progress），Node 22 + pnpm 构建 `site`，`cloudflare/wrangler-action@v3` 部署 `site/dist` 到项目 `dougong`（`--branch=main`）；未配置 `CLOUDFLARE_API_TOKEN` 时只构建验证并跳过部署、打印配置提示（不让 main 变红）；既有 `ci.yml` 的 `site` job 保持不变；
+- **上线配套（范围=部署为主 + 必要同步）**：新增 `site/README.md` 部署文档、`README.md` 官网入口链接 `https://dougong.tonyxyz.com`、`docs/help` 受影响官网说明（中英成对）同步、`.gitignore` 增补 `.wrangler/`；站点只做上线必需调整（404/SPA 回退确认；新增 `site/public/_headers` 四个安全头 + 缓存策略，见 api-help.md §3.7.4 / guest §4.7.3；canonical/OG 本轮不新增），不做官网内容/视觉改版；保持零遥测、零外链请求、三主题、中英双语、真实 logo、Material 3 样式与既有测试基线；
+- **安全与边界**：Cloudflare 账号 ID、API Token、OAuth 凭证、wrangler 配置绝不写入仓库/设计文档/报告/Git，报告只写公开域名与验证结果；不迁移 `tonyxyz.com` / `tonyxyz.cn` 或其他域名 DNS；不做 Cloudflare Workers/Functions 或后端服务，不改其他 Cloudflare Pages 项目（`ai-project-engine`、`tinypost`、`tonyxyz`、`stack-icons`）；不自动 commit/push/发版、不写 v0.8.4 发布说明、不改版本号与 `docs/RELEASING.md`。
 
 业务输入来源：D0 澄清报告 `d0-clarification-help-2026-12-25.md`；既有模块文档（`README.md` / `CHANGELOG.md` / `SECURITY.md` / `CONTRIBUTING.md` / `docs/RELEASING.md`）、既有三文档与 PageSpec / PRD / API 文档；`backend/internal/errcode` 注册表与各 `api-*.md §3.4`；migration 模块产物（`prd-migration.md` / `api-migration.md` / PageSpec / CLI 契约 / `MIG_001~026`）；既有业务规则与决策（R-03 全变更审计、R-09 零遥测、ADR-009 单二进制 `go:embed`、ADR-018 只读边界、ADR-027 单仓双目录布局、ADR-030 管理 CLI、ADR-037 发布签名链）。
 
 本业务架构设计目标：
 
-1. 以 L1-L4 层级刻画「帮助内容建设与校验 → 面板内置帮助 → 官网文档站」三阶段业务主线；
-2. 把内容单一事实源、四类内容、错误码全量收录与完整性校验、中英双语、版本与下载清单、零外呼/零遥测/无第三方文档平台运行时、不自动发布公网、不新增敏感权限等底线落到业务口径；
-3. 明确与 panel-core、account-auth、各业务模块与 migration 的边界和协作方式（只读消费文档与错误码、不代改提供方）；
-4. 为应用架构（AA）与功能清单（FL）提供唯一业务依据。
+1. 以 L1-L4 层级刻画「帮助内容建设与校验 → 面板内置帮助 → 官网文档站 → 官网发布上线」四阶段业务主线；
+2. 把内容单一事实源、四类内容、错误码全量收录与完整性校验、中英双语、版本与下载清单、零外呼/零遥测/无第三方文档平台运行时、官网托管上线与自动部署（凭证零入库）、不新增敏感权限等底线落到业务口径；
+3. 明确与 panel-core、account-auth、各业务模块与 migration 的边界和协作方式（只读消费文档与错误码、不代改提供方）；并明确与 Cloudflare Pages / GitHub Actions 外部平台及 GitHub Secrets 的配置边界；
+4. 为应用架构（AA）与功能清单（FL）提供唯一业务依据；
+5. 2027-01-02 增量为官网正式上线（Cloudflare Pages + GitHub Actions 部署流水线）建立第 4 个业务阶段「官网发布上线阶段」，并明确其与既有内容建设、官网文档站的依赖边界与安全底线。
 
 > ⚠️假设（本设计新增，承接 D0 澄清结论与 D0 §5 留待设计阶段事项，均为设计默认；如裁剪需同步三文档）：
 >
@@ -39,16 +47,25 @@
 > - ⚠️A4 **错误码完整性校验**：错误码目录在构建期/测试期强制完整性校验——注册表 ↔ 目录（遗漏、多余、中英固定文案不一致、旧名、缺英文）任一项即失败；目录 ↔ 各 `api-*.md §3.4` 交叉核对（api 文档登记的码必须能在目录中找到；注册表存在但 api 文档未列的码须收录或列入显式豁免清单，否则失败）；新增错误码未同步释义元数据即失败；校验纳入测试 / CI（后端 Go 测试 + 前端与站点构建期断言）。
 > - ⚠️A5 **帮助内容构建产出与产物边界**：共享构建脚本（`scripts/help/`，Node ESM；错误码目录导出与校验为后端 Go 工具）在构建期产出确定性数据——帮助文档树、文档内容、搜索索引（文档 + 错误码）、错误码目录、版本与下载清单；面板内置帮助数据由 `frontend` 构建期生成并按 `/help` 路由懒加载（不新增后端 HTTP 接口、不改既有 API 契约）；官网静态站 `site/` 独立构建出纯静态产物；构建不依赖第三方文档平台运行时、不外呼。
 > - ⚠️A6 **面板内置帮助形态**：新增面板侧栏菜单「帮助」与路由 `/help`（帮助首页、分类导航、文档详情、错误码查询、搜索；子路由与信息架构由 D4 定）；已登录的面板用户均可访问（含内置角色与自定义角色登录用户），未登录访问者不可（由既有路由守卫导向 `/login`）；**不新增权限键**、不新增敏感权限、不写审计（纯读）；沿用面板 Naive UI 与主题/字体体系，中英随面板语言切换；离线可用、零外呼；Markdown 渲染白名单净化防 XSS；搜索为前端本地检索、无用户输入落库。
-> - ⚠️A7 **官网静态站工程与路由**：官网为独立目录 `site/`（Vue3 + Vite + TypeScript，pnpm 独立工程）；构建产物 `site/dist/` 为纯静态文件（可部署 GitHub Pages / 任意静态托管）；`createWebHistory` + `base` 可配置（默认 `/`，经环境变量支持子路径部署；静态托管无重写时以 `404.html` 回退）；中文默认路径 `/`、`/docs/...`、`/download`，英文前缀 `/en/...`；不引入 React / MUI / 重型 UI 库；不做 SSR / 预渲染（静态 SPA）。
+> - ⚠️A7 **官网静态站工程与路由（2027-01-02 修订）**：官网为独立目录 `site/`（Vue3 + Vite + TypeScript，pnpm 独立工程）；构建产物 `site/dist/` 为纯静态文件；`createWebHistory` + `base` 可配置（默认 `/`，经环境变量支持子路径部署；静态托管无重写时以 `404.html` 回退）；中文默认路径 `/`、`/docs/...`、`/download`，英文前缀 `/en/...`；不引入 React / MUI / 重型 UI 库；不做 SSR / 预渲染（静态 SPA）。**2027-01-02 增量：官网正式上线 Cloudflare Pages（项目 `dougong`、自定义域名 `dougong.tonyxyz.com`）并新增 GitHub Actions 自动部署流水线，见 ⚠️A17~⚠️A22（原「可部署 GitHub Pages / 任意静态托管、不自动发布公网」口径由 D0 用户拍板修订）。**
 > - ⚠️A8 **官网页面范围与首页边界**：官网含首页 + 文档站 + 下载/版本页三层；首页含 Hero、安装命令、功能卡片、文档入口卡片与搜索框，**不直接展示错误码列表**（错误码大全置于文档站与面板帮助）；文档站含分类导航、搜索、文档页、错误码大全页、CLI/配置参考、FAQ/排障、安全与权限、更新日志、迁移指南；下载/版本页含版本列表、发布说明、安装与升级命令、校验与签名说明；官网公开只读，无登录、无写操作、无用户表单。
 > - ⚠️A9 **官网搜索实现**：官网搜索为构建期生成的 JSON 索引 + 前端本地检索（文档标题/正文/摘要 + 错误码 code / 中英固定文案 / 含义 / 触发原因 / 处理建议），无后端、零外呼、不收集搜索词；按错误码可直接检索；面板内置帮助复用同一索引结构与数据。
 > - ⚠️A10 **版本与下载清单及版本化口径**：版本清单在构建期从 `CHANGELOG.md` 正式发布小节（`## vX.Y.Z - YYYY-MM-DD`）生成（全部已发布版本倒序、最新版置顶、链接指向 GitHub Releases 对应 tag 与产物），不运行时请求 GitHub API、不编造版本；下载与校验说明取自 `SECURITY.md` 与 `install.sh` 的实际行为（sha256 始终校验 + Sigstore 签名、cosign 自愈、`DOUGONG_SKIP_SIGSTORE=1` 显式跳过说明、本地二进制模式不校验）；更新日志英文摘要与版本小节对应；**帮助文档仅维护当前版本**（随 main），历史版本经 CHANGELOG 与下载页链接访问。
 > - ⚠️A11 **官网视觉、主题与双语**：Material 3 风格（浅色默认 + 深色两套令牌，支持手动切换与跟随系统；localStorage 持久化 + 首屏内联脚本无闪烁）；真实斗拱 logo（`frontend/public/favicon.svg` / `docs/assets/logo.svg` 同源，不自造图形；深色模式深色块转浅色保证对比）；响应式断点 860px / 520px；图标用轻量 `lucide-vue-next` 具名按需导入（真实导出名，`vue-tsc` 构建期校验）且统一对齐容器防通用选择器覆盖（面板内置帮助沿用 `@vicons/ionicons5`）；字体与面板同源自托管或系统字体栈，不引入外部字体/CDN；中英双语 UI 字典（`zh-CN` / `en-US`），与文档内容语言同步切换。
 > - ⚠️A12 **迁移指南范围与依赖**：迁移指南覆盖「宝塔面板 → 斗拱面板」全流程——面板内迁移向导、`dougong migrate-bt` CLI 子命令族、标准版切换、宝塔残留清理与恢复、迁移回滚、`MIG_001~026` 错误码与排障；内容以 migration 模块产物（`prd-migration.md` / `api-migration.md` / PageSpec / CLI 契约）为准，须在 migration 流水线产物落定后定稿，不写未实现能力；示例仅 `example.com` / `203.0.113.10`。
 > - ⚠️A13 **安全、隐私与零外呼**：零遥测、零统计、无第三方文档平台运行时、不引入外部字体/脚本/CDN（零外呼）；示例只用 `example.com` / `203.0.113.10`，文档与产物不含真实服务器信息、真实域名/IP、凭据、私钥、真实路径；官网公开只读、无表单提交；面板帮助 Markdown 白名单净化防 XSS；错误码与文档不泄露内部实现细节（绝对路径、私钥、内部令牌等）；不新增敏感权限、不新增权限键。
-> - ⚠️A14 **工程集成、发版与持久化边界**：新增根 `Makefile` 目标与 CI 任务（帮助内容完整性校验、官网静态站构建/测试；目标名与脚本位置由 D2/D3 定），不影响现有 `make web` 与 release 二进制的产物形态（仍为单二进制 + 内嵌前端）；`site/dist` 与生成的帮助数据不入库；本模块零持久化（不新增表、不新增迁移；如后续确需持久化，迁移号自 050 起）；不自动 commit / push / release；不自动发布到公网（只交付静态构建产物与构建命令）。
+> - ⚠️A14 **工程集成、发版与持久化边界（2027-01-02 修订）**：新增根 `Makefile` 目标与 CI 任务（帮助内容完整性校验、官网静态站构建/测试；目标名与脚本位置已由 D3 定稿：Makefile `help-data` / `help-check` / `web-site`，`scripts/help/cli.mjs`、`backend/cmd/helpgen`，见 `api-help.md` §3.6.4），不影响现有 `make web` 与 release 二进制的产物形态（仍为单二进制 + 内嵌前端）；`site/dist` 与生成的帮助数据不入库；本模块零持久化（不新增表、不新增迁移；如后续确需持久化，迁移号自 050 起）；不自动 commit / push / release、不写 v0.8.4 发布说明、不改版本号与 `docs/RELEASING.md`。**2027-01-02 增量：官网发布经 Cloudflare Pages 托管与 GitHub Actions `deploy-site` 自动部署（见 ⚠️A17~⚠️A22）；「直接上线」由主会话用本机已登录 wrangler 在门控后执行，仓库内只提供服务配置与文档，凭证不入库。**
 > - ⚠️A15 **帮助内容更新与版本化**：帮助文档随代码提交、同 PR 双语更新；更新日志从 `CHANGELOG.md` 同步；只维护当前版本文档（不提供历史版本文档快照或历史版路由），历史版本信息经 CHANGELOG 与下载页链接呈现；文档变更走代码评审。
 > - ⚠️A16 **跨模块协作与边界**：help 不改变既有模块职责与接口；只读消费各模块文档、`README.md` / `CHANGELOG.md` / `SECURITY.md` / `CONTRIBUTING.md` / `docs/RELEASING.md`、错误码注册表、各 `api-*.md §3.4`、migration 产物与 `install.sh` 行为；面板入口经 panel-core 的菜单/路由挂载（新增菜单项 `help`、无 Permission、登录即可见；菜单属性细节见 AA 附录B；登记为跨模块待同步项，由 panel-core 菜单清单与代码阶段落实）；不新增 account-auth 权限键与审计动作码；不新增数据库表与运行时错误码；官网独立于面板运行、不互相依赖。
+>
+> 2027-01-02 官网发布上线增量补充（业务层依 D0 用户拍板 `d0-clarification-site-deploy-2027-01-02.md`；执行与契约细节为设计默认待复核；同时修订 ⚠️A7 / ⚠️A14 中「不自动发布公网 / 仅交付构建产物」的边界）：
+>
+> - ⚠️A17 **官网托管与域名口径（业务层依 D0 用户拍板，执行细节为设计默认）**：Cloudflare Pages 项目名 `dougong`（生产分支 `main`，纯静态托管 `site/dist`，无 Functions/Workers）；默认域名 `dougong.pages.dev`；自定义域名 `dougong.tonyxyz.com`（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS）；本次直接上线由主会话用本机已登录 wrangler 创建/确认项目、首次部署 `site/dist`、绑定自定义域名并线上验证；域名绑定优先 wrangler / 等效 API，若 DNS 需手工 CNAME 则记录需要用户执行的步骤并说明验证状态；不迁移 `tonyxyz.com` / `tonyxyz.cn` 或其他域名 DNS，不改其他 Cloudflare Pages 项目（`ai-project-engine`、`tinypost`、`tonyxyz`、`stack-icons`）。
+> - ⚠️A18 **自动部署流水线触发、权限与并发（设计默认）**：新增 `.github/workflows/deploy-site.yml`（名称 `deploy-site`）；触发 = `push` 到 `main` 且仅站点/文档源路径变化 + `workflow_dispatch`；`paths` 最终清单 9 项（`site/**`、`scripts/help/**`、`docs/help/**`、`README.md`、`CHANGELOG.md`、`SECURITY.md`、`install.sh`、`.github/workflows/release.yml`、`.github/workflows/deploy-site.yml`；已按构建实际输入核对，D3 定稿）；`permissions: contents: read`；`concurrency: { group: deploy-site, cancel-in-progress: true }`；既有 `ci.yml` 的 `site` job（build + vitest）保持不变、不重复改造。
+> - ⚠️A19 **自动部署构建与发布步骤（设计默认）**：`actions/checkout@v4`；`pnpm/action-setup@v4`（`package_json_file: site/package.json`）；`actions/setup-node@v4`（Node 22、`cache: pnpm`、`cache-dependency-path: site/pnpm-lock.yaml`）；`cd site && pnpm install --frozen-lockfile && pnpm run build`；`cloudflare/wrangler-action@v3`（`apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}`、`accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}`、`command: pages deploy site/dist --project-name=dougong --branch=main`）；部署 job 默认只构建+部署、不重复跑 `site` vitest（既有 `ci.yml` 的 `site` job 已跑 build + vitest，D3 复核）。
+> - ⚠️A20 **部署凭证、缺失保护与安全纪律（设计默认）**：GitHub Secrets 只写变量名与权限——`CLOUDFLARE_API_TOKEN`（权限 `Account → Cloudflare Pages → Edit`）与 `CLOUDFLARE_ACCOUNT_ID`，配置方法写入 `site/README.md`；未配置 `CLOUDFLARE_API_TOKEN` 时（`env.CF_TOKEN` 为空）只构建验证、跳过部署步骤并打印配置提示，不让 `main` 变红；Cloudflare 账号 ID、API Token、OAuth 凭证、wrangler 配置绝不写入仓库、设计文档、报告与 Git，报告只写公开域名与验证结果；`.gitignore` 增补 `.wrangler/`。
+> - ⚠️A21 **上线站点必要调整（设计默认）**：只做上线必需调整、不做内容/视觉改版——确认 404/SPA 回退（`site/vite.config.ts` 的 `copy404Plugin` 把 `index.html` 复制为 `404.html`；Cloudflare Pages 对未知路径返回 404 状态并渲染站点 NotFound，需上线实测确认）；新增 `site/public/_headers` 四个安全头与缓存策略（`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`；`/assets/*` 为 `public, max-age=31536000, immutable`，`/`、`/index.html`、`/404.html` 为 `public, max-age=0, must-revalidate`；见 api-help.md §3.7.4 / guest §4.7.3；不引入外链、不破坏零遥测零外链承诺）；canonical/OG 本轮不新增；保持三主题、中英双语、真实斗拱 logo、Material 3 样式与既有测试不变。
+> - ⚠️A22 **上线文档与同步范围（设计默认）**：新增 `site/README.md` 部署文档（站点结构、本地开发/构建/预览命令、Cloudflare Pages 项目名与域名、GitHub Actions 部署说明与 Secrets 配置方法、手动 wrangler 部署命令、安全纪律）；项目 `README.md` 增加官网入口链接 `https://dougong.tonyxyz.com`；`docs/help` 中官网相关说明（站点地址 / 未上线表述）中英成对同步；help 设计文档（D1-D4）增量与 Gate 报告/INDEX 同步；不写 v0.8.4 发布说明、不改版本号、不改 `docs/RELEASING.md`（面板发版流程不变）；不自动 commit/push/发版。
 
 ### 1.2 文档定位
 
@@ -70,8 +87,8 @@
 
 | 范围 | 说明 |
 |------|------|
-| 业务域 | 帮助与文档（help）：帮助内容组织、帮助内容构建与校验、错误码目录、版本与下载清单、面板内置帮助、官网外壳与呈现、官网首页、官网文档站、官网下载与版本页 |
-| 业务阶段 | 帮助内容建设与校验阶段、面板内置帮助阶段、官网文档站阶段 |
+| 业务域 | 帮助与文档（help）：帮助内容组织、帮助内容构建与校验、错误码目录、版本与下载清单、面板内置帮助、官网外壳与呈现、官网首页、官网文档站、官网下载与版本页、官网托管与域名上线、官网自动部署流水线、官网上线配套与文档 |
+| 业务阶段 | 帮助内容建设与校验阶段、面板内置帮助阶段、官网文档站阶段、官网发布上线阶段 |
 
 **范围（IN）**：
 
@@ -79,22 +96,25 @@
 - **单一事实源**：`docs/help/` 下 Markdown + frontmatter（zh / en 成对文件）、错误码释义元数据、错误码目录（自注册表与 `api-*.md §3.4` 生成并校验）、版本与下载清单（自 `CHANGELOG.md` / `SECURITY.md` / `install.sh` 构建期生成）；一次编写、两处（面板内置帮助与官网文档站）消费；
 - **错误码全量收录与校验**：全量错误码目录（当前全部码族 + `MIG_001~026` 及后续新增）、每条含错误码、中英固定文案、含义、触发原因、处理建议、相关接口/模块；可按错误码直接搜索；完整性校验（遗漏、多余、文案偏差、旧名、缺英文）失败即阻断；
 - **面板内置帮助**：侧栏「帮助」入口与路由 `/help`，帮助首页、分类导航、文档阅读、全文搜索、错误码查询、FAQ 与排障；已登录面板用户可访问、未登录访问者不可；沿用面板 Naive UI 与主题/语言；离线可用、零外呼；不新增权限键、不写审计；
-- **官网静态站**：`site/` 独立 Vue3 + Vite 静态站（纯静态构建产物，可部署任意静态托管）；Material 3 浅色默认 + 深色模式（切换 + 跟随系统 + 持久化 + 无闪烁首屏）；真实斗拱 logo、响应式（860px / 520px）、图标对齐；中英双语；首页（Hero、安装命令、功能卡片、文档入口卡片、搜索框，不含错误码列表）、文档站（分类导航、搜索、文档页、错误码大全、CLI/配置参考、FAQ/排障、安全与权限、更新日志、迁移指南）、下载/版本页（版本列表、发布说明、安装与升级命令、校验与签名说明）；
+- **官网静态站**：`site/` 独立 Vue3 + Vite 静态站（纯静态构建产物；2027-01-02 起托管上线见下一项）；Material 3 浅色默认 + 深色模式（切换 + 跟随系统 + 持久化 + 无闪烁首屏）；真实斗拱 logo、响应式（860px / 520px）、图标对齐；中英双语；首页（Hero、安装命令、功能卡片、文档入口卡片、搜索框，不含错误码列表）、文档站（分类导航、搜索、文档页、错误码大全、CLI/配置参考、FAQ/排障、安全与权限、更新日志、迁移指南）、下载/版本页（版本列表、发布说明、安装与升级命令、校验与签名说明）；
+- **官网发布上线（2027-01-02 增量）**：Cloudflare Pages 项目 `dougong`（生产分支 `main`，纯静态托管 `site/dist`，无 Functions/Workers，默认域名 `dougong.pages.dev`）、自定义域名 `dougong.tonyxyz.com`（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS）、首次上线与线上核验（主会话用本机已登录 wrangler 执行，记录只写公开域名与验证结果）；GitHub Actions `deploy-site` 自动部署（push main 路径过滤 + `workflow_dispatch`、`permissions: contents: read`、`concurrency: deploy-site`、Node 22 + pnpm 构建 `site`、`cloudflare/wrangler-action@v3` 部署；Secrets 缺失时只构建跳过部署并提示；凭证与账号信息零入库）；上线配套（`site/README.md` 部署文档、`README.md` 官网入口 `https://dougong.tonyxyz.com`、`docs/help` 受影响说明中英成对同步、`.gitignore` 增补 `.wrangler/`、上线站点必要调整：404/SPA 回退确认、新增 `site/public/_headers` 四个安全头与缓存策略、canonical/OG 本轮不新增）；
 - **迁移指南**：覆盖宝塔 → 斗拱（面板迁移向导、`dougong migrate-bt` CLI 子命令族、标准版切换、宝塔残留清理与恢复、回滚、`MIG_001~026` 错误码与排障），与 migration 产物一致；
-- **工程与安全底线**：零遥测、零外呼、无第三方文档平台运行时、不自动发布公网、不新增敏感权限/权限键、不新增表与迁移；示例仅 `example.com` / `203.0.113.10`；`HELP_` 错误码前缀预留。
+- **工程与安全底线**：零遥测、零外呼、无第三方文档平台运行时、不新增敏感权限/权限键、不新增表与迁移；示例仅 `example.com` / `203.0.113.10`；`HELP_` 错误码前缀预留；官网发布经 Cloudflare Pages 托管与 GitHub Actions 自动部署，Cloudflare 账号 ID / API Token / OAuth 凭证 / wrangler 配置绝不入库、不入设计文档与报告。
 
 边界声明（OUT）：
 
 - 不做用户社区、评论、工单、在线文档编辑/审批与内容管理后台（文档随代码提交、随代码评审）；
 - 不做遥测、访问统计、搜索词收集，不收集任何用户数据；
-- 不自动发布到公网（不配域名/托管/CI 自动部署；只交付静态构建产物与构建命令）；
+- 不做官网内容/视觉改版（不新增博客/定价/登录/账户等页面；不改变零遥测、零外链请求、三主题、中英双语、真实斗拱 logo 与 Material 3 既有设计与测试基线）；
+- 不做 Cloudflare Workers/Functions 或后端服务；不迁移现有 `tonyxyz.com` / `tonyxyz.cn` 或其他域名 DNS；不改其他 Cloudflare Pages 项目（`ai-project-engine`、`tinypost`、`tonyxyz`、`stack-icons`）；
+- 不把 Cloudflare 账号 ID / API Token / OAuth 凭证 / wrangler 配置等敏感信息写入仓库、设计文档、报告与 Git（只写公开域名、Secrets 变量名与验证结果）；不自动 commit / push / 发版、不写 v0.8.4 发布说明、不改版本号与 `docs/RELEASING.md`（面板发版流程不变）；
 - 不引入第三方文档平台运行时（GitBook / Docusaurus 等），不引入外部字体、脚本、CDN 或外部图标字体；
 - 不改变面板既有 16 个模块的职责、接口、导航与模块契约（帮助入口仅新增；官网独立于面板）；
 - 不新增敏感权限、不新增权限键、不新增审计动作码、不新增运行时错误码；不做帮助内容的用户级增删改；
 - 不做版本化历史文档站（只维护当前版本）；不做在线翻译平台（同 PR 双语齐备）；不做多语言翻译管理后台；
 - 不做官网用户账户、登录、管理后台、表单提交、评论或在线安装；不提供运行时 GitHub API 查询或其他外部调用；
 - 不在官网首页展示错误码列表（只保留文档入口卡片与搜索框）；
-- 不替代 `README.md` / `CHANGELOG.md` / `SECURITY.md` / `CONTRIBUTING.md` / `docs/RELEASING.md` 作为仓库源文档的维护职责（帮助文档是面向用户的整理与呈现，不反向生成发布日志）；
+- 不替代 `README.md` / `CHANGELOG.md` / `SECURITY.md` / `CONTRIBUTING.md` / `docs/RELEASING.md` 作为仓库源文档的维护职责（帮助文档是面向用户的整理与呈现，不反向生成发布日志；本轮仅在 `README.md` 追加官网入口链接）；
 - 不做其他产品文档、不做除宝塔 → 斗拱外的其他迁移指南。
 
 ## 第二部分：业务架构
@@ -103,13 +123,13 @@
 
 ### 本架构概览
 
-帮助与文档业务按「**先建设内容、两处交付消费**」的主线划分为三个业务阶段：
+帮助与文档业务按「**先建设内容、两处交付消费、官网正式上线**」的主线划分为四个业务阶段：
 
 - **帮助内容建设与校验阶段**（2.1）：把四类内容整理为可维护的单一事实源——帮助内容组织（分类与目录、源文件与双语规范、功能手册取材裁剪、迁移指南组织）、帮助内容构建与校验（同一份内容构建产出两处形态 + 覆盖/双语/合规校验）、错误码目录（释义维护、目录生成、完整性校验）、版本与下载清单（从 CHANGELOG 构建期生成版本清单 + 下载与校验说明整理）。本阶段不面对最终读者，输出是两处消费的共同底座；
 - **面板内置帮助阶段**（2.2）：已登录的面板用户通过侧栏「帮助」入口在面板内查阅四类文档、搜索与查错误码；沿用面板 UI/主题/语言，离线可用、零外呼；未登录访问者不可访问；不新增权限键、不写审计；
 - **官网文档站阶段**（2.3）：面向公开读者的静态官网——官网外壳与呈现（导航/页脚、真实 logo、Material 3 浅/深色主题、中英双语切换、响应式与图标对齐）、官网首页（Hero 与安装命令、功能卡片与文档入口与搜索框，不含错误码列表）、官网文档站（分类导航与文档页、全文搜索、错误码大全页、CLI/配置参考/FAQ/排障/安全与权限/更新日志/迁移指南）、官网下载与版本页（版本列表与发布说明、安装与升级命令、校验与签名说明）；与面板内置帮助同源同内容，公开只读，静态部署。
 
-三阶段关系：内容建设为两处交付的共同上游；面板内置帮助与官网站点彼此独立运行（官网不依赖面板服务、面板帮助不依赖官网在线），但两处内容、错误码目录、搜索索引结构与版本清单来自同一份构建产出。全部变更限于内容源（文档、释义元数据、发布材料）与静态构建，不构成状态机；帮助内容与官网是只读消费面，写入只发生在仓库提交（文档、释义元数据、CHANGELOG 等源文件）与构建期派生数据。
+四阶段关系：内容建设为两处交付与官网发布的共同上游；面板内置帮助与官网站点彼此独立运行（官网不依赖面板服务、面板帮助不依赖官网在线），但两处内容、错误码目录、搜索索引结构与版本清单来自同一份构建产出；官网发布上线阶段（2.4）以官网文档站的静态构建产物 `site/dist` 与构建输入为发布对象，经 Cloudflare Pages 托管上线、自定义域名与 GitHub Actions 自动部署对外提供公开访问（`https://dougong.tonyxyz.com`，默认域名 `dougong.pages.dev` 并存），上线配套与部署文档随之同步。全部变更限于内容源（文档、释义元数据、发布材料）、静态构建与部署配置/文档，不构成状态机；帮助内容与官网是只读消费面，写入只发生在仓库提交（文档、释义元数据、CHANGELOG、部署配置与文档等源文件）与构建期派生数据。
 
 ### 2.1 帮助内容建设与校验阶段
 
@@ -205,7 +225,7 @@
 
 ### 2.3 官网文档站阶段
 
-**业务说明**：面向公开读者的官网静态阶段：官网外壳与呈现、首页、文档站、下载与版本页；Material 3 风格与浅/深色主题、真实斗拱 logo、响应式、中英双语；公开只读、纯静态构建产物（不自动发布公网）；与面板内置帮助同源同内容。所属 L2：官网文档站阶段。
+**业务说明**：面向公开读者的官网静态阶段：官网外壳与呈现、首页、文档站、下载与版本页；Material 3 风格与浅/深色主题、真实斗拱 logo、响应式、中英双语；公开只读、纯静态构建产物（发布上线见 2.4 官网发布上线阶段）；与面板内置帮助同源同内容。所属 L2：官网文档站阶段。
 
 ##### 2.3.1 官网外壳与呈现
 
@@ -271,6 +291,54 @@
 
 **业务说明**：说明发布产物校验方式：sha256 始终校验 → Sigstore 签名校验（证书身份与颁发方精确匹配）、`install.sh` 的 cosign 自动检测与自愈、`DOUGONG_SKIP_SIGSTORE=1` 显式跳过（sha256 仍校验）、本地二进制模式不校验；手工校验命令示例；内容取自 `SECURITY.md`，不虚构产物名与哈希。所属 L3：官网下载与版本页。
 
+### 2.4 官网发布上线阶段
+
+**业务说明**：官网静态站面向公网正式发布的阶段：Cloudflare Pages 托管上线与自定义域名、GitHub Actions 自动部署流水线、上线配套与部署文档；官网内容、视觉、三主题、中英双语与 Material 3 样式保持不变；不做官网内容/视觉改版、不做 Workers/Functions 或其他域名迁移；部署凭证与账号信息不入库不入文档。所属 L2：官网发布上线阶段。
+
+##### 2.4.1 官网托管与域名上线
+
+**业务说明**：把官网纯静态产物托管到 Cloudflare Pages 并接入自定义域名的上线能力：项目 `dougong`、生产分支 `main`、默认域名 `dougong.pages.dev`、自定义域名 `dougong.tonyxyz.com`（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS），以及首次上线与线上核验。所属 L2：官网发布上线阶段。
+
+###### 2.4.1.1 Cloudflare Pages 项目与站点托管
+
+**业务说明**：Cloudflare Pages 项目名 `dougong`（生产分支 `main`），托管 `site/dist` 纯静态构建产物，默认域名 `dougong.pages.dev`；纯静态托管、无 Functions / Workers 或后端服务；由主会话用本机已登录 wrangler 创建/确认项目并完成首次部署（`wrangler pages deploy site/dist --project-name=dougong --branch=main`）；不迁移 `tonyxyz.com` / `tonyxyz.cn` 或其他域名 DNS，不改其他 Cloudflare Pages 项目。所属 L3：官网托管与域名上线。
+
+###### 2.4.1.2 自定义域名与 HTTPS 接入
+
+**业务说明**：为 Pages 项目 `dougong` 绑定自定义域名 `dougong.tonyxyz.com`（CNAME 指向 `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS 证书）；优先经 wrangler / 等效 API 自动绑定，如 DNS 需手工 CNAME 则记录需要用户执行的步骤并说明验证状态；上线核验域名可访问且 HTTPS 证书有效。所属 L3：官网托管与域名上线。
+
+###### 2.4.1.3 首次上线与线上核验
+
+**业务说明**：本次交付由主会话在门控后用本机已登录 wrangler 完成项目创建/确认、首次部署 `site/dist`、绑定自定义域名并线上验证：`https://dougong.tonyxyz.com/`、`/en/`、文档页、下载/版本页、错误码页、搜索、未知路径 404 状态与页面、HTTPS 证书、`https://dougong.pages.dev/`，核对零控制台错误、零意外外链请求、三主题/中英切换可用（至少冒烟）；核验报告只记录公开域名与验证结果，不写账号/凭据/真实服务器配置。所属 L3：官网托管与域名上线。
+
+##### 2.4.2 官网自动部署流水线
+
+**业务说明**：在 GitHub Actions 新增 `deploy-site` 流水线，在站点/文档源变化时自动构建并部署官网到 Cloudflare Pages：push main 路径过滤 + `workflow_dispatch`、`permissions: contents: read`、`concurrency: deploy-site`、Node 22 + pnpm 构建、`cloudflare/wrangler-action@v3` 部署、Secrets 缺失时只构建跳过部署、凭证安全；既有 `ci.yml` 的 `site` job 保持不变。所属 L2：官网发布上线阶段。
+
+###### 2.4.2.1 部署触发与变更范围
+
+**业务说明**：部署流水线触发条件 = `push` 到 `main` 且仅站点/文档源路径变化 + `workflow_dispatch` 手动触发；`paths` 最终清单 9 项覆盖 `site/**`、`scripts/help/**`、`docs/help/**`、`README.md`、`CHANGELOG.md`、`SECURITY.md`、`install.sh`、`.github/workflows/release.yml`、`.github/workflows/deploy-site.yml`（已按构建实际输入核对，D3 定稿）；`permissions: contents: read`；`concurrency: { group: deploy-site, cancel-in-progress: true }`；既有 `ci.yml` 的 `site` job（build + vitest）保持不变。所属 L3：官网自动部署流水线。
+
+###### 2.4.2.2 站点构建与自动发布
+
+**业务说明**：部署 job 使用 Node 22 与 pnpm（`site/package.json`、`site/pnpm-lock.yaml` 缓存）执行 `cd site && pnpm install --frozen-lockfile && pnpm run build`（内部执行 `scripts/help/cli.mjs build --target site` + `vue-tsc --noEmit` + `vite build`，产物 `site/dist/` 含 `404.html`）；以 `cloudflare/wrangler-action@v3` 执行 `pages deploy site/dist --project-name=dougong --branch=main`；部署 job 默认只构建+部署、不重复跑 `site` vitest（既有 `ci.yml` 的 `site` job 已跑 build + vitest，D3 复核）；部署失败不改变官网既有线上产物与面板运行。所属 L3：官网自动部署流水线。
+
+###### 2.4.2.3 部署凭证与安全保护
+
+**业务说明**：部署凭证来自 GitHub 仓库 Secrets——`CLOUDFLARE_API_TOKEN`（权限 `Account → Cloudflare Pages → Edit`）与 `CLOUDFLARE_ACCOUNT_ID`；文档只写变量名与权限、不写真实值；未配置 `CLOUDFLARE_API_TOKEN` 时（`env.CF_TOKEN` 为空）只构建验证、跳过部署步骤并打印配置提示，不让 `main` 变红；Cloudflare 账号 ID、API Token、OAuth 凭证、wrangler 配置绝不写入仓库、设计文档、报告与 Git；`.gitignore` 增补 `.wrangler/` 防本地 wrangler 状态入库。所属 L3：官网自动部署流水线。
+
+##### 2.4.3 官网上线配套与文档
+
+**业务说明**：官网正式上线的配套同步：部署文档与官网入口、上线站点必要调整；范围以部署为主 + 必要同步，不做官网内容/视觉改版。所属 L2：官网发布上线阶段。
+
+###### 2.4.3.1 部署文档与官网入口
+
+**业务说明**：新增 `site/README.md` 部署文档（站点结构、本地开发/构建/预览命令、Cloudflare Pages 项目名 `dougong` 与域名 `dougong.tonyxyz.com`、GitHub Actions 部署说明与 Secrets 配置方法、手动 wrangler 登录/部署命令、安全纪律——不提交账号/Token/wrangler 状态）；项目 `README.md` 增加官网入口链接 `https://dougong.tonyxyz.com`；`docs/help` 中官网相关说明（站点地址 / 未上线表述）中英成对同步更新；不改 `docs/RELEASING.md` 面板发版流程。所属 L3：官网上线配套与文档。
+
+###### 2.4.3.2 上线站点必要调整
+
+**业务说明**：只做上线必需调整、不做内容/视觉改版：确认 404/SPA 回退（构建把 `index.html` 复制为 `404.html`，Cloudflare Pages 未知路径返回 404 状态并渲染站点 NotFound，上线实测确认）；新增 `site/public/_headers` 四个安全头与缓存策略（`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`；`/assets/*` 为 `public, max-age=31536000, immutable`，`/`、`/index.html`、`/404.html` 为 `public, max-age=0, must-revalidate`；见 api-help.md §3.7.4 / guest §4.7.3；不引入外链、不破坏零遥测零外链承诺）；canonical/OG 本轮不新增；保持三主题、中英双语、真实斗拱 logo、Material 3 样式与既有测试基线不变。所属 L3：官网上线配套与文档。
+
 ## 第三部分：业务架构树
 
 > **由第二部分内容对应生成，第二部分任何变更必须同步更新本视图。** 结构：L1 > L2 > L3 > L4。
@@ -300,23 +368,35 @@
 │       ├── 帮助文档阅读
 │       ├── 帮助搜索
 │       └── 错误码查询
-└── 官网文档站阶段
-    ├── 官网外壳与呈现
-    │   ├── 官网导航与页脚
-    │   ├── 浅色与深色主题
-    │   └── 中英双语切换
-    ├── 官网首页
-    │   ├── 首页 Hero 与安装命令
-    │   └── 功能卡片与文档入口
-    ├── 官网文档站
-    │   ├── 文档分类导航与文档页
-    │   ├── 文档全文搜索
-    │   ├── 错误码大全页
-    │   └── 参考、指南与更新日志页面
-    └── 官网下载与版本页
-        ├── 版本列表与发布说明
-        ├── 安装与升级命令
-        └── 校验与签名说明
+├── 官网文档站阶段
+│   ├── 官网外壳与呈现
+│   │   ├── 官网导航与页脚
+│   │   ├── 浅色与深色主题
+│   │   └── 中英双语切换
+│   ├── 官网首页
+│   │   ├── 首页 Hero 与安装命令
+│   │   └── 功能卡片与文档入口
+│   ├── 官网文档站
+│   │   ├── 文档分类导航与文档页
+│   │   ├── 文档全文搜索
+│   │   ├── 错误码大全页
+│   │   └── 参考、指南与更新日志页面
+│   └── 官网下载与版本页
+│       ├── 版本列表与发布说明
+│       ├── 安装与升级命令
+│       └── 校验与签名说明
+└── 官网发布上线阶段
+    ├── 官网托管与域名上线
+    │   ├── Cloudflare Pages 项目与站点托管
+    │   ├── 自定义域名与 HTTPS 接入
+    │   └── 首次上线与线上核验
+    ├── 官网自动部署流水线
+    │   ├── 部署触发与变更范围
+    │   ├── 站点构建与自动发布
+    │   └── 部署凭证与安全保护
+    └── 官网上线配套与文档
+        ├── 部署文档与官网入口
+        └── 上线站点必要调整
 ```
 
 ## 附录
@@ -340,6 +420,12 @@
 | 面板内置帮助 | → | 账户与安全基座（他域） | 登录会话与路由守卫（未登录导向登录页）；帮助不新增权限键、不写审计 |
 | 官网文档站 | → | 官网外壳与呈现 | 官网文档站复用外壳的导航、主题与中英双语切换 |
 | 帮助内容组织 / 错误码目录 / 版本与下载清单 | → | 各既有业务模块（他域）/ 账户与安全基座（错误码注册表）/ 迁移（他域） | 内容取材与权威来源：各模块文档、errcode 注册表、`api-*.md §3.4`、migration 产物、`CHANGELOG.md` / `SECURITY.md` / `install.sh`（只读） |
+| 官网文档站阶段（官网外壳与呈现 / 官网首页 / 官网文档站 / 官网下载与版本页） | → | 官网托管与域名上线 | 官网各页面的静态构建产物 `site/dist` 是上线托管的部署对象 |
+| 帮助内容构建与校验 | → | 官网自动部署流水线 | 站点构建期帮助数据、`scripts/help/` 构建脚本与内容源是自动部署流水线的构建输入 |
+| 官网托管与域名上线 | → | 官网自动部署流水线 | Pages 项目 `dougong`、生产分支 `main` 与自定义域名为自动部署的发布目标 |
+| 官网上线配套与文档 | → | 官网托管与域名上线 / 官网自动部署流水线 | 部署文档说明项目、域名、Secrets 配置与手动部署步骤 |
+| 官网托管与域名上线 / 官网自动部署流水线 | → | 官网上线配套与文档 | 上线结果与部署方式为部署文档描述对象；上线核验基于托管结果 |
+| 官网托管与域名上线 / 官网自动部署流水线 | → | Cloudflare Pages / GitHub Actions（外部平台） | 纯静态托管、域名与 HTTPS 自动证书、CI 构建与部署执行（仓库外平台） |
 
 ### 附录B：业务术语表
 
@@ -368,10 +454,19 @@
 | 迁移指南 | 宝塔面板 → 斗拱面板的迁移操作与排障文档（面板向导、CLI、标准版切换、残留清理与恢复、回滚、`MIG_` 错误码） | ⚠️A12 |
 | 帮助内容构建脚本 | 仓库内共享构建/校验脚本（`scripts/help/`）与后端错误码导出工具；无第三方文档平台运行时、零外呼 | ⚠️A5 |
 | 示例占位规范 | 文档与站点示例只使用 `example.com` 与 `203.0.113.10`，不出现真实服务器信息 | ⚠️A13 |
+| 官网正式上线（Cloudflare Pages） | 官网静态站正式托管到 Cloudflare Pages 项目 `dougong`（生产分支 `main`）并公开访问，默认域名 `dougong.pages.dev`、自定义域名 `dougong.tonyxyz.com` | ⚠️A17 |
+| Cloudflare Pages 项目 `dougong` | 托管官网静态产物 `site/dist` 的 Pages 项目（生产分支 `main`，纯静态托管、无 Functions/Workers） | ⚠️A17 |
+| 自定义域名 `dougong.tonyxyz.com` | 官网公开访问域名（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS） | ⚠️A17 |
+| 官网自动部署流水线（`deploy-site`） | 新增 `.github/workflows/deploy-site.yml`：push main 站点/文档源路径过滤 + `workflow_dispatch` 触发，构建 `site` 并部署 `site/dist` 到 Pages 项目 `dougong` | ⚠️A18 / ⚠️A19 |
+| 部署凭证（GitHub Secrets） | `CLOUDFLARE_API_TOKEN`（权限 Account → Cloudflare Pages → Edit）与 `CLOUDFLARE_ACCOUNT_ID`；只写变量名与权限，真实值仅存仓库 Secrets，不入库不入文档 | ⚠️A20 |
+| 部署缺失保护 | 未配置 `CLOUDFLARE_API_TOKEN` 时只构建验证、跳过部署并打印配置提示，不让 main 变红 | ⚠️A20 |
+| 上线核验 | 官网正式上线后的线上核对（首页 / 英文首页 / 文档页 / 下载版本页 / 错误码页 / 搜索 / 未知路径 404 / HTTPS / 默认域名 / 控制台错误 / 外链请求 / 主题与双语冒烟），只记录公开域名与结果 | ⚠️A17 |
+| 上线站点必要调整 | 上线所需的最小站点调整：404/SPA 回退确认、新增 `site/public/_headers` 四个安全头与缓存策略（见 api-help.md §3.7.4 / guest §4.7.3）、canonical/OG 本轮不新增；不做内容/视觉改版 | ⚠️A21 |
+| 部署文档（`site/README.md`） | 官网部署与本地开发文档：站点结构、本地开发/构建/预览、项目名与域名、GitHub Actions 与 Secrets 配置、手动 wrangler 部署、安全纪律 | ⚠️A22 |
 
 ### 附录C：待复核清单（D1 设计默认）
 
-> 本模块为 2026-12-25 新模块，本版全部口径为 D1 设计默认，待 Gate 1 用户确认；如裁剪或改口径需同步 BA/AA/FL 三文档与聚合视图。**2026-12-26 用户复核：全部按默认口径确认（⚠️A1~A16 不改判，原默认文字与记录保留）。**
+> 本模块为 2026-12-25 新模块，本版全部口径为 D1 设计默认，待 Gate 1 用户确认；如裁剪或改口径需同步 BA/AA/FL 三文档与聚合视图。**2026-12-26 用户复核：全部按默认口径确认（⚠️A1~A16 不改判，原默认文字与记录保留）。** **2027-01-02 增量（官网发布上线）：新增 ⚠️A17~⚠️A22 设计默认待复核；同时修订 ⚠️A7 / ⚠️A14 中「不自动发布公网 / 仅交付构建产物」的边界（业务层依 D0 用户拍板，见 d0-clarification-site-deploy-2027-01-02.md），原默认与确认记录保留。**
 
 | 编号 | 待复核事项 | 默认口径 |
 |------|-----------|---------|
@@ -388,9 +483,15 @@
 | ⚠️A11 | 官网视觉与主题 | Material 3（浅/深两套令牌、切换 + 跟随系统 + 持久化 + 无闪烁）；真实斗拱 logo（深色转浅色）；响应式 860/520；`lucide-vue-next` 真实导出名 + 对齐容器；字体自托管/系统栈；中英 UI 字典 |
 | ⚠️A12 | 迁移指南范围与依赖 | 覆盖宝塔 → 斗拱全流程与 `MIG_001~026`；以 migration 产物为准，migration 落定后定稿 |
 | ⚠️A13 | 安全隐私与零外呼 | 零遥测、零统计、无第三方文档平台运行时、无外部字体/脚本/CDN；示例仅 `example.com` / `203.0.113.10`；Markdown 白名单净化；不新增敏感权限 |
-| ⚠️A14 | 工程集成与持久化 | 新增 Makefile 目标与 CI 任务（不影响 `make web` 与 release 二进制）；`site/dist` 与生成数据不入库；零持久化（如需迁移号 050 起）；不自动 commit/push/release；不自动发布公网 |
+| ⚠️A14 | 工程集成与持久化 | 新增 Makefile 目标与 CI 任务（不影响 `make web` 与 release 二进制）；`site/dist` 与生成数据不入库；零持久化（如需迁移号 050 起）；不自动 commit/push/release、不写 v0.8.4 发布说明、不改版本号与 `docs/RELEASING.md`；**2027-01-02 修订：官网经 Cloudflare Pages 托管与 GitHub Actions `deploy-site` 自动部署（见 ⚠️A17~⚠️A22），凭证不入库** |
 | ⚠️A15 | 内容更新与版本化 | 文档随代码提交、同 PR 双语；更新日志从 CHANGELOG 同步；只维护当前版本，历史经 CHANGELOG/下载页链接 |
 | ⚠️A16 | 跨模块协作 | 只读消费各模块文档/错误码注册表/api §3.4/migration 产物/发布材料；面板菜单与路由由 panel-core 挂载（help 菜单无 Permission、Visibility [admin, readonly]，登记跨模块待同步项）；不新增权限键/审计码/表/运行时错误码 |
+| ⚠️A17 | 官网托管与域名口径 | Cloudflare Pages 项目 `dougong`（生产分支 `main`、纯静态托管 `site/dist`、无 Functions）；默认域名 `dougong.pages.dev`；自定义域名 `dougong.tonyxyz.com`（CNAME → `dougong.pages.dev`、HTTPS 自动）；主会话本机 wrangler 首次上线与核验；DNS 手工步骤记录并核对；不改其他 Pages 项目与域名 DNS（业务层依 D0 用户拍板） |
+| ⚠️A18 | 部署触发、权限与并发 | `.github/workflows/deploy-site.yml`；push main 路径过滤 9 项（`site/**`、`scripts/help/**`、`docs/help/**`、`README.md`、`CHANGELOG.md`、`SECURITY.md`、`install.sh`、`.github/workflows/release.yml`、`.github/workflows/deploy-site.yml`；已按构建输入核对，D3 定稿）+ `workflow_dispatch`；`permissions: contents: read`；`concurrency: deploy-site` cancel-in-progress；`ci.yml` site job 不变 |
+| ⚠️A19 | 自动部署构建与发布步骤 | Node 22 + pnpm（`site/package.json` / `site/pnpm-lock.yaml` 缓存）；`cd site && pnpm install --frozen-lockfile && pnpm run build`；`cloudflare/wrangler-action@v3` → `pages deploy site/dist --project-name=dougong --branch=main`；部署 job 默认不重复跑 site vitest（D3 复核） |
+| ⚠️A20 | 部署凭证、缺失保护与安全 | Secrets 仅变量名与权限（`CLOUDFLARE_API_TOKEN` Account → Cloudflare Pages → Edit；`CLOUDFLARE_ACCOUNT_ID`）；无 token 只构建跳过部署并提示（main 不红）；账号 ID/Token/凭据/wrangler 配置不入库不入文档不入报告；`.gitignore` 增补 `.wrangler/` |
+| ⚠️A21 | 上线站点必要调整 | 404/SPA 回退确认（`404.html` 复制 index.html，实测未知路径 404 状态与 NotFound）；新增 `site/public/_headers` 四个安全头与缓存策略（`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`；`/assets/*` 为 `public, max-age=31536000, immutable`，`/`、`/index.html`、`/404.html` 为 `public, max-age=0, must-revalidate`；见 api-help.md §3.7.4 / guest §4.7.3；无外链）；canonical/OG 本轮不新增；不做内容/视觉改版，保持三主题/中英/真实 logo/Material 3/既有测试 |
+| ⚠️A22 | 上线文档与同步范围 | 新增 `site/README.md`；`README.md` 官网入口 `https://dougong.tonyxyz.com`；`docs/help` 受影响说明中英成对同步；help D1-D4 增量与 Gate 报告/INDEX；不写 v0.8.4 发布说明、不改版本号与 `docs/RELEASING.md`；不自动 commit/push/发版 |
 
 ## 更新记录
 
@@ -398,3 +499,6 @@
 |------|------|---------|
 | v1.0 | 2026-12-25 | 初始生成（D0 澄清报告 d0-clarification-help-2026-12-25.md 输入）：建立帮助与文档（help）业务域 L1-L4 业务架构——3 个业务阶段（帮助内容建设与校验 / 面板内置帮助 / 官网文档站）、9 个关键业务（帮助内容组织 / 帮助内容构建与校验 / 错误码目录 / 版本与下载清单 / 面板内置帮助 / 官网外壳与呈现 / 官网首页 / 官网文档站 / 官网下载与版本页）、28 个业务活动（4+3+3+2+4+3+2+4+3）；落定 ⚠️A1~A16 设计默认口径（含 D0 §5 留待设计阶段事项：文档目录与双语组织、错误码目录结构与校验、面板内置帮助接口形态、官网工程与路由/搜索、版本与下载清单、Material 3 令牌与主题/图标、双语与版本化策略）；边界声明（IN/OUT）、附录A L3 依赖、附录B 术语表、附录C 待复核清单 |
 | v1.0（用户复核确认，不升版本） | 2026-12-26 | 2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认（不改判，原默认文字与记录保留）；同步附录C 注记、头部状态 / 日期与更新记录（Gate 1 修复轮，不升版本） |
+| v1.1 | 2027-01-02 | 官网发布上线增量（D0 澄清报告 d0-clarification-site-deploy-2027-01-02.md 用户拍板；变更管理路径 Step 0→5，入口=BA）：新增 L2「官网发布上线阶段」（官网托管与域名上线 / 官网自动部署流水线 / 官网上线配套与文档）与 3 个 L3、8 个 L4（Cloudflare Pages 项目与站点托管 / 自定义域名与 HTTPS 接入 / 首次上线与线上核验 / 部署触发与变更范围 / 站点构建与自动发布 / 部署凭证与安全保护 / 部署文档与官网入口 / 上线站点必要调整）——L2 3→4、L3 9→12、L4 28→36；修订 ⚠️A7 / ⚠️A14 中「不自动发布公网 / 仅交付构建产物」边界与 1.4 IN/OUT 边界（原 OUT「不自动发布到公网」改为官网托管与自动部署，新增不做内容/视觉改版、不做 Workers/Functions、不改其他 Pages 项目与域名 DNS、不自动 commit/push/发版、凭证零入库边界）；新增 ⚠️A17~⚠️A22 设计默认待复核（⚠️A1~A16 用户 2026-12-26 已确认）；业务架构树与附录A/B/C 同步；Step 3 逐级验证与 Step 4 全局检查通过 |
+| v1.1（Gate 1 修复轮，不升版本） | 2027-01-02 | Gate 1 FAIL/WARN 修复：F-01 `paths` 8→9 项（增补 `.github/workflows/release.yml`，用于版本清单发布产物名核对）；W-02 `_headers`/canonical 定稿表述（新增 `site/public/_headers` 四个安全头 + 缓存策略；canonical/OG 本轮不新增）同步 1.1 背景、⚠️A21（正文与附录C）、2.4.3.2、附录B 术语表；不改 L2/L3/L4 结构、IN/OUT 与菜单行 |
+| v1.1（2027-01-02 批注修正，不升版本） | 2027-01-02 | 用户批注：自动部署由 GitHub Actions deploy-site 工作流与 Secrets 改为 Cloudflare Pages Git 集成（Cloudflare 侧自动构建部署，无 GitHub Actions/Secrets）；官网视觉改为「青墨」设计系统（冷灰青纸+墨青+朱砂、衬线标题、DougongPlate 图纸）；权威细则见 api-help §3.7.2/§3.7.4 与 guest PageSpec §4.7.7 |

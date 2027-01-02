@@ -44,8 +44,9 @@ export interface RequestOptions {
   body?: unknown
   /** true = AUTH_001/002/003 不触发全局跳转与提示（首屏探测/公共认证流/登出容错） */
   silentAuth?: boolean
-  /** true = 任何错误都不触发全局提示与跳转（调用方自行处理——面板重启等待期的版本探测 / 更新状态轮询：
-   *  面板重启中请求失败属预期，不应每 3s 弹一次「网络请求失败」） */
+  /** true = 任何业务错误都不触发全局提示（调用方自行处理——登录后新版本自动检查静默失败 /
+   *  面板重启等待期的版本探测与更新状态轮询：重启中请求失败属预期，不应每 3s 弹一次「网络请求失败」）。
+   *  AUTH_001/002 的全局跳登录仍沿用既有拦截器行为（不弹过期提示，照常清会话并跳 /login） */
   silent?: boolean
 }
 
@@ -84,14 +85,20 @@ const INTERCEPTOR_TOAST_CODES: ReadonlySet<string> = new Set([
   'AUTH_014'
 ])
 
-function handleGlobalError(err: ApiError, silentAuth: boolean): void {
+function handleGlobalError(err: ApiError, silentAuth: boolean, silent = false): void {
   if (err.code === 'AUTH_001' || err.code === 'AUTH_002') {
     if (!silentAuth) {
-      notifyError(t(err.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录'))
+      // silent=true（登录后自动检查等）不弹过期提示，但全局跳登录沿用既有拦截器行为
+      if (!silent) {
+        notifyError(t(err.code === 'AUTH_002' ? '登录已过期，请重新登录' : '请先登录'))
+      }
       authFailureHandler?.()
     }
     return
   }
+  // silent=true：业务错误（PANEL_* / 网络 / INTERNAL / RATE_LIMITED / AUTH_003/008/012 等）一律静默不提示，
+  // 由调用方自行处理（登录后自动检查失败静默、重启等待期探测 / 轮询——v3.12 D-P38 / v1.14 重启等待）
+  if (silent) return
   // 跨模块公共码 RATE_LIMITED（panel-core v3.0 D-P24：访问频次超限，任何接口均可能返回；
   // HTTP 429 的包络仍在此按 code 解析——不入 404 分支）。不自动重试，等待时间内由用户
   // 再次操作；scope=auth（认证入口超限）由登录页作页面级倒计时处理（PageSpec account-auth
@@ -158,19 +165,19 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     })
   } catch {
     const err = new ApiError('NETWORK_ERROR', t('网络请求失败，请检查面板服务是否可达'), null)
-    handleGlobalError(err, options.silentAuth === true || options.silent === true)
+    handleGlobalError(err, options.silentAuth === true, options.silent === true)
     throw err
   }
 
-  return unwrapEnvelope<T>(res, options.silentAuth === true || options.silent === true)
+  return unwrapEnvelope<T>(res, options.silentAuth === true, options.silent === true)
 }
 
 /** 响应 → 包络解包（code=0 取 data；否则 ApiError + 全局分流） */
-async function unwrapEnvelope<T>(res: Response, silentAuth: boolean): Promise<T> {
+async function unwrapEnvelope<T>(res: Response, silentAuth: boolean, silent = false): Promise<T> {
   // EntryPathGuard 语义（panel-core D-P03）：未携带/错携带安全入口 → 标准 404 无业务码包裹
   if (res.status === 404) {
     const err = new ApiError('NOT_FOUND', t('请求的资源不存在（404）'), null)
-    handleGlobalError(err, silentAuth)
+    handleGlobalError(err, silentAuth, silent)
     throw err
   }
 
@@ -179,7 +186,7 @@ async function unwrapEnvelope<T>(res: Response, silentAuth: boolean): Promise<T>
     env = (await res.json()) as Envelope<unknown>
   } catch {
     const err = new ApiError('BAD_RESPONSE', t('响应解析失败（HTTP {status}）', { status: res.status }), null)
-    handleGlobalError(err, silentAuth)
+    handleGlobalError(err, silentAuth, silent)
     throw err
   }
 
@@ -190,7 +197,7 @@ async function unwrapEnvelope<T>(res: Response, silentAuth: boolean): Promise<T>
   // 包络边界归一：现行后端 symbol 符号串直上（response.go Fail→ec.Symbol()，Gate 2 E1 双侧修复）；
   // 数值 401NN 为 E1 期间后端历史通道，normalizeCode 保留归一作兼容兜底（见 utils/errcode.ts）——W-3 订正
   const err = new ApiError(normalizeCode(env.code), env.message, env.data)
-  handleGlobalError(err, silentAuth)
+  handleGlobalError(err, silentAuth, silent)
   throw err
 }
 

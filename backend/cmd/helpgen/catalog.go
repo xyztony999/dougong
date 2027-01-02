@@ -18,7 +18,7 @@ import (
 const schemaVersion = 1
 
 // catalog 是 docs/help/generated/error-codes.json 的权威结构
-// （HelpErrorCodeCatalog，api-help.md v1.0 §3.5 / §3.6.3）。
+// （HelpErrorCodeCatalog，api-help.md v1.1 §3.5 / §3.6.3）。
 type catalog struct {
 	SchemaVersion int            `json:"schemaVersion"`
 	Total         int            `json:"total"`

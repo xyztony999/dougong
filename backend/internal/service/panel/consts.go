@@ -42,6 +42,20 @@ const selfSignedValidity = 825 * 24 * time.Hour
 // 待 B 阶段实测校准；单次触发单次请求，无自动重试——D-P09/R-09）。
 const UpdateCheckTimeout = 10 * time.Second
 
+// 更新检查响应发布信息与上限（v3.12，D-P37；api §3.4 业务常量，编译期常量
+// 不可配，不提供绕过上限或 https 校验的配置）。
+const (
+	// UpdateCheckReleaseNotesMaxChars 发布说明（Unicode 码点）截断上限：超出
+	// 截断至 8000 字符并置 releaseNotesTruncated=true（不追加省略号）。
+	UpdateCheckReleaseNotesMaxChars = 8000
+	// UpdateCheckResponseMaxBytes 版本源 latest 响应体读取上限（1 MiB，
+	// io.LimitReader）：超出或解码失败按版本源响应异常处理 → PANEL_005（不重试）。
+	UpdateCheckResponseMaxBytes = 1048576
+	// UpdateCheckReleaseURLMaxLen 发布链接长度上限（字符）：仅接受 https://
+	// 绝对 URL（scheme=https 且 host 非空），非法 / 空 / 超长 → null。
+	UpdateCheckReleaseURLMaxLen = 2048
+)
+
 // 会话时长允许范围（v0.7 api §3.4 常量 SESSION_TIMEOUT_MIN/MAX，D-P23：
 // update-session 两项的允许范围上下限；另约束 idleTimeout ≤ absoluteTimeout）。
 const (

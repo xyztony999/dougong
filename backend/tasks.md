@@ -2180,3 +2180,36 @@
 - [x] T07 · Go 编码规则合规检查（backend-rules §8 / backend-04）：
   - G-01 无 shell 拼接（新增文件无 exec.Command）✅ / G-02 无 SQL 拼接 ✅ / G-03 无硬编码凭据 ✅ / G-04 SQL 仅在 store 层（新增文件零 SQL）✅ / G-05 无 panic ✅ / G-06 无新增 goroutine ✅ / G-07 编译+vet+test ✅（仓根 `go build ./... && go vet ./...` 绿；`bash scripts/test-linux.sh` 全仓 78 个含测试包全过，含受影响 internal/service/panel 与 internal/api/panel）；G-08 用户可见文案无 emoji/感叹号、说清原因（字段文案锁定）✅；`gofmt -l` 0 未格式化；`cmd/noshellcheck` 扫描 530 文件阻断 0（唯一豁免为存量 cronx）。
 - 未完成/集成阶段注意：本次无新增依赖、无新增错误码/枚举/迁移/权限键/审计码；前端调用面（panel-core-frontend-contract.md v1.0）由前端并行生成，联调待集成阶段验证；`/panel/menu/list` 响应契约零变化。
+
+## 模块：panel-core v3.12 新版本登录后弹窗提醒增量后端代码阶段（2027-01-02）
+
+- 输入：api-panel-core.md v3.12（增量 §A~§G，D-P37/D-P38：复用 `POST /panel/system/update-check`，响应 additive +3 字段 `releaseNotes:string|null` / `releaseNotesTruncated:boolean` / `releaseUrl:string|null`，HTTP 接口数 23 不变）；prd-panel-core.md v1.15（新增 FR-26 登录后新版本提醒，修订 FR-16 / FR-23 / R-09）；panel-core-frontend-contract.md v1.1；枚举池 04-business-enum.md（零新增枚举 / 零扩值）。
+- 范围：增量实现（复用既有 panel-core 三层与 `GitHubReleaseSource`；零新依赖、不改 go.mod/go.sum；零新 HTTP 路由 / 错误码 / 枚举 / DDL / 迁移 / 权限键 / 审计码 / 配置键 / user_pref 键；不改前端代码根、不改其他模块）。
+
+- [x] T01 · DDL 与迁移：零 DDL / 零迁移（发布说明 / 发布链接为 update-check 单次响应过程数据不落库；不新增表 / 列 / 索引 / user_pref 键）。
+- [x] T02 · store 层：零改动（不新增读写方法；不写审计——update-check 触发与结果均不落审计）。
+- [x] T03 · service 层：`backend/internal/service/panel/consts.go` +3 编译期常量（`UpdateCheckReleaseNotesMaxChars=8000` / `UpdateCheckResponseMaxBytes=1048576` / `UpdateCheckReleaseURLMaxLen=2048`）；`dto.go` `UpdateCheckResult` additive +3 字段（`releaseNotes *string` / `releaseNotesTruncated bool` / `releaseUrl *string`，恒下发，旧 5 字段类型语义不变）；`ports.go` `ReleaseInfo` +`Body`/`HTMLURL`；`updatecheck.go`：`UpdateCheck` 在版本源实现 `ReleaseSource` 时经 `LatestRelease` 同一 latest 响应读取 `tag_name`/`body`/`html_url`（否则回落 `VersionSource.LatestVersion`，发布信息为 null），`releaseNotes` 去空白→空 null→按 Unicode 码点截断 8000→置 truncated，`releaseUrl` 去空白后仅接受 https 绝对 URL（scheme=https 且 host 非空）且 ≤2048 字符，`updateAvailable=false` 三者恒 null/false/null；`GitHubReleaseSource` 抽公共 `fetchLatest` 单次请求解析 `tag_name`/`body`/`html_url`/`assets`，响应体 `io.LimitReader` 上限 1 MiB（超限/解码失败→PANEL_005）；`HTTPVersionSource` 同限 1 MiB；`update_check=0` 仍先返 PANEL_004 零外呼；不写审计。
+- [x] T04 · api 层：零新增路由 / 改动（`POST /panel/system/update-check` 既有 admin+CSRF 薄壳直出 `UpdateCheckResult`，additive 3 字段随响应恒下发；HTTP 接口数 23 不变；错误码复用 PANEL_004/PANEL_005/AUTH_001~003/AUTH_008/INTERNAL，零新增）。
+- [x] T05 · middleware：零改动（复用既有 InitGuard / AuthRequired / CsrfGuard / RequirePerm；只读与自定义角色调用 update-check 仍 AUTH_008）。
+- [x] T06 · 单元测试：
+  - `backend/internal/service/panel/updatecheck_release_test.go`（新增）：同一响应仅 1 次外呼（tag_name/body/html_url 同时解析）、发布说明（有内容 / 去空白 / 空 body / 纯空白→null / 8001 码点多字节截断→8000 + truncated=true / 恰 8000→false）、发布链接表驱动（合法 https / http / javascript / data / 相对 / 协议相对 / 空 / 纯空白 / 无 host / 2048 接受 / 2049 拒绝 / 去空白）、`updateAvailable=false` 三字段 null/false/null、旧 `HTTPVersionSource` 与仅实现 `VersionSource` 替身发布信息为 null、响应体超 1 MiB→PANEL_005（1 次请求不重试）与非法 JSON→PANEL_005、`update_check=0`→PANEL_004 且零外呼、`ReleaseInfo` 元数据解析（Body/HTMLURL/Assets）。
+  - `backend/internal/api/panel/v312_test.go`（新增）：HTTP 全栈——路由表 23 接口不变、`update_check=0` PANEL_004 且版本源零请求、缺 CSRF AUTH_003、readonly / 自定义角色 AUTH_008、admin+CSRF 成功响应恒含 5 旧字段 + 3 新字段（JSON 键 8 个，releaseNotes/releaseNotesTruncated/releaseUrl 值正确、同一响应仅 1 次请求）、`online_update=1` 时 canDownload=true（旧字段语义不变）、无新版本（v0.0.0）三字段 null/false/null、超长发布说明截断透传、版本源 500→PANEL_005、无审计写入（audit total 前后不变）。
+- [x] T07 · Go 编码规则合规检查（backend-rules §8 / backend-04，增量文件）：G-01 无 shell 拼接（增量文件 0 命中；panel 包仅存量 updateenv.go:200 / updatedownload.go:500 参数数组调用）✅ / G-02 无 SQL 拼接（增量与 panel 包 0 命中；全仓唯一命中 dbpostgres/gateway.go:344 为存量非本轮范围）✅ / G-03 无硬编码凭据（增量文件 0 命中）✅ / G-04 SQL 仅在 store 层（增量文件零 SQL）✅ / G-05 无 panic（增量与 panel 包 0 命中）✅ / G-06 无新增 goroutine（增量与 panel 包 0 命中）✅ / G-07 编译+vet+test 全绿（仓根 `go build ./... && go vet ./...` exit 0；`go test ./backend/internal/service/panel ./backend/internal/api/panel ./backend/cmd/dougong -count=1` 全过；`bash scripts/test-linux.sh` 全仓 78 个含测试包全过）✅ / G-08 用户可见文案无 emoji/感叹号（增量未新增用户可见错误文案；0 命中）✅；`gofmt -l` 0；`cmd/noshellcheck` 扫描 530 文件阻断 0（豁免 1 存量 cronx）；W1~W6/W8 增量核对通过（无非测试 fmt.Print / log.Print、错误均 %w 包装、ctx 首参、无包级可变全局、时间 RFC3339 UTC、导出符号有 doc comment）。
+- 未完成/集成阶段注意：无新增依赖、无新增错误码/枚举/迁移/权限键/审计码；前端登录后自动检查与弹窗（panel-core-frontend-contract.md v1.1）由前端并行生成、联调待集成阶段；`frontend/dist → backend/web/dist` 同步归集成阶段（本轮不改前端代码根 / 不重建内嵌产物）；`update-check` 旧字段语义与响应形状向后兼容。
+
+## 模块：help v1.1 官网发布上线增量后端核验（2027-01-02）
+
+- 输入：api-help.md v1.1（§3.7 官网发布上线与部署契约 / §3.7.7 边界：新增 0 HTTP 接口、0 错误码、0 枚举、0 表/迁移，预计不改 Go 代码）、prd-help.md v1.1（FR-29~36 全为部署/文档/站点机制型）、枚举池 04-business-enum.md（help 3 枚举零新增/零扩值）。
+- 范围：v1.1 增量对后端 Go 代码零功能改动；本轮对既有 help 后端交付物（`backend/cmd/helpgen` + XM-1 菜单登记）按 v1.1 契约回归核验，仅同步 7 处契约版本引用注释/用法文案（v1.0→v1.1），并复跑门禁与错误码目录核对。不改前端代码根、不改 `site/`、`scripts/help/`、`docs/help/`、`.github/`、`README.md`。
+
+- [x] T01 · DDL 与迁移：零新增（无表/无迁移，迁移号自 050 起保留未用）。
+- [x] T02 · store 层：零改动（零持久化、零 SQL）。
+- [x] T03 · service 层：零改动（无运行时业务逻辑）。
+- [x] T04 · 构建期 CLI：`backend/cmd/helpgen/{main.go,scan.go,catalog.go}` 既有 export/check 与 v1.1 契约一致（默认 flags 路径、AST 扫描、errcode.All() 交叉核对、meta.json/exemptions.json 严格校验、api-*.md §3.4 核对、固定排序 + SEC 族→server-security、确定性 JSON/原子写、check 逐字段 diff、退出码 0/1/2）；本轮仅 4 处文档注释/用法文案契约版本引用 v1.0→v1.1。
+- [x] T04b · 菜单登记（XM-1）：`backend/cmd/dougong/help_menu.go` + `main.go` 既有登记 `{Key:"help", Title:"帮助", Path:"/help", Icon:"help", Order:920, Permission:"", Visibility:[admin, readonly]}`（无子项；admin/readonly/自定义角色登录用户可见）与 v1.1 一致；本轮仅 2 处注释版本引用 v1.0→v1.1。
+- [x] T05 · middleware：零新增/零改动。
+- [x] T06 · 单元测试（实跑）：`go test -count=1 ./backend/cmd/helpgen/...` ok（13 个顶层测试函数，67 个 RUN 含 54 子用例全 PASS、0 SKIP、0 FAIL）；`go test -count=1 ./backend/cmd/dougong/` ok（含 `TestHelpMenuItemRegistration` 1 函数 4 子用例）；`go test -count=1 ./backend/internal/api/panel/... ./backend/internal/service/panel/...` ok。
+- [x] T07 · Gate 2 合规与门禁（实跑）：`go run ./backend/cmd/helpgen check` → `helpgen: ok (389 error codes, 20 families)` exit 0；`export -out <临时文件>` 与已入库 `docs/help/generated/error-codes.json` 字节一致（BYTE_IDENTICAL）；`node scripts/help/cli.mjs verify` → `help: verify ok (29 docs, 389 error codes, 47 releases)` exit 0；仓根 `go build ./...` exit 0、`go vet ./...` exit 0；help 后端文件 G-01~G-06/G-08 0 命中、gofmt 0 未格式化、非测试 Go 源码无 `HELP_` 错误码（`HELP_` 仅注释提及、前缀仍保留未分配）、无新增 `errcode.New`。
+- 偏差 / 交接集成阶段（已由集成阶段补齐，2027-01-02）：
+  - 契约文档缺口已同步：api-help.md v1.1 §3.4 `HELP_ERROR_FAMILY_ORDER` 补 `SEC`（20 族）、`HELP_PUBLISHED_MODULES` 补 `server-security`（18 模块），§3.6.1 码族→模块映射表补 `SEC→server-security`，全文模块计数同步为 18；`helpgen` 按既有实现将 `SEC` 置于 `COMMON` 之前、映射 `SEC→server-security`，`families` 20 项与已入库目录一致（代码/数据未改）。
+  - v1.1 非后端交付物已补齐：`.github/workflows/deploy-site.yml`、`site/README.md`、`site/public/_headers`（构建产出 `site/dist/_headers`）、`scripts/help/lib/constants.mjs` 官方站点主机白名单（`HELP_SITE_OFFICIAL_HOSTS` / `HELP_SITE_DEFAULT_DOMAIN` / `HELP_SITE_CUSTOM_DOMAIN`）、`docs/help/{zh,en}/{modules/help,faq/common}.md` 官网地址同步（`updated: 2027-01-02`）、`README.md` 官网入口链接；`.gitignore` `.wrangler/` 已在位。集成阶段已复跑 `make help-check` 与站点构建（47 releases，site vitest 32/32）。

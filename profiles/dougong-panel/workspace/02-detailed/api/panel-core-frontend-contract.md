@@ -1,30 +1,31 @@
-# 斗拱面板 面板基座（panel-core）前端调用契约 —— 侧栏菜单显示偏好（v0.8.2 增量）
+# 斗拱面板 面板基座（panel-core）前端调用契约 —— 侧栏菜单显示偏好（v1.0）+ 登录后新版本提醒（v1.1 增量）
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0 |
+| 版本 | v1.1 |
 | 状态 | 稳定 |
-| 最后更新 | 2026-12-28 |
-| 对应后端接口契约 | `api-panel-core.md` v3.11（增量 v3.11：menu-prefs 两接口，D-P35/D-P36） |
-| 对应 PRD | `prd-panel-core.md` v1.14（FR-25 侧栏菜单显示偏好 / FR-09 扩展） |
-| 对应 D1 | BA v1.9（2.3.1.3 菜单显示偏好）、AA v1.10（S-09-03 / S-09-02）、FL v1.10（管理员 / 只读章「菜单显示设置」行） |
+| 最后更新 | 2027-01-02 |
+| 对应后端接口契约 | `api-panel-core.md` v3.12（增量 v3.11：menu-prefs 两接口，D-P35/D-P36；增量 v3.12：update-check 响应内嵌发布说明 / 发布链接 + 登录后自动检查与弹窗契约，D-P37/D-P38） |
+| 对应 PRD | `prd-panel-core.md` v1.15（FR-26 登录后新版本提醒 / FR-16 修订 / FR-23 修订；v1.14 FR-25 侧栏菜单显示偏好 / FR-09 扩展） |
+| 对应 D1 | BA v1.10（2.4.2.5 登录后新版本提醒）、AA·FL v1.11（S-12-05 登录后新版本提醒，admin 菜单行「新版本提醒弹窗」）；v1.0 对应 BA v1.9（2.3.1.3 菜单显示偏好）、AA v1.10（S-09-03 / S-09-02）、FL v1.10（管理员 / 只读章「菜单显示设置」行） |
 | 对应 D4 | `interaction/{admin,readonly}/panel-core/panel-core.md`（PageSpec 将引用本契约；交互细节与文案以 D4 定稿为准） |
 
 | 输入 | 说明 |
 |------|------|
-| D0 澄清报告 | `00-architecture/d0-clarification-menu-visibility-2026-12-28.md`（§2 用户拍板 / §3 行为与设计约束） |
-| 后端契约 | `api-panel-core.md` v3.11（3.3 权限矩阵、3.4 公共规范、4.1.4 接口清单与详情、增量 v3.11） |
-| 现有前端结构 | `frontend/src/api/panel.ts`（集中请求封装 `request`）、`frontend/src/types/panel.ts`（`PanelMenuItem` / `MenuListData`）、`frontend/src/stores/panel.ts`（`usePanelStore`：`menuItems` / `loadMenu`）、`frontend/src/layouts/MainLayout.vue`（`toMenuOptions` / `headerTitle`）、`frontend/src/views/panel-core/settings/index.vue`（四分组卡片容器） |
-| 现有后端结构 | `backend/internal/api/panel/routes.go`（`/panel` 会话组与 `own` CSRF 组）、`backend/internal/api/panel/handler.go`（Appearance / Language 处理器先例）、`backend/internal/service/panel/appearance.go`（`PrefStore` 接口 / `AppearanceView`）、`backend/internal/service/panel/menu.go`（`MenuRegistry` / `TreeFor`）、`backend/internal/store/monitoring/pref.go`（`user_pref` 读写）、`backend/internal/store/migrations/028_user_pref.sql`（`user_pref` 表） |
+| D0 澄清报告 | `00-architecture/d0-clarification-menu-visibility-2026-12-28.md`（§2 用户拍板 / §3 行为与设计约束）；**v1.1 增量** `00-architecture/d0-clarification-online-update-popup-2027-01-02.md`（§2 用户拍板 / §3 行为与设计约束） |
+| 后端契约 | `api-panel-core.md` v3.12（3.3 权限矩阵、3.4 公共规范、4.1.4 接口清单与详情、增量 v3.11 / v3.12；v1.1 增量见 D-P37/D-P38 与增量 v3.12 §A/§E） |
+| 现有前端结构 | `frontend/src/api/panel.ts`（集中请求封装 `request`，`RequestOptions.silent` 抑制全局错误提示）、`frontend/src/types/panel.ts`（`PanelMenuItem` / `MenuListData` / `UpdateCheckResultData`）、`frontend/src/stores/panel.ts`（`usePanelStore`：`menuItems` / `loadMenu` / `updateStatus`）、`frontend/src/stores/auth.ts`（`applySession` / `reset` / `isAdmin` / `probeCurrent`）、`frontend/src/layouts/MainLayout.vue`（`toMenuOptions` / `headerTitle` / onMounted 加载）、`frontend/src/views/panel-core/settings/index.vue`（四分组卡片容器，`?tab=update` 标签）、`frontend/src/views/panel-core/settings/components/UpdateCheckCard.vue`（更新卡：开关 / 检查 / 下载 / 2s 轮询 / 下载并校验） |
+| 现有后端结构 | `backend/internal/api/panel/routes.go`（`/panel` 会话组与 `own` CSRF 组；update-check 路由既有）、`backend/internal/api/panel/handler.go`（`UpdateCheck` 处理器既有）、`backend/internal/service/panel/updatecheck.go`（`UpdateCheck` / `GitHubReleaseSource.LatestVersion` / `LatestRelease`）、`backend/internal/service/panel/dto.go`（`UpdateCheckResult`）、`backend/internal/service/panel/appearance.go`（`PrefStore` 接口 / `AppearanceView`）、`backend/internal/service/panel/menu.go`（`MenuRegistry` / `TreeFor`）、`backend/internal/store/monitoring/pref.go`（`user_pref` 读写）、`backend/internal/store/migrations/028_user_pref.sql`（`user_pref` 表） |
 
 ## 1. 总则
 
-- **范围**：本契约覆盖 v0.8.2 侧栏菜单显示偏好增量的前端调用面与渲染 / 卡片契约——`frontend/src/api/panel.ts` 两个 API 函数、`frontend/src/types/panel.ts` 两个类型、`frontend/src/stores/panel.ts` 状态与动作、`MainLayout` 侧栏过滤纯函数、设置页「菜单显示」卡片数据绑定。**不包含**设置页整体布局改版、主题 / 配色改动与菜单自定义（排序 / 改名 / 改图标 / 链接 / 搜索 / 收藏 / 最近访问）。
+- **范围（v1.0）**：§1~§10 覆盖 v0.8.2 侧栏菜单显示偏好增量的前端调用面与渲染 / 卡片契约——`frontend/src/api/panel.ts` 两个 API 函数、`frontend/src/types/panel.ts` 两个类型、`frontend/src/stores/panel.ts` 状态与动作、`MainLayout` 侧栏过滤纯函数、设置页「菜单显示」卡片数据绑定。**不包含**设置页整体布局改版、主题 / 配色改动与菜单自定义（排序 / 改名 / 改图标 / 链接 / 搜索 / 收藏 / 最近访问）。
+- **范围（v1.1 增量）**：§11 覆盖新版本登录后弹窗提醒增量的前端调用与交互契约——`UpdateCheckResultData` 响应类型 additive 扩展、`updateCheckRun` 静默选项、登录成功触发落点（`authStore.applySession` + `MainLayout` 一次性内存标记）、弹窗组件 `NewVersionDialog`（发布说明纯文本安全渲染 / 「在 GitHub 查看」外链 / 「开始更新」「稍后」）、「开始更新」跳转设置页「更新与升级」自动发起既有 `POST /panel/update/download` 衔接、设置页更新检查开关提示文案与错误处理 / 验收清单 / 待复核。两增量互相独立，v1.0 内容继续有效。
 - **契约不变**：`GET /panel/menu/list` 请求 / 响应结构与语义完全不变（仍由服务端按角色 / 有效权限过滤下发全部可见菜单树，分组 → 子项两级，`children` 叶子为 `null`）；前端在渲染侧栏时叠加隐藏集合过滤，不修改 `panelStore.menuItems` 原始数据。
 - **隐藏语义**：隐藏 ≠ 禁用——隐藏只让菜单项从侧栏消失，不改变权限、接口拦截、直接 URL 访问与当前页面（当前页被隐藏不强制跳转）；顶栏标题 / 面包屑 / 路由高亮仍取未过滤的 `panelStore.menuItems`。
 - **按账号个人偏好**：管理员、只读用户与自定义角色各自维护自己的隐藏列表、互不影响；接口只读写当前会话账号本人偏好（无他人账号参数）；不写审计、不新增权限键；持久化以服务端 `user_pref` 键 `panel.hiddenMenus` 为最终依据，`localStorage` 仅可作加载期缓存、不作最终依据（退出登录不串用他人偏好）。
 - **请求约定**：全部走 `@/api/http` 的 `request`（自动带会话 Cookie、POST 自动带 `X-CSRF-Token`、统一响应包络 `{code, message, data}` 与错误拦截）；页面 / 组件不直接 `fetch`。POST 不带 CSRF 由全局拦截器按 AUTH_003 处理。
-- **栈规约**：本会话 Profile 绑定为无后端栈规约 / 无前端栈规约；格式沿用本模块既有 `api-panel-core.md` 与仓库前端调用契约文档惯例（参考 `server-security-frontend-contract.md` 章节结构）。
+- **栈规约**：激活栈 go-vue3——后端 API 规约 `C:\Users\zhang\.ai-project-engine\stacks\go-vue3\skills\stack-specs\backend-02-api-conventions.md`（响应包络 `{code, message, data}`、路径三段式、错误码分段、不信任前端）；前端规约 `C:\Users\zhang\.ai-project-engine\stacks\go-vue3\skills\stack-specs\SKILL.md`（Vue3 + TS + Vite + Naive UI + Pinia）；格式沿用本模块既有 `api-panel-core.md` 与仓库前端调用契约文档惯例（参考 `server-security-frontend-contract.md` 章节结构）。
 
 ## 2. 接口契约摘要（前后端对齐）
 
@@ -238,8 +239,230 @@ export function filterMenuByHidden(
 | F-05 | 偏好加载失败的全局提示策略 | 读取失败按空数组回落、不阻断侧栏，卡片内展示重试；成功 / 失败默认使用 `message.warning` 类提示 | D4 定稿 |
 | F-06 | 在途保存并发策略 | 同一时间只允许一个保存请求；请求期间禁用开关或排队最后一次变更 | 前端实现阶段（不改变接口契约） |
 
-## 11. 更新记录
+## 11. v1.1 增量：登录后新版本提醒（登录后自动检查 + 弹窗 + 设置页跳转）
+
+### 11.1 范围与总则
+
+- **目标**：管理员登录成功后，若更新检查开关开启，前端自动检查一次新版本（复用既有 `POST /panel/system/update-check`）；有新版本时弹窗展示新版本号、当前 → 新版本、发布说明与「在 GitHub 查看」发布链接，并提供「开始更新」（在线更新开关开启时关闭弹窗并跳转设置页「更新与升级」自动发起下载并校验）与「稍后」（仅关闭本次）。只读用户与自定义角色不自动检查、不弹窗；失败静默不重试；不新增偏好存储、权限键、审计码、错误码、配置键、数据库迁移。
+- **接口复用**：零新增 HTTP 接口 / 零新增前端 API 函数——复用 `POST /panel/system/update-check`（响应 additive 扩展 `releaseNotes` / `releaseNotesTruncated` / `releaseUrl`，D-P37）、`POST /panel/update/download`、`GET /panel/update/status`、`GET /panel/config/detail`；设置页跳转复用既有 `/settings?tab=update` 标签查询参数。
+- **过程数据**：登录后触发标记、弹窗展示态、自动下载标记均为前端瞬态（Pinia 内存态），不写 `localStorage` / `sessionStorage` / `user_pref`；刷新 / 切页不重复触发与弹窗；退出后重新登录再触发。
+- **触发仅管理员**：`authStore.isAdmin`（`currentUser.role === 'admin'`）；只读与自定义角色不调用 update-check、不弹窗。
+- **安全渲染**：发布说明按不可信输入处理——仅以文本插值 / `white-space: pre-wrap` 渲染，**禁止 `v-html`、禁止完整 Markdown 渲染器、禁止渲染原始 HTML**；发布链接仅 https 且新窗口 `rel="noopener noreferrer"`；空发布说明给兜底提示，空 / 非法链接不显示外链。
+- **请求约定**：全部走 `@/api/http` 的 `request`（`silent: true` 抑制全局错误提示，用于登录自动检查）；页面 / 组件不直接 `fetch`。POST 自动带 `X-CSRF-Token`。
+
+### 11.2 接口契约摘要（前后端对齐）
+
+| 接口 | 方法 | 鉴权 | CSRF | 请求 body | 响应 `data` | 失败 |
+|------|------|------|------|-----------|-------------|------|
+| `/panel/system/update-check` | POST | admin（不变） | ✓ | 无 | `UpdateCheckResultData`：既有 `currentVersion` / `latestVersion` / `updateAvailable` / `checkedAt` / `canDownload` + **v3.12 additive** `releaseNotes: string \| null`、`releaseNotesTruncated: boolean`、`releaseUrl: string \| null` | AUTH_001 / AUTH_002 / AUTH_003；AUTH_008（只读 / 自定义角色越权）；PANEL_004（更新检查未开启）；PANEL_005（版本源异常）；INTERNAL |
+| `/panel/update/download`（既有，跳转后自动发起） | POST | admin + CSRF | ✓ | 无 | `PanelUpdateStatusData`（既有响应，此刻 state=downloading；进度经 `status` 2s 轮询） | PANEL_016（在线更新未开启）/ PANEL_017（已有任务）/ PANEL_020 等既有异步失败态（经 status.error 呈现）；复用既有处理 |
+| `/panel/update/status`（既有） | GET | admin+readonly | — | 无 | `PanelUpdateStatusData`（既有：`onlineUpdate.enabled`、`state`、`staged`、`previous`、`envCheck`、`lastResult` 等） | 既有 |
+| `/panel/config/detail`（既有） | GET | admin+readonly | — | 无 | 既有（`updateCheck.enabled` / `onlineUpdate.enabled` 等） | 既有 |
+
+**`POST /panel/system/update-check` 响应字段语义（v3.12，D-P37）**：
+
+- 旧字段类型与语义不变：`currentVersion`、`latestVersion`、`updateAvailable`、`checkedAt`、`canDownload`（=`updateAvailable && online_update=1`）。
+- `releaseNotes`：发布说明（GitHub Releases latest 同一响应 `body`）；去首尾空白，空 / 缺失 → `null`；按 Unicode 码点截断至 `UPDATE_CHECK_RELEASE_NOTES_MAX_CHARS`（8000 字符）；`updateAvailable=false` 时为 `null`。
+- `releaseNotesTruncated`：`true` 表示发布说明超长被截断（前端在发布说明区域末尾显示「内容过长，已截断」类提示，文案 D4 定稿）；未截断 / `releaseNotes=null` / 无新版本恒 `false`。
+- `releaseUrl`：发布链接（同一响应 `html_url`）；仅接受 `https://` 绝对 URL（≤2048 字符），否则 `null`；`null` 时不显示「在 GitHub 查看」。
+- **两个调用方共用同一响应**：设置页手动检查（既有，`silent` 默认 false——失败按既有提示展示）与登录后自动检查（v1.1 新增，`silent: true`——任何失败静默不打扰、不弹窗、不重试）。
+
+**示例**：
+
+```json
+// 登录后自动检查 / 手动检查共用的成功响应 data（有新版本）
+{
+  "currentVersion": "0.8.3",
+  "latestVersion": "0.8.4",
+  "updateAvailable": true,
+  "checkedAt": "2027-01-02T08:00:00Z",
+  "canDownload": true,
+  "releaseNotes": "本次更新：\n- 登录后自动检查新版本并弹窗提醒\n- 支持在弹窗中查看发布说明与链接",
+  "releaseNotesTruncated": false,
+  "releaseUrl": "https://github.com/xyztony999/dougong/releases/tag/v0.8.4"
+}
+
+// 无新版本：additive 三字段仍恒下发（null / false / null）
+{
+  "currentVersion": "0.8.3",
+  "latestVersion": "0.8.3",
+  "updateAvailable": false,
+  "checkedAt": "2027-01-02T08:00:00Z",
+  "canDownload": false,
+  "releaseNotes": null,
+  "releaseNotesTruncated": false,
+  "releaseUrl": null
+}
+```
+
+**行为约束**：登录自动检查仅管理员；每次登录成功一次（刷新 / 切页不重复；退出重登再触发）；`update_check=0` 时后端返回 PANEL_004（零版本源外呼），前端静默结束；检查失败（PANEL_004 / PANEL_005 / 网络 / INTERNAL）静默不弹窗、不弹错、不重试；无新版本不弹窗；不新增接口 / 错误码 / 权限键 / 审计码 / 配置键 / 迁移。
+
+### 11.3 类型定义（`frontend/src/types/panel.ts` 扩展）
+
+```ts
+/** ---- POST /panel/system/update-check（过程数据不落库，D-P09；v3.12 additive，D-P37） ---- */
+
+export interface UpdateCheckResultData {
+  currentVersion: string
+  latestVersion: string | null
+  updateAvailable: boolean
+  checkedAt: string
+  /** v3.8 additive（D-P34）：=updateAvailable 且 online_update=1——页面据此出现「下载并校验」入口 */
+  canDownload?: boolean
+  /** v3.12 additive（D-P37）：发布说明（纯文本；空/缺失为 null；超长已截断时为 true；不落库） */
+  releaseNotes?: string | null
+  /** v3.12 additive：releaseNotes 是否因超长被截断（前端据此显示截断提示；未截断/空为 false） */
+  releaseNotesTruncated?: boolean
+  /** v3.12 additive：发布链接（仅 https 绝对 URL，否则 null；null 时不显示「在 GitHub 查看」） */
+  releaseUrl?: string | null
+}
+```
+
+约定：新增字段为可选属性（`?`，与既有 `canDownload?` 口径一致，兼容旧后端）；后端 v3.12 恒下发三字段；前端展示时 `releaseNotes` 按不可信纯文本处理（不做 HTML 解析）、`releaseUrl` 需为 `https://` 才渲染外链（服务端已校验，前端可再做一层 `startsWith('https://')` 防御）。
+
+### 11.4 API 函数清单（`frontend/src/api/panel.ts`：零新增函数，扩展既有 `updateCheckRun`）
+
+```ts
+/**
+ * 触发单次版本检查（I-P05：update_check=1 且 admin；v3.12 起亦供登录后自动检查复用）。
+ * options.silent=true 抑制全局错误提示（登录后自动检查：任何失败静默、不重试）；
+ * 设置页手动检查不传参，行为与既有完全一致。
+ */
+export function updateCheckRun(options: { silent?: boolean } = {}): Promise<UpdateCheckResultData> {
+  return request<UpdateCheckResultData>('/panel/system/update-check', {
+    method: 'POST',
+    silent: options.silent
+  })
+}
+```
+
+- **零新增 API 函数**：`updateStatus(options)` / `updateDownload()` / `updateInstall(req)` / `updateRollback(req)` / `configDetail()`（既有函数名以实际文件为准）零变化；前端 API 函数与 23 个 HTTP 接口的对应关系不变。
+- 命名映射（供 D4 PageSpec / 前端实现引用）：`updateCheckRun` ↔ POST `/panel/system/update-check`（手动 + 登录自动共用）；`updateDownload` ↔ POST `/panel/update/download`（弹窗「开始更新」跳转后由更新卡自动调用）；`updateStatus` ↔ GET `/panel/update/status`。
+
+### 11.5 状态管理（`frontend/src/stores/panel.ts` 增量）
+
+在 `usePanelStore` 内新增（全部为瞬态内存态，**不持久化**——不写 `localStorage` / `sessionStorage` / `user_pref`）：
+
+| 状态 / 动作 | 类型 | 说明 |
+|-------------|------|------|
+| `loginUpdatePending` | `Ref<boolean>` | 登录成功后一次性自动检查标记（初始 `false`；仅 `authStore.applySession` 置 `true`） |
+| `loginUpdateNotice` | `Ref<UpdateCheckResultData \| null>` | 登录后新版本提醒弹窗数据（非 `null` 即弹窗可见；仅当 `updateAvailable === true` 时置值） |
+| `pendingUpdateAutoDownload` | `Ref<boolean>` | 「开始更新」跳转设置页后自动发起一次下载的瞬态标记（初始 `false`） |
+| `markLoginUpdatePending(): void` | 动作 | `loginUpdatePending = true`（仅由 `authStore.applySession` 登录成功回调调用） |
+| `runLoginUpdateCheck(): Promise<void>` | 动作 | ①若 `!loginUpdatePending` 直接返回；②**同步消耗标记** `loginUpdatePending = false`（确保只触发一次，刷新后标记已失不重复）；③若 `!authStore.isAdmin` 直接返回（只读 / 自定义角色不调用接口、不弹窗）；④`try { const data = await updateCheckRun({ silent: true }); if (data.updateAvailable === true) loginUpdateNotice = data } catch { /* 静默：不弹窗、不提示、不重试 */ }` |
+| `dismissLoginUpdateNotice(): void` | 动作 | `loginUpdateNotice = null`（「稍后」/ ESC / 遮罩：仅关闭本次，不写任何存储） |
+| `requestUpdateAutoDownload(): void` | 动作 | `pendingUpdateAutoDownload = true`（仅当 `canDownload === true` 时调用） |
+| `consumeUpdateAutoDownload(): boolean` | 动作 | 读取并清零 `pendingUpdateAutoDownload` 后返回原值（设置页更新卡自动下载前消费一次） |
+| `resetLoginUpdatePrompt(): void` | 动作 | `loginUpdatePending = false`、`loginUpdateNotice = null`、`pendingUpdateAutoDownload = false`（退出 / 会话失效时由 `authStore.reset()` 调用，不串用账号状态） |
+
+**`authStore` 接线（`frontend/src/stores/auth.ts`）**：
+
+- `applySession(data)` 成功后（密码 / TOTP / passkey / 恢复码登录及初始化完成均经此写入登录态）调用 `usePanelStore().markLoginUpdatePending()`——即「登录成功回调」触发点。
+- `reset()` 在既有 `usePanelStore().resetMenuPrefs()` 之外追加 `usePanelStore().resetLoginUpdatePrompt()`。
+- `probeCurrent()`（页面刷新 / 首访会话探测）**不调用** `applySession` → 刷新不置标记、不重复触发自动检查与弹窗。
+- 自定义角色 `role !== 'admin'` → `isAdmin` 为 false → 不调用 update-check、不弹窗。
+
+### 11.6 登录后触发契约（`authStore.applySession` + `MainLayout.vue`）
+
+1. 管理员成功登录（`authStore.applySession`）→ `panelStore.markLoginUpdatePending()`（内存标记，零持久化）。
+2. 登录后进入主界面（`MainLayout.vue` `onMounted`，与 `loadMenu()` / `loadMenuPrefs()` 并行且互不依赖）→ 调用 `panelStore.runLoginUpdateCheck()`：
+   - 非管理员或标记为假 → 不发起任何请求；
+   - 管理员且标记为真 → 同步消耗标记 → `updateCheckRun({ silent: true })` 恰好一次；
+   - 成功且 `updateAvailable === true` → `loginUpdateNotice = data` → 弹窗组件显示；
+   - 成功但 `updateAvailable === false` → 不弹窗；
+   - 失败（PANEL_004 / PANEL_005 / AUTH_* / 网络 / INTERNAL）→ 静默忽略（`silent: true` 抑制全局错误；`catch` 不弹提示、不弹窗、不重试；AUTH_001/002 的全局跳登录仍按既有拦截器行为）。
+3. 同一登录会话内刷新 / 切页 / 路由切换：内存标记已消耗且 `probeCurrent` 不置标记 → 不重复触发与弹窗。
+4. 退出登录（`authStore.reset()`）→ 清空标记 / 弹窗 / 自动下载标记；重新登录（再次 `applySession`）→ 再触发一次（若仍有新版本则再次提醒）。
+5. 不做「跳过此版本」「不再提醒」持久化；不写 `user_pref` / `localStorage` / `sessionStorage`。
+
+### 11.7 弹窗组件契约（建议 `frontend/src/components/NewVersionDialog.vue`，挂载于 `MainLayout.vue` 根级单实例；组件名 / 视觉由 D4 定稿）
+
+**显示驱动**：`panelStore.loginUpdateNotice !== null` 时显示；`dismissLoginUpdateNotice()` 置 `null` 即关闭。
+
+**内容结构**：
+
+| 区域 | 数据来源 | 展示规则 |
+|------|---------|---------|
+| 标题 | `latestVersion` | 含「发现新版本」与 `v{latestVersion}`（新版本号醒目；文案与 i18n 英文由 D4 定稿） |
+| 版本对照 | `currentVersion` → `latestVersion` | 当前版本 → 新版本号（清晰对照，如 `v0.8.3 → v0.8.4`） |
+| 本次更新内容 | `releaseNotes` | 可滚动区域（如 `max-height: 240px; overflow-y: auto`）；**纯文本渲染**（`{{ releaseNotes }}` + `white-space: pre-wrap` 保留换行，禁止 `v-html` / 不解析 Markdown / 不渲染原始 HTML）；`releaseNotesTruncated === true` 时在区域末尾显示截断提示（如「内容过长，已截断」类文案，D4 定稿）；`releaseNotes == null || releaseNotes.trim() === ''` 时显示兜底提示（如「本次发布未提供更新说明」类文案，D4 定稿） |
+| 发布链接 | `releaseUrl` | 仅 `releaseUrl` 非空且以 `https://` 开头时渲染 `<a :href="releaseUrl" target="_blank" rel="noopener noreferrer">`（文案如「在 GitHub 查看」）；点击为独立外链，**不关闭弹窗**；`releaseUrl` 为 `null` 时不渲染该链接 |
+| 主按钮「开始更新」 | `canDownload` | 仅 `canDownload === true` 可用：点击 → `dismissLoginUpdateNotice()` → `panelStore.requestUpdateAutoDownload()` → `router.push({ path: '/settings', query: { tab: 'update' } })`；`canDownload !== true` 时按钮禁用，并展示提示（如「需先在设置页开启在线更新」类文案，D4 定稿）+ 提供跳转设置页「更新与升级」入口（如「前往设置页」链接/按钮：点击 → `dismissLoginUpdateNotice()` → `router.push({ path: '/settings', query: { tab: 'update' } })`，**不置** `pendingUpdateAutoDownload`、不自动下载） |
+| 次按钮「稍后」 | — | 点击 → `dismissLoginUpdateNotice()`（仅关闭本次弹窗；不写偏好 / 本地持久化；不置自动下载标记） |
+| 关闭方式 | — | ESC 键 / 遮罩点击与「稍后」等价（均仅关闭本次）；关闭后不自动再次弹出（同一登录会话不再触发） |
+
+**无障碍与主题**：`role="dialog" aria-modal="true"` + `aria-labelledby` 指向标题；打开时焦点移入弹窗并在弹窗内循环、关闭后还原焦点；`n-modal` 或 Naive 等价组件沿用既有主题令牌（`var(--dg-*)` / Naive 组件），兼容木构 / 靛蓝 / 明亮三套主题 × 暗 / 亮模式，不新增硬编码色值；发布说明区域可键盘滚动；移动端窄屏不横向溢出；中英双语 i18n（新增文案键中英成对）。
+
+**边界行为**：已有更新任务进行中或已有已就绪暂存版本时，「开始更新」仍按上述流程跳转设置页更新卡展示现有状态、不重复发起（见 11.8）；弹窗不阻塞登录后的页面加载与其它操作。
+
+### 11.8 设置页「更新与升级」衔接与自动下载契约（`settings/index.vue` + `UpdateCheckCard.vue`）
+
+- **跳转定位**：`/settings?tab=update`——复用既有设置页标签查询参数（`settings/index.vue` 的 `tabFromQuery` 已支持 `update` = 「更新与升级」标签，`watch(route.query.tab)` 同步激活）；不新增路由 / 不改标签结构。
+- **自动下载标记消费**：`UpdateCheckCard.vue` 在挂载并取得更新状态（既有 `loadUpdateStatus()` / `updateStatus`）后调用 `const auto = panelStore.consumeUpdateAutoDownload()`（仅消费一次；直接打开设置页时标记为 `false`，行为与既有完全一致）。`auto === true` 时按以下顺序判定：
+  1. **在线更新开关未开启**（`status.onlineUpdate.enabled !== true`，或已加载的 `configDetail.onlineUpdate !== true`）→ **不调用** `updateDownload()`，保持既有「在线更新未开启」状态展示（弹窗侧本应禁用按钮，此为兜底）；
+  2. **已有进行中任务**（`status.state` ∈ `downloading` / `verifying` / `installing`）或**已有已就绪暂存版本**（`status.staged !== null`）→ **不调用** `updateDownload()`，仅展示现有状态（进行中继续既有 2s 轮询；已就绪由管理员按既有流程点击「安装并重启」并输入目标版本号强确认）；
+  3. 否则 → 自动调用 `updateDownload()` **一次**（等同管理员点击「下载并校验」：异步受理后沿用既有 2s 轮询 / 进度 / 校验结果展示 / `panel_update_downloaded` 审计；不新增确认步骤——下载并校验为既有显式动作的自动发起，安装仍须强确认）；
+  4. 自动调用若被同步拒绝（PANEL_016 / PANEL_017 等）→ 复用既有 `UpdateCheckCard` 错误处理（提示 + 重拉 `updateStatus`；不弹窗内新增错误码或提示体系）。
+- **幂等 / 防重复**：自动下载仅由 `pendingUpdateAutoDownload` 瞬态标记触发一次；标记在消费时清零；页面刷新 / 再次进入设置页不自动下载。
+- **既有能力不变**：手动「检查更新」按钮、更新检查 / 在线更新两开关、下载并校验 / 安装并重启 / 回滚到上一版按钮、确认弹窗（输入目标版本号）、2s 轮询、`UpdateRestartMask` 重启等待遮罩均保持既有行为（见 v1.0 与 PageSpec v1.14）。
+
+### 11.9 设置页开关提示文案与用户文档同步
+
+- **更新检查开关开启确认文案（`UpdateCheckCard.vue`）**：原「开启后可手动检查新版本，面板不会自动外呼」类表述与新行为冲突，改为如实描述——建议「开启后管理员登录时会自动检查一次，也可手动检查」（精确中文措辞与英文 i18n 文本由 D4 定稿；关闭确认文案「关闭后完全禁止检查外呼」语义不变）；仅文案变更，不改变 `configUpdate({ updateCheck })` 接口调用与开关逻辑。
+- **在线更新开关关闭态提示**：弹窗「开始更新」禁用提示与更新卡既有文案可共用「需先在设置页开启在线更新」类文案（由 D4 统一）。
+- **用户文档同步**：帮助文档 / README 中「不会自动检查 / 仅手动检查」类表述按 D4 提供的受影响清单同步更新为新的行为描述（本契约仅登记范围，不涉及接口）。
+
+### 11.10 错误处理表（v1.1 增量）
+
+| 场景 | 响应 / 状态 | 前端处理 |
+|------|-------------|---------|
+| 登录后自动检查：更新检查未开启 | PANEL_004（update_check=0，零版本源外呼） | 静默结束（不弹窗、不提示、不重试）；不视为异常 |
+| 登录后自动检查：版本源不可达 / 超时 / 格式不符 / 响应体超限 | PANEL_005 | 静默结束（不弹全局错误、不弹窗、不重试）；登录与面板功能不受影响 |
+| 登录后自动检查：网络错误 / 会话失效 / CSRF 失败 / INTERNAL | 请求异常 / AUTH_001 / AUTH_002 / AUTH_003 / INTERNAL | 静默结束不重试（`silent: true` 抑制全局业务提示；AUTH_001/002 的全局跳登录沿用既有拦截器行为） |
+| 登录后自动检查：无新版本 | `updateAvailable: false` | 不弹窗（additive 字段不参与判断） |
+| 只读 / 自定义角色登录 | — | 不调用 update-check、不弹窗（`isAdmin` 判定；即使绕过调用，服务端 AUTH_008 拒绝） |
+| 同一登录会话内刷新 / 切页 | — | 不重复触发自动检查与弹窗（内存标记已消耗；刷新不调用 `applySession`） |
+| 发布说明为空 / 缺失 | `releaseNotes: null` | 弹窗显示兜底提示（如「本次发布未提供更新说明」类文案），版本号与按钮正常 |
+| 发布说明超长被截断 | `releaseNotesTruncated: true` | 在发布说明区域末尾显示截断提示（如「内容过长，已截断」类文案）；内容仍可滚动查看 |
+| 发布说明含 HTML / 脚本 / Markdown | `releaseNotes` 原始文本 | 以纯文本渲染（文本节点 / `pre-wrap`），不执行脚本、不解析 HTML；不引入 Markdown 渲染器 |
+| 发布链接为空或非 https | `releaseUrl: null` | 不显示「在 GitHub 查看」外链；弹窗其余内容正常 |
+| 在线更新开关关闭（`online_update=0`，`canDownload=false`）时查看弹窗 | `canDownload: false` | 「开始更新」禁用 + 提示需先在设置页开启在线更新 + 提供跳转设置页「更新与升级」入口（不自动下载、不置自动下载标记） |
+| 已有进行中更新任务 / 已有暂存版本时点「开始更新」 | 既有 `GET /panel/update/status` 状态 | 跳转设置页更新卡展示现有状态、不重复发起下载；进行中继续既有轮询；已就绪由管理员按既有流程强确认安装 |
+| 跳转后自动发起下载被拒（任务进行中 / 开关关闭 / 其它同步拒绝） | PANEL_016 / PANEL_017 等 | 复用 `UpdateCheckCard` 既有错误处理（提示 + 重拉 status）；不新增错误码与提示语体系 |
+| 弹窗点「稍后」/ ESC / 遮罩 | — | 仅关闭本次弹窗；不写偏好 / 本地持久化；不置自动下载标记；同一登录会话刷新不再弹；重新登录且仍有新版本会再次提醒 |
+| 「在 GitHub 查看」被点击 | `releaseUrl`（https） | 新窗口打开（`target="_blank" rel="noopener noreferrer"`），不关闭弹窗、不影响自动检查状态 |
+| 设置页「检查更新」手动检查失败 | PANEL_004 / PANEL_005 等 | 保持既有行为与既有错误文案（不被登录自动检查的静默策略影响） |
+
+### 11.11 验收清单（前端 / D4 联调逐条）
+
+- [ ] `UpdateCheckResultData` 含 `releaseNotes?` / `releaseNotesTruncated?` / `releaseUrl?`；`updateCheckRun(options)` 支持 `silent` 透传且设置页手动检查不传参行为不变；零新增 API 函数。
+- [ ] `panelStore` 含 `loginUpdatePending` / `loginUpdateNotice` / `pendingUpdateAutoDownload` 与 `markLoginUpdatePending` / `runLoginUpdateCheck` / `dismissLoginUpdateNotice` / `requestUpdateAutoDownload` / `consumeUpdateAutoDownload` / `resetLoginUpdatePrompt`；`authStore.applySession` 置标记、`authStore.reset` 清空。
+- [ ] 管理员密码 / TOTP / passkey / 恢复码登录成功后自动调用 `POST /panel/system/update-check` 一次（`silent: true`）；刷新页面、切换路由不再调用；退出后重新登录再次调用。
+- [ ] 只读用户与自定义角色登录不调用 update-check、不弹窗；管理员且 `update_check=0` 时后端 PANEL_004 返回后前端静默不弹窗不提示。
+- [ ] 检查失败（PANEL_005 / 网络 / INTERNAL）静默（无全局 toast、无弹窗、无重试）；`updateAvailable=false` 不弹窗。
+- [ ] 弹窗展示：标题含「发现新版本」与 `latestVersion`；当前 → 新版本对照正确；发布说明可滚动、换行保留、HTML 按纯文本显示（XSS 用例不执行）；截断标记与空发布说明兜底提示正确；`releaseUrl` 为空隐藏外链、https 链接新窗口打开且 `rel="noopener noreferrer"`、不关闭弹窗。
+- [ ] 「开始更新」：`canDownload=true` 关闭弹窗 → 跳转 `/settings?tab=update` → 更新卡自动发起 `POST /panel/update/download` 一次并沿用 2s 轮询；已有进行中任务 / 已就绪暂存版本 / 开关关闭时不重复发起；`canDownload=false` 时按钮禁用 + 提示 + 跳转不带自动下载；跳转定位到「更新与升级」标签。
+- [ ] 「稍后」/ ESC / 遮罩仅关闭本次弹窗；不写 `localStorage` / `sessionStorage` / `user_pref`；同一登录会话不重复弹；重新登录仍有新版本再次弹窗。
+- [ ] 设置页更新检查开关开启确认文案已改为如实描述（中英成对）；帮助 / README 相关表述按清单同步。
+- [ ] 三主题（木构 / 靛蓝 / 明亮）× 暗 / 亮可用；键盘可达（Tab 聚焦、ESC 关闭、焦点进入 / 还原）、移动端窄屏不横向溢出；既有在线更新与菜单显示测试继续通过（`settings` / `UpdateCheckCard` / `panelUpdate.test.ts` 等）。
+
+### 11.12 待复核（无人值守默认项）
+
+| 编号 | 事项 | 本契约默认 | 定稿阶段 |
+|------|------|-----------|---------|
+| F-01 | 更新检查响应扩展字段命名与形态（R-01） | 既有 5 字段不变，additive 扩展 `releaseNotes?: string \| null`、`releaseNotesTruncated?: boolean`、`releaseUrl?: string \| null`（恒下发；无新版本为 null / false / null） | 后端 v3.12 已定稿（api-panel-core.md D-P37）；待用户复核（D2 待复核-12） |
+| F-02 | 发布说明截断上限与发布链接校验（R-02） | `UPDATE_CHECK_RELEASE_NOTES_MAX_CHARS=8000`（Unicode 码点，超出置 truncated）；`UPDATE_CHECK_RELEASE_URL_MAX_LEN=2048` 且仅 `https://` 绝对 URL；响应体上限 1 MiB；均编译期常量、不可配 | 后端 v3.12 已定稿（D-P37）；待用户复核（D2 待复核-13） |
+| F-03 | 登录自动检查前端触发落点（R-03） | `authStore.applySession`（登录成功回调）置一次性内存标记 `loginUpdatePending`；`MainLayout` onMounted 消费并调用 `updateCheckRun({ silent: true })`；刷新（`probeCurrent`）不触发；零持久化存储 | D3 已定稿（D-P38 / 本契约 §11.5~11.6）；D4 可在 PageSpec 引用；待用户复核（D2 待复核-14） |
+| F-04 | 登录自动检查结果与设置页更新卡状态衔接（R-04） | 登录自动检查结果仅用于弹窗展示（`loginUpdateNotice`），不复用设置页更新卡的 `updateCheckResult` / 手动检查结果；弹窗关闭后设置页仍由「检查更新」手动填充 | D3 / D4 默认；待用户复核（D2 待复核-15） |
+| F-05 | 弹窗形态、文案、安全渲染与无障碍细节（R-05） | 建议组件 `NewVersionDialog.vue` 挂 `MainLayout` 根级；标题含「发现新版本」+ 版本号；可滚动发布说明纯文本（`pre-wrap`，禁止 `v-html`）；截断 / 空态兜底文案、按钮文案（开始更新 / 稍后 / 在 GitHub 查看 / 前往设置页）与布局 / 窄屏 / 焦点细节由 D4 定稿 | D4 定稿；待用户复核（D2 待复核-16） |
+| F-06 | 已有进行中任务 / 暂存版本时的处理（R-06） | 点「开始更新」仍跳转设置页更新卡展示现有状态、不重复发起 `updateDownload`；遇 PANEL_016 / PANEL_017 等复用既有错误处理与重拉 status | D3 已定稿（D-P38 / 本契约 §11.8）；D4 可在 PageSpec 引用；待用户复核（D2 待复核-17） |
+| F-07 | 设置页开关提示文案与用户文档同步（R-07） | 更新检查开关开启确认文案改为如实描述「开启后管理员登录时会自动检查一次，也可手动检查」（中英成对）；帮助 / README 受影响表述按 D4 清单同步 | D4 / 文档同步定稿；待用户复核（D2 待复核-18） |
+
+> **用户确认记录（2027-01-02）**：用户 2027-01-02 已确认采纳本契约全部默认（F-01~F-07 按现状采纳、原默认内容不变；对应 PRD 待复核-12~18 与 admin D4 7 项交互确认默认）。
+
+## 12. 更新记录
 
 | 版本 | 日期 | 更新说明 |
 |------|------|---------|
 | v1.0 | 2026-12-28 | 首次生成（v0.8.2 侧栏菜单显示偏好增量 D3 前端调用契约）：依据 api-panel-core.md v3.11（D-P35/D-P36）、prd-panel-core.md v1.14（FR-25 / FR-09 扩展）与 D1 AA S-09-03 / FL v1.10；定义 `MenuPrefsData` / `MenuPrefsUpdateReq` 类型、`menuPrefsGet` / `menuPrefsUpdate` 两个 API 函数、`panelStore` 状态与动作、`filterMenuByHidden` 纯函数过滤规则、`MainLayout` 接入要点（顶栏标题仍取未过滤菜单）、设置页「菜单显示」卡片数据源 / 保存与回退 / 显示全部 / 固定项 / 三主题与可访问性、错误处理表、验收清单与 6 项待复核（F-01~F-06，D4 / 实现阶段定稿，不改变接口与调用契约） |
+| v1.1 | 2027-01-02 | 增量 D3 前端调用契约（登录后新版本提醒，依据 api-panel-core.md v3.12 增量 v3.12 D-P37/D-P38、prd-panel-core.md v1.15 FR-26 / FR-16 修订 / FR-23 修订、D1 BA v1.10 / AA·FL v1.11）：新增 §11（v1.1 增量）——接口契约摘要（复用 `POST /panel/system/update-check`，响应 additive 扩展 `releaseNotes` / `releaseNotesTruncated` / `releaseUrl`；弹窗「开始更新」跳转后复用既有 `POST /panel/update/download` 与 `GET /panel/update/status`）；`UpdateCheckResultData` 类型扩展；`updateCheckRun(options: { silent?: boolean })` 扩展（零新增 API 函数）；`panelStore` 新增瞬态状态 `loginUpdatePending` / `loginUpdateNotice` / `pendingUpdateAutoDownload` 与六个动作；`authStore.applySession` 登录成功置标记 + `MainLayout` 消费（每次登录一次、刷新不重复、退出重登再触发、仅管理员、失败静默、零持久化）；弹窗组件 `NewVersionDialog.vue` 契约（新版本号 / 当前 → 新版本 / 可滚动发布说明纯文本安全渲染 / 截断与空态兜底 / 「在 GitHub 查看」https 外链 / 「开始更新」「稍后」/ `canDownload=false` 禁用并提示先开启 / 已有任务或暂存版本不重复发起 / a11y 与三主题）；设置页「更新与升级」`?tab=update` 与自动下载一次性消费契约；更新检查开关开启确认文案与用户文档同步清单；错误处理表；验收清单；7 项待复核（F-01~F-07，对应 D2 待复核-12~18）；**用户 2027-01-02 已确认采纳全部默认（F-01~F-07 按现状采纳，原默认内容不变）** |

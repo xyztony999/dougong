@@ -347,7 +347,7 @@ export interface PanelVersionData {
   startedAt: string
 }
 
-/** ---- POST /panel/system/update-check（过程数据不落库，D-P09） ---- */
+/** ---- POST /panel/system/update-check（过程数据不落库，D-P09；v3.12 additive 发布说明/发布链接，D-P37） ---- */
 
 export interface UpdateCheckResultData {
   currentVersion: string
@@ -356,6 +356,25 @@ export interface UpdateCheckResultData {
   checkedAt: string
   /** v3.8 additive（D-P34）：=updateAvailable 且 online_update=1——页面据此出现「下载并校验」入口 */
   canDownload?: boolean
+  /** v3.12 additive（D-P37）：发布说明纯文本（空/缺失 → null；不落库；弹窗按不可信纯文本渲染） */
+  releaseNotes?: string | null
+  /** v3.12 additive（D-P37）：发布说明是否因超长被截断（true 时前端标注截断提示） */
+  releaseNotesTruncated?: boolean
+  /** v3.12 additive（D-P37）：发布链接（仅 https 绝对 URL，否则 null；null 时不显示「在 GitHub 查看」） */
+  releaseUrl?: string | null
+}
+
+/**
+ * 发布链接白名单（v3.12 D-P37 / 前端契约 v1.1 §11.7）：仅接受 https:// 绝对 URL。
+ * 服务端已校验（scheme=https 且 host 非空、≤2048 字符），前端渲染外链前再防御一层；
+ * 不合法 / 空 → null（不渲染「在 GitHub 查看」）。
+ */
+export function releaseLinkAvailable(url: string | null | undefined): string | null {
+  if (typeof url !== 'string') return null
+  const trimmed = url.trim()
+  if (!trimmed.startsWith('https://') || trimmed.length <= 'https://'.length) return null
+  if (/\s/.test(trimmed)) return null
+  return trimmed
 }
 
 /** ---- 在线更新（v3.8 新增，api D-P29~D-P34；PageSpec panel-core v1.14 Card 8） ---- */
@@ -540,6 +559,24 @@ export function updateCanRollback(status: PanelUpdateStatusData | null | undefin
     (status.state === 'idle' || status.state === 'failed') &&
     status.envCheck?.supported === true
   )
+}
+
+/**
+ * v1.16 登录后新版本提醒跳转自动下载判定（PageSpec 5.1「登录后新版本提醒跳转自动下载」表；
+ * 前端契约 v1.1 §11.8）：true = 设置页更新卡在消费 pendingUpdateAutoDownload 后自动调用
+ * updateDownload 一次。判定顺序：① 在线更新开关未开启（status 或 configDetail 非 true）→ false；
+ * ② 已有进行中任务（downloading / verifying / installing）或已有已就绪暂存版本（staged !== null）→ false；
+ * ③ 否则 true。
+ */
+export function updateAutoDownloadAllowed(
+  status: PanelUpdateStatusData | null | undefined,
+  configOnlineEnabled: boolean | undefined
+): boolean {
+  if (status === null || status === undefined) return false
+  if (status.onlineUpdate?.enabled !== true || configOnlineEnabled !== true) return false
+  if (updateTaskActive(status.state)) return false
+  if (status.staged !== null && status.staged !== undefined) return false
+  return true
 }
 
 /** 任务失败态文案：优先取 status.error.reason；缺失时按 code 取固定文案（PANEL_019/020/025），再退「更新失败」 */

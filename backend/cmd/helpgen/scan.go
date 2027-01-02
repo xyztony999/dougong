@@ -55,7 +55,7 @@ type registryEntry struct {
 	MessageEn string
 }
 
-// 错误码码族固定排序（HELP_ERROR_FAMILY_ORDER，api-help.md v1.0 §3.4）。
+// 错误码码族固定排序（HELP_ERROR_FAMILY_ORDER，api-help.md v1.1 §3.4）。
 // 只读常量表，运行期不修改。
 var familyOrder = []string{
 	"AUTH", "APP", "CB", "CERT", "DBM", "DBT", "DK", "ENV", "FILE", "FW",

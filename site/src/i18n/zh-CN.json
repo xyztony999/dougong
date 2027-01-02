@@ -66,6 +66,7 @@
   "home.docs.title": "文档",
   "home.docs.lead": "按主题浏览文档，或直接搜索。",
   "home.docs.count": "{n} 篇文档",
+  "home.docs.countOne": "{n} 篇文档",
   "home.docs.errorCount": "{n} 个错误码",
   "home.docCards.quick_start.desc": "第一次安装、初始化与基本设置。",
   "home.docCards.module_manual.desc": "每个面板功能怎么用，按模块和页面整理。",

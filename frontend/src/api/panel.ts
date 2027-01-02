@@ -1,5 +1,5 @@
 /**
- * panel-core api 层 —— 23 Action 与 api-panel-core.md v3.11 接口一一对应（S7，无虚构接口）。
+ * panel-core api 层 —— 23 Action 与 api-panel-core.md v3.12 接口一一对应（S7，无虚构接口）。
  * 命名遵循 Action 定义（PageSpec 第 2 节；v1.1 增量 +certStatus/certRequest/certRetryRenewal，
  * 域名绑定/解绑并入 configUpdate.bindDomain——api D-P12，不设独立接口；
  * v3.0 增量 +sessionUpdate ↔ POST /panel/config/update-session——D-P23；
@@ -13,6 +13,9 @@
  * +updateRollback ↔ POST /panel/update/rollback；update-check 响应 +canDownload。
  * v3.11 增量（v0.8.2 侧栏菜单显示偏好，D-P35/D-P36）：+menuPrefsGet ↔ GET /panel/menu-prefs/get、
  * +menuPrefsUpdate ↔ POST /panel/menu-prefs/update（账号个人偏好，两角色与自定义角色改自己的）。
+ * v3.12 增量（v1.16 登录后新版本提醒，D-P37/D-P38）：HTTP 接口数 23 不变——updateCheckRun 响应
+ * additive +releaseNotes / +releaseNotesTruncated / +releaseUrl，并扩展 options.silent（登录后自动检查
+ * 静默；设置页手动检查不传参行为不变）；updateDownload 兼供弹窗「开始更新」跳转后自动发起一次。
  */
 import type {
   CertUploadData,
@@ -137,9 +140,16 @@ export function versionGet(options: { silent?: boolean } = {}): Promise<PanelVer
   return request<PanelVersionData>('/panel/system/version', { silent: options.silent })
 }
 
-/** 手动触发单次版本检查（I-P05 双重门控：开关开启 + admin 显式触发；无自动重试 D-P09） */
-export function updateCheckRun(): Promise<UpdateCheckResultData> {
-  return request<UpdateCheckResultData>('/panel/system/update-check', { method: 'POST' })
+/**
+ * 触发单次版本检查（I-P05 双重门控：update_check=1 且 admin；v3.12 起亦供管理员登录后自动检查复用）。
+ * options.silent=true 抑制全局错误提示（登录后自动检查：任何失败静默、不弹窗、不重试）；
+ * 设置页手动检查不传参，行为与既有完全一致。响应 v3.12 additive 含发布说明 / 发布链接（D-P37）。
+ */
+export function updateCheckRun(options: { silent?: boolean } = {}): Promise<UpdateCheckResultData> {
+  return request<UpdateCheckResultData>('/panel/system/update-check', {
+    method: 'POST',
+    silent: options.silent
+  })
 }
 
 /** ---- update（v3.8 新增：面板内在线更新，D-P29~D-P34；ADR-037） ---- */

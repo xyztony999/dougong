@@ -1709,3 +1709,100 @@ W1/W2 维持报告原判（WARN 非本轮 FAIL 修复项）：views/monitoring �
 1. 后端 server-security 已并行落码（INDEX backend complete）：只读核对 `backend/internal/api/serversecurity/module.go` 41 路由（15 GET + 26 POST 路径逐条一致）与 `backend/internal/service/serversecurity/dto.go` json 字段同形；前后端真实联调未跑（AUTH/CSRF/SEC_004 两步确认实机链路待目标 Linux+systemd 环境）。
 2. 未同步 `backend/web/dist`（不改后端代码根，由集成阶段统一构建前端产物）。
 3. 既有 `migration.test.ts` 并行超时抖动为既有问题（非本模块文件），留待集成/测试基础设施轮处理。
+
+# panel-core v1.16 登录后新版本提醒前端增量（F01~F07）
+
+> PageSpec：02-detailed/interaction/{admin,readonly}/panel-core/panel-core.md（admin v1.16 + readonly v1.14）
+> 类型对齐：02-detailed/api/api-panel-core.md v3.12 + panel-core-frontend-contract.md v1.1（§11 增量）
+> 输入：00-architecture/d0-clarification-online-update-popup-2027-01-02.md；枚举池 01-solution/04-business-enum.md（零新增枚举）
+
+## 状态
+
+| 任务 | 状态 | 产物 | 备注 |
+|------|------|------|------|
+| F01 模块分析 | [x] | 本文件 | 不新增路由 / 页签：config 页面（settings / about）+ MainLayout 根级全局弹窗 NewVersionDialog；仅管理员登录成功自动检查一次（失败静默、零持久化）；Card 8 开关确认文案更新 + 跳转后自动下载一次性消费 |
+| F02 类型定义 | [x] | src/types/panel.ts | UpdateCheckResultData additive `releaseNotes?: string \| null` / `releaseNotesTruncated?: boolean` / `releaseUrl?: string \| null`；纯函数 `releaseLinkAvailable`（仅 https:// 绝对 URL）、`updateAutoDownloadAllowed`（开关未开 / 进行中任务 / 已就绪暂存不重复发起） |
+| F03 api 层 | [x] | src/api/panel.ts + src/api/http.ts | 零新增 API 函数（仍 23 Action ↔ v3.12 接口）：`updateCheckRun(options: { silent?: boolean } = {})` 透传 `silent`；http.ts 修复 silent 语义——业务错误一律静默（AUTH_001/002 仍沿用全局跳登录、不弹过期提示） |
+| F04 页面组件 | [x] | src/components/NewVersionDialog.vue + src/layouts/MainLayout.vue + src/views/panel-core/settings/components/UpdateCheckCard.vue + i18n core.ts | 见下方页面清单 |
+| F05 状态 | [x] | src/stores/panel.ts + src/stores/auth.ts | panelStore：loginUpdatePending / loginUpdateNotice / pendingUpdateAutoDownload + markLoginUpdatePending / runLoginUpdateCheck / dismissLoginUpdateNotice / requestUpdateAutoDownload / consumeUpdateAutoDownload / resetLoginUpdatePrompt（全瞬态、零持久化）；authStore.applySession 置标记、reset 清空、probeCurrent 不置标记 |
+| F06 路由 | [x] | —（零新增） | 「开始更新」复用 `/settings?tab=update` 既有标签（tabFromQuery 已支持）；不新增路由 / 守卫 |
+| F07 合规检查 | [x] | — | frontend-rules §6 F-01~F-07 扫描通过；`vue-tsc --noEmit` exit 0；`vite build` exit 0；`vitest run` 123 文件 2075 用例全过；仓根 `go build ./... && go vet ./...` exit 0 |
+
+## 页面清单
+
+| 页面 / 组件 | 路由 / 挂载 | 文件 | 说明 |
+|-------------|-------------|------|------|
+| 登录后新版本提醒弹窗 | MainLayout 根级单实例 | src/components/NewVersionDialog.vue | 标题「发现新版本」+ 版本号；当前 → 新版本；可滚动发布说明（pre-wrap 纯文本，禁 v-html；截断 / 空态兜底）；https 外链「在 GitHub 查看」（新窗 rel=noopener noreferrer，不关闭）；「开始更新」仅 canDownload=true（关闭 → 置自动下载标记 → 跳 /settings?tab=update）；canDownload=false 禁用 + 提示 + 「前往设置页」仅跳转；「稍后」/ ESC / 遮罩仅关闭本次；aria-labelledby + 焦点陷阱 / 自动聚焦 |
+| 设置页 Card 8 更新 | /settings?tab=update | src/views/panel-core/settings/components/UpdateCheckCard.vue | 更新检查开关开启确认文案改「开启后管理员登录时会自动检查一次，也可手动检查」；挂载取得 updateStatus 后消费 pendingUpdateAutoDownload 一次 → updateAutoDownloadAllowed → 自动调用 updateDownload 一次（复用 2s 轮询与 PANEL_016/017 处置） |
+| 框架布局 | /（MainLayout） | src/layouts/MainLayout.vue | onMounted 与 loadMenu / loadMenuPrefs 并行调 runLoginUpdateCheck（仅管理员、无标记不发请求）；模板挂 `<new-version-dialog />` |
+| settings / about 其余页面 | /settings、/about | 既有（v1.15 已落码） | 本增量零改动；只读负空间不放开（弹窗仅管理员；updateCheckRun / updateDownload 仍 admin 专属） |
+
+## 已声明的实现决策（不虚构接口/字段）
+
+1. **http.ts silent 语义补齐**：既有 `RequestOptions.silent` 注释声明「任何错误不触发全局提示」，实现仅在 AUTH_001/002 分支检查；本轮改为 `handleGlobalError(err, silentAuth, silent)`——silent=true 时业务错误（PANEL_004/005、网络、INTERNAL、RATE_LIMITED 等）一律静默；AUTH_001/002 仍执行全局跳登录（不弹过期提示），与前端契约 v1.1 §11.10 一致。影响既有 silent 调用方（versionGet / updateStatus / securityTaskDetail）仅为业务错误不再误弹提示。
+2. **自动下载判定抽为纯函数**：`updateAutoDownloadAllowed(status, configOnlineEnabled)` 落在 types/panel.ts 便于表驱动测试；组件按序消费标记后调用一次 onDownload。
+3. **弹窗无障碍**：依赖 Naive UI NModal（preset=card 自带 role="dialog" aria-modal="true" + FocusTrap 焦点移入/循环/还原），`aria-labelledby="new-version-dialog-title"` 经 attrs 透传到 dialog 元素；发布说明区 role="region" tabindex="0" 可键盘滚动。
+4. **i18n 归属**：NewVersionDialog（components）与 UpdateCheckCard（views/panel-core/settings）新增词条归 core.ts（i18n README 分组表）；旧开关确认文案词条替换为新文案。
+
+## 门禁记录
+
+- `./node_modules/.bin/vue-tsc --noEmit`（cwd=frontend/）：✅ exit 0
+- `./node_modules/.bin/vite build`（cwd=frontend/）：✅ exit 0（dist 为 gitignore 目录，未提交）
+- `./node_modules/.bin/vitest run`（cwd=frontend/）：✅ 123 文件 / 2075 用例全过（新增 3 文件 45 用例：stores/__tests__/panelLoginUpdate.test.ts 15 + __tests__/panelLoginUpdateApi.test.ts 10 + views/panel-core/__tests__/loginUpdatePrompt.test.ts 20；同步修订 onlineUpdate.test.ts / menuVisibilityCard.test.ts / 3 个 panel store 测试的 mock 与断言）
+- 仓根构建门禁 `go build ./... && go vet ./...`（cwd=D:\Project\dougong-panel）：✅ exit 0
+- frontend-rules §6 扫描：F-01/F-03/F-05 0 命中；F-02/F-04 仅测试断言文本自身命中（生产代码 0）；F-07 人工核对无 emoji / 感叹号堆叠（新弹窗与卡片无 message 调用，文案走 t() 人话）；新弹窗无硬编码 hex、无 v-html / innerHTML
+
+## 未集成项（交集成阶段）
+
+1. 后端 panel-core v3.12 由并行代理落码（只读核对 backend/internal/service/panel/dto.go 三字段 json tag `releaseNotes` / `releaseNotesTruncated` / `releaseUrl` 与前端类型同形；update-check 响应 additive 三字段恒下发）；真实登录 → 自动检查 → 弹窗 → 「开始更新」→ 设置页自动下载全链路联调未跑。
+2. 未同步 `backend/web/dist`（不改后端代码根；`frontend/dist` 已按当前源码重建但仅本地产物，集成阶段统一构建同步）。
+3. ~~三主题（木构 / 靛蓝 / 明亮）× 暗 / 亮、键盘 / 屏幕阅读器、移动端窄屏实测与 e2e（登录后弹窗 / 自动下载）留待集成与 Gate 2。~~ 2027-01-02 主会话已补验：全量 Playwright e2e 29 passed (43.7s)；三主题 × 暗/亮弹窗令牌/背景核对、焦点陷阱 + ESC 关闭、390px 窄屏无溢出均通过（截图 E:/Temp/dg-popup-shots，临时脚本已删，记录见 gate2-2027-01-02-panel-core.md §10）；屏幕阅读器实机朗读与 Linux 实机未测。
+
+# help v1.1 官网发布上线增量（2027-01-02，前端复核与归档；面板侧零变更）
+
+> PageSpec：`02-detailed/interaction/{admin,readonly}/help/help.md` v1.1（明确「面板内置帮助（S-98）无新增页面 / 路由 / Action / 字段 / 交互变化」）；`guest/help/help.md` v1.1（官网静态站，不在 `frontend` 代码根）。
+> 契约：`02-detailed/api/api-help.md` v1.1（§3.7 部署契约）+ `help-frontend-contract.md` v1.1（§4.9 部署与上线契约仅官网；§3 面板内置帮助契约不变）。
+> 枚举池：`01-solution/04-business-enum.md`（零新增枚举；help_doc_category 9 / help_doc_lang 2 / help_site_theme 3 不变）。
+
+## 结论
+
+v1.1 为官网发布上线增量：admin / readonly PageSpec v1.1 与 help-frontend-contract v1.1 §4.9 明确部署/上线约定只涉及官网静态站与仓库资产（「不改 `frontend/`、`backend/` 构建与运行」「不新增页面/路由/组件/生成数据字段」）。本增量 `frontend/` 源码零改动，本轮为对照 v1.1 契约的复核 + 全量门禁复跑 + 归档；`frontend` 代码根 F01~F07 交付沿用上方「新模块 · help」与「help 集成修复轮」（2026-12-26）。
+
+## 状态
+
+| 任务 | 状态 | 产物 | 备注 |
+|------|------|------|------|
+| F01 模块分析 | [x] | — | hybrid 4 视图（`/help`、`/help/docs/:slug(.*)`、`/help/search`、`/help/error-codes` + 详情 NDrawer `?code=`）不变；0 新增 HTTP 接口 / 0 POST / 0 CSRF；v1.1 不新增面板路由 / 页面 / 字段 |
+| F02 类型定义 | [x] | `src/types/help.ts`（未改） | 共享 DTO / 常量 / 双语助手不变；`HELP_ERROR_FAMILY_ORDER` 20 项（含 `SEC`）与当前生成 `errors.json`（389 码 / 20 族）一致；测试断言 20 项 |
+| F03 api 层 / 纯函数 | [x] | `src/utils/helpSearch.ts`（未改） | 无 `frontend/src/api/help.ts`、无 HTTP 调用；`searchHelp` / `filterErrorCodes` / `groupErrorCodes` / `highlightPlainText` 不变 |
+| F04 页面组件 | [x] | `src/views/help/**`（未改） | `index.vue` + `data.ts` + `helpUtils.ts` + `helpDocEnhance.ts` + 8 局部组件，全部沿用 |
+| F05 状态 | [~] | — | 跳过（静态只读数据，无 Pinia store；页面局部状态不变） |
+| F06 路由注册 | [x] | `src/router/index.ts` / `src/layouts/MainLayout.vue` / `src/i18n/locales/en-US/core.ts`（未改） | 4 条路由、`MENU_ICONS.help = HelpCircleOutline`、`'帮助': 'Help'` 与帮助词条不变 |
+| F07 合规检查 | [x] | — | frontend-rules §6 F-01~F-07 help 范围 0 CRITICAL 命中；全量门禁见下 |
+
+## 页面清单（未变）
+
+| 页面 / 组件 | 路由 | 文件 |
+|-------------|------|------|
+| 帮助首页 HelpHome | `/help` | `src/views/help/components/HelpHome.vue` |
+| 文档阅读 HelpDocView + HelpDocSidebar + HelpDocToc + HelpShell | `/help/docs/:slug(.*)` | `src/views/help/components/HelpDocView.vue` 等 |
+| 帮助搜索 HelpSearchView | `/help/search?q=` | `src/views/help/components/HelpSearchView.vue` |
+| 错误码查询 HelpErrorCodesView + ErrorCodeDrawer | `/help/error-codes`（`?code=`） | `src/views/help/components/HelpErrorCodesView.vue`、`ErrorCodeDrawer.vue` |
+
+## 门禁记录（2027-01-02 实跑）
+
+- 类型检查：`pnpm run typecheck`（cwd=frontend）→ `help: build frontend ok (29 docs, 389 error codes)` + `vue-tsc --noEmit` exit 0
+- 单测（help 4 文件）：`./node_modules/.bin/vitest run src/views/help/__tests__/help.test.ts src/utils/__tests__/helpSearch.test.ts src/types/__tests__/help.test.ts src/i18n/__tests__/help.test.ts`（cwd=frontend）→ 4 文件 88 用例全过（views/help 39 / helpSearch 34 / types 10 / i18n 5）
+- 单测（全量）：`./node_modules/.bin/vitest run`（cwd=frontend）→ 123 文件 2075 用例全过
+- 构建：`pnpm run build`（cwd=frontend）→ exit 0（41.20s；独立异步块 `dist/assets/help-B6rRJ74H.js` 942.94 kB / gzip 151.57 kB + `help-D3e-DCvu.css` 14.82 kB，未进入首屏主包 `index-Bkz5vWPV.js` 746.75 kB）
+- 契约数据校验：`node scripts/help/cli.mjs verify`（cwd=仓根）→ `help: verify ok (29 docs, 389 error codes, 47 releases)` exit 0
+- 仓根构建门禁：`go build ./... && go vet ./...`（cwd=仓根）→ exit 0（未改后端）
+- frontend-rules §6 扫描（help 范围 `src/views/help`、`src/types/help.ts`、`src/utils/helpSearch.ts`）：F-01 `grep -rLn "script setup" --include="*.vue" src/views/help` 0 命中；F-02 `grep -rnE "(:\s*any|as any)"` 0 命中；F-03 `grep -rnE "(axios|fetch)\(" --include="*.vue" src/views/help` 0 命中；F-04 `grep -rnE "from '(antd|element|element-plus|ant-design-vue)'"` 0 命中；F-05 `grep -rnE "(^|\W)(alert|confirm)\("` 0 命中；F-07 人工复核 help 文案无 emoji / 感叹号堆叠 / 空洞夸赞（`！|🎉|✨|太棒|恭喜` 0 命中）；4 处 `setTimeout` 均有 `clearTimeout`（watch / onUnmounted / dispose）配对清理
+
+## 集成阶段补齐记录（原未集成项）
+
+1. **v1.1 官网静态站与部署资产已由集成阶段补齐**（2027-01-02）：`.github/workflows/deploy-site.yml`（deploy-site 流水线，PyYAML 结构/9 项 paths 校验通过）、`site/public/_headers`（经 `cd site && pnpm run build` 产出 `site/dist/_headers`）、`site/README.md`（六章节部署文档）、`README.md` 官网入口 `https://dougong.tonyxyz.com`、`docs/help/{zh,en}/modules/help.md` 与 `{zh,en}/faq/common.md` 官网地址同步（`updated: 2027-01-02`，`node scripts/help/cli.mjs verify` 通过）、`scripts/help/lib/constants.mjs` 官方站点主机白名单 `HELP_SITE_OFFICIAL_HOSTS`（`dougong.tonyxyz.com` / `dougong.pages.dev`）及放行/拒绝用例（`node --test scripts/help/__tests__/` 49/49）；`site/` 已重建 47 releases 与 `site/dist`（含 `_headers`、`404.html` 与 `index.html` 一致），site vitest 32/32 通过；上线核验 V-01~V-12 仍按契约由主会话门控后执行。
+2. **契约文档内部不一致已同步**：`api-help.md` v1.1 §3.4「HELP_ERROR_FAMILY_ORDER」补 `SEC`（20 族）、`HELP_PUBLISHED_MODULES` 补 `server-security`（18 模块）、§3.6.1 码族→模块映射补 `SEC→server-security`，全文模块计数同步为 18（代码/生成数据未改）。
+3. 生成数据已按当前源重建为 29 docs / 389 codes（含 server-security 文档与 `SEC` 族）；`frontend` 已重建并同步 `backend/web/dist`（`diff -rq frontend/dist backend/web/dist --exclude=.gitkeep` 0 差异）。
+4. 本轮未跑浏览器 e2e / 人工视觉复查（无面板改动）；真实登录 → `/help` 跳转、语言切换与复制等集成链路待集成阶段。
+5. 未安装任何新依赖、未执行包管理器安装命令（无 lockfile 变更；`site` 仅执行 `pnpm install --frozen-lockfile` 且锁文件无变化）。

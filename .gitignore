@@ -34,6 +34,8 @@ conf.backup/
 backend/.secgate-probe.go
 # curl 会话 cookie jar（可能含本机会话令牌，不入库）
 backend/cookies.txt
+# Cloudflare Wrangler 本机状态与缓存（可能含账号 ID / 邮箱等，不入库）
+.wrangler/
 
 # —— OS ——
 Thumbs.db

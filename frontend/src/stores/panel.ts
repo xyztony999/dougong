@@ -9,6 +9,10 @@
  * v3.11（侧栏菜单显示偏好，PageSpec panel-core v1.15 第 1 节状态管理行 / 前端契约 v1.0 §5）：
  * +hiddenMenus / menuPrefsLoaded / menuPrefsError 与 loadMenuPrefs / saveMenuPrefs /
  * clearHiddenMenus / resetMenuPrefs（隐藏只影响侧栏渲染；偏好按账号，退出登录清空）。
+ * v3.12（v1.16 登录后新版本提醒，PageSpec panel-core v1.16 第 1/7 节 / 前端契约 v1.1 §11.5）：
+ * +loginUpdatePending / loginUpdateNotice / pendingUpdateAutoDownload 与 markLoginUpdatePending /
+ * runLoginUpdateCheck / dismissLoginUpdateNotice / requestUpdateAutoDownload / consumeUpdateAutoDownload /
+ * resetLoginUpdatePrompt（全部瞬态内存态，不写 localStorage / sessionStorage / user_pref）。
  */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
@@ -18,15 +22,18 @@ import {
   menuList as fetchMenuList,
   menuPrefsGet as fetchMenuPrefsGet,
   menuPrefsUpdate as fetchMenuPrefsUpdate,
+  updateCheckRun as fetchUpdateCheckRun,
   updateStatus as fetchUpdateStatus
 } from '@/api/panel'
+import { useAuthStore } from '@/stores/auth'
 import type {
   MenuPrefsData,
   MenuPrefsUpdateReq,
   PanelCertStatusData,
   PanelConfigDetail,
   PanelMenuItem,
-  PanelUpdateStatusData
+  PanelUpdateStatusData,
+  UpdateCheckResultData
 } from '@/types/panel'
 
 /** 重启等待的任务种类（遮罩 toast 文案：安装 →「已更新到」/ 回退 →「已回退到」） */
@@ -71,6 +78,16 @@ export const usePanelStore = defineStore('panel', () => {
   const menuPrefsLoaded = ref(false)
   /** 读取失败标记（失败按空数组回落，不阻断侧栏；供设置页 Card 展示行内错误与重试） */
   const menuPrefsError = ref(false)
+
+  /**
+   * 登录后新版本提醒（v3.12 / v1.16，全部瞬态内存态，不写任何本地存储或 user_pref）：
+   * - loginUpdatePending：登录成功回调（authStore.applySession）置位的一次性自动检查标记；
+   * - loginUpdateNotice：非 null 即全局弹窗 NewVersionDialog 可见（仅 updateAvailable=true 时置值）；
+   * - pendingUpdateAutoDownload：「开始更新」跳转设置页后自动发起一次下载的瞬态标记（消费即清零）。
+   */
+  const loginUpdatePending = ref(false)
+  const loginUpdateNotice = ref<UpdateCheckResultData | null>(null)
+  const pendingUpdateAutoDownload = ref(false)
 
   /** 监听配置待重启（D-P02 派生标识；settings 页警示横幅，重启后随 false 自动消失） */
   const pendingRestart = computed(() => configDetail.value?.pendingRestart === true)
@@ -160,6 +177,54 @@ export const usePanelStore = defineStore('panel', () => {
     menuPrefsError.value = false
   }
 
+  /** 登录成功回调置一次性自动检查标记（仅 authStore.applySession 调用；probeCurrent 刷新不置） */
+  function markLoginUpdatePending(): void {
+    loginUpdatePending.value = true
+  }
+
+  /**
+   * 消费登录后自动检查标记并最多触发一次 update-check（PageSpec 第 7 节 v1.16「登录后新版本提醒」；
+   * 前端契约 v1.1 §11.5 / §11.6）：
+   * ① 标记为假直接返回；② 同步消耗标记（确保只触发一次）；③ 仅管理员调用接口
+   * （只读 / 自定义角色不调用、不弹窗）；④ silent=true 静默调用——任何失败不弹错、不弹窗、不重试；
+   * 仅 updateAvailable=true 时置 loginUpdateNotice（无新版本不弹窗）。
+   */
+  async function runLoginUpdateCheck(): Promise<void> {
+    if (!loginUpdatePending.value) return
+    loginUpdatePending.value = false
+    if (!useAuthStore().isAdmin) return
+    try {
+      const data = await fetchUpdateCheckRun({ silent: true })
+      if (data.updateAvailable === true) loginUpdateNotice.value = data
+    } catch {
+      // 静默：不弹窗、不提示、不重试（PANEL_004 / PANEL_005 / 网络 / INTERNAL 一律忽略）
+    }
+  }
+
+  /** 关闭新版本提醒弹窗（「稍后」/ ESC / 遮罩：仅关闭本次，不写任何存储） */
+  function dismissLoginUpdateNotice(): void {
+    loginUpdateNotice.value = null
+  }
+
+  /** 「开始更新」：置自动下载标记（仅 canDownload=true 时由弹窗调用；设置页更新卡消费一次） */
+  function requestUpdateAutoDownload(): void {
+    pendingUpdateAutoDownload.value = true
+  }
+
+  /** 设置页更新卡消费自动下载标记：读取并清零后返回原值（仅消费一次，刷新不再触发） */
+  function consumeUpdateAutoDownload(): boolean {
+    const pending = pendingUpdateAutoDownload.value
+    pendingUpdateAutoDownload.value = false
+    return pending
+  }
+
+  /** 退出登录 / 会话失效：清空登录后提醒瞬态状态（不串用上一账号状态） */
+  function resetLoginUpdatePrompt(): void {
+    loginUpdatePending.value = false
+    loginUpdateNotice.value = null
+    pendingUpdateAutoDownload.value = false
+  }
+
   /**
    * 拉取更新状态（更新 Card 进入 / 轮询 / 关于页）。silent=true：失败不弹全局提示（轮询与重启等待期
    * 面板不可达属预期），只置 updateStatusError；两种情况均保留上次状态值。
@@ -212,6 +277,9 @@ export const usePanelStore = defineStore('panel', () => {
     hiddenMenus,
     menuPrefsLoaded,
     menuPrefsError,
+    loginUpdatePending,
+    loginUpdateNotice,
+    pendingUpdateAutoDownload,
     pendingRestart,
     loadConfig,
     loadCertStatus,
@@ -220,6 +288,12 @@ export const usePanelStore = defineStore('panel', () => {
     saveMenuPrefs,
     clearHiddenMenus,
     resetMenuPrefs,
+    markLoginUpdatePending,
+    runLoginUpdateCheck,
+    dismissLoginUpdateNotice,
+    requestUpdateAutoDownload,
+    consumeUpdateAutoDownload,
+    resetLoginUpdatePrompt,
     updateStatus,
     updateStatusLoading,
     updateStatusError,

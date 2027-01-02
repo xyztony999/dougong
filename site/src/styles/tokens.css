@@ -1,83 +1,158 @@
-/* Material 3 角色令牌：浅色 / 深色两套（官网仅使用令牌，不散落 hex）。 */
+/* 斗拱官网设计令牌：冷灰青纸（slate / mineral paper）+ 墨青主色 + 朱砂印章点缀。
+ * 从项目真实 logo（#D9482B 朱砂 + #2E3742 墨青）与「斗拱」木构图纸的意象提炼；
+ * 浅色 / 深色两套；官网仅使用令牌，不散落 hex。
+ */
 :root,
 [data-theme='light'] {
-  --md-primary: #9c3b24;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #ffdbd1;
-  --md-on-primary-container: #3b0a02;
-  --md-secondary: #77574e;
-  --md-on-secondary: #ffffff;
-  --md-secondary-container: #ffdbd1;
-  --md-on-secondary-container: #2c160f;
-  --md-surface: #fff8f6;
-  --md-surface-container-low: #fff1ec;
-  --md-surface-container: #fcebe5;
-  --md-surface-container-high: #f6e3dd;
-  --md-surface-container-highest: #f0ddd7;
-  --md-on-surface: #231917;
-  --md-on-surface-variant: #56423d;
-  --md-outline: #89716c;
-  --md-outline-variant: #dcc1bb;
-  --md-error: #ba1a1a;
+  /* —— 纸面与表面 —— */
+  --md-surface: #f1f3f2;
+  --md-surface-container-low: #f8f9f8;
+  --md-surface-container: #e8edeb;
+  --md-surface-container-high: #dfe6e3;
+  --md-surface-container-highest: #d4ddd9;
+
+  /* —— 墨色文字 —— */
+  --md-on-surface: #16242a;
+  --md-on-surface-variant: #485c64;
+
+  /* —— 墨青主色（交互） —— */
+  --md-primary: #1f4a57;
+  --md-on-primary: #f7fbfc;
+  --md-primary-container: #d3e4e8;
+  --md-on-primary-container: #0d2c35;
+
+  /* —— 次级中性色（结构、辅助面） —— */
+  --md-secondary: #5b6b66;
+  --md-on-secondary: #f7faf8;
+  --md-secondary-container: #e3eae6;
+  --md-on-secondary-container: #1a2825;
+
+  /* —— 朱砂印章（仅作小面积强调，来源 logo） —— */
+  --site-accent: #b6402c;
+  --site-accent-soft: #f3dfd8;
+  --site-accent-ink: #5c1a10;
+
+  /* —— 线框 / 焦点 / 错误 —— */
+  --md-outline: #8a9aa0;
+  --md-outline-variant: #cfdad7;
+  --md-error: #b3261e;
   --md-on-error: #ffffff;
-  --md-scrim: rgba(20, 12, 10, 0.42);
-  --md-shadow-1: 0 1px 2px rgba(35, 25, 23, 0.16), 0 1px 3px 1px rgba(35, 25, 23, 0.08);
-  --md-shadow-2: 0 2px 6px rgba(35, 25, 23, 0.16), 0 4px 10px rgba(35, 25, 23, 0.08);
+  --md-scrim: rgba(13, 24, 29, 0.48);
+
+  /* —— 阴影（极克制，仅浮层使用） —— */
+  --md-shadow-1: 0 1px 2px rgba(18, 32, 38, 0.08);
+  --md-shadow-2: 0 8px 24px rgba(18, 32, 38, 0.12), 0 2px 6px rgba(18, 32, 38, 0.06);
+
+  /* —— 代码 / 终端（深底固定，是页面的视觉锚点） —— */
+  --site-code-bg: #14262e;
+  --site-code-surface: #1b313a;
+  --site-code-border: #2c454f;
+  --site-code-text: #e3edf0;
+  --site-code-muted: #98adb4;
+  --site-code-accent: #f0a58f;
+
+  /* —— 提示 / 安全跳过（暖琥珀纸，独立于品牌主色） —— */
+  --site-warn-bg: #f4ead6;
+  --site-warn-border: #d9bf8f;
+  --site-warn-text: #5c3b0d;
+
+  /* —— 斗拱图纸板（hero 的唯一图形元素） —— */
+  --site-plate-bg: #e6ece9;
+  --site-plate-line: rgba(22, 36, 42, 0.09);
+  --site-plate-ink: #21343c;
+  --site-plate-accent: #b6402c;
+  --site-plate-fill: rgba(31, 74, 87, 0.1);
+
+  --site-header-bg: rgba(247, 249, 248, 0.92);
+  --site-logo-tile: #f7f9f8;
+  --site-logo-tile-border: rgba(22, 36, 42, 0.14);
 }
 
 [data-theme='dark'] {
-  --md-primary: #ffb4a3;
-  --md-on-primary: #5f1505;
-  --md-primary-container: #7f2a15;
-  --md-on-primary-container: #ffdbd1;
-  --md-secondary: #e7bdb2;
-  --md-on-secondary: #442a22;
-  --md-secondary-container: #5d4037;
-  --md-on-secondary-container: #ffdbd1;
-  --md-surface: #1a1110;
-  --md-surface-container-low: #231a18;
-  --md-surface-container: #281f1d;
-  --md-surface-container-high: #332926;
-  --md-surface-container-highest: #3f3431;
-  --md-on-surface: #f1dfdb;
-  --md-on-surface-variant: #d8c2bc;
-  --md-outline: #a08c87;
-  --md-outline-variant: #56423d;
+  --md-surface: #0f171a;
+  --md-surface-container-low: #131f23;
+  --md-surface-container: #17262b;
+  --md-surface-container-high: #1e3036;
+  --md-surface-container-highest: #263b42;
+
+  --md-on-surface: #e5edef;
+  --md-on-surface-variant: #a7b9be;
+
+  --md-primary: #8fc4d4;
+  --md-on-primary: #06262f;
+  --md-primary-container: #1d424e;
+  --md-on-primary-container: #cdeaf2;
+
+  --md-secondary: #a9b8b4;
+  --md-on-secondary: #0c1c19;
+  --md-secondary-container: #263632;
+  --md-on-secondary-container: #d9e6e1;
+
+  --site-accent: #e27862;
+  --site-accent-soft: #3a241f;
+  --site-accent-ink: #f6d5cb;
+
+  --md-outline: #7c9097;
+  --md-outline-variant: #2f444b;
   --md-error: #ffb4ab;
   --md-on-error: #690005;
-  --md-scrim: rgba(0, 0, 0, 0.6);
-  --md-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px 1px rgba(0, 0, 0, 0.24);
-  --md-shadow-2: 0 2px 6px rgba(0, 0, 0, 0.44), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --md-scrim: rgba(0, 0, 0, 0.62);
+
+  --md-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --md-shadow-2: 0 10px 28px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+
+  --site-code-bg: #0a1418;
+  --site-code-surface: #0f1d22;
+  --site-code-border: #243a42;
+  --site-code-text: #e3edf0;
+  --site-code-muted: #98adb4;
+  --site-code-accent: #f0a58f;
+
+  --site-warn-bg: #2c2416;
+  --site-warn-border: #5c4520;
+  --site-warn-text: #f0d6a8;
+
+  --site-plate-bg: #131f24;
+  --site-plate-line: rgba(229, 237, 239, 0.08);
+  --site-plate-ink: #cfdde0;
+  --site-plate-accent: #e27862;
+  --site-plate-fill: rgba(143, 196, 212, 0.12);
+
+  --site-header-bg: rgba(15, 23, 26, 0.9);
+  --site-logo-tile: #f2f4f2;
+  --site-logo-tile-border: rgba(229, 237, 239, 0.18);
 }
 
 :root {
-  /* 字体栈与面板 frontend/src/theme.ts 同源（拉丁 + 中文系统回退，无外部字体） */
+  /* 字体：正文与面板同源的系统无衬线；标题用系统衬线（宋体 / Georgia），无外部字体请求 */
   --md-font-family: Roboto, 'Noto Sans SC UI', 'Noto Sans SC Extra', 'Helvetica Neue', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --md-font-display: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia,
+    'Times New Roman', serif;
   --md-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono',
     'DejaVu Sans Mono', 'Courier New', 'Noto Sans SC UI', 'Noto Sans SC Extra', 'Microsoft YaHei',
     monospace;
 
-  /* M3 字体阶梯 */
-  --md-display-size: 57px;
-  --md-display-line: 64px;
-  --md-headline-size: 32px;
-  --md-headline-line: 40px;
-  --md-title-size: 22px;
-  --md-title-line: 28px;
-  --md-subtitle-size: 16px;
-  --md-subtitle-line: 24px;
+  /* 字号阶梯：标题衬线，正文行高 1.7 */
+  --md-display-size: 58px;
+  --md-display-line: 68px;
+  --md-headline-size: 34px;
+  --md-headline-line: 44px;
+  --md-title-size: 24px;
+  --md-title-line: 32px;
+  --md-subtitle-size: 17px;
+  --md-subtitle-line: 26px;
   --md-body-size: 16px;
-  --md-body-line: 24px;
+  --md-body-line: 27px;
   --md-body-small-size: 14px;
-  --md-body-small-line: 20px;
+  --md-body-small-line: 22px;
   --md-label-size: 14px;
   --md-label-line: 20px;
 
-  /* 形状 / 间距 / 高度 */
-  --md-radius-sm: 8px;
-  --md-radius-md: 12px;
-  --md-radius-lg: 16px;
+  /* 形状 / 间距 / 高度：小圆角，避免卡片化 */
+  --md-radius-sm: 4px;
+  --md-radius-md: 6px;
+  --md-radius-lg: 8px;
   --md-radius-full: 999px;
   --md-space-1: 4px;
   --md-space-2: 8px;
@@ -88,12 +163,12 @@
   --md-space-8: 32px;
   --md-space-12: 48px;
   --md-space-16: 64px;
-  --md-height-control: 40px;
-  --md-height-search: 56px;
+  --md-height-control: 42px;
+  --md-height-search: 52px;
 
   --md-content-max: 1200px;
-  --md-sidebar-width: 280px;
-  --md-toc-width: 220px;
+  --md-sidebar-width: 264px;
+  --md-toc-width: 210px;
   --md-header-height: 64px;
   --md-motion-fast: 160ms;
   --md-motion-curve: cubic-bezier(0.2, 0, 0, 1);

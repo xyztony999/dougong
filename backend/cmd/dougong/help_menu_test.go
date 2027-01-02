@@ -7,7 +7,7 @@ import (
 	storeauth "github.com/dougong/dougong/backend/internal/store/auth"
 )
 
-// TestHelpMenuItemRegistration 锁定 api-help.md v1.0 §4.6 XM-1 的菜单登记：
+// TestHelpMenuItemRegistration 锁定 api-help.md v1.1 §4.6 XM-1 的菜单登记：
 // 菜单项字段、无 Permission、两角色 + 自定义角色登录用户可见、无子项。
 func TestHelpMenuItemRegistration(t *testing.T) {
 	item := helpMenuItem()

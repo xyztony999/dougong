@@ -4,7 +4,7 @@ title: 常见问题
 summary: 安装、登录、备份与迁移等使用过程中最常见的问题与回答。
 category: faq
 order: 10
-updated: 2026-12-26
+updated: 2027-01-02
 modules: [help, panel-core]
 relatedErrorCodes: [AUTH_004, AUTH_005, MIG_023]
 ---
@@ -19,7 +19,7 @@ relatedErrorCodes: [AUTH_004, AUTH_005, MIG_023]
 
 ## 帮助内容需要联网吗
 
-不需要。面板内置帮助与错误码目录随面板一起打包，离线也能搜索。官网文档站是公开静态站点，内容与面板帮助同源。
+不需要。面板内置帮助与错误码目录随面板一起打包，离线也能搜索。官网文档站是公开静态站点，内容与面板帮助同源，正式上线地址为 `https://dougong.tonyxyz.com`（默认域名 `https://dougong.pages.dev`）。
 
 ## 备份数据放在哪里
 

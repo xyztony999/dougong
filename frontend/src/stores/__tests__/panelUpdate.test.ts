@@ -15,6 +15,7 @@ vi.mock('@/api/panel', () => ({
   menuList: vi.fn(),
   menuPrefsGet: vi.fn(),
   menuPrefsUpdate: vi.fn(),
+  updateCheckRun: vi.fn(),
   updateStatus: vi.fn()
 }))
 

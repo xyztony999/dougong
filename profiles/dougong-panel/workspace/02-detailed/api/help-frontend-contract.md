@@ -2,12 +2,12 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0 |
-| 状态 | 草稿（D3 初始生成；与 `api-help.md` v1.0 同步；**2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认**；Gate 1 修复轮已同步搜索分词 / 匹配边界、错误码筛选保留 hash、测试契约与 §4.6 口径；**Gate 1 WARN 建议 W-R3 修复**：§3.1 i18n 词条固定 `core.ts`、§3.4 外链渲染写死构建期 `target="_blank"` + `rel` 与站内链接委托 SPA，不升版本） |
-| 最后更新 | 2026-12-26（**Gate 1 修复轮，不升版本**：§3.5 补搜索分词 / 匹配边界与同一测试向量、错误码筛选规则；§4.6 写死错误码大全筛选保留当前有效 hash、无效 `#code` 提示条不自动清除 hash、新点击条目不改 hash、仅「复制链接」生成含 `#<code>` 的 URL，并与面板保留 `code` 规则同口径；§7 FH-15/FH-16 与 §6 C-2 同步 `node --test scripts/help/__tests__/` 与测试向量；**2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认**；v1.0 首次生成：面板内置帮助 + 官网静态站的前端调用契约——无新增 HTTP 接口；生成数据文件与导入路径；面板路由/菜单/图标/i18n 接入；官网路由/主题三态/双语字典/页面绑定；搜索与错误码查询纯函数契约；TS 类型；错误/空态/降级；验收清单） |
-| 输入 | `api-help.md` v1.0（§3.5 前端调用契约 / §3.6 构建与数据契约 / §4 领域对象数据契约，权威源）、`prd-help.md` v1.0（FR-13~28）、`domain-model.md` v1.39、D1 三文档 v1.0（AA 附录D/E、FL 访客 12 / 管理员 4 / 只读 4 菜单行）、`frontend-01-architecture.md`（api/types/stores/router 约定）、`backend-02-api-conventions.md`（包络/错误码总体约定） |
-| 下游 | D4 交互设计（PageSpec：`../interaction/{guest,admin,readonly}/help/help.md`，已产出）；前端代码阶段（`frontend/src/views/help/*` 与 `site/*`） |
-| 一致性声明 | 本文件与 `api-help.md` §3.5 / §3.6 / §4 字段不一致时，以 `api-help.md` 为权威并同步修正本文件；本文件不引入任何新增 HTTP 接口、权限键、审计码或运行时错误码 |
+| 版本 | v1.1 |
+| 状态 | 草稿（v1.1 官网发布上线增量（D3 2027-01-02）：与 `api-help.md` v1.1 同步——§4.1 工程与构建补部署目标/流水线/`_headers`/部署文档；新增 §4.9 部署与上线契约（Cloudflare Pages 托管与域名、`.github/workflows/deploy-site.yml`、404/SPA 回退、`site/public/_headers`、canonical/OG 不新增、部署文档与官网入口、上线核验）；§6 新增 C-9 部署契约一致性；§7 新增 FH-17~FH-20 上线验收项；§8 追加 v1.1 行；无新增 HTTP 接口/生成数据字段/枚举；⚠️A17~A22 设计默认待复核；D3 初始生成（v1.0）：与 `api-help.md` v1.0 同步；**2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认**；Gate 1 修复轮已同步搜索分词 / 匹配边界、错误码筛选保留 hash、测试契约与 §4.6 口径；**Gate 1 WARN 建议 W-R3 修复**：§3.1 i18n 词条固定 `core.ts`、§3.4 外链渲染写死构建期 `target="_blank"` + `rel` 与站内链接委托 SPA，不升版本；2027-01-02 Gate 1 修复轮（F-01/W-03）：paths 8→9（含 `.github/workflows/release.yml`）、§4.9.5 V-01~V-12 拆分与对齐，不升版本） |
+| 最后更新 | 2027-01-02（v1.1 官网发布上线增量（依据 D0 澄清报告 d0-clarification-site-deploy-2027-01-02.md 用户拍板、prd-help.md v1.1 FR-29~FR-36、domain-model.md v1.43、D1 三文档 v1.1 ⚠️A17~A22，与 `api-help.md` v1.1 同步）：§4.1 产出/部署与构建契约（Cloudflare Pages 项目 `dougong`、自定义域名 `dougong.tonyxyz.com`、`deploy-site` 自动部署、`site/public/_headers`、`site/README.md`）；新增 §4.9（4.9.1 托管目标与域名、4.9.2 自动部署流水线、4.9.3 站点必要调整与 `_headers`、4.9.4 部署文档与同步、4.9.5 上线核验、4.9.6 降级与边界）；§6 新增 C-9；§7 新增 FH-17~FH-20；§8 更新记录）；2026-12-26（**Gate 1 修复轮，不升版本**：§3.5 补搜索分词 / 匹配边界与同一测试向量、错误码筛选规则；§4.6 写死错误码大全筛选保留当前有效 hash、无效 `#code` 提示条不自动清除 hash、新点击条目不改 hash、仅「复制链接」生成含 `#<code>` 的 URL，并与面板保留 `code` 规则同口径；§7 FH-15/FH-16 与 §6 C-2 同步 `node --test scripts/help/__tests__/` 与测试向量；**2026-12-26 用户复核：⚠️A1~A16 全部按默认口径确认**；v1.0 首次生成：面板内置帮助 + 官网静态站的前端调用契约——无新增 HTTP 接口；生成数据文件与导入路径；面板路由/菜单/图标/i18n 接入；官网路由/主题三态/双语字典/页面绑定；搜索与错误码查询纯函数契约；TS 类型；错误/空态/降级；验收清单） |
+| 输入 | `api-help.md` v1.0（§3.5 前端调用契约 / §3.6 构建与数据契约 / §4 领域对象数据契约，权威源）与 **v1.1（§3.7 官网发布上线与部署契约）**、`prd-help.md` v1.0（FR-13~28）与 **v1.1（FR-29~36 官网发布上线）**、`domain-model.md` v1.39 与 **v1.43（零新领域对象）**、D1 三文档 v1.0 与 **v1.1（AA 附录D.7 / FL v1.1、FL 访客 12 / 管理员 4 / 只读 4 菜单行不变）**、`frontend-01-architecture.md`（api/types/stores/router 约定）、`backend-02-api-conventions.md`（包络/错误码总体约定） |
+| 下游 | D4 交互设计（PageSpec：`../interaction/{guest,admin,readonly}/help/help.md`，已产出；v1.1 官网 guest PageSpec 增补上线约定——部署 URL、404 页面、安全头/可访问性必核项）；前端代码阶段（`frontend/src/views/help/*` 与 `site/*`）；部署实现与主会话首次上线（`site/README.md`、`_headers`、`deploy-site` 流水线与上线核验） |
+| 一致性声明 | 本文件与 `api-help.md` §3.5 / §3.6 / §4 / **§3.7** 字段或契约不一致时，以 `api-help.md` 为权威并同步修正本文件；本文件不引入任何新增 HTTP 接口、权限键、审计码或运行时错误码；v1.1 部署与上线契约以 `api-help.md` §3.7 为准，本文件 §4.9 为前端/站点侧同步口径 |
 
 ## 1. 总则
 
@@ -17,6 +17,7 @@
 - **只读与隐私**：两端均无写操作、无表单提交、不写审计、不收集任何用户数据/搜索词/访问统计；官网主题偏好仅存本机浏览器 localStorage。
 - **字段纪律**：生成 JSON 为 `schemaVersion: 1`、UTF-8、LF、确定性排序、无构建时间戳；可空字段显式 `null`（JSON null ≠ TS undefined）；前端 TS 类型逐字段/可空性对齐；日期 `YYYY-MM-DD`。
 - **安全纪律**：文档 `html` 为构建期受控 Markdown 子集生成的安全 HTML（白名单标签/属性；无 script/iframe/事件属性/危险协议）；前端渲染构建产物时不接受用户 HTML；搜索高亮必须对纯文本先转义再包裹 `<mark>`；外链仅白名单并带 `rel="noopener noreferrer"`；不引入外部字体/脚本/CDN/第三方文档平台运行时；零外呼。
+- **部署与上线（2027-01-02 增量，v1.1）**：官网静态站正式托管上线 Cloudflare Pages 项目 `dougong`（生产分支 `main`；默认域名 `dougong.pages.dev`；自定义域名 `dougong.tonyxyz.com`，CNAME → `dougong.pages.dev`，HTTPS 自动），并经 GitHub Actions `.github/workflows/deploy-site.yml`（`deploy-site`）自动部署；**无新增 HTTP 调用、无新增生成数据字段/路由/页面**；部署契约见 `api-help.md` §3.7 与本文件 §4.9（站点侧变更仅 `site/public/_headers` 与部署文档/文档同步；404 回退机制沿用既有 `copy404Plugin`；canonical/OG 本轮不新增）。
 
 ## 2. 生成数据文件与导入路径
 
@@ -131,13 +132,16 @@ export function groupErrorCodes(catalog: HelpErrorCodeCatalog): Array<{ family: 
 
 | 项 | 契约 |
 |----|------|
-| 目录 | `site/`（独立 Vue3 + Vite + TypeScript + pnpm 工程；`site/package.json`、`site/pnpm-lock.yaml`、`site/vite.config.ts`、`site/index.html`、`site/src/`、`site/public/`、`site/dist/`） |
+| 目录 | `site/`（独立 Vue3 + Vite + TypeScript + pnpm 工程；`site/package.json`、`site/pnpm-lock.yaml`、`site/vite.config.ts`、`site/index.html`、`site/src/`、`site/public/`、`site/dist/`）；**v1.1 新增**：`site/README.md`（部署文档）、`site/public/_headers`（安全响应头与缓存策略） |
 | 依赖 | `vue`（3.x）、`vue-router`（4.x）、`lucide-vue-next`（仅图标，具名按需导入）；devDeps：`vite`、`@vitejs/plugin-vue`、`typescript`、`vue-tsc`、`vitest`；**不引入** React / MUI / 重型 UI 库 / 外部字体 / 图标字体 / 第三方文档平台运行时 |
-| scripts | `"dev": "node ../scripts/help/cli.mjs build --target site && vite"`；`"build": "node ../scripts/help/cli.mjs build --target site && vue-tsc --noEmit && vite build"`；`"typecheck": "node ../scripts/help/cli.mjs build --target site && vue-tsc --noEmit"`；`"test": "vitest run"`（`build` 前先生成/校验帮助数据；校验失败即非 0 退出，不产半成品） |
-| Vite 配置 | `base: process.env.SITE_BASE` 未设置时 `'/'`（构建期环境变量，非运行时配置）；`build.outDir: 'dist'`；构建后生成 `site/dist/404.html`（`index.html` 副本，供无重写静态托管回退）；静态资源全部本地（无外部 URL） |
-| 产出 | `site/dist/`（纯静态文件；不入库；不自动发布公网） |
-| 路由基址 | `createWebHistory(import.meta.env.BASE_URL)`；所有站内绝对路径用 `import.meta.env.BASE_URL` 拼接（`SITE_BASE` 子路径部署可用）；静态托管需支持 history 重写或 `404.html` 回退 |
-| 数据导入 | `site/src/generated/help/*.json` 由构建脚本生成（不入库）；`site/src/data/help.ts` 统一导入/导出类型化数据；组件不直接读文件系统、不 fetch |
+| scripts | `"dev": "node ../scripts/help/cli.mjs build --target site && vite"`；`"build": "node ../scripts/help/cli.mjs build --target site && vue-tsc --noEmit && vite build"`；`"typecheck": "node ../scripts/help/cli.mjs build --target site && vue-tsc --noEmit"`；`"test": "vitest run"`（`build` 前先生成/校验帮助数据；校验失败即非 0 退出，不产半成品）；v1.1 上述脚本不变；本地预览命令 `pnpm exec vite preview` 写入 `site/README.md`（不新增 package.json 脚本） |
+| Vite 配置 | `base: process.env.SITE_BASE` 未设置时 `'/'`（构建期环境变量，非运行时配置）；`build.outDir: 'dist'`；构建后生成 `site/dist/404.html`（`index.html` 副本，供无重写静态托管回退）；静态资源全部本地（无外部 URL）；`site/public/**` 原样复制到 `site/dist/`（含 `favicon.svg`、`logo.svg` 与 v1.1 新增 `_headers`） |
+| 产出 | `site/dist/`（纯静态文件，含 `index.html`、`404.html`、`_headers`、`favicon.svg`、`logo.svg`、`assets/*`；不入库）；**2027-01-02 起由 GitHub Actions `deploy-site` 自动部署到 Cloudflare Pages 项目 `dougong`（生产分支 `main`）；首次上线由主会话门控后本机 wrangler 执行（§4.9 / api-help §3.7）** |
+| 路由基址 | `createWebHistory(import.meta.env.BASE_URL)`；所有站内绝对路径用 `import.meta.env.BASE_URL` 拼接（`SITE_BASE` 子路径部署可用）；静态托管需支持 history 重写或 `404.html` 回退；**v1.1：正式上线使用默认 `SITE_BASE=/` 与根域名（不设子路径）** |
+| 数据导入 | `site/src/generated/help/*.json` 由构建脚本生成（不入库）；`site/src/data/help.ts` 统一导入/导出类型化数据；组件不直接读文件系统、不 fetch；v1.1 生成数据字段零变更，**无新增 TS 类型/数据字段** |
+| 部署目标（v1.1） | Cloudflare Pages 项目 `dougong`（生产分支 `main`，纯静态托管、无 Functions/Workers）；默认域名 `https://dougong.pages.dev`；自定义域名 `https://dougong.tonyxyz.com`（CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS） |
+| 部署流水线（v1.1） | `.github/workflows/deploy-site.yml`（`deploy-site`）：push main 路径过滤 9 项（含 `.github/workflows/release.yml`）+ `workflow_dispatch`；`permissions: contents: read`；`concurrency: deploy-site` cancel-in-progress；Node 22 + pnpm 构建 `site`；`cloudflare/wrangler-action@v3` 部署 `site/dist --project-name=dougong --branch=main`；未配置 `CLOUDFLARE_API_TOKEN` 只构建跳过部署并提示；部署 job 不重复跑 site vitest（既有 `ci.yml` site job 不变）；详见 api-help §3.7.2 与 §4.9.2 |
+| 安全响应头与缓存（v1.1） | 新增 `site/public/_headers`（随构建复制到 `site/dist/_headers`，仅 Cloudflare Pages 生效）：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`；`/assets/*` immutable 1 年；`/`、`/index.html`、`/404.html` 不缓存复用（`max-age=0, must-revalidate`）；不设置 CSP；不引用外链；详见 §4.9.3 |
 
 ### 4.2 路由契约
 
@@ -225,6 +229,83 @@ export function groupErrorCodes(catalog: HelpErrorCodeCatalog): Array<{ family: 
 | 外链目标/图标/字体/logo 资源缺失 | 文本/占位/系统字体回退不破版；构建已确保本地资源存在；外链白名单由构建校验 |
 | 静态托管刷新 404 / 子路径 | 托管方重写或 `404.html` 回退；`SITE_BASE` 正确（资源路径含 base） |
 | 用户尝试写操作/登录/表单 | 无此类页面/入口（OUT）；无登录/无表单 |
+
+### 4.9 部署与上线契约（2027-01-02 增量，v1.1）
+
+> **2027-01-02 用户批注修正**：自动部署改为 **Cloudflare Pages Git 集成**（Cloudflare 侧自动构建部署，无 GitHub Actions 工作流、无仓库 Secrets）；§4.9.2 已重写，其余章节旧 `deploy-site`/Secrets 表述以 §4.9.2 为准；官网视觉同步改为「青墨」设计系统（§4.9.3 视觉系统行）。
+
+> 与 `api-help.md` v1.1 §3.7 同步；官网静态站前端与构建侧的上线约定。**不新增页面/路由/组件/生成数据字段**；`site/src/**` 页面代码仅在有上线必需调整时变更（本轮不新增 canonical/OG 注入逻辑、不改主题/双语/路由行为）。
+
+#### 4.9.1 托管目标与域名
+
+| 项 | 契约 |
+|----|------|
+| 托管项目 | Cloudflare Pages 项目 `dougong`（生产分支 `main`）；纯静态托管 `site/dist`（无 Functions / Workers / 后端服务） |
+| 公开地址 | 自定义域名 `https://dougong.tonyxyz.com/`；默认域名 `https://dougong.pages.dev/` 并存 |
+| 域名接入 | `dougong.tonyxyz.com` CNAME → `dougong.pages.dev`，Cloudflare 代理与自动 HTTPS 证书；优先 wrangler / 等效 API 自动绑定，需手工 CNAME 时记录步骤并核对验证状态；不迁移其他域名 DNS、不改其他 Cloudflare Pages 项目 |
+| 首次上线 | 主会话门控后用本机已登录 wrangler 创建/确认项目、首次部署 `site/dist`（`wrangler pages deploy site/dist --project-name=dougong --branch=main`，命令形式以本机 wrangler 帮助为准）、绑定自定义域名并线上核验（§4.9.5）；账号/凭据不入库、不入文档/报告 |
+
+#### 4.9.2 自动部署（Cloudflare Pages Git 集成；2027-01-02 批注修正）
+
+| 项 | 契约 |
+|----|------|
+| 集成方式 | Cloudflare Pages 项目 `dougong` 的 Git 集成（Cloudflare 侧自动构建部署）；仓库无 `.github/workflows/deploy-site.yml`、无 GitHub Secrets；不需要 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` |
+| 仓库与分支 | GitHub `xyztony999/dougong`，生产分支 `main`；预览部署关闭（`preview_deployment_setting: none`）；仅 main 推送触发生产部署 |
+| 触发与构建 | 每次 push `main` 自动触发；Cloudflare Pages 构建配置：Root directory 仓库根、Build command `cd site && pnpm install --frozen-lockfile && pnpm run build`、Build output directory `site/dist`、Build caching 开启、环境变量 `NODE_VERSION=22` 与 `PNPM_VERSION=12.30.1`（明文构建变量，非凭据）；构建内部执行帮助数据生成/校验 → `vue-tsc --noEmit` → `vite build`，产出 `site/dist` 含 `404.html`、`_headers`、`_redirects` |
+| 测试口径 | 仓库 `.github/workflows/ci.yml` 的 `site` job 保持 `pnpm run build` + `pnpm exec vitest run`（不依赖部署平台）；Cloudflare 构建日志用于排错 |
+| 与面板/前端关系 | 部署只操作 `site/dist` 与 Cloudflare Pages；不改 `frontend/`、`backend/` 构建与运行；`site/dist` 不入库；`.gitignore` 保留 `.wrangler/`；本机 wrangler 在仓库外临时目录执行 |
+
+#### 4.9.3 站点必要调整与 `_headers`
+
+| 项 | 契约 |
+|----|------|
+| 404 / SPA 回退 | 沿用 `site/vite.config.ts` 既有 `copy404Plugin`：构建后 `site/dist/404.html` = `index.html` 副本（必须存在且与 `index.html` 内容一致）；新增 `site/public/_redirects`（Vite 复制到 `site/dist/_redirects`）：已知 SPA 深链（`/docs`、`/docs/`、`/docs/*`、`/download`、`/download/`、`/en`、`/en/`、`/en/docs`、`/en/docs/`、`/en/docs/*`、`/en/download`、`/en/download/`）内部改写为 `/ 200`（HTTP 200 返回 SPA 壳，由前端路由渲染）；未知路径不匹配规则，Cloudflare Pages 返回 HTTP 404 状态并渲染 `404.html` 站点 NotFound（上线实测确认）；不改前端路由 |
+| 安全响应头与缓存文件 | 新增 `site/public/_headers`（Vite 原样复制到 `site/dist/_headers`；仅 Cloudflare Pages 生效，本地 `vite dev` / `vite preview` 不生效）；内容与规则同 `api-help.md` §3.7.4：`/*` 四个安全头（`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`）；`/assets/*` 缓存 `Cache-Control: public, max-age=31536000, immutable`；`/`、`/index.html`、`/404.html` 缓存 `Cache-Control: public, max-age=0, must-revalidate`；文件无外链；不设置 CSP |
+| canonical / OG 元信息 | **本轮不新增**（设计定稿）：SPA 单一 `site/index.html` 无法为多路由提供正确 canonical，且不属上线必需调整；现有 `<title>`、`<meta name="description">`、`<meta name="color-scheme">`、favicon、`<html lang>` 与 `<head>` 内联主题脚本保持不变；不新增外链资源 |
+| 基线 | 站点路由（§4.2）、主题三态（§4.4）、双语（§4.5）、搜索/错误码（§4.6）、图标/logo/字体/响应式/无障碍（§4.7）与既有 site vitest 4 文件 32 用例保持不变；不新增页面、不改内容/视觉；正式上线 `SITE_BASE=/`；2027-01-02 视觉改版（用户要求）：官网采用「青墨」设计系统（tokens.css：冷灰青纸/墨青/朱砂 + 衬线标题 + 无衬线正文；首页 `DougongPlate.vue` 内联 SVG 斗拱图纸；目录/特性用细分隔线扁平布局）；仍无外部字体/外链/遥测，三主题/中英双语不变 |
+| 自定义域名零外呼 | 自定义域名所在 Cloudflare 区域 Web Analytics / RUM 自动注入须以主机级 `disable_rum` Configuration Rule 排除 `dougong.tonyxyz.com`（见 api-help.md §3.7.4）；2027-01-02 上线核验已配置（V-11 零外链） |
+| 视觉系统（2027-01-02 改版） | 设计令牌 `site/src/styles/tokens.css`（浅/深两套：`--md-*` + `--site-*`）；色板来源真实 logo 朱砂 `#D9482B` 与墨青 `#2E3742`，主色墨青、朱砂仅小面积强调；标题系统衬线、正文系统无衬线；代码块统一深色终端底；`DougongPlate.vue` 为纯内联 SVG；不加载外部字体/图片/脚本 |
+
+#### 4.9.4 部署文档、官网入口与文档同步
+
+| 项 | 契约 |
+|----|------|
+| `site/README.md`（新增） | 必需章节：站点结构；视觉系统「青墨」；本地开发/构建/预览命令（`cd site && pnpm install --frozen-lockfile`、`pnpm run dev`、`pnpm run build`、`pnpm run typecheck`、`pnpm test`、预览 `pnpm exec vite preview`）；Cloudflare Pages 项目 `dougong` 与域名 `dougong.tonyxyz.com` / `dougong.pages.dev`；Cloudflare Pages Git 集成自动部署与构建配置（root dir / build command / output dir / `NODE_VERSION=22` / `PNPM_VERSION=12.30.1`，无 GitHub Actions / Secrets）；SPA 深链 `_redirects`、`_headers` 与 RUM 排除说明；安全纪律（不提交账号/Token/wrangler 状态） |
+| `README.md`（项目根） | 仅追加官网入口链接 `https://dougong.tonyxyz.com`（不改写其他内容；不改变 `download-guide.json` 的 `installCommand` 逐字校验） |
+| `docs/help` 中英成对同步 | 必改：`docs/help/zh/modules/help.md` + `docs/help/en/modules/help.md`（补官网正式上线地址 `https://dougong.tonyxyz.com`、默认域名 `https://dougong.pages.dev`，替换「子路径部署」表述）；`docs/help/zh/faq/common.md` + `docs/help/en/faq/common.md`（FAQ 补官网正式上线地址）；`updated: 2027-01-02`；其他 docs/help 文档与历史 changelog 摘要不改；不得出现禁用词（待定/占位/草稿/未发布等） |
+| `scripts/help` 白名单同步 | `scripts/help/lib/constants.mjs` 新增 `HELP_SITE_OFFICIAL_HOSTS` 等官方站点主机常量并接入 `isAllowedExternalUrl` / `isAllowedHostForText`（仅 https + 主机精确匹配）；测试补放行/拒绝用例（`api-help.md` §3.6.2）；`make help-check` / `cli verify` 通过 |
+| 不改动 | 不改 `docs/RELEASING.md`；不写 v0.8.4 发布说明；不改版本号；不自动 commit/push/发版 |
+
+#### 4.9.5 上线核验（站点侧必核项）
+
+| # | 核验项 | 通过标准 |
+|---|--------|---------|
+| V-01 | 中文首页 | `https://dougong.tonyxyz.com/` 可访问，标题/主题/导航正常 |
+| V-02 | 英文首页 | `https://dougong.tonyxyz.com/en/` 可访问且内容/`html lang` 正确 |
+| V-03 | 文档页 | `/docs` 与 `/docs/modules/help`（或等价 slug）可访问并渲染正文/导航 |
+| V-04 | 下载/版本页 | `/download` 版本列表与安装/校验区块正常 |
+| V-05 | 错误码大全页 | `/docs/error-codes` 目录与条目正常 |
+| V-06 | 搜索 | 文档与错误码搜索可用（关键词经查询参数承载） |
+| V-07 | 未知路径 404 | 未知路径返回 HTTP 404 状态并渲染站点 NotFound 页面（不白屏） |
+| V-08 | HTTPS | 证书有效（自动签发/续期由 Cloudflare 管理）；无混合内容 |
+| V-09 | 默认域名 | `https://dougong.pages.dev/` 可访问 |
+| V-10 | 控制台 | 零控制台错误 |
+| V-11 | 外链请求 | 零意外外链请求（仅本地资源） |
+| V-12 | 主题与双语 | 三主题（跟随系统 / 浅色 / 深色）与中英切换可用（至少冒烟） |
+| 记录 | 记录格式 | 只写公开域名、逐项通过/失败、验证方式与时间；**不写账号 ID/Token/OAuth 凭证/wrangler 配置/真实服务器信息**；记录在 Gate 报告 / INDEX；失败项阻断上线结论并修复复验，不臆造通过 |
+
+#### 4.9.6 降级与边界
+
+| 场景 | 处理 |
+|------|------|
+| 未配置 `CLOUDFLARE_API_TOKEN` | 构建照常、跳过部署、打印固定提示（指向 `site/README.md`）；`main` 不变红 |
+| `CLOUDFLARE_API_TOKEN` 已配置但 `CLOUDFLARE_ACCOUNT_ID` 缺失/凭证无效 | 部署步骤失败并提示检查 Secrets（不回显值），线上保留既有版本；补齐后重跑/`workflow_dispatch` |
+| 站点构建失败（校验 / `vue-tsc` / 打包） | 不执行部署，流水线失败，线上保留既有版本 |
+| 并发 push / 手动触发 | `concurrency: deploy-site` + `cancel-in-progress: true` 取消旧运行，只保留最新 |
+| `_headers` 语法错误或引入外链 | 按 Cloudflare Pages 静态头规则校验并修正；不引入外链资源；构建/上线复验 |
+| 未知路径未返回 404 状态 / NotFound 未渲染 | 记录实测并回 D3/D4 调整后复验，不臆造通过 |
+| 部署影响面板/前端 | 不涉及：部署只操作 `site/dist` 与 Cloudflare Pages，不改面板二进制/服务/数据，不改 `frontend` 构建 |
+| 凭证/账号信息误入文件 | ER-05 红线：阻断、清理并按需轮换；`.gitignore` 已忽略 `.wrangler/`；文档与报告只写公开域名与变量名 |
 
 ## 5. 共享生成数据类型（TS）
 
@@ -318,6 +399,7 @@ export interface HelpDownloadGuide {
 | C-6 | 文档安全 HTML 两端渲染一致（同一 `html` 字段）；高亮仅对纯文本转义后处理 | 构建产物检查 + XSS 样本测试（script/iframe/事件属性/`javascript:` 被转义或拒绝） |
 | C-7 | 链接与语言路由映射一致（文档 slug 相对链接在面板/官网分别指向对应路由前缀；外链同白名单） | 构建期链接改写 + 单元测试/抽查 |
 | C-8 | 面板 `/help` 路由懒加载、不进入首屏主包；官网静态构建 `site/dist` 无外部资源 | 构建产物 chunk 分析；`site/dist` 扫描 |
+| C-9 | 部署契约一致性（2027-01-02 增量，v1.1）：`api-help.md` §3.7 ↔ 本文件 §4.9 ↔ `.github/workflows/deploy-site.yml` ↔ `site/README.md` ↔ `site/public/_headers` ↔ `scripts/help` 官方站点主机白名单 ↔ `docs/help` 中英成对同步一致（项目名 `dougong` / 分支 `main` / 域名 / paths 9 项（含 `.github/workflows/release.yml`） / Secrets 变量名与权限 / 头与缓存清单 / 白名单主机） | `.github/workflows/deploy-site.yml` YAML 语法/结构校验；`cd site && pnpm install --frozen-lockfile && pnpm run build` 产物断言（`site/dist/404.html` 与 `index.html` 一致、`site/dist/_headers` 存在且内容与 §4.9.3 一致、无外部资源）；`make help-check`（含白名单放行/拒绝用例）通过；`site/README.md`/`README.md`/docs/help 对照 §4.9.4 逐项核对；上线核验记录（§4.9.5） |
 
 ## 7. 验收清单（前端阶段 / D4 联调逐条）
 
@@ -335,10 +417,14 @@ export interface HelpDownloadGuide {
 | FH-10 | 官网下载页 | 版本倒序/最新置顶/说明展开/Release 与 6 个产物链接；安装升级命令可复制；校验说明完整且不虚构哈希 |
 | FH-11 | 双语字典 | `site/src/i18n/zh-CN.json` 与 `en-US.json` 键集/占位符一致；面板新增 `'帮助': 'Help'` 与帮助页中文原文均有英文词条 |
 | FH-12 | 安全与零外呼 | 构建产物无外部字体/脚本/CDN/图标字体引用；无外部请求；XSS 样本被转义/拒绝；外链白名单；示例仅 `example.com`/`203.0.113.10` |
-| FH-13 | 响应式与无障碍 | 860px/520px 断点布局正确；键盘可达与焦点可见；`prefers-reduced-motion` 生效；图标对齐无错位 |
+| FH-13 | 响应式与无障碍 | 1100px / 960px / 860px / 640px / 520px 断点布局正确（2027-01-02 视觉改版同步）；键盘可达与焦点可见；`prefers-reduced-motion` 生效；图标对齐无错位；文本对比度达到 WCAG AA |
 | FH-14 | 错误/空态/降级 | 未知 slug 404、空搜索引导、副本失败提示、localStorage 异常回落、数据加载失败错误态 + 重试均符合 §3.6/§4.8 |
 | FH-15 | 单测 | `utils/helpSearch.ts`（搜索 / 筛选 / 分组 / 分词与边界：中文子串 + 二元组、英文词边界、多词 AND）与主题 / 字典 / 路由等纯函数单测通过；两端读取同一 `scripts/help/__tests__/search-vectors.json` 测试向量断言一致（C-2）；构建脚本测试使用 Node 内置运行器：`node --test scripts/help/__tests__/`（目录 `scripts/help/__tests__/`，零第三方测试框架）通过 |
 | FH-16 | 构建与 CI | `make help-check`（含 `go run ./backend/cmd/helpgen check`、`node scripts/help/cli.mjs verify`、`node --test scripts/help/__tests__/`）、`make web`、`make web-site` 均通过（实现期实跑）；CI frontend job 追加 `node --test scripts/help/__tests__/` 步骤，frontend / site / backend 相应步骤绿；既有 `make web` 与 release 二进制形态不变 |
+| FH-17 | 部署方式（v1.1，2027-01-02 批注修正） | 自动部署使用 Cloudflare Pages Git 集成（项目 `dougong`、仓库 `xyztony999/dougong`、生产分支 `main`、预览关闭；构建命令 `cd site && pnpm install --frozen-lockfile && pnpm run build`、输出 `site/dist`、环境变量 `NODE_VERSION=22` / `PNPM_VERSION=12.30.1`）；仓库中无 `.github/workflows/deploy-site.yml`、无 GitHub Secrets/Cloudflare 凭据；既有 `.github/workflows/ci.yml` 的 site job 未变（build + vitest）；`.gitignore` 含 `.wrangler/` |
+| FH-18 | 站点上线必要调整（v1.1） | `site/public/_headers` 存在且内容/规则与 api-help §3.7.4 一致（4 个安全头 + 缓存策略；无外链；不设 CSP）；`site/public/_redirects` 存在（12 条已知 SPA 深链→`/ 200`，未知路径仍 `404.html` 404）；`cd site && pnpm install --frozen-lockfile && pnpm run build` 通过，`site/dist/404.html` 存在且与 `index.html` 一致、`site/dist/_headers`/`_redirects` 与 `site/public/` 一致、`site/dist` 无外部 URL 资源；`site/index.html` 未新增 canonical/OG 或外链；`cd site && pnpm exec vitest run` 通过（既有 4 文件 32 用例）；视觉改版不新增页面/路由/组件字段（新增装饰组件 `DougongPlate.vue` 为内联 SVG） |
+| FH-19 | 部署文档、官网入口与白名单同步（v1.1，2027-01-02 批注修正） | `site/README.md` 存在且含站点结构/视觉系统/本地开发构建预览命令/Cloudflare Pages 项目与域名/Cloudflare Pages Git 集成自动部署与构建配置（无 GitHub Actions/Secrets）/`_redirects` 与 RUM 排除/安全纪律，且无任何真实账号 ID/Token/wrangler 配置；`README.md` 含官网入口 `https://dougong.tonyxyz.com` 且其余内容与 `installCommand` 校验不破；`docs/help/zh/modules/help.md` + `en/modules/help.md`、`zh/faq/common.md` + `en/faq/common.md` 已中英成对更新（`updated: 2027-01-02`）且无禁用词；`scripts/help/lib/constants.mjs` 白名单扩展并有放行/拒绝测试；`make help-check` 通过；`docs/RELEASING.md` 未改动 |
+| FH-20 | 上线核验记录（v1.1，主会话门控后执行） | 主会话完成首次上线与域名绑定并按 §4.9.5 V-01~V-12 逐项核验：`https://dougong.tonyxyz.com/`、`/en/`、文档页、`/download`、`/docs/error-codes`、搜索、未知路径 404 状态与 NotFound、HTTPS、`https://dougong.pages.dev/`、零控制台错误、零意外外链请求、三主题/中英切换冒烟；核验记录写入 Gate 报告 / INDEX 且只含公开域名与结果（无账号/凭据）；失败项记录为未通过并修复复验 |
 
 ## 8. 更新记录
 
@@ -348,3 +434,7 @@ export interface HelpDownloadGuide {
 | v1.0（Gate 1 修复轮，不升版本） | 2026-12-26 | Gate 1 FAIL 修复：§3.5 写死搜索分词 / 匹配边界（中文子串 + 连续二元组、英文词边界、多词 AND、大小写处理、同一测试向量 `scripts/help/__tests__/search-vectors.json`）与 `filterErrorCodes` 规则；§3.1 面板路由落定为 D4 的 4 条路由；§4.6 写死错误码大全筛选保留当前有效 hash、无效 `#code` 提示条不自动清除 hash、新点击条目不修改 hash、仅「复制链接」生成含 `#<code>` 的 URL，并同步面板保留 `code` 规则；§6 C-2 与 §7 FH-15 / FH-16 同步 `node --test scripts/help/__tests__/` 与测试向量；§4.6 删除「哈希或约定参数」类未定措辞 |
 | v1.0（Gate 1 WARN 建议修复，不升版本） | 2026-12-26 | Gate 1 WARN 建议 W-R3 修复：§3.1 i18n 词条固定 `frontend/src/i18n/locales/en-US/core.ts`（固定 locale 分组路径，删除可选措辞）；§3.4 文档 HTML 渲染写死外链由构建期统一加 `target="_blank"` 与 `rel="noopener noreferrer"`、站内链接改写并委托走 SPA（删除二选一措辞）；更新记录与头部同步 |
 | v1.0（Gate 2 自动修复轮，不升版本） | 2026-12-26 | Gate 2 I-03 口径统一：§3.5 `filterErrorCodes` 明确文本字段双语同查（`messageZh`+`messageEn` 等同时匹配，不区分当前界面语言），与实现及测试一致 |
+| v1.1 | 2027-01-02 | 官网发布上线增量（依据 D0 澄清报告 d0-clarification-site-deploy-2027-01-02.md 用户拍板、prd-help.md v1.1 FR-29~FR-36、domain-model.md v1.43、D1 三文档 v1.1 ⚠️A17~A22，与 `api-help.md` v1.1 §3.7 同步）：① §1 总则补部署与上线说明；② §4.1 工程与构建同步（目录新增 `site/README.md`/`site/public/_headers`、Vite 复制 `public/**`、产出由 `deploy-site` 自动部署到 Cloudflare Pages 项目 `dougong`、新增部署目标/流水线/安全响应头与缓存行）；③ 新增 §4.9 部署与上线契约（4.9.1 托管目标与域名〔Cloudflare Pages `dougong`、`dougong.pages.dev`、`dougong.tonyxyz.com` CNAME→`dougong.pages.dev` 自动 HTTPS〕、4.9.2 自动部署流水线〔`deploy-site`：push main paths 9 项（含 `.github/workflows/release.yml`）+ `workflow_dispatch`、只读权限、并发取消、Node 22 + pnpm、wrangler-action、无 token 只构建跳过部署并提示、不重复跑 vitest、`ci.yml` 不变〕、4.9.3 站点必要调整〔`copy404Plugin` 404/SPA 回退原定不新增 `_redirects`（后经上线实测修正为新增，见 v1.1 上线实测修正行）、`site/public/_headers` 四个安全头与缓存策略、canonical/OG 不新增、基线保持 `SITE_BASE=/`〕、4.9.4 部署文档与同步〔`site/README.md`、`README.md` 官网入口、docs/help modules/help 与 faq/common 中英成对、`scripts/help` 官方站点主机白名单、不改 `docs/RELEASING.md`〕、4.9.5 上线核验 V-01~V-12 与记录纪律、4.9.6 降级与边界）；④ §6 新增 C-9 部署契约一致性；⑤ §7 新增 FH-17~FH-20；**无新增 HTTP 接口/生成数据字段/枚举/页面/路由**；⚠️A17~A22 设计默认待复核 |
+| v1.1（Gate 1 修复轮，不升版本） | 2027-01-02 | Gate 1 FAIL/WARN 修复：① F-01：部署 `paths` 8→9 项（增补 `.github/workflows/release.yml` 作为版本清单发布产物名核对输入），§4.1 部署流水线、§4.9.2 工作流、§6 C-9、§7 FH-17 同步；② W-03：§4.9.5 上线核验拆为 V-01~V-12（V-10 控制台 / V-11 外链请求 / V-12 主题与双语，与 api-help §3.7.6 ①~⑫ 及 PRD FR-31 12 项逐项对齐），§7 FH-20 同步；不改接口/字段/错误码/枚举 |
+| v1.1（上线实测修正，不升版本） | 2027-01-02 | 上线实测修正：① 新增 `site/public/_redirects`（已知 SPA 深链 → `/ 200`，未知路径仍 404）并同步 §4.1 构建、§4.9.3；② 自定义域名以主机级 `disable_rum` Configuration Rule 排除 Cloudflare RUM 注入（§4.9.3）；不改接口/字段/枚举 |
+| v1.1（2027-01-02 批注修正，不升版本） | 2027-01-02 | 用户批注：自动部署改 Cloudflare Pages Git 集成（无 GitHub Actions/Secrets；§4.9.2 重写、FH-17/FH-19 更新）；官网视觉改为「青墨」设计系统（§4.9.3 视觉系统行、FH-13 断点）；无新增接口/字段/枚举 |

@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0 |
-| 状态 | 草稿（D4 初始生成；**2026-12-26 用户复核：⚠️A1~A16、7 项交互确认默认与 D4 自行裁定默认全部按默认口径确认**；Gate 1 修复轮已清理 §4.4.1 草稿问句并按用户拍板写死筛选保留 `code` 规则，不升版本） |
-| 最后更新 | 2026-12-26（**Gate 1 修复轮，不升版本**：§4.4.1 写死「筛选变化保留 `code`（Drawer 继续显示该错误码）；关闭 Drawer 只移除 `code`；点「清空筛选」只移除 family/module/keyword 不清 `code`」并删除草稿问句；§8 / 10.1 / 10.2 同步搜索分词 / 匹配边界与错误码保留规则；§10.3 改为「临时脚本未入库、不可复跑」并注明脚本范围；待复核 / 跨模块删除旧契约说明并改记已对齐；**2026-12-26 用户复核：⚠️A1~A16 与全部默认项按默认口径确认**；v1.0 首次生成：面板内置帮助 `/help` 视图组（hybrid：帮助首页 / 文档阅读 / 帮助搜索 / 错误码查询 + 错误码详情 NDrawer）；S-98-01~04 / FR-13~16 / 管理员章 4 个菜单行全覆盖；**0 新增 HTTP 接口**；既有复用 `GET /panel/menu/list`（帮助页不直接调用）与 `GET /panel/system/version`（可选 `versionGet({silent:true})`）；5 个本地数据 Action（8 个物理生成文件）+ 3 个纯函数 + `copyText` 与 `api-help.md` v1.0 §3.5/§3.6 逐一对齐；4 条路由；无表单 / 无写操作 / 无审计 / 无新权限键；官网页面见 `../guest/help/help.md`；FX 质量清单与输出校验） |
+| 版本 | v1.1 |
+| 状态 | 草稿（v1.1 官网发布上线增量（D4 2027-01-02）：**面板内置帮助（S-98）无新增页面 / 路由 / Action / 字段 / 交互变化**；唯一数据源升级至 api-help v1.1（§3.7 部署契约）与 help-frontend-contract v1.1（§4.9）；上线约定仅涉及官网静态站与部署流水线（见 `../guest/help/help.md` v1.1 §4.7），面板侧不适用；D4 初始生成（v1.0）：**2026-12-26 用户复核：⚠️A1~A16、7 项交互确认默认与 D4 自行裁定默认全部按默认口径确认**；Gate 1 修复轮已清理 §4.4.1 草稿问句并按用户拍板写死筛选保留 `code` 规则，不升版本） |
+| 最后更新 | 2027-01-02（v1.1 官网发布上线增量（依据 api-help.md v1.1 §3.7、help-frontend-contract.md v1.1 §4.9、prd-help.md v1.1 FR-29~36、D1 三文档 v1.1 ⚠️A17~A22）：**面板帮助无新增页面 / 路由 / Action / 字段 / 可视交互**；头部唯一数据源与 §2 / §8 第 19 项 / §9 v1.1 行 / §10.1~10.3 / 待复核增量说明与跨模块 XM-8~XM-10 同步；官网页面与上线约定见 `../guest/help/help.md` v1.1）；2026-12-26（**Gate 1 修复轮，不升版本**：§4.4.1 写死「筛选变化保留 `code`（Drawer 继续显示该错误码）；关闭 Drawer 只移除 `code`；点「清空筛选」只移除 family/module/keyword 不清 `code`」并删除草稿问句；§8 / 10.1 / 10.2 同步搜索分词 / 匹配边界与错误码保留规则；§10.3 改为「临时脚本未入库、不可复跑」并注明脚本范围；待复核 / 跨模块删除旧契约说明并改记已对齐；**2026-12-26 用户复核：⚠️A1~A16 与全部默认项按默认口径确认**；v1.0 首次生成：面板内置帮助 `/help` 视图组（hybrid：帮助首页 / 文档阅读 / 帮助搜索 / 错误码查询 + 错误码详情 NDrawer）；S-98-01~04 / FR-13~16 / 管理员章 4 个菜单行全覆盖；**0 新增 HTTP 接口**；既有复用 `GET /panel/menu/list`（帮助页不直接调用）与 `GET /panel/system/version`（可选 `versionGet({silent:true})`）；5 个本地数据 Action（8 个物理生成文件）+ 3 个纯函数 + `copyText` 与 `api-help.md` v1.0 §3.5/§3.6 逐一对齐；4 条路由；无表单 / 无写操作 / 无审计 / 无新权限键；官网页面见 `../guest/help/help.md`；FX 质量清单与输出校验） |
 | 用户类型 | admin（管理员；与只读用户同一帮助界面与数据，无差异；管理员访问官网时以访客身份，见 `../guest/help/help.md`） |
-| 唯一数据源 | `02-detailed/api/api-help.md` v1.0（§3.1 / §3.3 / §3.4 / §3.5 / §3.6 / §4.1 / §4.2 / §4.6）+ `02-detailed/api/help-frontend-contract.md` v1.0（§2 / §3 / §5 / §6 / §7）；`prd-help.md` v1.0 FR-13~16；`function-list-help.md` v1.0 管理员章 4 个菜单行；`application-arch-help.md` v1.0 S-98 / 附录B |
+| 唯一数据源 | `02-detailed/api/api-help.md` v1.0 + **v1.1**（§3.1 / §3.3 / §3.4 / §3.5 / §3.6 / §4.1 / §4.2 / §4.6；§3.7 部署契约为官网发布上线、不改面板帮助接口/字段）+ `02-detailed/api/help-frontend-contract.md` v1.0 + **v1.1**（§2 / §3 / §5 / §6 / §7；§4.9 部署与上线契约仅官网）；`prd-help.md` v1.0 + **v1.1** FR-13~16（面板帮助）/ FR-29~36（官网发布上线，面板不适用）；`function-list-help.md` v1.0 + **v1.1** 管理员章 4 个菜单行（不变）；`application-arch-help.md` v1.0 + **v1.1** S-98 / 附录B |
 | 组件体系 | Vue 3 + Naive UI（`NInput` / `NButton` / `NCard` / `NTag` / `NAlert` / `NDrawer` / `NDrawerContent` / `NSelect` / `NSpin` / `NEmpty` / `NResult` / `NText` / `NIcon` / `NTooltip` / `NBreadcrumb` 等既有组件；不使用新增 UI 依赖）；图标沿用面板 `@vicons/ionicons5`（菜单图标 `HelpCircleOutline` 已核对存在，其余图标代码阶段按实际导出核对；无图标则以文字按钮呈现）；帮助页沿用面板 Naive UI 主题与暗色模式，**不引入官网 M3 令牌**。落点：`frontend/src/views/help/index.vue`（路由懒加载壳）+ `frontend/src/views/help/components/`、`frontend/src/views/help/data.ts`（`@/generated/help/*.json` 静态导入）、`frontend/src/types/help.ts`、`frontend/src/utils/helpSearch.ts`、`frontend/src/router/index.ts`（4 条路由）、`frontend/src/layouts/MainLayout.vue`（`MENU_ICONS.help`）、`frontend/src/i18n/locales/en-US/core.ts`（`'帮助': 'Help'` 及帮助页新增中文原文的英文词条） |
-| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-help v1.0 D-01~D-16 / §3.5 / §3.6）+ PRD FR-13~16 + FL 管理员章 + go-vue3 栈规约推导；无人值守，默认项全部列入文末「待复核」 |
+| 确认方式 | headless run：7 项交互确认依据 D3 契约（api-help v1.0 D-01~D-16 / §3.5 / §3.6）+ PRD FR-13~16 + FL 管理员章 + go-vue3 栈规约推导；无人值守，默认项全部列入文末「待复核」；**v1.1 增量（官网发布上线）：面板帮助无新增页面 / 路由 / Action / 字段 / 可视交互，7 项交互确认与 D4-1~D4-16 全部沿用 v1.0（已用户确认），无新增面板侧默认项** |
 
 ## 第 1 节 模块元信息
 
@@ -52,6 +52,8 @@
 > **operList 声明**：本模块无 API 响应、无 operList 字段（全仓既有模块一致）；按钮可见 / 可用性只由「登录会话 + 本地只读状态」决定（不涉及角色 / 权限键差异）——帮助页全部入口对 admin / readonly / 自定义角色登录用户一致，见第 8 节第 6 项。
 >
 > **不新增**：`frontend/src/api/help.ts`（无 HTTP 调用）、Pinia store、权限键、审计动作码、运行时错误码、面板配置项、数据库表 / 迁移；`/help` 路由组件懒加载，不进入首屏主包。
+>
+> **v1.1 增量（2027-01-02 官网发布上线）**：`api-help.md` v1.1 §3.7 与 `help-frontend-contract.md` v1.1 §4.9 的部署/上线契约仅涉及官网静态站（Cloudflare Pages 项目 `dougong`、`deploy-site` 流水线、`site/public/_headers`、`site/README.md`、上线核验），**面板内置帮助无新增页面 / 路由 / Action / 字段 / 交互变化**；本文件 Action 表 A/B 不变，无新增 HTTP 调用；官网页面与上线约定见 `../guest/help/help.md` v1.1 §4.7。
 >
 > **非 Action 的 UI 本地交互**：首页分类卡片展开 / 收起、文档侧栏展开 / 抽屉开关、页内目录滚动与高亮、搜索框输入（防抖后写 URL）、错误码筛选 chips / `NSelect`、Drawer 开关、返回帮助首页；逐页「页面 Action 对齐表」见 4.1.4 / 4.2.3 / 4.3.2 / 4.4.3 / 4.5。
 
@@ -351,6 +353,7 @@
 | 16 | 时间 / 格式 / 文案纪律 | ✅ 日期原样 `YYYY-MM-DD`；不展示 `order` / `schemaVersion` / `source`；空值 / 空数组「—」；无 emoji / 感叹号堆叠 / 系统腔；示例错误码来自契约（如 `AUTH_001`、`MIG_007`）；不出现真实服务器地址 / 凭据 / 私钥 / 真实路径；无外部字体 / 脚本 / CDN |
 | 17 | 跨模块与 scope | ✅ 仅 XM-1（panel-core 菜单与路由挂载，待同步）；既有 `GET /panel/menu/list` / `GET /panel/system/version` 不改契约；account-auth 会话 / 路由守卫复用（XM-2）；不新增权限键 / 审计码 / 错误码 / 表 / 迁移；官网页面（S-99~S-102）不在本文档，见 guest 文档；admin 与 readonly 文档同一数据；无新增面板 API / Pinia store / 依赖 |
 | 18 | 数据加载与降级 | ✅ 帮助数据随 `/help` 异步块静态导入，无接口 / 无轮询 / 无 SSE / 无 WebSocket；加载异常 → 页面级 `NResult` +「重试」；`versionGet` 仅首页一次、`silent`；不写 localStorage / Cookie；不记录搜索词 / 访问日志；`menuList` 沿用布局既有错误态 |
+| 19 | v1.1 增量（官网发布上线） | ✅ 面板内置帮助（S-98）无新增页面 / 路由（4 条不变）/ Action（既有 GET 2 + 本地 5 + 纯函数 3 + copyText 不变）/ 字段 / 可视交互；`api-help.md` v1.1 §3.7 与 `help-frontend-contract.md` v1.1 §4.9 部署契约仅涉及官网静态站与部署流水线（`../guest/help/help.md` v1.1 §4.7），不产生面板 HTTP 调用 / 权限键 / 审计码 / 错误码 / 字段；本文件与 v1.0 行为一致 |
 
 ## 第 9 节 文档版本与变更记录
 
@@ -358,6 +361,8 @@
 |------|------|---------|------|
 | v1.0 | 2026-12-26 | initial | 首次生成（管理员面板帮助视角；数据源 `api-help.md` v1.0 / `help-frontend-contract.md` v1.0 / `prd-help.md` v1.0 FR-13~16 / FL v1.0 管理员章 4 菜单行）：面板内置帮助 `/help` 视图组（hybrid：帮助首页 `/help`、文档阅读 `/help/docs/:slug(.*)`、帮助搜索 `/help/search?q=`、错误码查询 `/help/error-codes` + 错误码详情 NDrawer `?code=`）；**0 新增 HTTP 接口 / 0 POST / 0 CSRF / 0 写操作**；既有复用 `GET /panel/menu/list`（帮助页不直接调用）与 `GET /panel/system/version`（可选 `versionGet({silent:true})`）；5 个本地数据 Action（8 个生成文件）+ 3 个纯函数 `searchHelp` / `filterErrorCodes` / `groupErrorCodes` + `copyText`；4 条路由（同懒加载组件、无 permission / roles）；菜单项 `help`（Order 920、无 Permission、`HelpCircleOutline`、`'帮助': 'Help'`）；文档内相对链接前缀 `/help/docs/<slug>`；7 项交互确认默认 + D4-1~D4-16 列于「待复核」；FX 质量清单与输出校验见第 10 节；**2026-12-26 用户复核：⚠️A1~A16 与全部默认项按默认口径确认** |
 | v1.0（Gate 1 修复轮，不升版本） | 2026-12-26 | rule_changed（文档同步） | Gate 1 FAIL 修复：§4.4.1 写死「筛选变化保留 `code`（Drawer 继续显示该错误码）；关闭 Drawer 只移除 `code`；点「清空筛选」只移除 family/module/keyword 不清 `code`」并删除草稿问句；§8 第 8~10 项 / 10.1 / 10.2 同步搜索分词 / 匹配边界、同一测试向量与错误码保留规则；待复核 D4-16 / 跨模块契约说明改为「已对齐」；§10.3 改为「临时脚本未入库、不可复跑」并注明脚本范围；D4-4 / D4-11 同步 |
+| v1.1 | 2027-01-02 | rule_changed（文档同步） | 官网发布上线增量（依据 api-help.md v1.1 §3.7、help-frontend-contract.md v1.1 §4.9、prd-help.md v1.1 FR-29~36、D1 三文档 v1.1 ⚠️A17~A22）：**面板内置帮助无新增页面 / 路由 / Action / 字段 / 可视交互**；头部唯一数据源升级 api-help v1.1 / help-frontend-contract v1.1；§2 增 v1.1 增量说明（部署契约为官网、面板 Action 表不变）；§8 +第 19 项增量一致性；§9 追加本行；§10.1/10.2/10.3 与待复核增量说明、跨模块 XM-8~XM-10（不影响面板帮助）同步；官网上线约定见 `../guest/help/help.md` v1.1 §4.7 |
+| v1.1（Gate 1 修复轮，不升版本） | 2027-01-02 | rule_changed（文档同步） | Gate 1 修复轮：面板帮助无接口 / 字段 / 交互变化；同步官网契约上移（guest v1.1 §4.7 上线核验编号 V-01~V-12、paths 9 项含 .github/workflows/release.yml、§4.7 四安全头与缓存已定稿），§9 追加本行；§10.3 自检引用与计数同步 |
 
 ## 第 10 节 FX 质量清单与输出校验
 
@@ -374,8 +379,8 @@
 | 第 5 节 表单页 | FX-052~112 | 61 | ✅ N/A 有据——帮助页无表单提交 / 无写操作；第 5 节列出 6 类只读查询控件（大搜索框 / 紧凑搜索框 / 错误码关键词 / 码族 NSelect / 模块 NSelect / 清空筛选）及其绑定、行为、约束；独立表单路由 / 草稿态 / 分步表单 / 保存提交按钮均不适用 |
 | 第 6 节 详情页 | FX-113~121 | 9 | ✅ 9/9——文档阅读页（4.2 区块 / 字段）、错误码详情 NDrawer（4.4.2 头部 / 固定文案 / 释义 / 相关接口 / 操作 / 未找到态）；无独立详情路由 / 无详情 API 已声明；只读边界与 readonly 指向 |
 | 第 7 节 路由定义 | FX-122~125 | 4 | ✅ 4/4——4 条路由表、name、meta（`title: '帮助'`，无 permission / roles）、守卫顺序、`requiresAuth` 继承、query 规范、侧边菜单（XM-1 待同步）、`HelpCircleOutline` 与 `'帮助': 'Help'`、菜单高亮前缀匹配、懒加载 |
-| 第 8 节 全局一致性 | FX-126~137 | 12 | ✅ 12/12——第 8 节 18 项检查覆盖 S7 / S8 / POST-CSRF / 字段零臆造 / 错误处理 / 角色与只读 / 路由与菜单 / 查询参数 / 搜索算法 / 错误码查询 / 文档阅读 / 语言切换 / 首页信息与边界 / 复制降级 / 响应式无障碍 / 时间格式文案 / 跨模块 scope / 数据加载降级 |
-| 第 9 节 文档版本与变更记录 | FX-138~141 | 4 | ✅ 4/4——版本 v1.0、日期 2026-12-26、变更类型 initial 与 v1.0（Gate 1 修复轮，不升版本）`rule_changed` 行、变更说明与数据源；头部最后更新与第 9 节一致 |
+| 第 8 节 全局一致性 | FX-126~137 | 12 | ✅ 12/12——第 8 节 19 项检查覆盖 S7 / S8 / POST-CSRF / 字段零臆造 / 错误处理 / 角色与只读 / 路由与菜单 / 查询参数 / 搜索算法 / 错误码查询 / 文档阅读 / 语言切换 / 首页信息与边界 / 复制降级 / 响应式无障碍 / 时间格式文案 / 跨模块 scope / 数据加载降级 / v1.1 增量一致性（第 19 项） |
+| 第 9 节 文档版本与变更记录 | FX-138~141 | 4 | ✅ 4/4——版本 v1.1、日期 2027-01-02、变更类型 initial、v1.0（Gate 1 修复轮，不升版本）`rule_changed` 行与 v1.1 `rule_changed（文档同步）` 行、变更说明与数据源；头部最后更新与第 9 节一致 |
 
 ### 10.2 输出校验（本稿机械自查）
 
@@ -386,19 +391,20 @@
 | 3 | 字段零臆造：第 8 节第 4 项逐类型核对；无 `source` / `order` / `schemaVersion` 展示；`HelpDoc` / `HelpErrorCodeEntry` / `HelpSearchResult` / `HelpMeta` / `HelpNav` 只引用契约字段；`latestUpdated` 为 `updated` 最大值的派生展示（不新造字段） | ✅ |
 | 4 | 枚举：`help_doc_category` 9 值 / `help_doc_lang` 2 值逐值等于 `04-business-enum.md`；`help_site_theme` 不适用声明；无内联重定义 | ✅ |
 | 5 | 4 个管理员菜单行（S-98-01~04）逐项映射到 4.1~4.4；FR-13~16 逐条覆盖 | ✅ |
-| 6 | 章节齐全：头部属性表 + 第 1~10 节 + 待复核；第 9 节含 v1.0 initial 行与 v1.0（Gate 1 修复轮，不升版本）行；头部最后更新 2026-12-26；无空模板 / 待办 / 占位标记 | ✅ |
+| 6 | 章节齐全：头部属性表 + 第 1~10 节 + 待复核；第 9 节含 v1.0 initial 行、v1.0（Gate 1 修复轮，不升版本）行与 v1.1（2027-01-02 官网发布上线增量）行；头部最后更新 2027-01-02；无空模板 / 待办 / 占位标记 | ✅ |
 | 7 | 用户可见文案为直白中文（ER-04），无 emoji / 感叹号堆叠；未出现真实服务器地址 / 凭据 / 私钥 / 真实路径（ER-05）；无外部字体 / 脚本 / CDN 引用；示例仅契约错误码与公共路径 | ✅ |
 | 8 | 表格列数一致、无未转义竖线；无 markdown 语法错误（标题层级、代码块闭合） | ✅（脚本校验，详见 10.3） |
 | 9 | 与 readonly / guest 文档口径一致：同一数据同界面（readonly 无负空间）；官网页面不在本文档；语言切换 / 搜索分词与匹配边界 / 错误码保留规则 / 字段一致 | ✅ |
 | 10 | 契约一致性：`api-help.md` §3.6.2 版本清单生成行已收敛为确定契约（`assets[]` 固定 6 项，与 §4.4.1 / `release.yml` 第 59–61、91–96 行一致）；下载说明校验与 `node --test scripts/help/__tests__/` 测试契约已同步；第 8 节、待复核与 guest 文档一致 | ✅ |
+| 11 | v1.1 增量（官网发布上线）：面板帮助 Action 表（既有 GET 2 / 本地 5 / 纯函数 3 / copyText）不变；4 条路由不变；无新增字段 / 页面 / 交互；`api-help.md` v1.1 §3.7 部署契约不涉及面板帮助（仅官网，见 guest v1.1 §4.7）；与 readonly v1.1 同口径 | ✅（脚本校验，详见 10.3） |
 
 ### 10.3 自检结论（临时脚本未入库、不可复跑）
 
-本稿自检使用系统临时目录脚本 `D:\tmp\help_d4_verify.py` 与 `D:\tmp\help_d4_tables.py`（**未入库、不可复跑**，不属于仓库产物）；当次记录：`python -I D:/tmp/help_d4_verify.py` → `ERRORS: 0`；`python -I D:/tmp/help_d4_tables.py` → 三文件 `table_issues=0`。脚本范围仅覆盖：草稿推演 / 问句 / 占位模式扫描（按 Gate 1 清理词表，不列出词面）、TS 字段集合与字段引用、枚举值、章节 1~10 + 待复核、7 项交互确认默认 + D4-1~D4-16 ID 序列、8 个生成文件 / 3 纯函数 / 4 路由 / 既有接口、表格列一致、外链白名单主机与敏感模式；**不覆盖**：浏览器渲染、真实构建 / 单测 / `make help-check` 运行、外链可达性与视觉检查（留待代码阶段与 Gate 1 validation / Gate 2 复核）。本表第 1~10 项为当次核对记录；复核判据与命令见 10.2。
+本稿自检使用系统临时目录脚本 `E:/Temp/validate_d4_help.py`（**未入库、不可复跑**，不属于仓库产物；2027-01-02 新增，覆盖 v1.1 增量）；当次记录：`python -I -X utf8 E:/Temp/validate_d4_help.py` → `PASSED: 261`、`FAILED: 0`、`ALL PASS`（临时脚本未入库、不可复跑；v1.0 轮次自检为历史记录，本轮以本脚本重新核验）。脚本范围仅覆盖：头部属性表 / 唯一数据源 v1.1 / 第 9 节 v1.1 行 / 10.1~10.3 版本与日期、章节 1~10 + 待复核、面板 4 条路由与 §8 增量声明（无新增页面 / 路由 / Action / 字段 / 交互）、§8 第 19 项与检查项计数 / 10.1 对齐、XM-8~XM-10 / 待复核增量说明（D4 默认与交互确认全部沿用 v1.0）、表格列一致与代码块闭合、占位 / 敏感模式（32 位十六进制、Bearer、`CLOUDFLARE_*` 赋值、JWT、邮箱）、错字与旧口径扫描；**不覆盖**：浏览器渲染、真实构建 / 单测 / `make help-check` 运行、线上核验 V-01~V-12（主会话门控后执行）、视觉检查（留待代码阶段与 Gate 1 validation / Gate 2 复核）。本表第 1~11 项为当次核对记录；复核判据与命令见 10.2。
 
 ## 待复核（无人值守默认项）
 
-> 本节为 D4 在无人值守下按 `api-help.md` v1.0、`help-frontend-contract.md` v1.0、`prd-help.md` v1.0、FL v1.0、go-vue3 栈规约与 AA 附录B 取的全部默认；无 ADR 冲突项。本文件共列 **7 项交互确认默认 + 16 项 D4 自行裁定默认（D4-1~D4-16）**。**2026-12-26 用户复核：全部按默认口径确认（⚠️A1~A16、7 项交互确认默认与 D4-1~D4-16 均不改判）。**
+> 本节为 D4 在无人值守下按 `api-help.md` v1.0、`help-frontend-contract.md` v1.0、`prd-help.md` v1.0、FL v1.0、go-vue3 栈规约与 AA 附录B 取的全部默认；无 ADR 冲突项。本文件共列 **7 项交互确认默认 + 16 项 D4 自行裁定默认（D4-1~D4-16）**。**2026-12-26 用户复核：全部按默认口径确认（⚠️A1~A16、7 项交互确认默认与 D4-1~D4-16 均不改判）。** **2027-01-02 增量（官网发布上线）：面板内置帮助无新增交互确认项与 D4 默认项；7 项交互确认默认与 D4-1~D4-16 全部沿用 v1.0（用户已确认）；上游契约升级至 api-help v1.1 / help-frontend-contract v1.1 对面板帮助无行为变化；新增上线约定默认（D4-G17~D4-G20）见 `../guest/help/help.md` v1.1 待复核（面板侧不适用；上游设计默认 ⚠️A17~A22 同见 guest v1.1 待复核）。**
 
 ### 7 项交互确认默认（分册 Step 4；管理员视角）
 
@@ -441,5 +447,6 @@
 | XM-2 | account-auth 会话 / 路由守卫 | 既有复用：帮助页位于 `requiresAuth` 布局下；不新增权限键 / 审计码 / 错误码；复用 `AUTH_001` / `AUTH_002`（既有）与 `AUTH_008` / `RATE_LIMITED`（仅随既有接口，全局拦截器处理）；不写审计 |
 | XM-6 | 发布资产（logo / 字体） | 面板帮助沿用面板既有主题与字体，不额外消费官网 logo / 字体资产；官网同源复用见 guest 文档 |
 | XM-7 | 根构建与 CI | 前端 `pnpm run build` / `typecheck` / `dev` 前置 `node ../scripts/help/cli.mjs build --target frontend`（生成 `frontend/src/generated/help/`，目录不入库）；本稿不新增额外构建目标；`make web` 形态不变 |
-| 契约一致性 | `api-help.md` §3.6.2 / §4.4.1 | **已对齐（Gate 1 修复轮）**：§3.6.2 已写死 `assets[]` 固定 6 项（与 §4.4.1、`release.yml` 第 59–61、91–96 行一致）、下载说明与测试契约；面板帮助不消费 `versions.json` / `download-guide.json`（仅官网）；本稿按契约执行，无草稿推演或未定措辞 |
-| 官网页面 | S-99~S-102 | 管理员访问官网时以访客身份，与 `../guest/help/help.md` 一致，不在本文档重复；只读用户文档见 `../readonly/help/help.md` |
+| 契约一致性 | `api-help.md` §3.6.2 / §4.4.1 / v1.1 §3.7；`help-frontend-contract.md` v1.1 §4.9 | **已对齐（Gate 1 修复轮 + v1.1）**：§3.6.2 `assets[]` 固定 6 项、下载说明与测试契约保持；**v1.1 部署与上线契约仅涉及官网静态站与部署流水线，不新增面板 HTTP 接口 / 字段 / 页面 / Action；面板帮助行为不变**；本稿按契约执行，无草稿推演或未定措辞 |
+| XM-8 / XM-9 / XM-10 | Cloudflare Pages / GitHub Actions + GitHub Secrets / 仓库文档与配置资产（v1.1） | **不影响面板内置帮助**：官网发布上线、部署流水线、`site/README.md` / `README.md` 官网入口 / `docs/help` 中英同步 / `site/public/_headers` / `scripts/help` 官方站点主机白名单 / `.gitignore` `.wrangler/` 均为官网与仓库资产；面板帮助 Action 表、路由、字段与交互不变（官网见 guest v1.1 §4.7） |
+| 官网页面 | S-99~S-102 | 管理员访问官网时以访客身份，与 `../guest/help/help.md` v1.1 一致，不在本文档重复；只读用户文档见 `../readonly/help/help.md` v1.1 |

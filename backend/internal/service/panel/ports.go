@@ -71,9 +71,13 @@ type ReleaseAsset struct {
 	URL  string
 }
 
-// ReleaseInfo 是 release 元数据（tag_name + 资产清单）。
+// ReleaseInfo 是 release 元数据（tag_name + 发布说明 body + 发布链接 html_url
+// + 资产清单；v3.12 D-P37：Body/HTMLURL 取自同一 latest 响应，供 update-check
+// 内嵌发布信息，不新增外呼）。
 type ReleaseInfo struct {
 	TagName string
+	Body    string
+	HTMLURL string
 	Assets  []ReleaseAsset
 }
 

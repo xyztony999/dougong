@@ -38,4 +38,4 @@ Panel core provides global settings, appearance and language preferences, the pa
 - Commands and configuration keys are in the [CLI reference](../reference/cli).
 - Security boundaries and role permissions are in [Security and permissions](../security/permissions).
 
-> Related error codes: `PANEL_`、`AUTH_008`. Look up a code on the error codes page for its suggestion.
+> Related error codes: `PANEL_`, `AUTH_008`. Look up a code on the error codes page for its suggestion.

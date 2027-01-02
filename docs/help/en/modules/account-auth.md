@@ -38,4 +38,4 @@ Accounts and authentication covers panel sign-in sessions, built-in and custom r
 - Commands and configuration keys are in the [CLI reference](../reference/cli).
 - Security boundaries and role permissions are in [Security and permissions](../security/permissions).
 
-> Related error codes: `AUTH_`、`RATE_LIMITED`. Look up a code on the error codes page for its suggestion.
+> Related error codes: `AUTH_`, `RATE_LIMITED`. Look up a code on the error codes page for its suggestion.

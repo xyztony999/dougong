@@ -67,6 +67,7 @@ import { useClosingOverlayForwarder } from './closingOverlayClick'
 import { PANEL_ROLE, dictItem } from '@/types/enums'
 import type { PanelMenuItem } from '@/types/panel'
 import { withBase } from '@/utils/base'
+import NewVersionDialog from '@/components/NewVersionDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -259,10 +260,13 @@ async function onLangToggle(): Promise<void> {
   }
 }
 
-/** 布局每次挂载重新拉取（登出换角色登录后不残留上一角色菜单）；菜单显示偏好与 loadMenu 并行加载 */
+/** 布局每次挂载重新拉取（登出换角色登录后不残留上一角色菜单）；菜单显示偏好与 loadMenu 并行加载；
+ *  v1.16：消费登录成功回调置的一次性内存标记，仅管理员静默自动检查一次新版本
+ *  （无标记 / 非管理员不发请求；失败静默；刷新不重复触发——PageSpec 第 7 节登录后新版本提醒） */
 onMounted(() => {
   void panelStore.loadMenu()
   void panelStore.loadMenuPrefs()
+  void panelStore.runLoginUpdateCheck()
   // 外观偏好（明暗模式 + 配色主题）：有效值生效；无记录时把本地兜底选择补存到账号
   void (async () => {
     try {
@@ -448,6 +452,8 @@ async function onLogout(): Promise<void> {
         </n-layout-content>
       </n-layout>
     </n-layout>
+    <!-- 登录后新版本提醒弹窗（v1.16：MainLayout 根级单实例，由 panelStore.loginUpdateNotice 驱动显隐） -->
+    <new-version-dialog />
   </n-layout>
 </template>
 

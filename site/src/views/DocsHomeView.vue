@@ -181,7 +181,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-else class="search-results">
+      <div v-else class="search-results docs-index">
         <section v-for="cat in categories" :key="cat.category">
           <h2 class="section-heading section-subheading">{{ cat.title }}</h2>
           <ul class="result-list">

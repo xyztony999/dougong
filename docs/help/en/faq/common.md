@@ -4,7 +4,7 @@ title: FAQ
 summary: Answers to common questions about installation, sign-in, backups, and migration.
 category: faq
 order: 10
-updated: 2026-12-26
+updated: 2027-01-02
 modules: [help, panel-core]
 relatedErrorCodes: [AUTH_004, AUTH_005, MIG_023]
 ---
@@ -19,7 +19,7 @@ Repeated failures temporarily lock the account; wait briefly and try again. If t
 
 ## Does help content need a network connection
 
-No. In-panel help and the error code catalog ship with the panel and work offline. The public documentation site is a static site that uses the same content source.
+No. In-panel help and the error code catalog ship with the panel and work offline. The public documentation site is a static site that uses the same content source; it is live at `https://dougong.tonyxyz.com` (default domain `https://dougong.pages.dev`).
 
 ## Where are backup files stored
 

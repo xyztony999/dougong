@@ -5,6 +5,9 @@
  * updateStatus（进入 Card 拉取；downloading / verifying / installing 期间每 2s 轮询，页面隐藏暂停、离开清理）。
  * 两角色可见；写按钮 admin 专属（readonly 渲染禁用开关、无检查 / 下载 / 安装 / 回退入口——负空间）。
  * 在线更新默认关闭、不做自动更新：下载 / 安装 / 回退均由管理员显式发起并强确认（输入目标版本号）。
+ * v1.16：更新检查开关开启确认文案更新为如实描述（管理员登录后自动检查一次 + 手动检查共用同一
+ * update-check 接口）；新版本提醒弹窗「开始更新」跳转后经 consumeUpdateAutoDownload 自动发起一次
+ * 下载并校验（已有进行中任务 / 已就绪暂存版本 / 在线更新未开启时不重复发起）。
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -16,6 +19,7 @@ import { usePanelStore } from '@/stores/panel'
 import { CONFIG_EFFECT_MODE, PANEL_UPDATE_STATE, dictItem } from '@/types/enums'
 import {
   PANEL_UPDATE_ERROR_TEXT,
+  updateAutoDownloadAllowed,
   updateCanDownload,
   updateCanRollback,
   updateCheckLabel,
@@ -47,7 +51,7 @@ const panelStore = usePanelStore()
 const enabled = computed(() => props.detail.updateCheck.enabled)
 const effectTag = computed(() => dictItem(CONFIG_EFFECT_MODE, props.detail.updateCheck.effectMode))
 const switchTip = computed(() =>
-  enabled.value ? t('关闭后完全禁止外呼') : t('开启后可手动检查新版本，面板不会自动外呼')
+  enabled.value ? t('关闭后完全禁止外呼') : t('开启后管理员登录时会自动检查一次，也可手动检查')
 )
 
 const onlineEnabled = computed(() => props.detail.onlineUpdate?.enabled === true)
@@ -241,12 +245,36 @@ watch(polling, (on) => {
   else stopPolling()
 })
 
+/**
+ * v1.16 登录后新版本提醒跳转自动下载（PageSpec 5.1「登录后新版本提醒跳转自动下载」表；
+ * 前端契约 v1.1 §11.8）：Card 挂载并取得 updateStatus 后消费一次 pendingUpdateAutoDownload 标记
+ * （直接打开设置页时标记为 false，行为与既有完全一致）。判定顺序：
+ * ① 在线更新未开启（status.onlineUpdate.enabled 或 configDetail.onlineUpdate 非 true）→ 不调用；
+ * ② 已有进行中任务（downloading / verifying / installing）或已有就绪暂存版本（staged !== null）→ 不调用；
+ * ③ 否则自动调用 updateDownload 一次（等同点击「下载并校验」，复用 2s 轮询与既有错误处理）。
+ */
+async function maybeAutoDownload(): Promise<void> {
+  const auto = panelStore.consumeUpdateAutoDownload()
+  if (!auto) return
+  if (!updateAutoDownloadAllowed(panelStore.updateStatus, props.detail.onlineUpdate?.enabled)) return
+  await onDownload()
+}
+
+let unmounted = false
+
+async function initUpdateCard(): Promise<void> {
+  await panelStore.loadUpdateStatus()
+  if (unmounted) return
+  await maybeAutoDownload()
+}
+
 onMounted(() => {
-  void panelStore.loadUpdateStatus()
   document.addEventListener('visibilitychange', onVisibility)
+  void initUpdateCard()
 })
 
 onUnmounted(() => {
+  unmounted = true
   stopPolling()
   document.removeEventListener('visibilitychange', onVisibility)
 })
